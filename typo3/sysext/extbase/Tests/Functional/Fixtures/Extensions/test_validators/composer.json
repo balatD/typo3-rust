@@ -1,0 +1,23 @@
+{
+	"name": "typo3tests/test-validators",
+	"type": "typo3-cms-extension",
+	"description": "A test extension for extbase",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "test_validators",
+			"Package": {
+				"providesPackages": []
+			}
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3Tests\\TestValidators\\": "Classes/"
+		}
+	}
+}

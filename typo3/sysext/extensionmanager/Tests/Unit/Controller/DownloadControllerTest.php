@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the TYPO3 CMS project.
+ *
+ * It is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License, either version 2
+ * of the License, or any later version.
+ *
+ * For the full copyright and license information, please read the
+ * LICENSE.txt file that was distributed with this source code.
+ *
+ * The TYPO3 project - inspiring people to share!
+ */
+
+namespace TYPO3\CMS\Extensionmanager\Tests\Unit\Controller;
+
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Extensionmanager\Controller\DownloadController;
+use TYPO3\CMS\Extensionmanager\Domain\Model\Extension;
+use TYPO3\CMS\Extensionmanager\Domain\PackageResolverInterface;
+use TYPO3\CMS\Extensionmanager\Exception\ExtensionManagerException;
+use TYPO3\CMS\Extensionmanager\Service\ExtensionManagementService;
+use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
+
+final class DownloadControllerTest extends UnitTestCase
+{
+    #[Test]
+    public function installFromTerReturnsArrayWithBooleanResultAndErrorArrayWhenExtensionManagerExceptionIsThrown(): void
+    {
+        $dummyExceptionMessage = 'exception message';
+        $dummyException = new ExtensionManagerException($dummyExceptionMessage, 1476108614);
+
+        $dummyExtensionName = 'dummy_extension';
+        $dummyExtension = new Extension();
+        $dummyExtension->extensionKey = $dummyExtensionName;
+
+        $extensionManagementServiceMock = $this->getMockBuilder(ExtensionManagementService::class)->disableOriginalConstructor()->getMock();
+        $extensionManagementServiceMock->method('installExtension')->willThrowException($dummyException);
+
+        $subject = new DownloadController(
+            $this->createMock(PackageResolverInterface::class),
+            $extensionManagementServiceMock,
+            $this->createMock(ExtensionConfiguration::class)
+        );
+
+        $reflectionClass = new \ReflectionClass($subject);
+        $reflectionMethod = $reflectionClass->getMethod('installFromTer');
+
+        $result = $reflectionMethod->invokeArgs($subject, [$dummyExtension]);
+
+        $expectedResult = [
+            false,
+            [
+                $dummyExtensionName => [
+                    [
+                        'code' => 1476108614,
+                        'message' => $dummyExceptionMessage,
+                    ],
+                ],
+            ],
+        ];
+
+        self::assertSame($expectedResult, $result);
+    }
+}

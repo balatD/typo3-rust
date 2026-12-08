@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the TYPO3 CMS project.
+ *
+ * It is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License, either version 2
+ * of the License, or any later version.
+ *
+ * For the full copyright and license information, please read the
+ * LICENSE.txt file that was distributed with this source code.
+ *
+ * The TYPO3 project - inspiring people to share!
+ */
+
+namespace TYPO3\CMS\Extbase\Tests\Unit\DomainObject;
+
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Extbase\DomainObject\AbstractEntity;
+use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
+
+final class AbstractEntityTest extends UnitTestCase
+{
+    #[Test]
+    public function objectIsNotDirtyAfterCallingMemorizeCleanStateWithSimpleProperties(): void
+    {
+        $domainObject = new class extends AbstractEntity {
+            public $foo = 'Test';
+            public $bar = 'It is raining outside';
+        };
+        $domainObject->_memorizeCleanState();
+
+        self::assertFalse($domainObject->_isDirty());
+    }
+
+    #[Test]
+    public function objectIsDirtyAfterCallingMemorizeCleanStateWithSimplePropertiesAndModifyingThePropertiesAfterwards(): void
+    {
+        $domainObject = new class extends AbstractEntity {
+            public $foo = 'Test';
+            public $bar = 'It is raining outside';
+        };
+        $domainObject->_memorizeCleanState();
+        $domainObject->bar = 'Now it is sunny.';
+
+        self::assertTrue($domainObject->_isDirty());
+    }
+
+    #[Test]
+    public function objectIsNotDirtyAfterCallingMemorizeCleanStateWithObjectProperties(): void
+    {
+        $domainObject = new class extends AbstractEntity {
+            public $foo;
+            public $bar = 'It is raining outside';
+        };
+        $domainObject->foo = new \DateTime();
+        $domainObject->_memorizeCleanState();
+
+        self::assertFalse($domainObject->_isDirty());
+    }
+
+    #[Test]
+    public function objectIsNotDirtyAfterCallingMemorizeCleanStateWithOtherDomainObjectsAsProperties(): void
+    {
+        $domainObject = new class extends AbstractEntity {
+            public $foo;
+            public $bar;
+        };
+
+        $secondDomainObject = new class extends AbstractEntity {
+            public $foo;
+            public $bar;
+        };
+
+        $secondDomainObject->_memorizeCleanState();
+        $domainObject->foo = $secondDomainObject;
+        $domainObject->bar = 'It is raining outside';
+        $domainObject->_memorizeCleanState();
+
+        self::assertFalse($domainObject->_isDirty());
+    }
+}

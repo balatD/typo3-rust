@@ -1,0 +1,204 @@
+<?php
+
+/*
+ * This file is part of the TYPO3 CMS project.
+ *
+ * It is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License, either version 2
+ * of the License, or any later version.
+ *
+ * For the full copyright and license information, please read the
+ * LICENSE.txt file that was distributed with this source code.
+ *
+ * The TYPO3 project - inspiring people to share!
+ */
+
+namespace TYPO3\CMS\Impexp\Tests\Functional;
+
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\Impexp\Export;
+use TYPO3\CMS\Impexp\Import;
+
+final class ImportExportTest extends AbstractImportExportTestCase
+{
+    protected array $testExtensionsToLoad = [
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_csv',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mm',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mnsymmetric',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_foreignfield',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mnattributeinline',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mnattributesimple',
+        'typo3/sysext/impexp/Tests/Functional/Fixtures/Extensions/template_extension',
+    ];
+
+    #[Test]
+    public function importExportPingPongSucceeds(): void
+    {
+        $import = $this->get(Import::class);
+        $import->setPid(0);
+        $import->loadFile('EXT:impexp/Tests/Functional/Fixtures/XmlImports/irre-records.xml');
+        $import->setForceAllUids(true);
+        $import->importData();
+
+        $export = $this->get(Export::class);
+        $export->setPid(1);
+        $export->setLevels(Export::LEVELS_INFINITE);
+        $export->setTables(['_ALL']);
+        $export->setRelOnlyTables(['_ALL']);
+        $export->process();
+        $actual = $export->render();
+
+        self::assertXmlStringEqualsXmlFile(
+            __DIR__ . '/Fixtures/XmlImports/irre-records.xml',
+            $actual
+        );
+    }
+
+    #[Test]
+    public function importExportKeepsSchemeOfMailtoAndTelephoneLinks(): void
+    {
+        $bodytext = '<p><a href="mailto:info@example.org">Write us</a><br /> <a href="tel:0123456789">Call us</a></p>';
+
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/DatabaseImports/pages.csv');
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/DatabaseImports/tt_content-with-mailto-and-tel-links.csv');
+
+        $export = $this->get(Export::class);
+        $export->setPid(1);
+        $export->setLevels(1);
+        $export->setTables(['_ALL']);
+        $export->process();
+
+        $exportFile = Environment::getPublicPath() . '/fileadmin/xml_exports/mailto-and-tel-links.xml';
+        GeneralUtility::mkdir_deep(dirname($exportFile));
+        GeneralUtility::writeFile($exportFile, $export->render(), true);
+        $this->testFilesToDelete[] = $exportFile;
+
+        $import = $this->get(Import::class);
+        $import->setPid(0);
+        $import->loadFile('fileadmin/xml_exports/mailto-and-tel-links.xml');
+        $import->importData();
+
+        $importedBodytext = $this->getConnectionPool()
+            ->getConnectionForTable('tt_content')
+            ->executeQuery('SELECT bodytext FROM tt_content WHERE uid > 1 ORDER BY uid ASC')
+            ->fetchOne();
+
+        self::assertSame($bodytext, $importedBodytext);
+    }
+
+    #[Test]
+    public function importExportKeepsTypolinkSchemeOfFileLinks(): void
+    {
+        $bodytext = '<p><a href="t3://file?uid=1">Download</a></p>';
+
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/DatabaseImports/pages.csv');
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/DatabaseImports/sys_file.csv');
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/DatabaseImports/tt_content-with-file-link.csv');
+        $this->testFilesToDelete[] = Environment::getPublicPath() . '/fileadmin/user_upload/typo3_image2.jpg';
+        GeneralUtility::mkdir_deep(Environment::getPublicPath() . '/fileadmin/user_upload');
+        copy(__DIR__ . '/Fixtures/Folders/fileadmin/user_upload/typo3_image2.jpg', Environment::getPublicPath() . '/fileadmin/user_upload/typo3_image2.jpg');
+
+        $export = $this->get(Export::class);
+        $export->setPid(1);
+        $export->setLevels(1);
+        $export->setTables(['_ALL']);
+        $export->process();
+
+        $exportFile = Environment::getPublicPath() . '/fileadmin/xml_exports/file-link.xml';
+        GeneralUtility::mkdir_deep(dirname($exportFile));
+        GeneralUtility::writeFile($exportFile, $export->render(), true);
+        $this->testFilesToDelete[] = $exportFile;
+
+        $import = $this->get(Import::class);
+        $import->setPid(0);
+        $import->loadFile('fileadmin/xml_exports/file-link.xml');
+        $import->importData();
+
+        $importedBodytext = $this->getConnectionPool()
+            ->getConnectionForTable('tt_content')
+            ->executeQuery('SELECT bodytext FROM tt_content WHERE uid > 1 ORDER BY uid ASC')
+            ->fetchOne();
+
+        self::assertSame($bodytext, $importedBodytext);
+    }
+
+    #[Test]
+    public function importExportMapsRecordLinksToImportedRecords(): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/DatabaseImports/tt_content-with-record-links.csv');
+
+        $export = $this->get(Export::class);
+        $export->setPid(1);
+        $export->setLevels(1);
+        $export->setTables(['_ALL']);
+        $export->process();
+
+        $exportFile = Environment::getPublicPath() . '/fileadmin/xml_exports/record-links.xml';
+        GeneralUtility::mkdir_deep(dirname($exportFile));
+        GeneralUtility::writeFile($exportFile, $export->render(), true);
+        $this->testFilesToDelete[] = $exportFile;
+
+        $import = $this->get(Import::class);
+        $import->setPid(0);
+        $import->loadFile('fileadmin/xml_exports/record-links.xml');
+        $import->importData();
+
+        $importedRecords = array_column(
+            $this->getConnectionPool()
+                ->getConnectionForTable('tt_content')
+                ->executeQuery('SELECT uid, header, header_link, bodytext FROM tt_content WHERE uid > 2')
+                ->fetchAllAssociative(),
+            null,
+            'header'
+        );
+        $importedTargetUid = $importedRecords['Target']['uid'];
+        $importedLinks = $importedRecords['Links'];
+
+        self::assertSame('t3://record?identifier=content&uid=' . $importedTargetUid . ' _blank - Title', $importedLinks['header_link']);
+        self::assertSame('<p><a href="t3://record?identifier=content&amp;uid=' . $importedTargetUid . '#top">Read more</a></p>', $importedLinks['bodytext']);
+    }
+
+    #[Test]
+    public function importExportKeepsParametersAndFragmentOfPageLinks(): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/DatabaseImports/tt_content-with-page-links.csv');
+
+        $export = $this->get(Export::class);
+        $export->setPid(1);
+        $export->setLevels(1);
+        $export->setTables(['_ALL']);
+        $export->process();
+
+        $exportFile = Environment::getPublicPath() . '/fileadmin/xml_exports/page-links.xml';
+        GeneralUtility::mkdir_deep(dirname($exportFile));
+        GeneralUtility::writeFile($exportFile, $export->render(), true);
+        $this->testFilesToDelete[] = $exportFile;
+
+        $import = $this->get(Import::class);
+        $import->setPid(0);
+        $import->loadFile('fileadmin/xml_exports/page-links.xml');
+        $import->importData();
+
+        $importedPageUid = $this->getConnectionPool()
+            ->getConnectionForTable('pages')
+            ->executeQuery('SELECT uid FROM pages WHERE uid > 2 AND title = \'Target\'')
+            ->fetchOne();
+        $importedRecords = array_column(
+            $this->getConnectionPool()
+                ->getConnectionForTable('tt_content')
+                ->executeQuery('SELECT uid, header, bodytext FROM tt_content WHERE uid > 2')
+                ->fetchAllAssociative(),
+            null,
+            'header'
+        );
+        $importedContentElementUid = $importedRecords['Target element']['uid'];
+
+        self::assertSame(
+            '<p><a href="t3://page?uid=' . $importedPageUid . '&amp;L=1#top">Read more</a>'
+            . ' <a href="t3://page?uid=' . $importedPageUid . '&amp;L=1#' . $importedContentElementUid . '">Target element</a></p>',
+            $importedRecords['Links']['bodytext']
+        );
+    }
+}

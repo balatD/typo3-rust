@@ -1,0 +1,630 @@
+:root {
+    --tree-color: var(--typo3-text-color-base);
+    --tree-bg: var(--typo3-surface-container-low);
+    // node
+    --tree-node-color: var(--tree-color);
+    --tree-node-bg: var(--tree-bg);
+    --tree-node-border-color: transparent;
+    --tree-node-focus-color: var(--typo3-component-focus-color);
+    --tree-node-focus-bg: var(--typo3-component-focus-bg);
+    --tree-node-focus-border-color: var(--typo3-component-focus-border-color);
+    --tree-node-hover-color: var(--typo3-component-hover-color);
+    --tree-node-hover-bg: var(--typo3-component-hover-bg);
+    --tree-node-hover-border-color: var(--typo3-component-hover-border-color);
+    --tree-node-selected-color: var(--typo3-component-active-color);
+    --tree-node-selected-bg: var(--typo3-component-active-bg);
+    --tree-node-selected-border-color: var(--typo3-component-active-border-color);
+    // information
+    --tree-node-information: var(--tree-node-color);
+    --tree-node-information-success: var(--typo3-status-indicator-success-color);
+    --tree-node-information-warning: var(--typo3-status-indicator-warning-color);
+    --tree-node-information-danger: var(--typo3-status-indicator-danger-color);
+    --tree-node-information-info: var(--typo3-status-indicator-info-color);
+    // special
+    --tree-info-bg: var(--typo3-surface-info);
+    --tree-info-color: var(--typo3-surface-info-text);
+    // drag
+    --tree-drop-position-bg: var(--typo3-component-primary-color);
+    --tree-drag-dropzone-delete-color: var(--typo3-surface-danger-text);
+    --tree-drag-dropzone-delete-bg: var(--typo3-surface-danger);
+    // toolbar
+    --tree-toolbar-padding-y: .75rem;
+    --tree-toolbar-padding-x: .75rem;
+    --tree-toolbar-padding: var(--tree-toolbar-padding-y) var(--tree-toolbar-padding-x);
+    --tree-toolbar-spacing-y: 1rem;
+    --tree-toolbar-spacing-x: .5rem;
+    --tree-toolbar-spacing: var(--tree-toolbar-spacing-y) var(--tree-toolbar-spacing-x);
+    --tree-toolbar-bg: var(--tree-bg);
+    --tree-toolbar-border-color: color-mix(in srgb, var(--tree-toolbar-bg), var(--tree-color) 10%);
+    --tree-toolbar-border-width: 1px;
+    --tree-toolbar-element-height: 1.78125rem; // 28.5px / 16 - to match input small height
+    --tree-toolbar-bar-height: calc((var(--tree-toolbar-padding-y) * 2) + var(--tree-toolbar-element-height));
+    --tree-toolbar-box-shadow: var(--typo3-shadow-2);
+}
+
+//
+// Components
+//
+typo3-backend-component-page-browser,
+typo3-backend-component-filestorage-browser,
+typo3-backend-component-page-position-select,
+typo3-backend-navigation-component-filestoragetree,
+typo3-backend-navigation-component-pagetree,
+typo3-backend-navigation-component-formeditortree {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+
+    > *:last-child {
+        flex: 1;
+    }
+}
+
+//
+// Nodes
+//
+.nodes-container {
+    color: var(--tree-color);
+    background: var(--tree-bg);
+    position: relative;
+    height: 100%;
+    width: 100%;
+}
+
+.nodes-loader {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    top: 0;
+    inset-inline-start: 0;
+    color: var(--tree-color);
+    background: var(--tree-bg);
+    z-index: 3000;
+
+    &-inner {
+        height: 100%;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+
+.nodes-root {
+    background-color: inherit;
+    display: block;
+    position: absolute;
+    top: 0;
+    inset-inline-start: 0;
+    height: 100%;
+    width: 100%;
+    overflow-y: auto;
+    padding: 2px;
+}
+
+.nodes-list {
+    transform: translate3d(0, 0, 0);
+    contain: strict;
+}
+
+//
+// Node
+//
+.node {
+    cursor: pointer;
+    position: absolute;
+    inset-inline-start: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    background-color: var(--tree-node-bg);
+    padding: 0 12px;
+    border-radius: 4px;
+    user-select: none;
+    color: var(--tree-node-color);
+    outline-offset: -1px;
+    outline-color: var(--tree-node-border-color) !important;
+
+    &:hover,
+    &-hover {
+        --tree-node-color: var(--tree-node-hover-color);
+        --tree-node-bg: var(--tree-node-hover-bg);
+        --tree-node-border-color: var(--tree-node-hover-border-color);
+        outline: 1px solid;
+    }
+
+    &:focus,
+    &-focus {
+        --tree-node-color: var(--tree-node-focus-color);
+        --tree-node-bg: var(--tree-node-focus-bg);
+        --tree-node-border-color: var(--tree-node-focus-border-color);
+        outline: 1px solid;
+    }
+
+    &:active,
+    &-active,
+    &-selected {
+        --tree-node-color: var(--tree-node-selected-color) !important;
+        --tree-node-bg: var(--tree-node-selected-bg) !important;
+        --tree-node-border-color: var(--tree-node-selected-border-color) !important;
+
+        .node-information {
+            --tree-node-information: var(--tree-node-selected-color) !important;
+        }
+        outline: 1px solid;
+    }
+
+    &[disabled],
+    &-disabled {
+        .node-content {
+            opacity: .5;
+        }
+    }
+
+    &-dragging {
+        .node-toggle,
+        .node-icon,
+        .node-stop,
+        .node-content {
+            opacity: .5;
+        }
+    }
+
+    &-dragging-before,
+    &-dragging-after {
+        .node-content {
+            &:after {
+                content: '';
+                pointer-events: none;
+                position: absolute;
+                width: 100%;
+                left: 0;
+                height: 2px;
+                background-color: var(--tree-drop-position-bg);
+            }
+        }
+    }
+
+    &-dragging-before {
+        .node-content {
+            &:after {
+                top: 0;
+            }
+        }
+    }
+
+    &-dragging-after {
+        .node-content {
+            &:after {
+                bottom: 0;
+            }
+        }
+    }
+}
+
+.node-label {
+    position: absolute;
+    border-radius: .25rem;
+    top: 4px;
+    inset-inline-start: 4px;
+    bottom: 4px;
+    width: .25rem;
+    user-select: none;
+    pointer-events: none;
+}
+
+.node-treelines {
+    display: flex;
+    flex-shrink: 0;
+    height: 100%;
+    user-select: none;
+}
+
+.node-treeline {
+    position: relative;
+    flex-shrink: 0;
+    width: 20px;
+    height: 100%;
+    color: inherit;
+    opacity: .15;
+
+    &:before,
+    &:after {
+        content: '';
+        position: absolute;
+        background-color: currentColor;
+    }
+
+    &--line {
+        &:before {
+            top: 0;
+            inset-inline-start: 50%;
+            width: 1px;
+            height: 100%;
+        }
+
+        &:after {
+            display: none;
+        }
+    }
+
+    &--last {
+        &:before {
+            top: 0;
+            inset-inline-start: 50%;
+            width: 1px;
+            height: 50%;
+        }
+
+        &:after {
+            top: calc(50% - .5px);
+            inset-inline-start: 50%;
+            height: 1px;
+            width: 50%;
+        }
+    }
+
+    &--connect {
+        &:before {
+            top: 0;
+            inset-inline-start: 50%;
+            width: 1px;
+            height: 100%;
+        }
+
+        &:after {
+            top: calc(50% - .5px);
+            inset-inline-start: 50%;
+            height: 1px;
+            width: 50%;
+        }
+    }
+}
+
+.node-toggle,
+.node-loading,
+.node-stop,
+.node-icon,
+.node-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 100%;
+    width: 20px;
+}
+
+.node-toggle,
+.node-loading,
+.node-stop {
+    .node-treelines + & {
+        margin-inline-start: -20px;
+
+        typo3-backend-icon {
+            position: relative;
+            background-color: var(--tree-node-bg);
+        }
+    }
+}
+
+.node-content {
+    position: relative;
+    display: flex;
+    height: 100%;
+    flex-grow: 1;
+    overflow: hidden;
+}
+
+.node-contentlabel {
+    display: flex;
+    flex-grow: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    overflow: hidden;
+    padding-inline-start: .25rem;
+}
+
+.node-name,
+.node-note {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 100%;
+    min-width: 0;
+    pointer-events: none;
+}
+
+.node-note {
+    margin-top: -.65em;
+    font-size: 10px;
+    opacity: .65;
+}
+
+.node-edit {
+    display: flex;
+    flex-grow: 1;
+    width: 100%;
+    padding: 0;
+    padding-inline-start: calc(.25rem - 1px);
+    border: 1px solid var(--tree-node-border-color);
+    color: var(--typo3-component-color);
+    background: var(--typo3-component-bg);
+    outline: none;
+}
+
+.node-highlight-text {
+    color: var(--typo3-component-match-highlight-color);
+    background-color: var(--typo3-component-match-highlight-bg);
+}
+
+.node-information {
+    display: flex;
+    gap: .15rem;
+    padding-inline-start: .25rem;
+    opacity: .75;
+    color: var(--tree-node-information);
+
+    &-success {
+        --tree-node-information: var(--tree-node-information-success);
+    }
+
+    &-warning {
+        --tree-node-information: var(--tree-node-information-warning);
+    }
+
+    &-danger {
+        --tree-node-information: var(--tree-node-information-danger);
+    }
+
+    &-info {
+        --tree-node-information: var(--tree-node-information-info);
+    }
+}
+
+.node-action {
+    display: none;
+    cursor: pointer;
+
+    .node:hover & {
+        display: flex;
+    }
+}
+
+.node-dropzone-delete {
+    position: absolute;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    inset-inline-end: 0;
+    inset-block-start: 0;
+    border-start-end-radius: 4px;
+    border-end-end-radius: 4px;
+    height: 100%;
+    padding: 0 .5rem;
+    color: var(--tree-drag-dropzone-delete-color);
+    background-color: var(--tree-drag-dropzone-delete-bg);
+    gap: .25rem;
+    z-index: 1;
+
+    * {
+        pointer-events: none;
+    }
+
+    &:hover {
+        background-color: color-mix(in srgb, var(--tree-drag-dropzone-delete-bg), #fff 50%);
+    }
+}
+
+//
+// Dragging Tooltip
+//
+.dragging-tooltip {
+    pointer-events: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: .5rem;
+    padding: var(--typo3-component-padding-y) var(--typo3-component-padding-x);
+    margin: 0;
+    color: var(--typo3-component-color);
+    border: var(--typo3-component-border-width) solid var(--typo3-component-border-color);
+    border-radius: var(--typo3-component-border-radius);
+    background-color: var(--typo3-component-bg);
+    box-shadow: var(--typo3-component-box-shadow-tooltip);
+    z-index: 999999;
+    max-width: 250px;
+}
+
+.dragging-tooltip-content {
+    display: flex;
+    flex-grow: 1;
+    align-items: center;
+    gap: .5rem;
+    overflow: hidden;
+}
+
+.dragging-tooltip-content-label {
+    display: flex;
+    gap: .15rem;
+    flex-direction: column;
+}
+
+.dragging-tooltip-content-description {
+    opacity: .75;
+}
+
+.dragging-tooltip-thumbnails {
+    display: flex;
+    gap: .15rem;
+
+    typo3-backend-drag-tooltip-thumbnail {
+        display: block;
+
+        img,
+        svg {
+            display: block;
+            border-radius: .15rem;
+        }
+    }
+}
+
+//
+// Info bar displayed above the tree if a page is mounted
+//
+.node-mount-point {
+    display: flex;
+    border: 0;
+    background-color: var(--tree-info-bg);
+    border-bottom: 1px solid rgba(0, 0, 0, .25);
+    color: var(--tree-info-color);
+    padding: .75em 1.167em;
+    gap: .5em;
+    align-items: center;
+
+    &__icon {
+        flex: 0 auto;
+
+        &.mountpoint-close {
+            display: inline-flex;
+            padding: 0;
+            border: 0;
+            border-radius: var(--typo3-input-border-radius);
+            background: none;
+            color: inherit;
+            cursor: pointer;
+
+            &:focus-visible {
+                outline: var(--typo3-outline-width) var(--typo3-outline-style) color-mix(in srgb, currentColor, transparent 25%);
+                outline-offset: var(--typo3-outline-offset);
+            }
+        }
+    }
+
+    &__text {
+        flex: 1 0 0;
+        padding: 0 .5em;
+        overflow: hidden;
+    }
+}
+
+//
+// Select Tree
+//
+typo3-backend-form-selecttree {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+
+    > *:last-child {
+        flex: 1;
+    }
+}
+
+typo3-backend-form-selecttree-toolbar {
+    display: block;
+}
+
+//
+// NEEDS WORK
+//
+.wizard-content:has(typo3-backend-component-page-position-select) {
+    padding: 0 !important;
+    --tree-toolbar-padding: calc(var(--wizard-padding) * .75) var(--wizard-padding);
+}
+
+typo3-backend-component-page-position-select {
+    > typo3-breadcrumb {
+        padding: var(--wizard-padding);
+        padding-bottom: 0;
+    }
+}
+
+.tree-element {
+    border: var(--typo3-component-border-width) solid var(--typo3-component-border-color);
+    border-radius: var(--typo3-input-border-radius);
+    overflow: hidden;
+}
+
+.tree-toolbar {
+    color: var(--tree-color);
+    background-color: var(--tree-bg);
+
+    &__menu {
+        display: flex;
+        position: relative;
+        gap: var(--tree-toolbar-spacing-x);
+        padding: var(--tree-toolbar-padding);
+        min-height: calc(var(--tree-toolbar-bar-height) + var(--tree-toolbar-border-width));
+        border-bottom: var(--tree-toolbar-border-width) solid var(--tree-toolbar-border-color);
+    }
+
+    &__submenu {
+        display: flex;
+        position: relative;
+        z-index: 1;
+        align-items: center;
+        padding: var(--tree-toolbar-padding);
+        min-height: var(--tree-toolbar-bar-height);
+        box-shadow: var(--tree-toolbar-box-shadow);
+        flex-wrap: wrap;
+
+        &-toggle {
+            margin-left: auto;
+            flex-shrink: 0;
+            align-self: flex-start;
+        }
+
+        &-items {
+            flex: 1;
+            display: flex;
+            flex-wrap: wrap;
+            overflow: hidden;
+            row-gap: calc(var(--tree-toolbar-padding-y) / 2);
+            max-height: var(--tree-toolbar-element-height);
+
+            &--expanded {
+                max-height: none;
+            }
+
+            button {
+                margin-right: var(--tree-toolbar-padding-x);
+            }
+        }
+    }
+
+    &__buttons {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        gap: var(--tree-toolbar-spacing-x);
+        align-items: center;
+        padding: var(--tree-toolbar-padding);
+        min-height: var(--tree-toolbar-bar-height);
+        box-shadow: var(--tree-toolbar-box-shadow);
+    }
+
+    &__search {
+        flex-grow: 1;
+    }
+
+    &__menuitem {
+        color: inherit;
+        display: inline-flex;
+        padding: .25rem;
+        border: 1px solid transparent;
+        background: 0 0;
+        font-size: var(--typo3-font-size-small);
+        justify-content: center;
+        align-items: center;
+        border-radius: var(--typo3-input-border-radius);
+        min-height: var(--tree-toolbar-element-height);
+        outline-offset: 0;
+    }
+
+    &__drag-node {
+        cursor: move;
+    }
+}

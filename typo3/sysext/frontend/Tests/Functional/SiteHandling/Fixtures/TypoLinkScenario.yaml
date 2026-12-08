@@ -1,0 +1,56 @@
+__variables:
+  - &pageStandard 0
+  - &pageLink 3
+  - &pageShortcut 4
+
+entitySettings:
+  '*':
+    nodeColumnName: 'pid'
+    columnNames: {id: 'uid', language: 'sys_language_uid'}
+    defaultValues: {pid: 0}
+  page:
+    isNode: true
+    tableName: 'pages'
+    parentColumnName: 'pid'
+    languageColumnNames: ['l10n_parent', 'l10n_source']
+    columnNames: {type: 'doktype', root: 'is_siteroot'}
+    defaultValues: {hidden: 0, doktype: *pageStandard}
+    valueInstructions:
+      shortcut:
+        first: {shortcut: 0, shortcut_mode: 1}
+  content:
+    tableName: 'tt_content'
+    languageColumnNames: ['l18n_parent', 'l10n_source']
+    columnNames: {title: 'header', type: 'CType'}
+    defaultValues: {hidden: 0, CType: 'text'}
+
+entities:
+  page:
+    - self: {id: 1000, title: 'ACME Inc', type: *pageShortcut, shortcut: 'first', root: true, slug: '/'}
+      children:
+        - self: {id: 1100, title: 'EN: Welcome', slug: '/welcome', subtitle: 'hello-and-welcome'}
+          languageVariants:
+            - self: {id: 1101, title: 'FR: Bienvenue', language: 1, slug: '/bienvenue', subtitle: 'salut-et-bienvenue'}
+            - self: {id: 1102, title: 'FR-CA: Bienvenue', language: 2, slug: '/bienvenue', subtitle: 'salut-et-bienvenue'}
+          entities:
+            content:
+              - self: {id: 300, title: 'EN: Content Element #1'}
+              - self: {id: 310, title: 'EN: Content Element #2'}
+        - self: {id: 1200, title: 'EN: Features', slug: '/features'}
+          languageVariants:
+            - self: {id: 1201, title: 'FR: Features', slug: '/features-fr', language: 1}
+            - self: {id: 1202, title: 'FR-CA: Features', slug: '/features-ca', language: 2}
+          entities:
+            content:
+              - self: {id: 400, title: 'EN: Content Element #1'}
+                languageVariants:
+                  - self: {id: 401, title: 'FR: Content Element #1', language: 1 }
+                  - self: {id: 402, title: 'FR-CA: EN: Content Element #1', language: 2, slug: '/bienvenue' }
+              - self: {id: 420, title: 'EN: Content Element #2'}
+              - self: {id: 410, title: 'ALL: Content Element #3', language: -1 }
+        - self: {id: 1300, title: 'Go to TYPO3.org', type: *pageLink, slug: '/external', link: 'http://typo3.org' }
+        - self: {id: 9911, title: '<good>', slug: '/test/good'}
+        - self: {id: 9912, title: '<good a="a/" b="thing(1)">', slug: '/test/good-a-b-spaced'}
+        - self: {id: 9913, title: '<good%20a="a/"%20b="thing(1)">', slug: '/test/good-a-b-enc-a'}
+        - self: {id: 9914, title: '<good/a="a/"/b="thing(1)">', slug: '/test/good-a-b-enc-b'}
+        - self: {id: 9921, title: '<bad>', slug: '/test/bad'}

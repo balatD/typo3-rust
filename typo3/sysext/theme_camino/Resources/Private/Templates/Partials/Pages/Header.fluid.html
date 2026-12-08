@@ -1,0 +1,87 @@
+<html
+    xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers"
+    data-namespace-typo3-fluid="true"
+>
+
+<header class="header {f:if(condition: '{site.configuration.settings.camino.header.fixedPosition}', then: 'header--fixed')}">
+    <div class="header__content">
+        <f:link.typolink parameter="{breadcrumb.0.link}" class="header__logo">
+            <f:render partial="Logo/Logo" arguments="{startpage: breadcrumb.0}"/>
+        </f:link.typolink>
+
+        <div class="header__menu-button">
+            <button
+                type="button"
+                class="button JS_header-menu-button"
+                aria-expanded="false"
+                aria-controls="navigation"
+            >
+                <span class="button__content">
+                    <span class="button__text">
+                        <f:translate domain="theme_camino.messages" key="menu.label"/>
+                        <f:render partial="Icon" arguments="{icon: 'menu'}"/>
+                        <f:render partial="Icon" arguments="{icon: 'close'}"/>
+                    </span>
+                </span>
+            </button>
+        </div>
+
+        <div class="header__menu" id="navigation" >
+            <nav class="header__nav" aria-label="{f:translate(domain: 'theme_camino.messages', key: 'menu.main.label')}">
+                <f:if condition="{mainMenu}">
+                    <ul class="header__nav-list">
+                        <f:for each="{mainMenu}" as="item">
+                            <f:render section="MainMenuItem" arguments="{item: item}"/>
+                        </f:for>
+                    </ul>
+                </f:if>
+
+                <f:if condition="{languageNavigation -> f:count()} > 1">
+                    <f:render partial="Pages/LanguageNavigation" arguments="{languageNavigation: languageNavigation}"/>
+                </f:if>
+
+                <f:render partial="Pages/ColorModeToggle" arguments="{type: settings.camino.darkLightToggle.type}"/>
+            </nav>
+        </div>
+    </div>
+</header>
+
+<f:section name="MainMenuItem">
+    <li class="header__nav-list-item JS_header-nav-list-item {f:if(condition: item.hasSubpages, then: 'header__nav-list-item--has-subnav')}">
+        <f:link.typolink
+            parameter="{item.link}"
+            class="header__nav-item JS_header-nav-item {f:if(condition: '{item.active}', then: 'header__nav-item--active')} {f:if(condition: item.hasSubpages, then: 'header__nav-item--has-subnav')}"
+            additionalAttributes="{f:if(condition: item.current, then: {aria-current: 'page'})}"
+        >
+            {item.title}
+        </f:link.typolink>
+
+        <f:if condition="{item.hasSubpages}">
+            <button
+                type="button"
+                class="header__subnav-toggle JS_header-subnav-toggle"
+                aria-expanded="false"
+                aria-controls="subnavigation-{item.data.uid}"
+                aria-label="{f:translate(domain: 'theme_camino.messages', key: 'menu.submenu.toggle', arguments: {0: item.title})}"
+            >
+                <f:render partial="Icon" arguments="{icon: 'chevron'}"/>
+            </button>
+
+            <ul class="header__subnav JS_header-subnav" id="subnavigation-{item.data.uid}">
+                <f:for each="{item.children}" as="subitem">
+                    <li class="header__subnav-list-item">
+                        <f:link.typolink
+                            parameter="{subitem.link}"
+                            class="header__subnav-item {f:if(condition: subitem.active, then: 'header__subnav-item--active')}"
+                            additionalAttributes="{f:if(condition: subitem.current, then: {aria-current: 'page'})}"
+                        >
+                            {subitem.title}
+                        </f:link.typolink>
+                    </li>
+                </f:for>
+            </ul>
+        </f:if>
+    </li>
+</f:section>
+
+</html>

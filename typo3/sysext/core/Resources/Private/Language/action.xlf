@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:2.0" version="2.0" srcLang="en">
+  <file id="f1">
+    <unit id="cancel">
+      <segment>
+        <source>Cancel</source>
+      </segment>
+    </unit>
+    <unit id="copy">
+      <segment>
+        <source>Copy</source>
+      </segment>
+    </unit>
+    <unit id="delete">
+      <segment>
+        <source>Delete</source>
+      </segment>
+    </unit>
+    <unit id="move">
+      <segment>
+        <source>Move</source>
+      </segment>
+    </unit>
+  </file>
+</xliff>

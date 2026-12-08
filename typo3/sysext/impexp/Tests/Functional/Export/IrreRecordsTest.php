@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the TYPO3 CMS project.
+ *
+ * It is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License, either version 2
+ * of the License, or any later version.
+ *
+ * For the full copyright and license information, please read the
+ * LICENSE.txt file that was distributed with this source code.
+ *
+ * The TYPO3 project - inspiring people to share!
+ */
+
+namespace TYPO3\CMS\Impexp\Tests\Functional\Export;
+
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Impexp\Export;
+use TYPO3\CMS\Impexp\Tests\Functional\AbstractImportExportTestCase;
+
+final class IrreRecordsTest extends AbstractImportExportTestCase
+{
+    protected array $testExtensionsToLoad = [
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_csv',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mm',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mnsymmetric',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_foreignfield',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mnattributeinline',
+        'typo3/sysext/core/Tests/Functional/Fixtures/Extensions/test_irre_mnattributesimple',
+        'typo3/sysext/impexp/Tests/Functional/Fixtures/Extensions/template_extension',
+    ];
+
+    #[Test]
+    public function exportIrreRecords(): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/DatabaseImports/irre_records.csv');
+
+        $subject = $this->get(Export::class);
+        $subject->setPid(1);
+        $subject->setTables(['_ALL']);
+        $subject->process();
+
+        $out = $subject->render();
+
+        self::assertXmlStringEqualsXmlFile(
+            __DIR__ . '/../Fixtures/XmlExports/irre-records.xml',
+            $out
+        );
+    }
+}

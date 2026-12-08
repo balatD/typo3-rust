@@ -1,0 +1,37 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  TYPO3Tests\TypeConverterTest\:
+    resource: '../Classes/*'
+    exclude: '../Classes/Domain/{Model,Validator}'
+
+  TYPO3Tests\TypeConverterTest\Property\TypeConverter\CountableTypeConverter:
+    tags:
+      - name: extbase.type_converter
+        priority: 10
+        target: Countable
+        sources: integer
+
+  TYPO3Tests\TypeConverterTest\Property\TypeConverter\ExtendedCountableTypeConverter:
+    tags:
+      - name: extbase.type_converter
+        priority: 10
+        target: TYPO3Tests\TypeConverterTest\Domain\Model\ExtendedCountableInterface
+        sources: integer
+
+  TYPO3Tests\TypeConverterTest\Property\TypeConverter\AnimalTypeConverter:
+    tags:
+      - name: extbase.type_converter
+        priority: 10
+        target: TYPO3Tests\TypeConverterTest\Domain\Model\Animal
+        sources: string
+
+  TYPO3Tests\TypeConverterTest\Property\TypeConverter\CatTypeConverter:
+    tags:
+      - name: extbase.type_converter
+        priority: 10
+        target: TYPO3Tests\TypeConverterTest\Domain\Model\Cat
+        sources: string

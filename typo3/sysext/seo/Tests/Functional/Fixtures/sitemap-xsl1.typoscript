@@ -1,0 +1,5 @@
+plugin.tx_seo {
+  config {
+    xslFile = PKG:typo3/cms-seo:Resources/Public/Tests/Functional/Fixtures/XslFile1.xsl
+  }
+}

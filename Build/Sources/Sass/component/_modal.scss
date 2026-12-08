@@ -1,0 +1,576 @@
+//
+// Modal
+//
+.modal {
+    --typo3-modal-width: var(--typo3-modal-width-default);
+    --typo3-modal-height: var(--typo3-modal-height-default);
+    --typo3-modal-border-radius: var(--typo3-component-border-radius);
+    --typo3-modal-shadow: var(--typo3-component-box-shadow-dialog);
+    --typo3-modal-padding: 1rem;
+    --typo3-modal-spacing: .5rem;
+    --typo3-modal-offset: 1.5rem;
+    --typo3-modal-offset-multiplier-y: 2;
+    --typo3-modal-offset-multiplier-x: 2;
+    --typo3-modal-slide: -50px;
+    --typo3-modal-resize-handle-width: .5rem;
+    --typo3-modal-resize-handle-color: color-mix(in srgb, var(--typo3-surface-container-lowest), var(--typo3-text-color-base) 10%);
+    --typo3-modal-resize-handle-color-active: var(--typo3-state-primary-border-color);
+    --typo3-modal-color: var(--typo3-component-color);
+    --typo3-modal-bg: var(--typo3-component-bg);
+    --typo3-modal-border-width: var(--typo3-component-border-width);
+    --typo3-modal-border-color: var(--typo3-component-border-color);
+    --typo3-modal-header-color: var(--typo3-component-active-color);
+    --typo3-modal-header-bg: var(--typo3-component-active-bg);
+    --typo3-modal-backdrop-bg: var(--typo3-overlay-bg);
+    --typo3-modal-backdrop-opacity: var(--typo3-overlay-opacity);
+    display: flex;
+    flex-direction: column;
+    height: var(--typo3-modal-height);
+    width: var(--typo3-modal-width);
+    max-height: calc(100dvh - (var(--typo3-modal-offset) * var(--typo3-modal-offset-multiplier-y)));
+    max-width: calc(100dvw - (var(--typo3-modal-offset) * var(--typo3-modal-offset-multiplier-x)));
+    padding: 0;
+    border: var(--typo3-modal-border-width) solid var(--typo3-modal-border-color);
+    outline-offset: calc(var(--typo3-modal-border-width) * -1);
+    outline: var(--typo3-modal-border-width) solid var(--typo3-modal-border-color);
+    border-radius: var(--typo3-modal-border-radius);
+    box-shadow: var(--typo3-modal-shadow);
+    background: transparent; // Avoid background bleed
+
+    &-header {
+        font-weight: bold;
+        display: flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--typo3-modal-spacing);
+        padding: var(--typo3-modal-padding);
+        color: var(--typo3-modal-header-color);
+        background: var(--typo3-modal-header-bg);
+        border-bottom: var(--typo3-modal-border-width) solid var(--typo3-modal-border-color);
+
+        &-title {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow-wrap: anywhere;
+        }
+
+        &-close {
+            align-self: flex-start;
+            z-index: 1;
+            background: transparent;
+            border: none;
+            color: inherit;
+            opacity: .5;
+            user-select: none;
+            border-radius: var(--typo3-input-border-radius);
+            padding: calc(var(--typo3-modal-header-padding-y) * .5) calc(var(--typo3-modal-header-padding-x) * .5);
+            margin: calc(-.5 * var(--typo3-modal-header-padding-y)) calc(-.5 * var(--typo3-modal-header-padding-x)) calc(-.5 * var(--typo3-modal-header-padding-y)) auto;
+
+            &:focus,
+            &:hover,
+            &:active {
+                box-shadow: none;
+                outline: none;
+                background: none;
+                opacity: 1;
+            }
+
+            &:focus-visible {
+                outline: var(--typo3-outline-width) var(--typo3-outline-style) color-mix(in srgb, currentColor, transparent 50%);
+            }
+        }
+
+        &:has(+ .modal-progress) {
+            padding-bottom: 0;
+            border-bottom: 0;
+        }
+    }
+
+    &-progress {
+        padding: var(--typo3-modal-padding);
+        color: var(--typo3-modal-header-color);
+        background-color: var(--typo3-modal-header-bg);
+        border-bottom: var(--typo3-modal-border-width) solid var(--typo3-modal-border-color);
+
+        > *:first-child {
+            margin-top: 0;
+        }
+
+        > *:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    &-body {
+        position: relative;
+        background: var(--typo3-modal-bg);
+        color: var(--typo3-modal-color);
+        overflow-y: auto;
+        flex-grow: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        padding: var(--typo3-modal-padding);
+
+        > *:first-child {
+            margin-top: 0;
+        }
+
+        > *:last-child {
+            margin-bottom: 0;
+        }
+    }
+
+    &-loading {
+        height: 100%;
+        display: flex;
+        flex: 1 0 auto;
+        justify-content: center;
+        align-items: center;
+    }
+
+    &-footer {
+        border-top: 1px solid var(--typo3-modal-border-color);
+        background: var(--typo3-modal-bg);
+        color: var(--typo3-modal-color);
+        display: flex;
+        flex-shrink: 0;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: flex-end;
+        gap: calc(var(--typo3-modal-spacing) / 2);
+        padding: calc(var(--typo3-modal-padding) / 2) var(--typo3-modal-padding);
+    }
+
+    &::backdrop {
+        background-color: var(--typo3-modal-backdrop-bg);
+        opacity: var(--typo3-modal-backdrop-opacity);
+    }
+
+    //
+    // Fade & Slide Animations
+    //
+    // Opening animation
+    opacity: 1;
+    inset: 0;
+    transition:
+        opacity .3s ease-out,
+        inset .3s ease-out,
+        overlay .3s ease-out allow-discrete,
+        display .3s ease-out allow-discrete;
+
+    @starting-style {
+        opacity: 0;
+    }
+
+    // Closing animation
+    &.modal-closing {
+        opacity: 0;
+        transition:
+            opacity .3s ease-out,
+            inset .3s ease-out;
+    }
+
+    // Backdrop animation
+    &::backdrop {
+        transition:
+            opacity .2s ease-out,
+            overlay .2s ease-out allow-discrete,
+            display .2s ease-out allow-discrete;
+
+        @starting-style {
+            opacity: 0;
+        }
+    }
+
+    &.modal-closing::backdrop {
+        opacity: 0;
+    }
+
+    // Respect user's motion preferences
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+
+        @starting-style {
+            opacity: 1;
+            inset: 0;
+        }
+
+        &.modal-closing {
+            opacity: 1;
+            inset: 0;
+        }
+
+        &::backdrop {
+            transition: none;
+
+            @starting-style {
+                opacity: var(--typo3-modal-backdrop-opacity);
+            }
+        }
+
+        &.modal-closing::backdrop {
+            opacity: var(--typo3-modal-backdrop-opacity);
+        }
+    }
+}
+
+/**
+ * Style
+ */
+.modal-style-light {
+    color-scheme: only light;
+}
+
+.modal-style-dark {
+    color-scheme: only dark;
+}
+
+/**
+ * Severity
+ */
+@each $state in $base-variants {
+    .modal-severity-#{$state} {
+        --typo3-modal-header-color: var(--typo3-surface-container-#{$state}-text);
+        --typo3-modal-header-bg: var(--typo3-surface-container-#{$state});
+    }
+}
+
+/**
+ * Size
+ */
+$modal-widths: (
+    small: 440px,
+    default: 600px,
+    medium: 800px,
+    large: 1000px,
+    full: 100%,
+);
+$modal-heights: (
+    small: 440px,
+    default: fit-content,
+    medium: 520px,
+    large: 800px,
+    full: 100%,
+);
+
+:root {
+    @each $name, $value in $modal-widths {
+        --typo3-modal-width-#{$name}: #{$value};
+    }
+
+    @each $name, $value in $modal-heights {
+        --typo3-modal-height-#{$name}: #{$value};
+    }
+}
+
+@each $name, $value in $modal-widths {
+    .modal-width-#{$name} { --typo3-modal-width: var(--typo3-modal-width-#{$name}); }
+}
+
+@each $name, $value in $modal-heights {
+    .modal-height-#{$name} { --typo3-modal-height: var(--typo3-modal-height-#{$name}); }
+}
+
+.modal-size-small {
+    --typo3-modal-width: var(--typo3-modal-width-small);
+
+    &.modal-type-iframe {
+        // Define height since iframe is positioned absolute and can not
+        // provide an intrinstic height to the <dialog>
+        --typo3-modal-height: var(--typo3-modal-height-small);
+    }
+}
+
+.modal-size-medium {
+    --typo3-modal-width: var(--typo3-modal-width-medium);
+    --typo3-modal-height: var(--typo3-modal-height-medium);
+}
+
+.modal-size-large {
+    --typo3-modal-width: var(--typo3-modal-width-large);
+    --typo3-modal-height: var(--typo3-modal-height-large);
+}
+
+.modal-size-full {
+    --typo3-modal-width: var(--typo3-modal-width-full);
+    --typo3-modal-height: var(--typo3-modal-height-full);
+}
+
+.modal-size-expand {
+    --typo3-modal-width: var(--typo3-modal-width-medium);
+    --typo3-modal-height: var(--typo3-modal-height-full);
+
+    @media (max-width: 767px) {
+        --typo3-modal-height: calc(100% - 100px);
+    }
+}
+
+/**
+ * Positions
+ */
+.modal-position-center {
+    --typo3-modal-slide: -100px;
+
+    @starting-style {
+        inset-block-start: var(--typo3-modal-slide);
+    }
+
+    &.modal-closing {
+        inset-block-start: var(--typo3-modal-slide);
+    }
+}
+
+.modal-position-top {
+    --typo3-modal-offset-multiplier-y: 1;
+    margin-block-start: 0;
+    margin-block-end: auto;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    border-block-start: 0;
+
+    @starting-style {
+        inset-block-start: var(--typo3-modal-slide);
+    }
+
+    &.modal-closing {
+        inset-block-start: var(--typo3-modal-slide);
+    }
+}
+
+.modal-position-end {
+    --typo3-modal-offset-multiplier-x: 1;
+    margin-inline-start: auto;
+    margin-inline-end: 0;
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    border-inline-end: 0;
+
+    @starting-style {
+        inset-inline-end: var(--typo3-modal-slide);
+    }
+
+    &.modal-closing {
+        inset-inline-end: var(--typo3-modal-slide);
+    }
+}
+
+.modal-position-bottom {
+    --typo3-modal-offset-multiplier-y: 1;
+    margin-block-start: auto;
+    margin-block-end: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    border-block-end: 0;
+
+    @starting-style {
+        inset-block-end: var(--typo3-modal-slide);
+    }
+
+    &.modal-closing {
+        inset-block-end: var(--typo3-modal-slide);
+    }
+}
+
+.modal-position-start {
+    --typo3-modal-offset-multiplier-x: 1;
+    margin-inline-start: 0;
+    margin-inline-end: auto;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    border-inline-start: 0;
+
+    @starting-style {
+        inset-inline-start: var(--typo3-modal-slide);
+    }
+
+    &.modal-closing {
+        inset-inline-start: var(--typo3-modal-slide);
+    }
+}
+
+.modal-position-sheet {
+    --typo3-modal-offset-multiplier-y: 0;
+    margin-inline-start: auto;
+    margin-inline-end: 0;
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    border-inline-end: 0;
+
+    @starting-style {
+        inset-inline-end: var(--typo3-modal-slide);
+    }
+
+    &.modal-closing {
+        inset-inline-end: var(--typo3-modal-slide);
+    }
+
+    // Responsive: bottom sheet on narrow viewports
+    @media (max-width: 767px) {
+        --typo3-modal-offset-multiplier-x: 0;
+        --typo3-modal-offset-multiplier-y: 2;
+        margin-inline-start: auto;
+        margin-inline-end: auto;
+        margin-block-start: auto;
+        margin-block-end: 0;
+        border-start-end-radius: var(--typo3-modal-border-radius);
+        border-end-start-radius: 0;
+        border-end-end-radius: 0;
+        border-inline-end: var(--typo3-modal-border-width) solid var(--typo3-modal-border-color);
+        border-block-end: 0;
+
+        @starting-style {
+            inset-inline-end: 0;
+            inset-block-end: var(--typo3-modal-slide);
+        }
+
+        &.modal-closing {
+            inset-inline-end: 0;
+            inset-block-end: var(--typo3-modal-slide);
+        }
+    }
+}
+
+/**
+ * Resize
+ *
+ * Only "sheet" positioned modals are resizable: it's the only position with a
+ * single free-floating edge, docked to the opposite side of the viewport.
+ */
+.modal-resize-handle {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(var(--typo3-modal-resize-handle-width) * -.5);
+    width: var(--typo3-modal-resize-handle-width);
+    z-index: 1;
+    cursor: col-resize;
+    touch-action: none;
+    background-color: var(--typo3-modal-resize-handle-color);
+    transition: background-color .2s ease-in-out;
+}
+
+.modal-resize-handle:hover,
+.modal-resizing .modal-resize-handle {
+    background-color: var(--typo3-modal-resize-handle-color-active);
+}
+
+.modal-resizing {
+    cursor: col-resize;
+    user-select: none;
+
+    .modal-iframe {
+        pointer-events: none;
+    }
+}
+
+// Sheets become a bottom drawer on narrow viewports, resizing width no longer applies
+@media (max-width: 767px) {
+    .modal-resize-handle {
+        display: none;
+    }
+}
+
+/**
+ * Types
+ */
+.modal-type-iframe {
+    padding: 0;
+
+    .modal-body {
+        padding: 0;
+    }
+
+    .modal-iframe {
+        display: block;
+        border: 0;
+        height: 100%;
+        width: 100%;
+        position: absolute;
+        top: 0;
+        left: 0;
+    }
+}
+
+/**
+ * Special
+ */
+.modal-image-manipulation {
+    --typo3-modal-sidebar-width-md: 250px;
+    --typo3-modal-sidebar-width-lg: 300px;
+
+    .modal-body {
+        padding: 0;
+
+        @include media-breakpoint-up('md') {
+            display: flex;
+            flex-direction: row;
+        }
+    }
+
+    .modal-panel-main {
+        @include background-checkered();
+        overflow: visible;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: var(--typo3-modal-padding);
+
+        // Required to make the CropperJs container responsive
+        // so we do not need to fiddle around using js resize
+        // event to adjust the image width to the current view port
+        width: 100%;
+
+        @include media-breakpoint-up('md') {
+            width: calc(100% - var(--typo3-modal-sidebar-width-md));
+        }
+
+        @include media-breakpoint-up('lg') {
+            width: calc(100% - var(--typo3-modal-sidebar-width-lg));
+        }
+
+        img {
+            max-width: 100%;
+            max-height: 100%;
+            height: auto;
+        }
+    }
+
+    .modal-panel-sidebar {
+        padding: var(--typo3-modal-padding);
+        flex-shrink: 0;
+        border-inline-start: 1px solid rgba(0, 0, 0, .25);
+        position: relative;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+        width: 100%;
+
+        @include media-breakpoint-up('md') {
+            width: var(--typo3-modal-sidebar-width-md);
+        }
+
+        @include media-breakpoint-up('lg') {
+            width: var(--typo3-modal-sidebar-width-lg);
+        }
+    }
+}
+
+.modal-multi-step-wizard {
+    .modal-body {
+        .carousel {
+            &.slide {
+                min-height: 21em;
+            }
+        }
+
+        .carousel-inner {
+            width: auto;
+            margin: -5px;
+            padding: 5px;
+        }
+
+        .carousel-item > *:last-child {
+            margin-bottom: 0 !important;
+        }
+    }
+}

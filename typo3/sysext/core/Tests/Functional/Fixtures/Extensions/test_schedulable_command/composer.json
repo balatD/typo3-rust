@@ -1,0 +1,23 @@
+{
+	"name": "typo3tests/test-schedulable-command",
+	"type": "typo3-cms-extension",
+	"description": "This extension contains Symfony Command DI fixtures.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "test_schedulable_command",
+			"Package": {
+				"providesPackages": []
+			}
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3Tests\\TestSchedulableCommand\\": "Classes/"
+		}
+	}
+}

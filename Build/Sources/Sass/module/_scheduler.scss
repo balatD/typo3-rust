@@ -1,0 +1,18 @@
+//
+// Scheduler module
+//
+.scheduler-sortable-handle {
+    cursor: move !important;
+}
+
+.scheduler-panel {
+    + .scheduler-panel {
+        margin-top: calc(var(--typo3-spacing) * 1.5);
+    }
+}
+
+@include media-breakpoint-up('xl') {
+    .scheduler-info-text {
+        width: 90%;
+    }
+}

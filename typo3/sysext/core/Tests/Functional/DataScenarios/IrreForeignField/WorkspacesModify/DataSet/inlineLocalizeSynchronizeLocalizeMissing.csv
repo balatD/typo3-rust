@@ -1,0 +1,87 @@
+"pages",,,,,,,,,,,,,,,,
+,"uid","pid","sorting","deleted","sys_language_uid","l10n_parent","l10n_source","t3ver_wsid","t3ver_state","t3ver_stage","t3ver_oid","title","tx_testirreforeignfield_hotels",,
+,1,0,256,0,0,0,0,0,0,0,0,"FunctionalTest",0,,
+,88,1,256,0,0,0,0,0,0,0,0,"DataHandlerTest",0,,
+,89,88,256,0,0,0,0,0,0,0,0,"Relations",1,,
+,90,88,512,0,0,0,0,0,0,0,0,"Target",0,,
+,91,88,256,0,1,89,89,1,1,0,0,"[Translate to Dansk:] Relations",0,,
+"tt_content",,,,,,,,,,,,,,,,
+,"uid","pid","sorting","deleted","sys_language_uid","l18n_parent","t3ver_wsid","t3ver_state","t3ver_stage","t3ver_oid","header","tx_testirreforeignfield_hotels",,,
+,297,89,256,0,0,0,0,0,0,0,"Regular Element #1",2,,,
+,298,89,512,0,0,0,0,0,0,0,"Regular Element #2",1,,,
+,299,89,384,0,1,297,1,1,0,0,"[Translate to Dansk:] Regular Element #1",2,,,
+"tx_testirreforeignfield_hotel",,,,,,,,,,,,,,,,
+,"uid","pid","sorting","deleted","sys_language_uid","l18n_parent","t3_origuid","t3ver_wsid","t3ver_state","t3ver_stage","t3ver_oid","title","parentid","parenttable","parentidentifier","offers"
+,2,89,1,0,0,0,0,0,0,0,0,"Hotel #0",89,"pages",,0
+,3,89,1,0,0,0,0,0,0,0,0,"Hotel #1",297,"tt_content","1nff.hotels",2
+,4,89,1026,0,0,0,0,0,0,0,0,"Hotel #2",297,"tt_content","1nff.hotels",1
+,5,89,1,0,0,0,0,0,0,0,0,"Hotel #1",298,"tt_content","1nff.hotels",1
+,7,89,2,0,1,4,4,1,1,0,0,"[Translate to Dansk:] Hotel #2",299,"tt_content","1nff.hotels",1
+,8,89,1,0,1,3,3,1,1,0,0,"[Translate to Dansk:] Hotel #1",299,"tt_content","1nff.hotels",2
+"tx_testirreforeignfield_offer",,,,,,,,,,,,,,,,
+,"uid","pid","sorting","deleted","sys_language_uid","l18n_parent","t3_origuid","t3ver_wsid","t3ver_state","t3ver_stage","t3ver_oid","title","parentid","parenttable","parentidentifier","prices"
+,5,89,1,0,0,0,0,0,0,0,0,"Offer #1.1",3,"tx_testirreforeignfield_hotel",,3
+,6,89,1538,0,0,0,0,0,0,0,0,"Offer #1.2",3,"tx_testirreforeignfield_hotel",,2
+,7,89,1,0,0,0,0,0,0,0,0,"Offer #2.1",4,"tx_testirreforeignfield_hotel",,1
+,8,89,1,0,0,0,0,0,0,0,0,"Offer #1.1",5,"tx_testirreforeignfield_hotel",,1
+,11,89,1,0,1,7,7,1,1,0,0,"[Translate to Dansk:] Offer #2.1",7,"tx_testirreforeignfield_hotel",,1
+,12,89,1,0,1,5,5,1,1,0,0,"[Translate to Dansk:] Offer #1.1",8,"tx_testirreforeignfield_hotel",,3
+,13,89,2,0,1,6,6,1,1,0,0,"[Translate to Dansk:] Offer #1.2",8,"tx_testirreforeignfield_hotel",,2
+"tx_testirreforeignfield_price",,,,,,,,,,,,,,,,
+,"uid","pid","sorting","deleted","sys_language_uid","l18n_parent","t3_origuid","t3ver_wsid","t3ver_state","t3ver_stage","t3ver_oid","title","parentid","parenttable","parentidentifier",
+,7,89,1,0,0,0,0,0,0,0,0,"Price #1.1.1",5,"tx_testirreforeignfield_offer",,
+,8,89,2562,0,0,0,0,0,0,0,0,"Price #1.1.2",5,"tx_testirreforeignfield_offer",,
+,9,89,4611,0,0,0,0,0,0,0,0,"Price #1.1.3",5,"tx_testirreforeignfield_offer",,
+,10,89,1,0,0,0,0,0,0,0,0,"Price #1.2.1",6,"tx_testirreforeignfield_offer",,
+,11,89,2562,0,0,0,0,0,0,0,0,"Price #1.2.2",6,"tx_testirreforeignfield_offer",,
+,12,89,1,0,0,0,0,0,0,0,0,"Price #2.1.1",7,"tx_testirreforeignfield_offer",,
+,13,89,1,0,0,0,0,0,0,0,0,"Price #1.1.1",8,"tx_testirreforeignfield_offer",,
+,19,89,1,0,1,12,12,1,1,0,0,"[Translate to Dansk:] Price #2.1.1",11,"tx_testirreforeignfield_offer",,
+,20,89,1,0,1,7,7,1,1,0,0,"[Translate to Dansk:] Price #1.1.1",12,"tx_testirreforeignfield_offer",,
+,21,89,514,0,1,8,8,1,1,0,0,"[Translate to Dansk:] Price #1.1.2",12,"tx_testirreforeignfield_offer",,
+,22,89,515,0,1,9,9,1,1,0,0,"[Translate to Dansk:] Price #1.1.3",12,"tx_testirreforeignfield_offer",,
+,23,89,1,0,1,10,10,1,1,0,0,"[Translate to Dansk:] Price #1.2.1",13,"tx_testirreforeignfield_offer",,
+,24,89,2,0,1,11,11,1,1,0,0,"[Translate to Dansk:] Price #1.2.2",13,"tx_testirreforeignfield_offer",,
+"sys_refindex"
+,"hash","tablename","recuid","field","hidden","starttime","endtime","t3ver_state","flexpointer","softref_key","softref_id","sorting","workspace","ref_table","ref_uid","ref_field","ref_hidden","ref_starttime","ref_endtime","ref_t3ver_state","ref_sorting","ref_string"
+,"f6c496743ae6ceac1e6ef37f59ac6ce4","pages",89,"tx_testirreforeignfield_hotels",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_hotel",2,,0,0,2147483647,0,0,
+,"6f85cfacfff942817392efe26ff1ade0","sys_workspace",1,"custom_stages",0,0,2147483647,0,,,,0,0,"sys_workspace_stage",1,,0,0,2147483647,0,0,
+,"96a6b7ec63daee0e0ce5d4908b6eda6f","sys_workspace_stage",1,"responsible_persons",0,0,2147483647,0,,,,0,0,"be_users",3,,0,0,2147483647,0,0,
+,"9a75607fd165efe8f436d7feb1ddb99a","tt_content",297,"tx_testirreforeignfield_hotels",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_hotel",3,,0,0,2147483647,0,0,
+,"4c64465dd909cfa96bd0c44d49a622e7","tt_content",297,"tx_testirreforeignfield_hotels",0,0,2147483647,0,,,,1,0,"tx_testirreforeignfield_hotel",4,,0,0,2147483647,0,0,
+,"7d6fbd99ec79acf961d9cc5d8fd4045a","tt_content",298,"tx_testirreforeignfield_hotels",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_hotel",5,,0,0,2147483647,0,0,
+,"6fef6909e8f62102ae677abfa03107cf","tx_testirreforeignfield_hotel",3,"offers",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_offer",5,,0,0,2147483647,0,0,
+,"ffb9e85b1aa9c4a79f8ab1dacdd79272","tx_testirreforeignfield_hotel",3,"offers",0,0,2147483647,0,,,,1,0,"tx_testirreforeignfield_offer",6,,0,0,2147483647,0,0,
+,"f4435baee14a296e0f9f9e7584d12cdc","tx_testirreforeignfield_hotel",4,"offers",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_offer",7,,0,0,2147483647,0,0,
+,"a35e1e3e1ec7fbb97925a8bcbe2e4da5","tx_testirreforeignfield_hotel",5,"offers",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_offer",8,,0,0,2147483647,0,0,
+,"807dff67144b63742051ca04c63e1e21","tx_testirreforeignfield_offer",5,"prices",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_price",7,,0,0,2147483647,0,0,
+,"047b010df406545869b08e32fbff771e","tx_testirreforeignfield_offer",5,"prices",0,0,2147483647,0,,,,1,0,"tx_testirreforeignfield_price",8,,0,0,2147483647,0,0,
+,"cd023990f84c912c5fa983b9650b5701","tx_testirreforeignfield_offer",5,"prices",0,0,2147483647,0,,,,2,0,"tx_testirreforeignfield_price",9,,0,0,2147483647,0,0,
+,"02f4fe88195ff6c918964a30ecb5292c","tx_testirreforeignfield_offer",6,"prices",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_price",10,,0,0,2147483647,0,0,
+,"9fcc5a8d98b0e590ed343caddb550d4e","tx_testirreforeignfield_offer",6,"prices",0,0,2147483647,0,,,,1,0,"tx_testirreforeignfield_price",11,,0,0,2147483647,0,0,
+,"8d807bac697427ba7fb0b2f0e1f12493","tx_testirreforeignfield_offer",7,"prices",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_price",12,,0,0,2147483647,0,0,
+,"15dfcd32a2cd2a07f68a7a87902bee5a","tx_testirreforeignfield_offer",8,"prices",0,0,2147483647,0,,,,0,0,"tx_testirreforeignfield_price",13,,0,0,2147483647,0,0,
+,"79e5bfab2b9a97a7621d1db143a461fc","pages",91,"l10n_parent",0,0,2147483647,1,,,,0,1,"pages",89,,0,0,2147483647,0,0,
+,"15cba1c39c6bc5246d3e32e7d40b1ac4","tx_testirreforeignfield_price",19,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",12,,0,0,2147483647,0,0,
+,"36461446946518bdcc92379e4f6faa77","tx_testirreforeignfield_offer",11,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_offer",7,,0,0,2147483647,0,0,
+,"d65102167de99ad9334d5e3c685db0ea","tx_testirreforeignfield_offer",11,"prices",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",19,,0,0,2147483647,1,0,
+,"e849c009429c0ca1f1908f661461fd3d","tx_testirreforeignfield_hotel",7,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_hotel",4,,0,0,2147483647,0,0,
+,"c0dbe101a6767c05cbe4cfb1c39b0df9","tx_testirreforeignfield_hotel",7,"offers",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_offer",11,,0,0,2147483647,1,0,
+,"88fc6298e6274975679bd43409a42684","tt_content",299,"l18n_parent",0,0,2147483647,1,,,,0,1,"tt_content",297,,0,0,2147483647,0,0,
+,"8659ab30216634863f5e8b2de2b8b752","tx_testirreforeignfield_price",20,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",7,,0,0,2147483647,0,0,
+,"9554095a72d8df9d0928a53201a0bfd0","tx_testirreforeignfield_price",21,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",8,,0,0,2147483647,0,0,
+,"dcb1fe39e559740ea50206ba8b369150","tx_testirreforeignfield_price",22,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",9,,0,0,2147483647,0,0,
+,"8eb8cc4991a1cbe980a9e9bf1b4d2c10","tx_testirreforeignfield_price",23,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",10,,0,0,2147483647,0,0,
+,"df204424380138fc77a4b5968be01efe","tx_testirreforeignfield_price",24,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",11,,0,0,2147483647,0,0,
+,"faf7c2e99c67b907fca92588fd18352c","tx_testirreforeignfield_offer",12,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_offer",5,,0,0,2147483647,0,0,
+,"2fadab0b41f0a1257a5caecee253de53","tx_testirreforeignfield_offer",12,"prices",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",20,,0,0,2147483647,1,0,
+,"45ceb8866d15530fd3c056e65a7e8408","tx_testirreforeignfield_offer",12,"prices",0,0,2147483647,1,,,,1,1,"tx_testirreforeignfield_price",21,,0,0,2147483647,1,0,
+,"10fc1035f296b8fe00923f7d11303777","tx_testirreforeignfield_offer",12,"prices",0,0,2147483647,1,,,,2,1,"tx_testirreforeignfield_price",22,,0,0,2147483647,1,0,
+,"9b7da43216ce08c8cd7329a6df733d3e","tx_testirreforeignfield_offer",13,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_offer",6,,0,0,2147483647,0,0,
+,"da59783256fe84886d34fa8b11ad9719","tx_testirreforeignfield_offer",13,"prices",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_price",23,,0,0,2147483647,1,0,
+,"2d36972c6552fe069bf346c1e0897592","tx_testirreforeignfield_offer",13,"prices",0,0,2147483647,1,,,,1,1,"tx_testirreforeignfield_price",24,,0,0,2147483647,1,0,
+,"7ebce5db245c0e81bb1dbd7e75cc1f84","tx_testirreforeignfield_hotel",8,"l18n_parent",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_hotel",3,,0,0,2147483647,0,0,
+,"6be375cd98e5a2137350ebe7a0d90fc2","tx_testirreforeignfield_hotel",8,"offers",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_offer",12,,0,0,2147483647,1,0,
+,"17a2e8371773e5d647daa25b1021eb75","tx_testirreforeignfield_hotel",8,"offers",0,0,2147483647,1,,,,1,1,"tx_testirreforeignfield_offer",13,,0,0,2147483647,1,0,
+,"0d50297f1f2d72de661bb37bc09258be","tt_content",299,"tx_testirreforeignfield_hotels",0,0,2147483647,1,,,,0,1,"tx_testirreforeignfield_hotel",8,,0,0,2147483647,1,0,
+,"ae6c1d5e08d4aaff1456278444e42201","tt_content",299,"tx_testirreforeignfield_hotels",0,0,2147483647,1,,,,1,1,"tx_testirreforeignfield_hotel",7,,0,0,2147483647,1,0,

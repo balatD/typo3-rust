@@ -1,0 +1,23 @@
+services:
+
+  package1.listener1:
+    class: stdClass
+    tags:
+      - { name: event.listener,
+          identifier: 'legacy-hook',
+          event: TYPO3\CMS\Core\Mail\Event\AfterMailerSentMessageEvent,
+          before: 'unavailable' }
+
+  package1.listener2:
+    class: stdClass
+    tags:
+      - { name: event.listener,
+          identifier: 'legacy-hook',
+          event: TYPO3\CMS\Core\Foo\Event\TestEvent }
+
+  Symfony\Component\Console\Command\Command:
+    tags:
+      - name: 'console.command'
+        command: 'test:cmd'
+        description: 'Dummy description including new as word'
+        schedulable: false

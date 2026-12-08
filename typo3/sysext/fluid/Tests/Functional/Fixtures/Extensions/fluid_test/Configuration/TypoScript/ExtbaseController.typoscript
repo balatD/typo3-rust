@@ -1,0 +1,6 @@
+page.10 = EXTBASEPLUGIN
+page.10 {
+    extensionName = FluidTest
+    pluginName = Pi
+    view < lib.viewConfig
+}

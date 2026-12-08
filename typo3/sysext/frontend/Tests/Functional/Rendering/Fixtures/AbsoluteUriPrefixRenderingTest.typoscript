@@ -1,0 +1,51 @@
+page = PAGE
+page {
+  includeCSS {
+    extensionCSS = {$extensionCSS}
+    externalCSS = {$externalCSS}
+  }
+
+  includeJS {
+    extensionJS = {$extensionJS}
+    externalJS = {$externalJS}
+  }
+  # added so we can also test the inclusion of these types in FE
+  includeCSSLibs {
+    extensionCSS = {$extensionCSS}
+  }
+  includeJSLibs {
+    extensionJS = {$extensionJS}
+  }
+  includeJSFooterlibs {
+    extensionJS = {$extensionJS}
+  }
+  10 = TEXT
+  10.value = Link to page
+  10.typolink.parameter = 10
+  20 = IMAGE
+  20 {
+    file = {$localImage}
+  }
+  30 = TEXT
+  30.value = Link to img_resource
+  30.typolink {
+    parameter.cObject = IMG_RESOURCE
+    parameter.cObject.file = {$falImage}
+  }
+  40 = FLUIDTEMPLATE
+  40.template = TEXT
+  40.template.value (
+    <f:asset.css identifier="assetExtensionCSS" href="{$assetExtensionCSS}" />
+    <f:asset.script identifier="assetExtensionJS" src="{$assetExtensionJS}" />
+    <f:asset.css identifier="assetLocalCSS" href="{$assetLocalCSS}" />
+    <f:asset.script identifier="assetLocalJS" src="{$assetLocalJS}" />
+  )
+}
+
+[traverse(request.getQueryParams(), 'useAbsoluteUrls') == '1']
+  config.forceAbsoluteUrls = 1
+[GLOBAL]
+
+[traverse(request.getQueryParams(), 'useAbsoluteUrls') == '2']
+  page.30.typolink.forceAbsoluteUrl = 1
+[GLOBAL]

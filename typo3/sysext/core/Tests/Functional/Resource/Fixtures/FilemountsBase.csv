@@ -1,0 +1,12 @@
+"sys_filemounts",,,,,
+,"uid","pid","deleted","hidden","identifier"
+,1,0,0,0,"1:/foo/bar/"
+,2,0,0,1,"1:/foo/bar/"
+,3,0,0,0,"1:/foo/bar/baz/"
+,4,0,0,0,"1:/foo/bar/foo/bar/"
+,5,0,0,0,"1:/foo/bar/foo/bar/foo/bar/"
+,6,0,0,0,"1:/foo/bar/test/test:test/test/"
+,7,0,1,0,"1:/foo/bar/baz/"
+,8,0,0,0,"2:/foo/bar/baz/"
+,9,0,0,0,"1:/baz/foo/bar/"
+,10,0,0,0,"1:/test/test:test/test/"

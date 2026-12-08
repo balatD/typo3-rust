@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the TYPO3 CMS project.
+ *
+ * It is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License, either version 2
+ * of the License, or any later version.
+ *
+ * For the full copyright and license information, please read the
+ * LICENSE.txt file that was distributed with this source code.
+ *
+ * The TYPO3 project - inspiring people to share!
+ */
+
+namespace TYPO3\CMS\Adminpanel\Tests\Unit\Fixtures;
+
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use TYPO3\CMS\Adminpanel\ModuleApi\ContentProviderInterface;
+use TYPO3\CMS\Adminpanel\ModuleApi\DataProviderInterface;
+use TYPO3\CMS\Adminpanel\ModuleApi\ModuleData;
+use TYPO3\CMS\Adminpanel\ModuleApi\ModuleInterface;
+use TYPO3\CMS\Adminpanel\ModuleApi\ModuleSettingsProviderInterface;
+use TYPO3\CMS\Adminpanel\ModuleApi\OnSubmitActorInterface;
+
+class SubModuleFixture implements ModuleInterface, ContentProviderInterface, ModuleSettingsProviderInterface, OnSubmitActorInterface, DataProviderInterface
+{
+    /**
+     * Identifier for this Sub-module,
+     * for example "preview" or "cache"
+     */
+    public function getIdentifier(): string
+    {
+        return 'example-submodule';
+    }
+
+    /**
+     * Sub-Module label
+     */
+    public function getLabel(): string
+    {
+        return 'Example SubModule';
+    }
+
+    /**
+     * Sub-Module content as rendered HTML
+     */
+    public function getContent(ModuleData $data): string
+    {
+        return 'content';
+    }
+
+    /**
+     * Settings as HTML form elements (without wrapping form tag or save button)
+     */
+    public function getSettings(): string
+    {
+        return 'settings';
+    }
+
+    /**
+     * Executed on saving / submit of the configuration form
+     * Can be used to react to changed settings
+     * (for example: clearing a specific cache)
+     */
+    public function onSubmit(array $configurationToSave, ServerRequestInterface $request): void {}
+
+    public function getDataToStore(ServerRequestInterface $request, ResponseInterface $response): ModuleData
+    {
+        return new ModuleData(['foo' => 'bar']);
+    }
+}

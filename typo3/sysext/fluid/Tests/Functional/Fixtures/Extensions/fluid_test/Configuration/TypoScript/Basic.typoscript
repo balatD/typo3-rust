@@ -1,0 +1,171 @@
+config {
+    no_cache = 1
+    debug = 0
+    admPanel = 0
+    disableAllHeaderCode = 1
+    absRefPrefix = /
+    contentObjectExceptionHandler = 0
+    intTarget = _blank
+}
+
+page = PAGE
+page.config.no_cache = 0
+page.config.contentObjectExceptionHandler = 0
+
+lib.viewConfig {
+    templateRootPaths {
+        1 = EXT:fluid_test/Resources/Private/Base/Templates/
+    }
+
+    partialRootPaths {
+        1 = EXT:fluid_test/Resources/Private/Base/Partials/
+    }
+
+    layoutRootPaths {
+        1 = EXT:fluid_test/Resources/Private/Base/Layouts/
+    }
+}
+
+[traverse(request.getQueryParams(), 'override') == 'onlyDefaultPaths' || traverse(request.getParsedBody(), 'override') == 'onlyDefaultPaths']
+  lib.viewConfig {
+      layoutRootPaths >
+      partialRootPaths >
+      templateRootPaths >
+  }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'overrideAll' || traverse(request.getParsedBody(), 'override') == 'overrideAll']
+    lib.viewConfig {
+        templateRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Templates/
+        }
+
+        partialRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Partials/
+        }
+
+        layoutRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Layouts/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'defaultReordered' || traverse(request.getParsedBody(), 'override') == 'defaultReordered']
+    # Default path is added explicitly to test if it can override others
+    lib.viewConfig {
+        templateRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Templates/
+            20 = EXT:fluid_test/Resources/Private/Templates/
+        }
+
+        partialRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Partials/
+            20 = EXT:fluid_test/Resources/Private/Partials/
+        }
+
+        layoutRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Layouts/
+            20 = EXT:fluid_test/Resources/Private/Layouts/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'templateOverride' || traverse(request.getParsedBody(), 'override') == 'templateOverride']
+    lib.viewConfig {
+        templateRootPaths {
+            15 = EXT:fluid_test/Resources/Private/TemplateOverride/Templates/
+            10 = EXT:fluid_test/Resources/Private/Override/Templates/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'templateOverrideManual' || traverse(request.getParsedBody(), 'override') == 'templateOverrideManual']
+    lib.viewConfig {
+        templateRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Templates/
+            bla = EXT:fluid_test/Resources/Private/TemplateOverride/Templates/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'templateOverrideReordered' || traverse(request.getParsedBody(), 'override') == 'templateOverrideReordered']
+    lib.viewConfig {
+        templateRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Templates/
+            # "Base" path is added twice to attempt "moving" them to the end of the list
+            20 = EXT:fluid_test/Resources/Private/Base/Templates/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'partialOverride' || traverse(request.getParsedBody(), 'override') == 'partialOverride']
+    lib.viewConfig {
+        partialRootPaths {
+            15 = EXT:fluid_test/Resources/Private/PartialOverride/Partials/
+            10 = EXT:fluid_test/Resources/Private/Override/Partials/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'partialOverrideManual' || traverse(request.getParsedBody(), 'override') == 'partialOverrideManual']
+    lib.viewConfig {
+        partialRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Partials/
+            bla = EXT:fluid_test/Resources/Private/PartialOverride/Partials/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'partialOverrideReordered' || traverse(request.getParsedBody(), 'override') == 'partialOverrideReordered']
+    lib.viewConfig {
+        partialRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Partials/
+            # "Base" path is added twice to attempt "moving" them to the end of the list
+            20 = EXT:fluid_test/Resources/Private/Base/Partials/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'layoutOverride' || traverse(request.getParsedBody(), 'override') == 'layoutOverride']
+    lib.viewConfig {
+        layoutRootPaths {
+            15 = EXT:fluid_test/Resources/Private/LayoutOverride/Layouts/
+            10 = EXT:fluid_test/Resources/Private/Override/Layouts/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'layoutOverrideManual' || traverse(request.getParsedBody(), 'override') == 'layoutOverrideManual']
+    lib.viewConfig {
+        layoutRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Layouts/
+            bla = EXT:fluid_test/Resources/Private/LayoutOverride/Layouts/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'override') == 'layoutOverrideReordered' || traverse(request.getParsedBody(), 'override') == 'layoutOverrideReordered']
+    lib.viewConfig {
+        layoutRootPaths {
+            10 = EXT:fluid_test/Resources/Private/Override/Layouts/
+            # "Base" path is added twice to attempt "moving" them to the end of the list
+            20 = EXT:fluid_test/Resources/Private/Base/Layouts/
+        }
+    }
+[end]
+
+[traverse(request.getQueryParams(), 'mode') == 'fluidTemplate' || traverse(request.getParsedBody(), 'mode') == 'fluidTemplate']
+    @import './FluidTemplateContentObject.typoscript'
+[end]
+
+[traverse(request.getQueryParams(), 'mode') == 'plugin' || traverse(request.getParsedBody(), 'mode') == 'plugin']
+    @import './ExtbasePlugin.typoscript'
+[end]
+
+[traverse(request.getQueryParams(), 'mode') == 'controller' || traverse(request.getParsedBody(), 'mode') == 'controller']
+    @import './ExtbaseController.typoscript'
+[end]
+
+[traverse(request.getQueryParams(), 'mode') == '2plugins' || traverse(request.getParsedBody(), 'mode') == '2plugins']
+    @import './ExtbaseTwoPlugins.typoscript'
+[end]

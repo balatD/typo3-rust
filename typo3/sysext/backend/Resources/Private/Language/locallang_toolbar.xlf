@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file source-language="en" datatype="plaintext" original="EXT:backend/Resources/Private/Language/locallang_toolbar.xlf" date="2024-06-17T15:00:00Z" product-name="lang">
+    <header/>
+    <body>
+      <trans-unit id="toolbarItems.clearCache">
+        <source>Clear cache</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.help">
+        <source>Help</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sidebarCollapse">
+        <source>Collapse sidebar</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sidebarExpand">
+        <source>Expand sidebar</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.search">
+        <source>Search</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.searchbarOpenClose">
+        <source>Open/Close searchbar</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.openSearchDialog">
+        <source>Open search dialog</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo">
+        <source>System Information</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.intro.text">
+        <source>This is a short system overview. For advanced information please head to: </source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.intro.link">
+        <source>Environment Module</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.allgood" xml:space="preserve">
+        <source>Your system is fully operational.
+Have a nice day.</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.applicationcontext">
+        <source>Application Context</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.installationMethod">
+        <source>Installation Method</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.installationMethod.classic">
+        <source>Classic mode</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.installationMethod.composer">
+        <source>Composer mode</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.database">
+        <source>Database</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.database.offline">
+        <source>Offline</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.debugger">
+        <source>Debugger</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.gitrevision">
+        <source>GIT Revision</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.operatingsystem">
+        <source>Operating System</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.phpversion">
+        <source>PHP Version</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.typo3-version">
+        <source>TYPO3 Version</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.sysinfo.webserver">
+        <source>Web Server</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.toolbarOpenClose">
+        <source>Open/Close toolbar</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.user.account.switchToUserMode.tooltip">
+        <source>Switch to User</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.user.account.switchToUserMode.account.prefix">
+        <source>SU</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.user.recentlySwitchedUsers">
+        <source>Recently switched to</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.user.recentlySwitchedUsers.su.tooltip">
+        <source>Switch to user %s</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.user.btn.exitSwitchUser">
+        <source>Exit switch user mode</source>
+      </trans-unit>
+      <trans-unit id="toolbarItems.user.btn.logout">
+        <source>Logout</source>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

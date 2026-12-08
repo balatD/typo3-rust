@@ -1,0 +1,18 @@
+<T3DataStructure>
+    <sheets>
+        <sDEF>
+            <ROOT>
+                <sheetTitle>aTitle</sheetTitle>
+                <type>array</type>
+                <el>
+                    <aFlexField>
+                        <label>aFlexFieldLabel</label>
+                        <config>
+                            <type>input</type>
+                        </config>
+                    </aFlexField>
+                </el>
+            </ROOT>
+        </sDEF>
+    </sheets>
+</T3DataStructure>

@@ -1,0 +1,69 @@
+@import "../../../node_modules/alwan/dist/css/alwan.min";
+
+//
+// The popover container ships with `transform: translate(0)`, which establishes a
+// stacking context while the container itself stays at `z-index: auto`. The
+// `z-index: 999999` of the popup inside is therefore scoped to that context, and
+// the whole picker ends up below every positioned backend element carrying a
+// z-index of its own - form tabs, the character counter, the date picker.
+//
+.alwan__popover-container {
+    position: relative;
+    z-index: var(--typo3-zindex-dropdown);
+}
+
+//
+// See https://github.com/sefianecho/alwan/blob/main/src/assets/scss/_theme.scss
+// for a list of upstream theme variables
+//
+.alwan {
+    --bg: var(--typo3-component-bg);
+    --fg: var(--typo3-component-color);
+    --outer-bc: var(--typo3-component-border-color);
+    --bc: var(--typo3-component-border-color);
+    --btn-bg-hover: var(--typo3-component-hover-bg);
+    --thumb-bg: var(--typo3-state-default-bg);
+    --thumb-bg-hover: var(--typo3-state-default-hover-bg);
+    --label-color: var(--typo3-component-color);
+    --input-bg: var(--typo3-input-bg);
+    --input-bg-hover: var(--typo3-input-hover-bg);
+    --input-bc-hover: var(--typo3-input-hover-border-color);
+    --swatches-bg: var(--typo3-component-bg);
+}
+
+//
+// Upstream exposes swatch labels only as a tooltip, render them next to the color.
+// See https://github.com/sefianecho/alwan/issues/25
+//
+.alwan__swatches {
+    display: block;
+    max-height: 200px;
+}
+
+.alwan__swatch {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    margin: 0 0 4px;
+    padding-inline-start: 30px;
+    color: var(--fg);
+    text-align: start;
+    background: none;
+
+    // Keep the transparency pattern behind the color only, not behind the label
+    &:before {
+        width: 22px;
+        background: linear-gradient(var(--color), var(--color)), var(--alwan-pattern);
+    }
+
+    &:after {
+        content: attr(title);
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    &:hover:not(:disabled) {
+        transform: none;
+    }
+}

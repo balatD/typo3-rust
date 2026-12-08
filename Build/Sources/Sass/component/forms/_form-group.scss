@@ -1,0 +1,37 @@
+//
+// Form group
+//
+.form-group {
+    margin-bottom: var(--typo3-spacing);
+
+    > *:first-child {
+        margin-top: 0;
+    }
+
+    > *:last-child {
+        margin-bottom: 0;
+    }
+}
+
+.form-group-dashed {
+    & + & {
+        padding-top: var(--typo3-spacing);
+        border-top: var(--typo3-component-border-width) dashed var(--typo3-component-border-color);
+    }
+}
+
+//
+// Form Multi Group
+//
+// Markup:
+// <div class="form-multigroup">
+//     <div class="form-multigroup-item"></div>
+//     <div class="form-multigroup-item"></div>
+// </div>
+//
+.form-multigroup-wrap {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--typo3-spacing);
+}

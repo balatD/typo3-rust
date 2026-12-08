@@ -1,0 +1,217 @@
+parameters:
+	ignoreErrors:
+		-
+			rawMessage: 'Property TYPO3\CMS\Core\Authentication\AbstractUserAuthentication::$writeAttemptLog (bool) on left side of ?? is not nullable.'
+			identifier: nullCoalesce.property
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Authentication/AbstractAuthenticationService.php
+
+		-
+			rawMessage: Left side of && is always true.
+			identifier: booleanAnd.leftAlwaysTrue
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Authentication/AbstractUserAuthentication.php
+
+		-
+			rawMessage: Negated boolean expression is always true.
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Authentication/AbstractUserAuthentication.php
+
+		-
+			rawMessage: 'Unsafe usage of new static().'
+			identifier: new.static
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Collection/AbstractRecordCollection.php
+
+		-
+			rawMessage: 'Call to an undefined method Psr\Container\ContainerInterface::set().'
+			identifier: method.notFound
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Command/ConsumeMessagesCommand.php
+
+		-
+			rawMessage: Negated boolean expression is always true.
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Configuration/ExtensionConfiguration.php
+
+		-
+			rawMessage: 'Call to an undefined method Psr\Container\ContainerInterface::set().'
+			identifier: method.notFound
+			count: 2
+			path: ../../typo3/sysext/core/Classes/Core/BootService.php
+
+		-
+			rawMessage: 'Call to function is_array() with array will always evaluate to true.'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: ../../typo3/sysext/core/Classes/DataHandling/DataHandler.php
+
+		-
+			rawMessage: Negated boolean expression is always true.
+			identifier: booleanNot.alwaysTrue
+			count: 1
+			path: ../../typo3/sysext/core/Classes/DataHandling/DataHandler.php
+
+		-
+			rawMessage: Class TYPO3\CMS\Core\Database\Schema\SchemaDiff extends @final class Doctrine\DBAL\Schema\SchemaDiff.
+			identifier: class.extendsFinalByPhpDoc
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Database/Schema/SchemaDiff.php
+
+		-
+			rawMessage: Class TYPO3\CMS\Core\Database\Schema\TableDiff extends @final class Doctrine\DBAL\Schema\TableDiff.
+			identifier: class.extendsFinalByPhpDoc
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Database/Schema/TableDiff.php
+
+		-
+			rawMessage: 'Call to an undefined method TYPO3\CMS\Core\Package\PackageInterface::getServiceProvider().'
+			identifier: method.notFound
+			count: 1
+			path: ../../typo3/sysext/core/Classes/DependencyInjection/ServiceProviderRegistry.php
+
+		-
+			rawMessage: 'Parameter #2 $package of method TYPO3\CMS\Core\DependencyInjection\ServiceProviderRegistry::create() expects TYPO3\CMS\Core\Package\Package|null, TYPO3\CMS\Core\Package\PackageInterface given.'
+			identifier: argument.type
+			count: 1
+			path: ../../typo3/sysext/core/Classes/DependencyInjection/ServiceProviderRegistry.php
+
+		-
+			rawMessage: Cannot assign offset 'address' to string.
+			identifier: offsetAssign.dimType
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Mail/Rfc822AddressesParser.php
+
+		-
+			rawMessage: Offset 'address' does not exist on string.
+			identifier: offsetAccess.notFound
+			count: 3
+			path: ../../typo3/sysext/core/Classes/Mail/Rfc822AddressesParser.php
+
+		-
+			rawMessage: Offset 'group' does not exist on string.
+			identifier: offsetAccess.notFound
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Mail/Rfc822AddressesParser.php
+
+		-
+			rawMessage: 'Offset 1 does not exist on array{}.'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Mail/Rfc822AddressesParser.php
+
+		-
+			rawMessage: 'Parameter &$mailbox by-ref type of method TYPO3\CMS\Core\Mail\Rfc822AddressesParser::validateMailbox() expects string, stdClass given.'
+			identifier: parameterByRef.type
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Mail/Rfc822AddressesParser.php
+
+		-
+			rawMessage: Variable $comments on left side of ?? always exists and is not nullable.
+			identifier: nullCoalesce.variable
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Mail/Rfc822AddressesParser.php
+
+		-
+			rawMessage: Offset string does not exist on null.
+			identifier: offsetAccess.notFound
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Package/PackageManager.php
+
+		-
+			rawMessage: 'Parameter #1 $file of method TYPO3\CMS\Core\Resource\OnlineMedia\Helpers\OnlineMediaHelperInterface::getOnlineMediaId() expects TYPO3\CMS\Core\Resource\File, TYPO3\CMS\Core\Resource\FileInterface given.'
+			identifier: argument.type
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Resource/Rendering/VimeoRenderer.php
+
+		-
+			rawMessage: 'Parameter #1 $file of method TYPO3\CMS\Core\Resource\OnlineMedia\Helpers\OnlineMediaHelperInterface::getOnlineMediaId() expects TYPO3\CMS\Core\Resource\File, TYPO3\CMS\Core\Resource\FileInterface given.'
+			identifier: argument.type
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Resource/Rendering/YouTubeRenderer.php
+
+		-
+			rawMessage: 'Property TYPO3\CMS\Core\Schema\Struct\FlexSectionContainer::$description is never read, only written.'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Schema/Struct/FlexSectionContainer.php
+
+		-
+			rawMessage: 'Property TYPO3\CMS\Core\Schema\Struct\FlexSectionContainer::$sheetIdentifier is never read, only written.'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Schema/Struct/FlexSectionContainer.php
+
+		-
+			rawMessage: 'Property TYPO3\CMS\Core\Schema\Struct\FlexSectionContainer::$title is never read, only written.'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Schema/Struct/FlexSectionContainer.php
+
+		-
+			rawMessage: 'Property TYPO3\CMS\Core\Schema\Struct\FlexSheet::$description is never read, only written.'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Schema/Struct/FlexSheet.php
+
+		-
+			rawMessage: 'Property TYPO3\CMS\Core\Schema\Struct\FlexSheet::$sheetIdentifier is never read, only written.'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Schema/Struct/FlexSheet.php
+
+		-
+			rawMessage: 'Property TYPO3\CMS\Core\Schema\Struct\FlexSheet::$title is never read, only written.'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Schema/Struct/FlexSheet.php
+
+		-
+			rawMessage: 'Parameter #1 $node of method TYPO3\CMS\Core\Tree\TableConfiguration\ArrayTreeRenderer::renderNode() expects TYPO3\CMS\Backend\Tree\TreeRepresentationNode, TYPO3\CMS\Backend\Tree\TreeNode given.'
+			identifier: argument.type
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Tree/TableConfiguration/ArrayTreeRenderer.php
+
+		-
+			rawMessage: PHPDoc tag @var with type TYPO3\CMS\Core\Authentication\AbstractAuthenticationService|null is not subtype of native type object.
+			identifier: varTag.nativeType
+			count: 1
+			path: ../../typo3/sysext/core/Classes/Utility/GeneralUtility.php
+
+		-
+			rawMessage: 'Call to an undefined method TYPO3\CMS\Extbase\Persistence\Generic\Qom\JoinConditionInterface::getProperty1Name().'
+			identifier: method.notFound
+			count: 1
+			path: ../../typo3/sysext/extbase/Classes/Persistence/Generic/Mapper/DataMapper.php
+
+		-
+			rawMessage: 'Property TYPO3\CMS\Extbase\Persistence\ObjectStorage::$warning is never read, only written.'
+			identifier: property.onlyWritten
+			count: 1
+			path: ../../typo3/sysext/extbase/Classes/Persistence/ObjectStorage.php
+
+		-
+			rawMessage: 'Parameter #1 $criteria of method TYPO3\CMS\Extbase\Persistence\Repository<TYPO3Tests\BlogExample\Domain\Model\Post>::findBy() expects array<non-empty-string, mixed>, array{''author''} given.'
+			identifier: argument.type
+			count: 1
+			path: ../../typo3/sysext/extbase/Tests/Functional/Persistence/RepositoryTest.php
+
+		-
+			rawMessage: 'Parameter #2 $imageFile of method TYPO3\CMS\Frontend\ContentObject\ContentObjectRenderer::imageLinkWrap() expects string|TYPO3\CMS\Core\Resource\File|TYPO3\CMS\Core\Resource\FileReference, TYPO3\CMS\Core\Resource\FileInterface given.'
+			identifier: argument.type
+			count: 1
+			path: ../../typo3/sysext/fluid_styled_content/Classes/ViewHelpers/Link/ClickEnlargeViewHelper.php
+
+		-
+			rawMessage: 'Call to an undefined method TYPO3\CMS\Form\Domain\Model\FormElements\FormElementInterface::setOptions().'
+			identifier: method.notFound
+			count: 1
+			path: ../../typo3/sysext/form/Classes/Domain/Model/FormElements/AbstractSection.php
+
+		-
+			rawMessage: 'Method TYPO3\CMS\Form\Domain\Model\FormElements\AbstractSection::getElementsRecursively() should return array<TYPO3\CMS\Form\Domain\Model\FormElements\FormElementInterface> but returns array<TYPO3\CMS\Form\Domain\Model\Renderable\RenderableInterface>.'
+			identifier: return.type
+			count: 1
+			path: ../../typo3/sysext/form/Classes/Domain/Model/FormElements/AbstractSection.php

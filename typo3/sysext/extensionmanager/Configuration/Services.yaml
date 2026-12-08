@@ -1,0 +1,89 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  TYPO3\CMS\Extensionmanager\:
+    resource: '../Classes/*'
+    # Tasks require EXT:scheduler, reports require
+    # EXT:reports to be installed, ignore for now.
+    exclude: '../Classes/{Task,Report}'
+
+  TYPO3\CMS\Extensionmanager\Domain\ExtensionCatalogueInterface:
+    alias: TYPO3\CMS\Extensionmanager\Domain\FallbackExtensionCatalogue
+
+  TYPO3\CMS\Extensionmanager\Domain\PackageResolverInterface:
+    alias: TYPO3\CMS\Extensionmanager\Domain\FallbackPackageResolver
+
+  cache.extensionmanager_ter_api:
+    class: TYPO3\CMS\Core\Cache\Frontend\FrontendInterface
+    factory: ['@TYPO3\CMS\Core\Cache\CacheManager', 'getCache']
+    arguments: ['extensionmanager_ter_api']
+
+  TYPO3\CMS\Extensionmanager\Remote\TerApiClient:
+    arguments:
+      $cache: '@cache.extensionmanager_ter_api'
+
+  TYPO3\CMS\Extensionmanager\Remote\FairPackageClient:
+    arguments:
+      $cache: '@cache.extensionmanager_ter_api'
+
+  TYPO3\CMS\Extensionmanager\Domain\FallbackExtensionCatalogue:
+    arguments:
+      $remoteCatalogue: '@TYPO3\CMS\Extensionmanager\Domain\TerExtensionCatalogue'
+      $localCatalogue: '@TYPO3\CMS\Extensionmanager\Domain\Repository\ExtensionRepository'
+
+  TYPO3\CMS\Extensionmanager\Domain\FallbackPackageResolver:
+    arguments:
+      $remoteResolver: '@TYPO3\CMS\Extensionmanager\Domain\FairPackageResolver'
+      $localResolver: '@TYPO3\CMS\Extensionmanager\Domain\Repository\ExtensionRepository'
+
+  TYPO3\CMS\Extensionmanager\Command\ActivateExtensionCommand:
+    tags:
+      - name: 'console.command'
+        command: 'extension:activate'
+        description: 'Activates an extension by key'
+        hidden: '%env(TYPO3:isComposerMode)%'
+        schedulable: false
+      - name: 'console.command'
+        command: 'extensionmanager:extension:install'
+        alias: true
+        schedulable: false
+      - name: 'console.command'
+        command: 'extension:install'
+        alias: true
+        schedulable: false
+
+  TYPO3\CMS\Extensionmanager\Command\DeactivateExtensionCommand:
+    tags:
+      - name: 'console.command'
+        description: 'Deactivates an extension by key'
+        hidden: '%env(TYPO3:isComposerMode)%'
+        command: 'extension:deactivate'
+        schedulable: false
+      - name: 'console.command'
+        command: 'extensionmanager:extension:uninstall'
+        alias: true
+        schedulable: false
+      - name: 'console.command'
+        command: 'extension:uninstall'
+        alias: true
+        schedulable: false
+
+  TYPO3\CMS\Extensionmanager\Report\ExtensionComposerStatus:
+    public: true
+    tags:
+      - name: reports.status
+
+  TYPO3\CMS\Extensionmanager\Report\ExtensionStatus:
+    tags:
+      - name: reports.status
+
+  extension.remote.ter:
+    class: 'TYPO3\CMS\Extensionmanager\Remote\TerExtensionRemote'
+    arguments:
+      $identifier: 'ter'
+    tags:
+      - name: 'extension.remote'
+        default: true

@@ -1,0 +1,6 @@
+imports:
+    - { resource: Secondfile.yaml }
+
+options:
+    - option1
+    - option2

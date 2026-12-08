@@ -1,0 +1,46 @@
+{
+    "compilerOptions": {
+        "target": "es2023",
+        "lib": [
+            "es2023",
+            "dom",
+            "esnext.collection"
+        ],
+        "module": "es2022",
+        "moduleResolution": "bundler",
+        "allowSyntheticDefaultImports": true,
+        "incremental": true,
+        "tsBuildInfoFile": "./.cache/tsconfig.tsbuildinfo",
+        "sourceMap": false,
+        "removeComments": false,
+        "strict": true,
+        "noUncheckedSideEffectImports": false,
+        "experimentalDecorators": true,
+        "useDefineForClassFields": false,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "noUnusedLocals": true,
+        "verbatimModuleSyntax": true,
+        "skipLibCheck": true,
+        "pretty": true,
+        "paths": {
+            "@typo3/*": ["./Sources/TypeScript/*"],
+            "~labels/*": ["./types/labels/*"],
+            "*": ["./types/*"]
+        },
+        "rootDir": "./Sources/TypeScript",
+        "outDir": "./JavaScript/",
+        "types": [
+            "TYPO3",
+            "bootstrap-src",
+            "ckeditor5-bundle"
+        ],
+        "typeRoots": [
+            "./node_modules/@types",
+            "./types"
+        ]
+    },
+    "include": [
+        "Sources/TypeScript/**/*.ts"
+    ]
+}

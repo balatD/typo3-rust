@@ -1,0 +1,58 @@
+{
+	"name": "typo3/cms-indexed-search",
+	"type": "typo3-cms-framework",
+	"description": "TYPO3 CMS Indexed Search - Provides indexing functionality for TYPO3 pages and records as well as files including PDF, Word, HTML and plain text.",
+	"homepage": "https://typo3.community/",
+	"funding": [
+		{
+			"type": "membership",
+			"url": "https://typo3.org/membership"
+		}
+	],
+	"license": [
+		"GPL-2.0-or-later"
+	],
+	"authors": [
+		{
+			"name": "TYPO3 Core Team",
+			"email": "typo3cms@typo3.org",
+			"role": "Developer"
+		}
+	],
+	"support": {
+		"issues": "https://forge.typo3.org/issues/",
+		"forum": "https://talk.typo3.org/",
+		"source": "https://github.com/TYPO3/typo3/",
+		"docs": "https://docs.typo3.org/c/typo3/cms-indexed-search/main/en-us/",
+		"rss": "https://news.typo3.com/rss/",
+		"chat": "https://typo3.community/meet/slack/",
+		"security": "https://typo3.org/security/"
+	},
+	"config": {
+		"sort-packages": true
+	},
+	"require": {
+		"typo3/cms-core": "14.3.13"
+	},
+	"conflict": {
+		"typo3/cms": "*"
+	},
+	"suggest": {
+		"ext-exif": "Used to extract exif metadata 'COMMENT' and 'ImageDescription' of uploaded images",
+		"typo3/cms-reports": "For the status report about the MySQL fulltext minimum word length",
+		"typo3/cms-scheduler": "For garbage collection of search statistics"
+	},
+	"extra": {
+		"branch-alias": {
+			"dev-main": "14.3.x-dev"
+		},
+		"typo3/cms": {
+			"extension-key": "indexed_search"
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3\\CMS\\IndexedSearch\\": "Classes/"
+		}
+	}
+}

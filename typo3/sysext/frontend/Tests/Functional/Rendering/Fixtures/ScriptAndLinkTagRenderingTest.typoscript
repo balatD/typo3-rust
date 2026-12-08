@@ -1,0 +1,88 @@
+page = PAGE
+page {
+  includeCSS {
+    forceOnTopCSS = {$forceOnTopCSS}
+    forceOnTopCSS.forceOnTop = 1
+
+    alternateCSS = {$alternateCSS}
+    alternateCSS.alternate = yes
+    alternateCSS.media = print
+    alternateCSS.title = Dummy
+    alternateCSS.crossorigin = anonymous
+    alternateCSS.integrity = auto
+
+    dataCSS = {$dataCSS}
+    dataCSS.somethingCustom = someValue
+    dataCSS.data-attribute = value
+
+    absoluteUrlCSS = {$absoluteUrlCSS}
+
+    relativeUriCSS = {$relativeUriCSS}
+  }
+
+  includeCSSLibs {
+    forceOnTopCSS = {$forceOnTopCSSLib}
+    forceOnTopCSS.forceOnTop = 1
+
+    alternateCSS = {$alternateCSSLib}
+    alternateCSS.alternate = yes
+    alternateCSS.media = print
+    alternateCSS.title = Dummy
+    alternateCSS.crossorigin = example.com
+    alternateCSS.integrity = 4711
+
+    dataCSS = {$dataCSSLib}
+    dataCSS.somethingCustom = someValue
+    dataCSS.data-attribute = value
+  }
+
+  includeJS {
+    forceOnTopJS = {$forceOnTopJS}
+    forceOnTopJS.forceOnTop = 1
+
+    alternateJS = {$alternateJS}
+    alternateJS.type = text/plain
+    alternateJS.crossorigin = anonymous
+    alternateJS.integrity = auto
+    alternateJS.defer = 1
+    alternateJS.nomodule = 1
+
+    dataJS = {$dataJS}
+    # NOTE: Unlike includeJSLibs|includeJSFooterlibs, "somethingCustom" will NOT be emitted here.
+    dataJS.somethingCustom = someValue
+    # NOTE: This notation differs from the includeJSLibs | includeJSFooterlibs.
+    dataJS.data.data-attribute = value
+  }
+
+  includeJSLibs {
+    forceOnTopJS = {$forceOnTopJSLib}
+    forceOnTopJS.forceOnTop = 1
+
+    alternateJS = {$alternateJSLib}
+    alternateJS.type = text/plain
+    alternateJS.crossorigin = example.com
+    alternateJS.integrity = 4711
+    alternateJS.defer = 1
+    alternateJS.nomodule = 1
+
+    dataJS = {$dataJSLib}
+    dataJS.somethingCustom = someValue
+    dataJS.data-attribute = value
+  }
+
+  includeJSFooterlibs {
+    forceOnTopJS = {$forceOnTopJSLibFooter}
+    forceOnTopJS.forceOnTop = 1
+
+    alternateJS = {$alternateJSLibFooter}
+    alternateJS.type = text/plain
+    alternateJS.crossorigin = example.com
+    alternateJS.integrity = 4711
+    alternateJS.defer = 1
+    alternateJS.nomodule = 1
+
+    dataJS = {$dataJSLibFooter}
+    dataJS.somethingCustom = someValue
+    dataJS.data-attribute = value
+  }
+}

@@ -1,0 +1,28 @@
+pages,,,,,,,
+,uid,pid,sys_language_uid,l10n_parent,title,slug,
+,1,0,0,0,ParentChildTranslation,"/",
+,2,0,1,1,ElternKindÜbersetzung,"/",
+,3,0,5,1,ParentEnfantTraduction,"/",
+tx_parentchildtranslation_domain_model_child,,,,,,,
+,uid,pid,sys_language_uid,l10n_parent,title,,
+,1,1,0,0,Child 1 EN,,
+,2,1,0,0,Child 2 EN,,
+,3,1,1,1,Kind 1 DE,,
+,4,1,1,2,Kind 2 DE,,
+,5,1,0,0,Child 3 EN,,
+,6,1,1,5,Kind 3 DE,,
+,10,1,5,1,Enfant 1 FR,,
+#disabled on purpose ,11,1,5,2,Enfant 2 FR,,
+,12,1,5,5,Enfant 3 FR,,
+tx_parentchildtranslation_domain_model_main,,,,,,,
+,uid,pid,sys_language_uid,l10n_parent,title,child,squeeze
+,1,1,-1,0,Parent 1,1,1
+,2,1,-1,0,Parent 2,2,1
+tx_parentchildtranslation_domain_model_squeeze,,,,,,,
+,uid,pid,sys_language_uid,l10n_parent,title,parent,child
+,1,1,-1,0,Squeeze 1,1,1
+,2,1,-1,0,Squeeze 2,2,5
+tt_content,,,,,,,
+,uid,pid,sys_language_uid,l18n_parent,header,CType
+,1,1,0,0,Parent Child Translation,text
+,2,1,1,1,Eltern Kind Übersetzung,text

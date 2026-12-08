@@ -1,0 +1,209 @@
+//
+// Global Variables
+// ================
+
+//
+// Icons
+//
+@import "../../../node_modules/@typo3/icons/dist/scss/icons-variables-actions.scss";
+
+//
+// TYPO3
+// =====
+//
+$neutral-base: #000;
+$neutral-shades: (0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 15, 16, 18, 20, 22, 25, 28, 30, 35, 40, 45, 50, 55, 60, 65, 70, 72, 74, 75, 76, 78, 80, 82, 84, 85, 86, 88, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100);
+$state-colors: (
+    'primary': #205eb5,
+    'secondary': #737373,
+    'info': #abdced,
+    'success': #2a9960,
+    'warning': #e0a810,
+    'danger': #d64545,
+    'notice': #737373,
+);
+$state-shades: (1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 96, 97, 98, 99);
+$base-colors: (
+    'red': #d64545,
+    'orange': #f28522,
+    'yellow': #e0a810,
+    'lime': #7cb518,
+    'green': #2a9960,
+    'teal': #2aa89c,
+    'blue': #3085d6,
+    'indigo': #5563c4,
+    'purple': #7c5ac4,
+    'magenta': #d4458c,
+);
+$base-shades: (1, 2, 3, 4, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 96, 97, 98, 99);
+$base-variants: (
+    'primary',
+    'secondary',
+    'info',
+    'success',
+    'warning',
+    'danger',
+    'notice',
+    'default',
+);
+
+//
+// Bootstrap
+// =========
+//
+
+// gray-color-variables
+$white: #fff;
+$gray-100: rgb(245, 245, 245);
+$gray-200: rgb(238, 238, 238);
+$gray-300: rgb(215, 215, 215);
+$gray-400: rgb(204, 204, 204);
+$gray-500: rgb(187, 187, 187);
+$gray-600: rgb(115, 115, 115);
+$gray-700: rgb(90, 90, 90);
+$gray-800: rgb(51, 51, 51);
+$gray-900: rgb(30, 30, 30);
+$black: #000;
+
+// color-variables
+$blue: map-get($base-colors, 'blue');
+$purple: map-get($base-colors, 'purple');
+$pink: map-get($base-colors, 'magenta');
+$red: map-get($base-colors, 'red');
+$orange: map-get($base-colors, 'orange');
+$yellow: map-get($base-colors, 'yellow');
+$green: map-get($base-colors, 'green');
+$teal: map-get($base-colors, 'teal');
+
+// theme-color-variables
+$primary: $blue;
+$secondary: $gray-600;
+$success: $green;
+$info: $teal;
+$warning: $yellow;
+$danger: $red;
+$light: $gray-100;
+$default: $gray-200;
+$notice: $gray-800;
+$dark: $gray-900;
+$min-contrast-ratio: 3;
+
+// theme-colors-map
+$theme-colors: (
+    "primary": $primary,
+    "secondary": $secondary,
+    "success": $success,
+    "info": $info,
+    "warning": $warning,
+    "danger": $danger,
+    "light": $light,
+    "default": $light,
+    "notice": $notice,
+    "dark": $dark
+);
+
+// Options
+$enable-shadows: true;
+
+// Body
+$body-bg: #fff;
+$body-color: $black;
+
+// Links
+$link-color: #212424;
+$link-decoration: none;
+$link-hover-decoration: underline;
+
+// Typography
+$font-family-sans-serif: Verdana, Arial, Helvetica, sans-serif;
+$font-family-monospace: SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+$font-size-root: 1rem;
+$font-size-base: .75rem;
+$font-size-large: 1rem;
+$font-size-small: .6875rem;
+$h1-font-size: 1.5rem;
+$h2-font-size: 1.25rem;
+$h3-font-size: 1rem;
+$h4-font-size: .875rem;
+$h5-font-size: .75rem;
+
+// Spacings
+$headings-margin-bottom: calc(var(--typo3-spacing) / 2);
+$paragraph-margin-bottom: var(--typo3-spacing);
+
+// Components
+$padding-base-vertical: .375rem;
+$padding-base-horizontal: .375rem;
+$padding-large-vertical: .75rem;
+$padding-large-horizontal: .75rem;
+$padding-small-vertical: .25rem;
+$padding-small-horizontal: .25rem;
+$padding-xs-vertical: .125rem;
+$padding-xs-horizontal: .25rem;
+$line-height-large: 1.3333333;
+$line-height-small: 1.5;
+$border-radius: .125rem;
+$border-radius-sm: $border-radius;
+$border-radius-lg: $border-radius;
+
+// Type
+$hr-border: #7a7a7a;
+$hr-opacity: 1;
+
+// Popover
+$popover-box-shadow: var(--typo3-component-box-shadow-flyout);
+
+// Utilities
+$utilities: (
+    "float": (
+        property: float,
+        class: float,
+        values: (
+            start: var(--typo3-position-start),
+            end: var(--typo3-position-end),
+            none: none,
+        )
+    ),
+    "text-align": (
+        responsive: true,
+        property: text-align,
+        class: text,
+        values: (
+            start: start,
+            end: end,
+            center: center,
+        )
+    ),
+    // disable bootstrap utilities
+    "color": (),
+    "opacity": (),
+    "text-color": (),
+    "text-opacity": (),
+    "overflow": (),
+    "overflow-x": (),
+    "overflow-y": (),
+    "object-fit": (),
+    "order": (),
+    "border-opacity": (),
+    "column-gap": (),
+    "align": (),
+    "shadow": (),
+    "focus-ring": (),
+    "position": (),
+    "top": (),
+    "start": (),
+    "end": (),
+    "bottom": (),
+    "translate-middle": (),
+    "rounded": (),
+    "rounded-top": (),
+    "rounded-start": (),
+    "rounded-end": (),
+    "rounded-bottom": (),
+    "link-opacity": (),
+    "link-offset": (),
+    "link-underline-opacity": (),
+    "user-select": (),
+    "pointer-events": (),
+    "z-index": (),
+);

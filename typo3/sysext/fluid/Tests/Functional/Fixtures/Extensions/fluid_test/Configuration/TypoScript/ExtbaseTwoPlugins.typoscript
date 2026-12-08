@@ -1,0 +1,12 @@
+page.10 = EXTBASEPLUGIN
+page.10 {
+    extensionName = FluidTest
+    pluginName = Pi
+    view < lib.viewConfig
+}
+
+page.20 < page.10
+page.20.view.templateRootPaths >
+page.20.view.templateRootPaths.1 = EXT:fluid_test/Resources/Private/Override/Templates/
+
+

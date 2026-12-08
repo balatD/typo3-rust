@@ -1,0 +1,522 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * This file is part of the TYPO3 CMS project.
+ *
+ * It is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU General Public License, either version 2
+ * of the License, or any later version.
+ *
+ * For the full copyright and license information, please read the
+ * LICENSE.txt file that was distributed with this source code.
+ *
+ * The TYPO3 project - inspiring people to share!
+ */
+
+namespace TYPO3\CMS\Backend\Tests\Functional\Controller;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Backend\Controller\EditDocumentController;
+use TYPO3\CMS\Backend\Routing\Route;
+use TYPO3\CMS\Backend\Tests\Functional\Controller\Fixtures\RejectNewRecordsHook;
+use TYPO3\CMS\Backend\Utility\BackendUtility;
+use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
+use TYPO3\CMS\Core\Http\NormalizedParams;
+use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
+use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
+
+final class EditDocumentControllerTest extends FunctionalTestCase
+{
+    private EditDocumentController $subject;
+
+    private NormalizedParams $normalizedParams;
+
+    /**
+     * Sets up this test case.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/pages.csv');
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/tt_content.csv');
+        $this->importCSVDataSet(__DIR__ . '/../Fixtures/be_users.csv');
+        $backendUser = $this->setUpBackendUser(1);
+        $GLOBALS['LANG'] = $this->get(LanguageServiceFactory::class)->createFromUserPreferences($backendUser);
+
+        $this->subject = $this->get(EditDocumentController::class);
+        $this->normalizedParams = new NormalizedParams([], [], '', '');
+    }
+
+    #[Test]
+    public function processedDataTakesOverDefaultValues(): void
+    {
+        $request = (new ServerRequest('https://www.example.com/', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE);
+        $defaultValues = [
+            'colPos' => 123,
+            'CType' => 'bullets',
+        ];
+
+        $queryParams = $this->getQueryParamsWithDefaults($defaultValues);
+        $parsedBody = $this->getParsedBody();
+
+        $request = $request
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($queryParams)
+            ->withParsedBody($parsedBody);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+        $response = $this->subject->mainAction($request);
+
+        $newRecord = BackendUtility::getRecord('tt_content', 2);
+        self::assertEquals(
+            [$defaultValues['colPos'], $defaultValues['CType']],
+            [$newRecord['colPos'], $newRecord['CType']]
+        );
+        // Redirect to GET is applied after processing
+        self::assertEquals(302, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function processedDataDoesNotOverridePostWithDefaultValues(): void
+    {
+        $request = (new ServerRequest('https://www.example.com/', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE);
+        $defaultValues = [
+            'colPos' => 123,
+            'CType' => 'bullets',
+        ];
+
+        $queryParams = $this->getQueryParamsWithDefaults($defaultValues);
+        $parsedBody = $this->getParsedBody(['colPos' => 0, 'CType' => 'text']);
+        $request = $request
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($queryParams)
+            ->withParsedBody($parsedBody);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+        $response = $this->subject->mainAction($request);
+
+        $newRecord = BackendUtility::getRecord('tt_content', 2);
+        self::assertEquals(
+            [0, 'text'],
+            [$newRecord['colPos'], $newRecord['CType']],
+        );
+        // Redirect to GET is applied after processing
+        self::assertEquals(302, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function redirectAfterPersistingNewRecordDropsDefaultValues(): void
+    {
+        $request = (new ServerRequest('https://www.example.com/', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($this->getQueryParamsWithDefaults(['CType' => 'bullets']))
+            ->withParsedBody($this->getParsedBody());
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+        $response = $this->subject->mainAction($request);
+
+        self::assertEquals(302, $response->getStatusCode());
+        parse_str((string)parse_url($response->getHeaderLine('Location'), PHP_URL_QUERY), $redirectQueryParams);
+        self::assertSame(['tt_content' => ['2' => 'edit']], $redirectQueryParams['edit']);
+        self::assertArrayNotHasKey('defVals', $redirectQueryParams);
+    }
+
+    #[Test]
+    public function redirectAfterRejectedNewRecordKeepsDefaultValues(): void
+    {
+        $GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass']['rejectNewRecords'] = RejectNewRecordsHook::class;
+        $request = (new ServerRequest('https://www.example.com/', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($this->getQueryParamsWithDefaults(['CType' => 'bullets']))
+            ->withParsedBody($this->getParsedBody());
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+        $response = $this->subject->mainAction($request);
+
+        self::assertNull(BackendUtility::getRecord('tt_content', 2));
+        self::assertEquals(302, $response->getStatusCode());
+        parse_str((string)parse_url($response->getHeaderLine('Location'), PHP_URL_QUERY), $redirectQueryParams);
+        self::assertSame(['tt_content' => ['-1' => 'new']], $redirectQueryParams['edit']);
+        self::assertSame(['tt_content' => ['CType' => 'bullets']], $redirectQueryParams['defVals'] ?? null);
+    }
+
+    #[Test]
+    public function redirectAfterSaveAndNewKeepsDefaultValues(): void
+    {
+        $parsedBody = $this->getParsedBody();
+        unset($parsedBody['_savedok']);
+        $parsedBody['_savedoknew'] = '1';
+        $request = (new ServerRequest('https://www.example.com/', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($this->getQueryParamsWithDefaults(['CType' => 'bullets']))
+            ->withParsedBody($parsedBody);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+        $response = $this->subject->mainAction($request);
+
+        self::assertNotNull(BackendUtility::getRecord('tt_content', 2));
+        self::assertEquals(302, $response->getStatusCode());
+        parse_str((string)parse_url($response->getHeaderLine('Location'), PHP_URL_QUERY), $redirectQueryParams);
+        self::assertSame(['tt_content' => ['-2' => 'new']], $redirectQueryParams['edit']);
+        self::assertSame(['tt_content' => ['CType' => 'bullets']], $redirectQueryParams['defVals'] ?? null);
+    }
+
+    #[Test]
+    public function savedokaddrecordRedirectsToWizardAddWithTheRealPersistedUid(): void
+    {
+        $request = (new ServerRequest('https://www.example.com/', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE);
+
+        $queryParams = [
+            'edit' => [
+                'tt_content' => [
+                    -1 => 'new',
+                ],
+            ],
+        ];
+        $parsedBody = [
+            'data' => [
+                'tt_content' => [
+                    'NEW123456' => [
+                        'sys_language_uid' => 0,
+                        'header' => 'Test header',
+                        'pid' => -1,
+                    ],
+                ],
+            ],
+            '_savedokaddrecord' => '1',
+            'addRecordAfterSave' => [
+                'originalUid' => 'NEW123456',
+                'ownerTable' => 'tt_content',
+                'ownerField' => 'some_group_field',
+                'table' => 'sys_category',
+                'pid' => '1',
+                'setValue' => 'append',
+                'flexFormPath' => '',
+            ],
+        ];
+
+        $request = $request
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($queryParams)
+            ->withParsedBody($parsedBody);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $response = $this->subject->mainAction($request);
+
+        self::assertEquals(302, $response->getStatusCode());
+
+        $newRecord = BackendUtility::getRecord('tt_content', 2);
+        self::assertSame('Test header', $newRecord['header']);
+
+        $location = $response->getHeaderLine('Location');
+        self::assertStringContainsString('wizard/add', $location);
+        self::assertStringContainsString('uid%5D=' . $newRecord['uid'], $location);
+        self::assertStringContainsString('table%5D=tt_content', $location);
+        self::assertStringContainsString('field%5D=some_group_field', $location);
+        self::assertStringNotContainsString('NEW123456', $location);
+
+        // Once the wizard is done, it must redirect back to the document that was
+        // being edited (built server-side from the now-persisted editconf), not to
+        // whatever URL a client happened to submit. See add-record.ts, which
+        // deliberately no longer sends its own returnUrl for this exact reason.
+        $decodedLocation = rawurldecode(rawurldecode($location));
+        self::assertStringContainsString('typo3/record/edit', $decodedLocation);
+        self::assertStringContainsString('edit[tt_content][' . $newRecord['uid'] . ']=edit', $decodedLocation);
+    }
+
+    #[Test]
+    public function savedokaddrecordKeepsQueryParametersOfTheCurrentDocumentInTheReturnUrl(): void
+    {
+        $request = (new ServerRequest('https://www.example.com/', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE);
+
+        // This is how Wizard/AddController opens a new record: "returnEditConf" tells it
+        // to link the record back into the field of the document that started the wizard,
+        // once this document is closed. It must survive a nested "+" click, otherwise the
+        // outer wizard never links anything.
+        $queryParams = [
+            'edit' => [
+                'tt_content' => [
+                    -1 => 'new',
+                ],
+            ],
+            'returnEditConf' => 1,
+            'columnsOnly' => [
+                'tt_content' => ['header'],
+            ],
+        ];
+        $parsedBody = [
+            'data' => [
+                'tt_content' => [
+                    'NEW123456' => [
+                        'sys_language_uid' => 0,
+                        'header' => 'Test header',
+                        'pid' => -1,
+                    ],
+                ],
+            ],
+            '_savedok' => '1',
+            '_savedokaddrecord' => '1',
+            'addRecordAfterSave' => [
+                'originalUid' => 'NEW123456',
+                'ownerTable' => 'tt_content',
+                'ownerField' => 'some_group_field',
+                'table' => 'sys_category',
+                'pid' => '1',
+                'setValue' => 'append',
+                'flexFormPath' => '',
+            ],
+        ];
+
+        $request = $request
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($queryParams)
+            ->withParsedBody($parsedBody);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $response = $this->subject->mainAction($request);
+
+        self::assertEquals(302, $response->getStatusCode());
+
+        $decodedLocation = rawurldecode(rawurldecode($response->getHeaderLine('Location')));
+        self::assertStringContainsString('returnEditConf=1', $decodedLocation);
+        self::assertStringContainsString('columnsOnly[tt_content][0]=header', $decodedLocation);
+    }
+
+    #[Test]
+    public function documentTitleIsEscapedOnce(): void
+    {
+        $this->getConnectionPool()->getConnectionForTable('tt_content')
+            ->update('tt_content', ['header' => 'Sample text & media'], ['uid' => 1]);
+
+        $request = (new ServerRequest('https://www.example.com/typo3/record/edit', 'GET'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams(['edit' => ['tt_content' => [1 => 'edit']]]);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $html = (string)$this->subject->mainAction($request)->getBody();
+
+        self::assertStringContainsString('<title>Sample text &amp; media · ', $html);
+        self::assertStringContainsString('display-name="Sample text &amp; media · ', $html);
+    }
+
+    #[Test]
+    public function docHeaderDoesNotContainReloadButton(): void
+    {
+        $request = (new ServerRequest('https://www.example.com/typo3/record/edit', 'GET'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams(['edit' => ['tt_content' => [1 => 'edit']]]);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $html = (string)$this->subject->mainAction($request)->getBody();
+
+        self::assertStringContainsString('name="_savedok"', $html);
+        self::assertStringNotContainsString('title="Reload"', $html);
+    }
+
+    #[Test]
+    public function recordIdentityOfRecordWithTypeFromRelatedRecordIsRendered(): void
+    {
+        $this->getConnectionPool()->getConnectionForTable('sys_file')
+            ->insert('sys_file', ['uid' => 1, 'pid' => 0, 'storage' => 0, 'type' => 2, 'identifier' => '/image.png', 'name' => 'image.png']);
+        $this->getConnectionPool()->getConnectionForTable('sys_file_reference')
+            ->insert('sys_file_reference', ['uid' => 1, 'pid' => 1, 'uid_local' => 1, 'uid_foreign' => 1, 'tablenames' => 'tt_content', 'fieldname' => 'image']);
+
+        $request = (new ServerRequest('https://www.example.com/typo3/record/edit', 'GET'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams(['edit' => ['sys_file_reference' => [1 => 'edit']]]);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $html = (string)$this->subject->mainAction($request)->getBody();
+
+        self::assertMatchesRegularExpression('#<span class="recordidentity-type">.*File Reference</span>#s', $html);
+    }
+
+    public static function changingColumnOfContentElementReloadsFormDataProvider(): \Generator
+    {
+        yield 'page without content type restrictions' => [1, false];
+        yield 'page with a column restricting content types' => [10, true];
+    }
+
+    #[DataProvider('changingColumnOfContentElementReloadsFormDataProvider')]
+    #[Test]
+    public function changingColumnOfContentElementReloadsFormIfColumnsRestrictContentTypes(int $uid, bool $expectReload): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/Fixtures/content_type_restrictions.csv');
+        $request = (new ServerRequest('https://www.example.com/typo3/record/edit', 'GET'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams(['edit' => ['tt_content' => [$uid => 'edit']]]);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $html = (string)$this->subject->mainAction($request)->getBody();
+
+        $onChangeNames = $this->getOnChangeNamesOfField($html, 'data[tt_content][' . $uid . '][colPos]');
+        self::assertContains('typo3-backend-form-update-value', $onChangeNames);
+        self::assertSame($expectReload, in_array('typo3-backend-form-reload', $onChangeNames, true));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function getOnChangeNamesOfField(string $html, string $fieldName): array
+    {
+        $selectPattern = '/<select\b[^>]*\bname="' . preg_quote($fieldName, '/') . '"[^>]*>/';
+        self::assertMatchesRegularExpression($selectPattern, $html);
+        preg_match($selectPattern, $html, $selectTag);
+        preg_match('/\bid="([^"]+)"/', $selectTag[0], $selectId);
+        $onChangeNames = [];
+        preg_match_all('#<script\b[^>]*>/\* (.*?) \*/</script>#s', $html, $payloads);
+        foreach ($payloads[1] as $payload) {
+            foreach (json_decode($payload, true, flags: JSON_THROW_ON_ERROR) as $instruction) {
+                foreach ($instruction['payload']['items'] ?? [] as $item) {
+                    if (($item['args'][0] ?? null) === '#' . $selectId[1]) {
+                        $onChangeNames = [...$onChangeNames, ...array_column($item['args'][1]['onChange'] ?? [], 'name')];
+                    }
+                }
+            }
+        }
+        return $onChangeNames;
+    }
+
+    public static function parametersOfTheBodyDataProvider(): \Generator
+    {
+        yield 'columnsOnly' => ['columnsOnly', ['pages' => ['title']], []];
+        yield 'defVals' => ['defVals', ['pages' => ['title' => 'Default']], []];
+        yield 'overrideVals' => ['overrideVals', ['pages' => ['nav_title' => 'Override']], []];
+        yield 'returnEditConf' => ['returnEditConf', '1', []];
+        yield 'columnsOnly of the body before the query' => ['columnsOnly', ['pages' => ['title']], ['columnsOnly' => ['pages' => ['nav_title']]]];
+        yield 'defVals of the body before the query' => ['defVals', ['pages' => ['title' => 'Default']], ['defVals' => ['pages' => ['title' => 'Query']]]];
+        yield 'overrideVals of the body before the query' => ['overrideVals', ['pages' => ['nav_title' => 'Override']], ['overrideVals' => ['pages' => ['nav_title' => 'Query']]]];
+        yield 'returnEditConf of the body before the query' => ['returnEditConf', '1', ['returnEditConf' => '0']];
+    }
+
+    #[DataProvider('parametersOfTheBodyDataProvider')]
+    #[Test]
+    public function redirectAfterAPostKeepsAParameterOfTheBody(string $parameter, array|string $value, array $queryParams): void
+    {
+        $query = $this->getQueryOfTheRedirectAfterAPost($queryParams, ['edit' => ['pages' => [1 => 'edit']], $parameter => $value]);
+
+        self::assertSame($value, $query[$parameter] ?? null);
+    }
+
+    #[Test]
+    public function redirectAfterAPostKeepsNoOtherParameterOfTheBody(): void
+    {
+        $query = $this->getQueryOfTheRedirectAfterAPost([], ['edit' => ['pages' => [1 => 'edit']], 'noView' => '1', 'unknown' => 'value']);
+
+        self::assertSame(['pages' => [1 => 'edit']], $query['edit'] ?? null);
+        self::assertArrayNotHasKey('noView', $query);
+        self::assertArrayNotHasKey('unknown', $query);
+    }
+
+    private function getQueryOfTheRedirectAfterAPost(array $queryParams, array $parsedBody): array
+    {
+        $request = (new ServerRequest('https://www.example.com/typo3/record/edit', 'POST'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams($queryParams)
+            ->withParsedBody($parsedBody);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $response = $this->subject->mainAction($request);
+
+        self::assertSame(302, $response->getStatusCode());
+        parse_str((string)parse_url($response->getHeaderLine('Location'), PHP_URL_QUERY), $query);
+        return $query;
+    }
+
+    #[DataProvider('invalidEditParametersDoNotRenderAnEditFormDataProvider')]
+    #[Test]
+    public function invalidEditParametersDoNotRenderAnEditForm(mixed $editParameter): void
+    {
+        $request = (new ServerRequest('https://www.example.com/', 'GET'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams(['edit' => $editParameter]);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $response = $this->subject->mainAction($request);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Edit form could not be loaded', (string)$response->getBody());
+    }
+
+    public static function invalidEditParametersDoNotRenderAnEditFormDataProvider(): \Generator
+    {
+        yield 'edit is not an array' => ['fail'];
+        yield 'table name is an integer' => [[0 => [1 => 'edit']]];
+        yield 'command is not an array' => [[0 => 'edit']];
+    }
+
+    #[Test]
+    public function invalidEditParametersDoNotRenderAnEditFormWithColumnsOnlyGiven(): void
+    {
+        $request = (new ServerRequest('https://www.example.com/', 'GET'))
+            ->withAttribute('applicationType', SystemEnvironmentBuilder::REQUESTTYPE_BE)
+            ->withAttribute('normalizedParams', $this->normalizedParams)
+            ->withAttribute('route', new Route('path', ['packageName' => 'typo3/cms-backend']))
+            ->withQueryParams([
+                'edit' => 'fail',
+                'columnsOnly' => ['tt_content' => ['header']],
+            ]);
+        $GLOBALS['TYPO3_REQUEST'] = $request;
+
+        $response = $this->subject->mainAction($request);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('Edit form could not be loaded', (string)$response->getBody());
+    }
+
+    private function getParsedBody(array $additionalData = []): array
+    {
+        return [
+            'data' => [
+                'tt_content' => [
+                    'NEW123456' => array_replace_recursive([
+                        'sys_language_uid' => 0,
+                        'header' => 'Test header',
+                        'pid' => -1,
+                    ], $additionalData),
+                ],
+            ],
+            '_savedok' => '1',
+        ];
+    }
+
+    private function getQueryParamsWithDefaults(array $defaultValues): array
+    {
+        return [
+            'edit' => [
+                'tt_content' => [
+                    -1 => 'new',
+                ],
+            ],
+            'defVals' => [
+                'tt_content' => $defaultValues,
+            ],
+        ];
+    }
+}

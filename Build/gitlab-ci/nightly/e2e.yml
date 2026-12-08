@@ -1,0 +1,16 @@
+e2e playwright composer sqlite 8.6:
+  stage: acceptance
+  tags:
+    - metal2
+  needs: []
+  only:
+    - schedules
+  artifacts:
+    when: on_failure
+    paths:
+      - typo3temp/var/tests/playwright-composer/var/log
+      - typo3temp/var/tests/playwright-reports
+      - typo3temp/var/tests/playwright-results
+  parallel: 3
+  script:
+    - Build/Scripts/runTests.sh -s e2e -p 8.6 -d sqlite -c $CI_NODE_INDEX/$CI_NODE_TOTAL

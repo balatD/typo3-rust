@@ -1,0 +1,12 @@
+this.is.invalid <
+@import './Imports/validImportA.typoscript'
+@import './invalidImport.typoscript'
+@import './Imports/validImportB*.typoscript'
+@import './invalidFullDirImport/'
+[frontend.user.isLoggedIn]
+  @import './Imports/validImportC.typoscript'
+  @import './invalidImport.typoscript'
+  @import './Imports/validImportD*.typoscript'
+  this.is.invalid <
+[global]
+this.is.invalid <

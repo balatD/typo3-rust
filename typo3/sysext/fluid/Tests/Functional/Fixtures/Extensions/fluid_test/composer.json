@@ -1,0 +1,23 @@
+{
+	"name": "typo3tests/fixture-fluid-test",
+	"type": "typo3-cms-extension",
+	"description": "Some Fluid rendering tests",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13"
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3Tests\\FluidTest\\": "Classes"
+		}
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "fluid_test",
+			"Package": {
+				"providesPackages": []
+			}
+		}
+	}
+}
