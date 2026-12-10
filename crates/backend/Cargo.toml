@@ -1,0 +1,32 @@
+[package]
+name = "typo3-backend"
+description = "Backend application of TYPO3: middlewares, routing, the login screen and the backend shell (module menu, toolbar, page tree, context menu, module frames), ported from typo3/cms-backend and typo3/cms-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.3"
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+typo3-authentication = { path = "../authentication" }
+typo3-backend-utility = { path = "../backend-utility" }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-fluid = { path = "../fluid" }
+typo3-fluid-typo3 = { path = "../fluid-typo3" }
+typo3-frontend = { path = "../frontend" }
+typo3-localization = { path = "../localization" }
+typo3-page = { path = "../page" }
+typo3-page-renderer = { path = "../page-renderer" }
+typo3-php = { path = "../php" }
+typo3-routing = { path = "../routing" }
+typo3-site = { path = "../site" }
+typo3-typoscript = { path = "../typoscript" }
+
+[dev-dependencies]
+regex = "1"
+tempfile = "3"

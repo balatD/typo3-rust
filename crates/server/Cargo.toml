@@ -1,0 +1,24 @@
+[package]
+name = "typo3-server"
+description = "HTTP server running the Rust port of TYPO3 (frontend and backend) on an instance snapshot"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "typo3-rust"
+path = "src/main.rs"
+
+[dependencies]
+axum = "0.8"
+indexmap = "2"
+md-5 = "0.10"
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "fs", "signal"] }
+typo3-backend = { path = "../backend" }
+typo3-database = { path = "../database" }
+typo3-frontend = { path = "../frontend" }
+typo3-routing = { path = "../routing" }
+
+[dev-dependencies]
+tempfile = "3"

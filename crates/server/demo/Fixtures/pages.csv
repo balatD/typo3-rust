@@ -1,0 +1,96 @@
+"pages"
+,"uid","pid","sorting","title","nav_title","slug","doktype","is_siteroot","hidden","nav_hide","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody","backend_layout","backend_layout_next_level","TSconfig"
+,1,0,256,"Home","","/",1,1,0,0,0,0,1,1,31,27,0,"","",""
+,2,1,256,"About us","","/about-us",1,0,0,0,0,0,1,1,31,27,0,"","",""
+,3,1,512,"Products","Our products","/products",1,0,0,0,0,0,1,1,31,27,0,"1","1",""
+,4,3,256,"Product A","","/products/product-a",1,0,0,0,0,0,1,1,31,27,0,"","",""
+,5,3,512,"Product B","","/products/product-b",1,0,0,0,0,0,1,1,31,27,0,"","",""
+,9,5,256,"Product B details","","/products/product-b/details",1,0,0,0,0,0,1,1,31,27,0,"","",""
+,6,1,768,"Contact","","/contact",1,0,0,0,0,0,1,1,31,19,0,"","",""
+,7,1,1024,"Hidden page","","/hidden-page",1,0,1,0,0,0,1,1,31,27,0,"","",""
+,12,1,1152,"Not in menu","","/not-in-menu",1,0,0,1,0,0,1,1,31,27,0,"","",""
+,8,1,1280,"Storage","","/storage",254,0,0,0,0,0,1,1,31,27,0,"","","mod.web_list.itemsLimitPerTable = 3
+mod.web_list.itemsLimitSingleTable = 5"
+,13,0,512,"Intranet","","/intranet",1,0,0,0,0,0,1,0,31,0,0,"","",""
+,14,13,256,"Team","","/intranet/team",1,0,0,0,0,0,1,0,31,0,0,"","",""
+,10,0,256,"Startseite","","/",1,1,0,0,1,1,1,1,31,27,0,"","",""
+,11,1,256,"Über uns","","/ueber-uns",1,0,0,0,1,2,1,1,31,27,0,"","",""
+,15,1,512,"Produkte","Unsere Produkte","/produkte",1,0,0,0,1,3,1,1,31,27,0,"","",""
+,16,1,1280,"Speicher","","/speicher",254,0,0,0,1,8,1,1,31,27,0,"","",""
+"tt_content"
+,"uid","pid","sorting","CType","header","header_layout","subheader","bodytext","bullets_type","colPos","sys_language_uid","l18n_parent","l10n_source","hidden","starttime","endtime","tstamp","crdate"
+,1,1,256,"text","Welcome",0,"","<p>This is the demo instance of the <strong>TYPO3 Rust port</strong>.</p>",0,0,0,0,0,0,0,0,1733400000,1733400000
+,2,1,512,"textmedia","A second element",0,"With a subheader","<p>More text.</p>",0,0,0,0,0,0,0,0,1733400000,1733400000
+,5,1,768,"header","What the port renders",2,"","",0,0,0,0,0,0,0,0,1733400000,1733400000
+,6,1,1024,"bullets","Ported subsystems",0,"","TypoScript and conditions
+Sites and routing
+Fluid
+The backend: page tree, Page and List module",0,0,0,0,0,0,0,0,1733400000,1733400000
+,7,1,1280,"text","Hidden element",0,"","<p>Only visible in the backend.</p>",0,0,0,0,0,1,0,0,1733400000,1733400000
+,8,1,1536,"text","Scheduled element",0,"","<p>Published in the future.</p>",0,0,0,0,0,0,4102444800,0,1733400000,1733400000
+,4,1,256,"text","Willkommen",0,"","<p>Das ist die Demo-Instanz der <strong>TYPO3 Rust-Portierung</strong>.</p>",0,0,1,1,1,0,0,0,1733400000,1733400000
+,9,1,512,"textmedia","Ein zweites Element",0,"","<p>Mehr Text.</p>",0,0,1,2,2,0,0,0,1733400000,1733400000
+,3,2,256,"text","About us",0,"","<p>We port TYPO3 to Rust.</p>",0,0,0,0,0,0,0,0,1733400000,1733400000
+,10,2,256,"text","Über uns",0,"","<p>Wir portieren TYPO3 nach Rust.</p>",0,0,1,3,3,0,0,0,1733400000,1733400000
+,11,3,256,"text","Our products",0,"","<p>Two products and their details.</p>",0,0,0,0,0,0,0,0,1733400000,1733400000
+,12,3,512,"bullets","Product list",0,"","Product A|The first product
+Product B|The second product",2,0,0,0,0,0,0,0,1733400000,1733400000
+,13,3,256,"text","Sidebar",0,"","<p>Contact us for prices.</p>",0,1,0,0,0,0,0,0,1733400000,1733400000
+,14,3,256,"header","Footer of the products page",0,"","",0,2,0,0,0,0,0,0,1733400000,1733400000
+,15,4,256,"text","Product A",0,"","<p>The first product.</p>",0,0,0,0,0,0,0,0,1733400000,1733400000
+,16,5,256,"text","Product B",0,"","<p>The second product.</p>",0,0,0,0,0,0,0,0,1733400000,1733400000
+,17,6,256,"html","Contact form",0,"","<p>Write to <a href=""mailto:info@example.com"">info@example.com</a>.</p>",0,0,0,0,0,0,0,0,1733400000,1733400000
+"sys_category"
+,"uid","pid","sorting","title","description","parent","sys_language_uid","l10n_parent"
+,1,8,256,"News","",0,0,0
+,2,8,512,"Products","",0,0,0
+,3,8,768,"Events","",0,0,0
+,4,8,1024,"Jobs","",0,0,0
+,5,8,1280,"Press","",0,0,0
+,6,8,1536,"Neuigkeiten","",0,1,1
+,7,8,1792,"Partners","",0,0,0
+,8,8,2048,"Projects","",0,0,0
+,9,8,2304,"Services","",0,0,0
+,10,8,2560,"Support","",0,0,0
+,11,8,2816,"Training","",0,0,0
+,12,8,3072,"Webinars","",0,0,0
+,13,8,3328,"Workshops","",0,0,0
+"backend_layout"
+,"uid","pid","sorting","title","description","config"
+,1,8,256,"Two columns with footer","Main content and sidebar, footer below","backend_layout {
+  colCount = 2
+  rowCount = 2
+  rows {
+    1 {
+      columns {
+        1 {
+          name = Main content
+          colPos = 0
+          identifier = main
+        }
+        2 {
+          name = Sidebar
+          colPos = 1
+          identifier = sidebar
+        }
+      }
+    }
+    2 {
+      columns {
+        1 {
+          name = Footer
+          colPos = 2
+          colspan = 2
+          identifier = footer
+        }
+      }
+    }
+  }
+}"
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","non_exclude_fields","explicit_allowdeny","allowed_languages"
+,1,0,"Editors","web_layout,records,page_preview,media_management,user_setup,about","pages,tt_content,sys_category,backend_layout","pages,tt_content,sys_category","1,254","1","pages:title,pages:hidden,pages:nav_hide,tt_content:hidden,tt_content:starttime,tt_content:endtime,sys_category:hidden","tt_content:CType:text,tt_content:CType:textmedia,tt_content:CType:header,tt_content:CType:bullets","0,1"
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted"
+,1,0,"admin","","1","","Admin","admin@example.com","default",3,0
+,2,0,"editor","","0","1","Editor","editor@example.com","default",3,0

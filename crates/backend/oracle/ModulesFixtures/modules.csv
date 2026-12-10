@@ -1,0 +1,176 @@
+"pages"
+,"uid","pid","sorting","title","nav_title","slug","doktype","is_siteroot","hidden","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody","backend_layout","backend_layout_next_level","shortcut","shortcut_mode","content_from_pid","TSconfig","starttime","endtime"
+,1,0,256,"Home","","/",1,1,0,0,0,1,1,31,27,0,"","",0,0,0,"",0,0
+,2,1,256,"Two columns","","/two-columns",1,0,0,0,0,1,1,31,27,0,1,"pagets__tsLayout",0,0,0,"",0,0
+,14,2,256,"Inherited layout","","/two-columns/inherited",1,0,0,0,0,1,1,31,27,0,"","",0,0,0,"",0,0
+,3,1,512,"TSconfig layout","","/tsconfig-layout",1,0,0,0,0,1,1,31,27,0,"pagets__tsLayout","",0,0,0,"mod.web_layout.BackendLayouts {
+  tsLayout {
+    title = TSconfig layout
+    config {
+      backend_layout {
+        colCount = 3
+        rowCount = 1
+        rows {
+          1 {
+            columns {
+              1 {
+                name = Sidebar
+                colPos = 1
+              }
+              2 {
+                name = LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:colPos.I.1
+                colPos = 0
+                identifier = main
+              }
+              3 {
+                name = Aside
+                colPos = 2
+                disallowedContentTypes = html
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+mod.SHARED.colPos_list = 0,2",0,0
+,4,1,768,"Translated","","/translated",1,0,0,0,0,1,1,31,27,0,"","",0,0,0,"",0,0
+,5,1,1024,"Hidden content","","/hidden-content",1,0,0,0,0,1,1,31,27,0,"","",0,0,0,"",0,0
+,6,1,1280,"Storage","","/storage",254,0,0,0,0,1,1,31,27,0,"","",0,0,0,"mod.web_list.itemsLimitPerTable = 5
+mod.web_list.itemsLimitSingleTable = 10",0,0
+,18,6,256,"Sub storage","","/storage/sub",254,0,0,0,0,1,1,31,27,0,"","",0,0,0,"",0,0
+,7,1,1536,"Shortcut","","/shortcut",4,0,0,0,0,1,1,31,27,0,"","",2,0,0,"",0,0
+,8,1,1792,"Fluid preview","","/fluid-preview",1,0,0,0,0,1,1,31,27,0,"","",0,0,0,"mod.web_layout.tt_content.preview.text = fileadmin/preview/Text.fluid.html",0,0
+,9,1,2048,"Read only","","/read-only",1,0,0,0,0,1,1,31,1,0,"","",0,0,0,"",0,0
+,12,1,2304,"Content from Home","","/content-from-home",1,0,0,0,0,1,1,31,27,0,"","",0,0,1,"",0,0
+,13,1,2560,"Scheduled page","Later","/scheduled",1,0,1,0,0,1,1,31,27,0,"","",0,0,0,"",4102444800,0
+,17,0,256,"Startseite","","/",1,1,0,1,1,1,1,31,27,0,"","",0,0,0,"",0,0
+,15,1,768,"Übersetzt","","/uebersetzt",1,0,0,1,4,1,1,31,27,0,"","",0,0,0,"",0,0
+,16,1,768,"Traduit","","/traduit",1,0,0,2,4,1,1,31,27,0,"","",0,0,0,"",0,0
+,19,1,1280,"Speicher","","/speicher",254,0,0,1,6,1,1,31,27,0,"","",0,0,0,"",0,0
+"tt_content"
+,"uid","pid","sorting","CType","header","header_layout","subheader","bodytext","bullets_type","colPos","sys_language_uid","l18n_parent","l10n_source","hidden","starttime","endtime","fe_group","date","records","pages","space_before_class","rowDescription","tstamp","crdate"
+,1,1,256,"text","Welcome",0,"","<p>Hello <strong>world</strong> &amp; friends.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,2,1,512,"textmedia","Text & media",0,"A subheader","<p>More text.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,3,1,768,"header","Just a header",2,"","",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,4,1,1024,"bullets","Unordered list",0,"","One
+Two
+Three",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,5,1,1280,"bullets","Ordered list",0,"","First
+Second",1,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,6,1,1536,"bullets","Definition list",0,"","Term|Definition
+Other|Thing <b>bold</b>",2,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,7,1,1792,"html","Raw HTML",0,"","<div class=""x"">Raw &amp; <b>html</b></div>
+<p>Second line</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,8,1,2048,"shortcut","Insert records",0,"","",0,0,0,0,0,0,0,0,"",0,"tt_content_1,tt_content_3","","","",1700000000,1700000000
+,9,1,2304,"menu_pages","Menu of pages",0,"","",0,0,0,0,0,0,0,0,"",0,"","2,3","","",1700000000,1700000000
+,10,1,2560,"div","Divider",0,"","",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,11,1,2816,"unknown_type","Unknown type",0,"","",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,12,1,3072,"text","For all languages",0,"","<p>Shown in every language.</p>",0,0,-1,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,20,2,256,"text","Left column",0,"","<p>Left.</p>",0,1,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,21,2,512,"text","Main column",0,"","<p>Main.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,22,2,768,"html","Not allowed here",0,"","<p>HTML</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,23,2,1024,"textmedia","Footer",0,"","<p>Footer text.</p>",0,2,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,24,2,1280,"text","Unused column",0,"","<p>In colPos 5.</p>",0,5,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,30,3,256,"text","TS main",0,"","<p>Main.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,31,3,512,"text","TS sidebar",0,"","<p>Restricted by colPos_list.</p>",0,1,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,32,3,768,"html","TS aside html",0,"","<p>Disallowed.</p>",0,2,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,33,3,1024,"text","TS aside text",0,"","<p>Aside.</p>",0,2,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,40,4,256,"text","First",0,"","<p>First element.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,41,4,512,"text","Second",0,"","<p>Second element.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,42,4,768,"header","Third",0,"","",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,43,4,256,"text","Erstes",0,"","<p>Erstes Element.</p>",0,0,1,40,40,0,0,0,"",0,"","","","",1700000000,1700000000
+,44,4,512,"text","Zweites",0,"","<p>Zweites Element.</p>",0,0,1,41,41,0,0,0,"",0,"","","","",1700000000,1700000000
+,45,4,256,"text","Libre",0,"","<p>Élément libre.</p>",0,0,2,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,50,5,256,"text","Hidden element",0,"","<p>Hidden.</p>",0,0,0,0,0,1,0,0,"",0,"","","","",1700000000,1700000000
+,51,5,512,"text","Starts later",0,"","<p>Future.</p>",0,0,0,0,0,0,4102444800,0,"",0,"","","","",1700000000,1700000000
+,52,5,768,"text","Ended",0,"","<p>Past.</p>",0,0,0,0,0,0,0,946684800,"",0,"","","","",1700000000,1700000000
+,53,5,1024,"header","With footer",100,"","",0,0,0,0,0,0,0,0,-2,1700000000,"","","small","Internal note & more",1700000000,1700000000
+,54,5,1280,"text","Visible",0,"","<p>Visible element.</p>",0,0,0,0,0,0,946684800,4102444800,"",0,"","","","",1700000000,1700000000
+,60,6,256,"text","Stored element",0,"","<p>In the storage folder.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,61,6,512,"header","Another stored element",0,"","",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,80,8,256,"text","Custom preview",0,"","<p>Rendered by a Fluid template.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,81,8,512,"header","Standard preview",0,"","",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,90,9,256,"text","Read only element",0,"","<p>The editor cannot edit this.</p>",0,0,0,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,100,1,3328,"text","Frei",0,"","<p>Freies Element.</p>",0,0,1,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+,101,5,1536,"text","Orphaned",0,"","<p>In a language the page is not translated into.</p>",0,0,2,0,0,0,0,0,"",0,"","","","",1700000000,1700000000
+"sys_category"
+,"uid","pid","sorting","title","description","parent","hidden","sys_language_uid","l10n_parent","tstamp","crdate"
+,1,6,256,"Category 01","",0,0,0,0,1700000001,1700000000
+,2,6,512,"Category 02","",1,0,0,0,1700000002,1700000000
+,3,6,768,"Category 03","Description 3",1,0,0,0,1700000003,1700000000
+,4,6,1024,"Category 04","",0,0,0,0,1700000004,1700000000
+,5,6,1280,"Category 05","",0,0,0,0,1700000005,1700000000
+,6,6,1536,"Category 06","Description 6",0,0,0,0,1700000006,1700000000
+,7,6,1792,"Category 07","",0,1,0,0,1700000007,1700000000
+,8,6,2048,"Category 08","",0,0,0,0,1700000008,1700000000
+,9,6,2304,"Category 09","Description 9",0,0,0,0,1700000009,1700000000
+,10,6,2560,"Category 10","",0,0,0,0,1700000010,1700000000
+,11,6,2816,"Category 11","",0,0,0,0,1700000011,1700000000
+,12,6,3072,"Category 12","Description 12",0,0,0,0,1700000012,1700000000
+,13,6,3328,"Category 13","",0,0,0,0,1700000013,1700000000
+,14,6,3584,"Category 14","",0,0,0,0,1700000014,1700000000
+,15,6,3840,"Category 15","Description 15",0,0,0,0,1700000015,1700000000
+,16,6,4096,"Category 16","",0,0,0,0,1700000016,1700000000
+,17,6,4352,"Category 17","",0,0,0,0,1700000017,1700000000
+,18,6,4608,"Category 18","Description 18",0,0,0,0,1700000018,1700000000
+,19,6,4864,"Category 19","",0,0,0,0,1700000019,1700000000
+,20,6,5120,"Category 20","",0,0,0,0,1700000020,1700000000
+,21,6,5376,"Category 21","Description 21",0,0,0,0,1700000021,1700000000
+,22,6,5632,"Category 22","",0,0,0,0,1700000022,1700000000
+,23,6,5888,"Category 23","",0,0,0,0,1700000023,1700000000
+,24,6,6144,"Category 24","Description 24",0,0,0,0,1700000024,1700000000
+,25,6,6400,"Category 25","",0,0,0,0,1700000025,1700000000
+,26,18,256,"Deep category","",0,0,0,0,1700000000,1700000000
+,27,6,256,"Kategorie 01","",0,0,1,1,1700000000,1700000000
+,28,6,512,"Kategorie 02","",1,0,1,2,1700000000,1700000000
+"backend_layout"
+,"uid","pid","sorting","title","description","config"
+,1,6,256,"Two columns","Left, main and footer","backend_layout {
+  colCount = 2
+  rowCount = 3
+  rows {
+    1 {
+      columns {
+        1 {
+          name = Left
+          colPos = 1
+          identifier = left
+        }
+        2 {
+          name = Main
+          colPos = 0
+          identifier = main
+          allowedContentTypes = text,textmedia,header
+        }
+      }
+    }
+    2 {
+      columns {
+        1 {
+          name = Footer
+          colPos = 2
+          colspan = 2
+          identifier = footer
+          slideMode = slide
+        }
+      }
+    }
+    3 {
+      columns {
+        1 {
+          name = Not assigned
+          colspan = 2
+        }
+      }
+    }
+  }
+}"
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","non_exclude_fields","explicit_allowdeny","allowed_languages","TSconfig"
+,1,0,"Editors","web_layout,records","pages,tt_content,sys_category,backend_layout","pages,tt_content,sys_category","1,4,254",1,"pages:title,pages:hidden,tt_content:hidden,tt_content:starttime,tt_content:endtime,sys_category:hidden","tt_content:CType:text,tt_content:CType:textmedia,tt_content:CType:header,tt_content:CType:bullets,tt_content:CType:shortcut,tt_content:CType:menu_pages","0,1",""
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
+,1,0,"admin","",1,"","Admin","admin@example.com","default",3,0,""
+,2,0,"editor","",0,1,"Editor","editor@example.com","default",3,0,""

@@ -1,0 +1,56 @@
+# typo3-server
+
+HTTP server for the Rust port of TYPO3. It boots one instance from a snapshot directory and
+serves its frontend, its backend below `/typo3/` (login, the backend shell, the Page and the List
+module) and the public resources of its packages (`/typo3/sysext/*/Resources/Public/…`,
+`/typo3conf/ext/…`, `/_assets/…`, `/typo3temp/…`).
+
+## Demo instance
+
+Write the snapshot of the demo instance (core extensions with the backend, a page tree in English
+with German translations, content elements of several types incl. hidden, scheduled and translated
+ones, a backend layout, categories, an administrator and an editor with a group) to
+`var/demo-instance/`:
+
+```bash
+Build/Scripts/rustFunctionalOracle.sh crates/server/demo/DemoInstanceTest.php
+```
+
+Then start the server:
+
+```bash
+cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127.0.0.1:8080
+```
+
+- Frontend: <http://127.0.0.1:8080/> and <http://127.0.0.1:8080/de/>
+- Backend: <http://127.0.0.1:8080/typo3/>, users `admin` (administrator) and `editor` (group
+  "Editors": Layout, Records, Preview, Media and the user modules, mount point "Home", English and
+  German, some content types), both with the password `password`. The backend shell works: topbar
+  with toolbar items, module menu, page tree with filter and context menu, user settings, system
+  information, the clear cache actions (they only write the log entry, the port has no caches yet).
+- Page module (Content > Layout): read-only, rendered like upstream: document header with view
+  modes, language selector, view, edit and clear cache buttons, page info boxes, the backend layout
+  of the page (default layout, `backend_layout` records, `mod.web_layout.BackendLayouts`), content
+  elements with their previews, hidden and scheduled elements, the language comparison view.
+- List module (Content > Records): read-only listing of the tables of a page with sorting,
+  pagination, search, column selection, translations and the (empty) clipboard; the "Storage"
+  folder has a small page size to show the pagination. The context menu works for records of all
+  tables.
+- Not ported yet: FormEngine (edit, new record, the new content element wizard), the
+  DataHandler (hide, delete, move, paste, translate, drag and drop, editable page titles), the
+  clipboard commands, the record download, history, info and the other modules. These links and
+  requests answer with "Not supported by the Rust port yet" (status 501).
+- With a backend login, the frontend shows hidden pages with the preview badge.
+
+`--repository <checkout>` sets the checkout the snapshot's `/repository` paths refer to (default:
+the one the binary was built from). Use `--release`: password hashing (Argon2) is slow in
+debug builds.
+
+## Snapshot directory
+
+- `instance.json`: packages, TCA, `TYPO3_CONF_VARS`, paths and backend data (route table of the
+  modules, import maps, cache identifiers), with `/instance` for the snapshot directory and
+  `/repository` for the checkout
+- `database.sqlite`: the database, written to by sessions and logs
+- `typo3conf/sites/`: the site configuration
+- `typo3temp/`: files the frontend writes

@@ -1,0 +1,16 @@
+[package]
+name = "typo3-backend-utility"
+description = "Shared backend helpers of TYPO3: BackendUtility (records, titles, processed values, page access, record paths, page TSconfig, dates, context menu attributes) and the TCA schema accessors they need, ported from typo3/cms-backend and typo3/cms-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-authentication = { path = "../authentication" }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-localization = { path = "../localization" }
+typo3-php = { path = "../php" }
+typo3-typoscript = { path = "../typoscript" }

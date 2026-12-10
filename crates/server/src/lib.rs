@@ -1,0 +1,467 @@
+//! HTTP server for the Rust port of TYPO3: boots one instance from a snapshot directory and
+//! serves its frontend and backend (`/typo3/…`) plus the public resources of its packages.
+//!
+//! A snapshot directory, as `crates/server/demo/DemoInstanceTest.php` writes it, contains
+//! `instance.json` (packages, TCA, `TYPO3_CONF_VARS`, paths and backend data with the paths
+//! `/instance` for the directory itself and `/repository` for this checkout),
+//! `database.sqlite`, `typo3conf/sites/` and a writable `typo3temp/`.
+//!
+//! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
+//! thread that handles TYPO3 requests one after another; static files are served directly.
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::{ConnectInfo, Request, State};
+use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::response::Response as HttpResponse;
+use indexmap::IndexMap;
+use md5::{Digest, Md5};
+use serde_json::Value as Json;
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+use typo3_backend::http::{IncomingRequest, server_request};
+use typo3_backend::{Backend, CoreApplication, RequestGlobals};
+use typo3_frontend::{Instance, Response};
+
+/// Where the instance comes from.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// The snapshot directory.
+    pub instance: PathBuf,
+    /// The checkout the snapshot's `/repository` paths refer to.
+    pub repository: PathBuf,
+}
+
+impl Config {
+    /// The repository this binary was built from, for snapshots of this checkout.
+    pub fn default_repository() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+}
+
+/// A failure while starting the server.
+#[derive(Debug)]
+pub struct Error(pub String);
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// A request for the worker thread and where its response goes.
+struct Job {
+    request: IncomingRequest,
+    reply: oneshot::Sender<Response>,
+}
+
+/// The state the HTTP handlers share.
+struct Shared {
+    worker: std::sync::Mutex<mpsc::Sender<Job>>,
+    /// URL prefix => directory of public files.
+    public_directories: Vec<(String, PathBuf)>,
+}
+
+fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs() as i64)
+}
+
+fn load_environment(config: &Config) -> Result<Json, Error> {
+    let path = config.instance.join("instance.json");
+    let json = std::fs::read_to_string(&path)
+        .map_err(|error| Error(format!("cannot read {}: {error}", path.display())))?;
+    serde_json::from_str(&json)
+        .map_err(|error| Error(format!("invalid {}: {error}", path.display())))
+}
+
+/// Boots the instance from the snapshot.
+fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Error> {
+    let database = config.instance.join("database.sqlite");
+    let connection = typo3_database::Connection::open(&database.to_string_lossy())
+        .map_err(|error| Error(format!("cannot open {}: {error:?}", database.display())))?;
+    let (instance, backend) = typo3_backend::snapshot::configurations(
+        environment,
+        &config.repository,
+        &config.instance,
+        connection,
+        now(),
+    );
+    let instance = Instance::boot(instance)
+        .map_err(|error| Error(format!("instance does not boot: {error}")))?;
+    let backend = Backend::boot(&instance, backend)
+        .map_err(|error| Error(format!("backend does not boot: {error}")))?;
+    Ok((instance, backend))
+}
+
+/// The directories public files are served from: `Resources/Public/` of the packages (also
+/// as `_assets/<hash>/`) and `typo3temp/`.
+fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathBuf)> {
+    let project_path = environment["projectPath"].as_str().unwrap_or("/instance");
+    let repository = config.repository.to_string_lossy().into_owned();
+    let mut directories = vec![("/typo3temp/".to_string(), config.instance.join("typo3temp"))];
+    for package in environment["packages"].as_array().into_iter().flatten() {
+        let path = package["path"].as_str().unwrap_or_default();
+        let real = package["realPath"].as_str().unwrap_or_default();
+        let real = match real.strip_prefix("/repository") {
+            Some(rest) => PathBuf::from(format!("{repository}{rest}")),
+            None => match real.strip_prefix("/instance") {
+                Some(rest) => PathBuf::from(format!("{}{rest}", config.instance.to_string_lossy())),
+                None => PathBuf::from(real),
+            },
+        };
+        let Some(relative) = path.strip_prefix(project_path) else {
+            continue;
+        };
+        directories.push((
+            format!("{relative}Resources/Public/"),
+            real.join("Resources/Public"),
+        ));
+        let hash: String = Md5::digest(relative.trim_start_matches('/').as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        directories.push((format!("/_assets/{hash}/"), real.join("Resources/Public")));
+    }
+    directories
+}
+
+/// Runs TYPO3 requests on the current thread until the channel closes.
+fn work(instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
+    for job in jobs {
+        let response = handle(instance, backend, &job.request);
+        let _ = job.reply.send(response);
+    }
+}
+
+fn error_response(status: u16, title: &str, message: &str) -> Response {
+    let escape = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    Response::html(
+        &format!(
+            "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>{}</title></head><body><h1>{}</h1><p>{}</p></body></html>",
+            escape(title),
+            escape(title),
+            escape(message)
+        ),
+        status,
+        &[],
+    )
+}
+
+/// One request through `index.php`: the backend for backend routes, else the frontend.
+fn handle(instance: &Instance, backend: &Backend, incoming: &IncomingRequest) -> Response {
+    let request = match server_request(incoming, &instance.environment.public_path) {
+        Ok(request) => request,
+        Err(error) => return error_response(400, "Bad Request", &error.to_string()),
+    };
+    let globals = RequestGlobals::now();
+    let time = globals.exec_time;
+    let frontend_id = typo3_frontend::RequestId {
+        short: globals.request_id.short.clone(),
+        nonce: globals.request_id.nonce.clone(),
+    };
+    let result = CoreApplication::new(instance, backend).handle(request, globals, |request| {
+        typo3_frontend::Application::new(instance)
+            .handle(
+                request,
+                typo3_frontend::RequestGlobals::at(time, frontend_id),
+            )
+            .map_err(|error| match error {
+                typo3_frontend::Error::Unsupported(what) => typo3_backend::Error::Unsupported(what),
+                other => typo3_backend::Error::Engine(other.to_string()),
+            })
+    });
+    match result {
+        Ok(response) => response,
+        Err(typo3_backend::Error::Unsupported(what)) => {
+            error_response(501, "Not supported by the Rust port yet", &what)
+        }
+        Err(error) => error_response(500, "Oops, an error occurred!", &error.to_string()),
+    }
+}
+
+/// Starts the worker thread with the booted instance; fails if the instance does not boot.
+fn start_worker(config: Config, environment: Json) -> Result<mpsc::Sender<Job>, Error> {
+    let (sender, receiver) = mpsc::channel::<Job>();
+    let (ready, booted) = mpsc::channel::<Result<(), Error>>();
+    std::thread::Builder::new()
+        .name("typo3".into())
+        .spawn(move || match boot(&config, &environment) {
+            Ok((instance, backend)) => {
+                let _ = ready.send(Ok(()));
+                work(&instance, &backend, receiver);
+            }
+            Err(error) => {
+                let _ = ready.send(Err(error));
+            }
+        })
+        .map_err(|error| Error(error.to_string()))?;
+    booted.recv().map_err(|error| Error(error.to_string()))??;
+    Ok(sender)
+}
+
+/// The application: public files, everything else through TYPO3.
+pub fn router(config: Config) -> Result<Router, Error> {
+    let environment = load_environment(&config)?;
+    let public_directories = public_directories(&config, &environment);
+    let worker = start_worker(config, environment)?;
+    let shared = Arc::new(Shared {
+        worker: std::sync::Mutex::new(worker),
+        public_directories,
+    });
+    Ok(Router::new().fallback(dispatch).with_state(shared))
+}
+
+/// Serves until the listener fails.
+pub async fn serve(listener: TcpListener, config: Config) -> Result<(), Error> {
+    let router = router(config)?;
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .map_err(|error| Error(error.to_string()))
+}
+
+fn content_type(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "css" => "text/css; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "json" | "map" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "ico" => "image/vnd.microsoft.icon",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "eot" => "application/vnd.ms-fontobject",
+        "html" | "htm" => "text/html; charset=utf-8",
+        "txt" => "text/plain; charset=utf-8",
+        "xml" => "application/xml",
+        "pdf" => "application/pdf",
+        _ => "application/octet-stream",
+    }
+}
+
+/// A public file for the URL path, if there is one.
+fn public_file(shared: &Shared, path: &str) -> Option<PathBuf> {
+    let decoded =
+        String::from_utf8_lossy(&typo3_routing::php::rawurldecode(path.as_bytes())).into_owned();
+    if decoded
+        .split('/')
+        .any(|segment| segment == ".." || segment == ".")
+    {
+        return None;
+    }
+    shared
+        .public_directories
+        .iter()
+        .filter(|(prefix, _)| decoded.starts_with(prefix.as_str()))
+        .max_by_key(|(prefix, _)| prefix.len())
+        .map(|(prefix, directory)| directory.join(&decoded[prefix.len()..]))
+        .filter(|file| file.is_file())
+}
+
+async fn dispatch(
+    State(shared): State<Arc<Shared>>,
+    ConnectInfo(remote): ConnectInfo<SocketAddr>,
+    request: Request,
+) -> HttpResponse {
+    let path = request.uri().path().to_string();
+    if let Some(file) = public_file(&shared, &path) {
+        return match tokio::fs::read(&file).await {
+            Ok(contents) => HttpResponse::builder()
+                .header("Content-Type", content_type(&file))
+                .body(Body::from(contents))
+                .unwrap_or_default(),
+            Err(_) => status(StatusCode::NOT_FOUND),
+        };
+    }
+    let incoming = match incoming_request(request, remote).await {
+        Some(incoming) => incoming,
+        None => return status(StatusCode::BAD_REQUEST),
+    };
+    let (reply, response) = oneshot::channel();
+    let sent = shared
+        .worker
+        .lock()
+        .map(|worker| {
+            worker
+                .send(Job {
+                    request: incoming,
+                    reply,
+                })
+                .is_ok()
+        })
+        .unwrap_or(false);
+    if !sent {
+        return status(StatusCode::SERVICE_UNAVAILABLE);
+    }
+    match response.await {
+        Ok(response) => http_response(response),
+        Err(_) => status(StatusCode::INTERNAL_SERVER_ERROR),
+    }
+}
+
+fn status(code: StatusCode) -> HttpResponse {
+    HttpResponse::builder()
+        .status(code)
+        .body(Body::empty())
+        .unwrap_or_default()
+}
+
+/// The parts of an HTTP request TYPO3 reads.
+async fn incoming_request(request: Request, remote: SocketAddr) -> Option<IncomingRequest> {
+    let (parts, body) = request.into_parts();
+    let host = parts
+        .headers
+        .get("host")
+        .and_then(|host| host.to_str().ok())
+        .unwrap_or("localhost")
+        .to_string();
+    let path_and_query = parts
+        .uri
+        .path_and_query()
+        .map_or("/", |pq| pq.as_str())
+        .to_string();
+    let mut headers = Vec::new();
+    let mut cookies = IndexMap::new();
+    for (name, value) in &parts.headers {
+        let Ok(value) = value.to_str() else {
+            continue;
+        };
+        if name == "cookie" {
+            for pair in value.split(';') {
+                if let Some((name, value)) = pair.trim().split_once('=') {
+                    let value =
+                        String::from_utf8_lossy(&typo3_routing::php::urldecode(value.as_bytes()))
+                            .into_owned();
+                    cookies
+                        .entry(name.replace(['.', ' '], "_"))
+                        .or_insert(value);
+                }
+            }
+        }
+        headers.push((header_name(name.as_str()), value.to_string()));
+    }
+    let content_type = parts
+        .headers
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_string();
+    let bytes = to_bytes(body, 16 * 1024 * 1024).await.ok()?;
+    let body = if parts.method != "POST" {
+        None
+    } else if content_type.starts_with("application/x-www-form-urlencoded") {
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    } else if content_type.starts_with("multipart/form-data") {
+        multipart_fields(&content_type, &bytes)
+    } else {
+        None
+    };
+    Some(IncomingRequest {
+        method: parts.method.to_string(),
+        url: format!("http://{host}{path_and_query}"),
+        headers,
+        cookies,
+        body,
+        remote_address: remote.ip().to_string(),
+        server: IndexMap::new(),
+    })
+}
+
+/// The fields of a `multipart/form-data` body as URL-encoded form, which PHP would parse into
+/// `$_POST` the same way; uploaded files are left out.
+fn multipart_fields(content_type: &str, body: &[u8]) -> Option<String> {
+    let boundary = content_type
+        .split(';')
+        .filter_map(|part| part.trim().strip_prefix("boundary="))
+        .next()?
+        .trim_matches('"');
+    let delimiter = format!("--{boundary}");
+    let text = String::from_utf8_lossy(body);
+    let mut fields = Vec::new();
+    for part in text.split(delimiter.as_str()).skip(1) {
+        if part.starts_with("--") {
+            break;
+        }
+        let part = part.strip_prefix("\r\n").unwrap_or(part);
+        let Some((head, value)) = part.split_once("\r\n\r\n") else {
+            continue;
+        };
+        let value = value.strip_suffix("\r\n").unwrap_or(value);
+        let disposition = head.lines().find(|line| {
+            line.to_ascii_lowercase()
+                .starts_with("content-disposition:")
+        })?;
+        if disposition.contains("filename=") {
+            continue;
+        }
+        let name = disposition
+            .split(';')
+            .filter_map(|item| item.trim().strip_prefix("name="))
+            .next()?
+            .trim_matches('"');
+        fields.push(format!(
+            "{}={}",
+            typo3_routing::php::rawurlencode(name.as_bytes()),
+            typo3_routing::php::rawurlencode(value.as_bytes())
+        ));
+    }
+    Some(fields.join("&"))
+}
+
+/// Header names as clients usually send them ("accept-language" => "Accept-Language").
+fn header_name(name: &str) -> String {
+    name.split('-')
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn http_response(response: Response) -> HttpResponse {
+    let mut builder = HttpResponse::builder()
+        .status(StatusCode::from_u16(response.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));
+    if let Some(headers) = builder.headers_mut() {
+        for (name, values) in response.headers.all() {
+            let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
+                continue;
+            };
+            for value in values {
+                if let Ok(value) = HeaderValue::from_str(value) {
+                    headers.append(name.clone(), value);
+                }
+            }
+        }
+    }
+    builder.body(Body::from(response.body)).unwrap_or_default()
+}

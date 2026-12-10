@@ -1,0 +1,38 @@
+//! The TYPO3 backend application up to the login: the backend middleware stack, backend
+//! routing with `UriBuilder`, `BackendUserAuthentication` with sessions, request tokens and
+//! password hashing, and the `LoginController` rendering the login screen.
+
+mod ajax;
+mod application;
+mod authentication;
+mod clipboard;
+mod context_menu;
+mod controller;
+mod csp;
+pub mod http;
+mod instance;
+mod middleware;
+pub mod module;
+mod modules;
+mod page;
+mod page_layout;
+mod page_context;
+mod php;
+mod preview;
+mod rate_limiter;
+mod record_list;
+pub mod routing;
+mod shell;
+mod template;
+pub mod snapshot;
+mod tree;
+mod uri_builder;
+mod view;
+mod view_helpers;
+
+pub use typo3_authentication::{Error, password_hashing, security, session};
+
+pub use application::{
+    Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,
+};
+pub use instance::{Backend, BackendConfiguration, SystemInformation};

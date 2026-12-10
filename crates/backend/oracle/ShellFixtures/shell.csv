@@ -1,0 +1,28 @@
+"pages"
+,"uid","pid","sorting","title","nav_title","slug","doktype","is_siteroot","hidden","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody","php_tree_stop","extendToSubpages"
+,1,0,256,"Home","","/",1,1,0,0,0,1,1,31,27,0,0,0
+,2,1,256,"About us","","/about-us",1,0,0,0,0,1,1,31,27,0,0,0
+,3,1,512,"Products","Our products","/products",1,0,0,0,0,1,1,31,27,0,0,0
+,4,3,256,"Product A","","/products/product-a",1,0,0,0,0,1,1,31,27,0,0,0
+,5,3,512,"Product B","","/products/product-b",1,0,0,0,0,1,1,31,27,0,0,0
+,6,5,256,"Product B details","","/products/product-b/details",1,0,0,0,0,1,1,31,27,0,0,0
+,7,1,768,"Hidden page","","/hidden-page",1,0,1,0,0,1,1,31,27,0,0,0
+,8,1,1024,"Storage","","/storage",254,0,0,0,0,1,1,31,27,0,0,0
+,9,1,1280,"Restricted","","/restricted",1,0,0,0,0,1,0,31,0,0,0,0
+,10,1,1536,"Contact","","/contact",1,0,0,0,0,1,1,31,19,0,0,0
+,11,1,1792,"Shortcut","","/shortcut",4,0,0,0,0,1,1,31,27,0,0,0
+,12,0,512,"Intranet","","/",1,1,0,0,0,1,0,31,0,0,0,0
+,13,12,256,"Team","","/team",1,0,0,0,0,1,0,31,0,0,0,0
+,14,0,256,"Startseite","","/",1,1,0,1,1,1,1,31,27,0,0,0
+"tt_content"
+,"uid","pid","sorting","CType","header","bodytext","colPos","sys_language_uid","l18n_parent"
+,1,1,256,"text","Welcome","<p>This is the shell oracle instance.</p>",0,0,0
+,2,1,512,"textmedia","A second element","<p>More text.</p>",0,0,0
+,3,2,256,"text","About us","<p>We port TYPO3 to Rust.</p>",0,0,0
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","non_exclude_fields","TSconfig"
+,1,0,"Editors","web_layout,records,page_preview,media_management,user_setup,about","pages,tt_content","pages,tt_content","1,254","1","pages:title,pages:hidden",""
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
+,1,0,"admin","","1","","Admin & <Co>","admin@example.com","default",3,0,""
+,2,0,"editor","","0","1","Editor","editor@example.com","default",3,0,""
