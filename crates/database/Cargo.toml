@@ -1,0 +1,11 @@
+[package]
+name = "typo3-database"
+description = "Database access with TYPO3 query restrictions, ported from typo3/cms-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+rusqlite = { version = "0.32", features = ["bundled"] }
+typo3-core = { path = "../core" }
