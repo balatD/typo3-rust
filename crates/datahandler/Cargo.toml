@@ -1,0 +1,17 @@
+[package]
+name = "typo3-datahandler"
+description = "The write path of the backend, ported from typo3/cms-core: DataHandler with its field evaluation, relations, localization, history, log and reference index"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-authentication = { path = "../authentication" }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-php = { path = "../php" }
+md-5 = "0.10"
+getrandom = "0.3"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
