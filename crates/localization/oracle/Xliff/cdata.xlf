@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="cdata"><source><![CDATA[<b>bold</b> & more]]></source></trans-unit>
+			<trans-unit id="mixed"><source>before <![CDATA[<i>in</i>]]> after</source></trans-unit>
+			<trans-unit id="brackets"><source><![CDATA[x]]]]><![CDATA[>y]]></source></trans-unit>
+			<trans-unit id="empty"><source><![CDATA[]]></source></trans-unit>
+			<trans-unit id="ws"><source><![CDATA[  spaced
+  out  ]]></source></trans-unit>
+			<trans-unit id="ws-preserve"><source xml:space="preserve"><![CDATA[  spaced
+  out  ]]></source></trans-unit>
+			<trans-unit id="html"><source><![CDATA[<a href="https://typo3.org">TYPO3</a>]]></source></trans-unit>
+		</body>
+	</file>
+</xliff>

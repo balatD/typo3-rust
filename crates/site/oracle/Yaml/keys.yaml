@@ -1,0 +1,17 @@
+plain: 1
+'quoted': 2
+"double quoted": 3
+5: int
+'6': quoted int
+07: leading zero
+0x1A: hex key
++8: plus key
+1_0: underscore key
+2001-01-01: date key
+"true": quoted bool
+'null': quoted null
+'': empty key
+key with spaces: 4
+'1.5': quoted float
+-3: negative
+flow: {a: 1, 5: 2, '6': 3, 0x1A: 4, +8: 5, 1_0: 6, "x": 7}

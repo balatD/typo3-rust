@@ -1,0 +1,1 @@
+window.head = true;

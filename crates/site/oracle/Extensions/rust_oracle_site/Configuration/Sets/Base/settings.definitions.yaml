@@ -1,0 +1,122 @@
+categories:
+  oracle:
+    label: 'Oracle'
+  oracle.nested:
+    label: 'Nested'
+    parent: oracle
+    icon: actions-cog
+    description: 'Nested category'
+
+settings:
+  oracle.string:
+    type: string
+    default: base
+    label: String
+    category: oracle
+  oracle.text:
+    type: text
+    default: "multi\nline"
+    label: Text
+    category: oracle.nested
+    options:
+      max: 20
+  oracle.int:
+    type: int
+    default: 5
+    label: Int
+    options:
+      min: 0
+      max: 10
+  oracle.intStep:
+    type: int
+    default: 4
+    label: 'Int with step'
+    options: { min: 0, max: 10, step: 2 }
+  oracle.number:
+    type: number
+    default: 1.5
+    label: Number
+    options:
+      min: 0
+      max: 10.5
+      step: 0.5
+  oracle.numberInt:
+    type: number
+    default: 3
+    label: 'Number as int'
+  oracle.bool:
+    type: bool
+    default: true
+    label: Bool
+    readonly: true
+  oracle.boolOff:
+    type: bool
+    default: 0
+    label: 'Bool off'
+  oracle.stringlist:
+    type: stringlist
+    default: [a, b]
+    label: 'String list'
+  oracle.color:
+    type: color
+    default: '#ff0000'
+    label: Color
+  oracle.colorRgb:
+    type: color
+    default: 'rgb(1 2 3 / 0.5)'
+    label: 'Color rgb'
+  oracle.url:
+    type: url
+    default: 'https://typo3.org/'
+    label: Url
+    options:
+      pattern: '^https://'
+  oracle.urlEmpty:
+    type: url
+    default: ''
+    label: 'Url empty'
+  oracle.page:
+    type: page
+    default: 1
+    label: Page
+  oracle.enum:
+    type: string
+    default: one
+    label: Enum
+    enum:
+      one: 'One'
+      two: ~
+      3: 'Three'
+  oracle.enumList:
+    type: string
+    default: one
+    label: 'Enum list'
+    enum: [one, 2, true]
+  oracle.tags:
+    type: string
+    default: ''
+    label: Tags
+    tags:
+      first: x
+      second: y
+  oracle.tagsList:
+    type: string
+    default: ''
+    label: 'Tags list'
+    tags: [x, y]
+  oracle.description:
+    type: string
+    default: ''
+    label: Described
+    description: |
+      Line one
+      Line two
+  oracle.uncategorized:
+    type: string
+    default: ''
+    label: Uncategorized
+    category: missing
+  oracle.default.array:
+    type: stringlist
+    default: []
+    label: 'Empty list'

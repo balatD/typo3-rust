@@ -1,0 +1,7 @@
+name: rust-oracle/child
+label: 'Oracle child'
+dependencies:
+  - rust-oracle/base
+optionalDependencies:
+  - typo3/felogin
+  - rust-oracle/not-installed

@@ -1,0 +1,133 @@
+//! `TYPO3\CMS\Frontend\Http\Application` with the frontend middleware stack.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use typo3_page::{Context, DateTimeAspect, UserAspect};
+use typo3_page_renderer::{MetaTagManagerRegistry, PageRenderer};
+
+use crate::Error;
+use crate::http::{Response, ServerRequest};
+use crate::instance::Instance;
+use crate::middleware;
+use crate::pipeline::{FrontendRequest, Scope};
+use crate::request_handler;
+
+/// The values PHP takes from globals and random sources for one request.
+#[derive(Debug, Clone)]
+pub struct RequestGlobals {
+    /// `$GLOBALS['EXEC_TIME']`, also `SIM_EXEC_TIME`.
+    pub exec_time: i64,
+    /// `$GLOBALS['SIM_ACCESS_TIME']`: the time rounded down to the minute.
+    pub sim_access_time: i64,
+    pub request_id: RequestId,
+}
+
+impl RequestGlobals {
+    /// Globals for a request at `time` with the given request id.
+    pub fn at(time: i64, request_id: RequestId) -> Self {
+        Self {
+            exec_time: time,
+            sim_access_time: time - time % 60,
+            request_id,
+        }
+    }
+}
+
+/// `TYPO3\CMS\Core\Core\RequestId`: the short id error pages show and the CSP nonce value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RequestId {
+    /// `(string)$requestId`, 13 hexadecimal characters.
+    pub short: String,
+    /// The value of `$requestId->nonce`.
+    pub nonce: String,
+}
+
+/// A frontend middleware: its identifier in `RequestMiddlewares.php` and its `process()`.
+pub(crate) struct Middleware {
+    pub identifier: &'static str,
+    /// The package registering it, if not a core one that is always active.
+    pub package: Option<&'static str>,
+    pub process:
+        for<'a, 'n> fn(&Scope<'a>, FrontendRequest<'a>, Next<'n, 'a>) -> Result<Response, Error>,
+}
+
+/// The handler a middleware passes the request on to.
+pub(crate) type Next<'n, 'a> = &'n dyn Fn(FrontendRequest<'a>) -> Result<Response, Error>;
+
+/// The frontend application of a booted instance.
+pub struct Application<'i> {
+    instance: &'i Instance,
+}
+
+impl<'i> Application<'i> {
+    pub fn new(instance: &'i Instance) -> Self {
+        Self { instance }
+    }
+
+    /// The identifiers of the middleware stack from the outermost to the innermost.
+    pub fn middlewares(&self) -> Vec<&'static str> {
+        self.stack().map(|m| m.identifier).collect()
+    }
+
+    /// The middlewares of the active packages.
+    fn stack(&self) -> impl Iterator<Item = &'static Middleware> + '_ {
+        middleware::STACK.iter().filter(|middleware| {
+            middleware
+                .package
+                .is_none_or(|package| self.instance.packages.is_active(package))
+        })
+    }
+
+    /// `handle()`: initializes the context (`initializeContext()`) and runs the request
+    /// through the middlewares and the `RequestHandler`.
+    pub fn handle(
+        &self,
+        request: ServerRequest,
+        globals: RequestGlobals,
+    ) -> Result<Response, Error> {
+        let context = Context {
+            date: DateTimeAspect {
+                timestamp: globals.exec_time,
+            },
+            frontend_user: UserAspect {
+                group_ids: vec![0, -1],
+            },
+            ..Context::default()
+        };
+        let page_renderer = PageRenderer::new(
+            self.instance.resources.clone(),
+            Rc::new(Vec::new()),
+            MetaTagManagerRegistry::with_default_managers(self.instance.packages.is_active("seo")),
+        )
+        .map_err(crate::page_renderer_error)?;
+        let scope = Scope {
+            instance: self.instance,
+            globals,
+            context: RefCell::new(context),
+            caching_allowed: Cell::new(true),
+            maximum_lifetime: Cell::new(None),
+            page_renderer: RefCell::new(page_renderer),
+            backend_user: RefCell::new(None),
+            security: RefCell::new(Default::default()),
+            form_protection_token: RefCell::new(None),
+            preview: Cell::new(false),
+        };
+        let stack: Vec<&Middleware> = self.stack().collect();
+        dispatch(&scope, &stack, FrontendRequest::new(request))
+    }
+}
+
+fn dispatch<'a>(
+    scope: &Scope<'a>,
+    stack: &[&Middleware],
+    request: FrontendRequest<'a>,
+) -> Result<Response, Error> {
+    match stack.split_first() {
+        Some((middleware, inner)) => {
+            let next = |request: FrontendRequest<'a>| dispatch(scope, inner, request);
+            (middleware.process)(scope, request, &next)
+        }
+        None => request_handler::handle(scope, request),
+    }
+}

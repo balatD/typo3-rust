@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" target-language="de" datatype="plaintext" original="x">
+		<body>
+			<group id="files" restype="x-gettext-plurals">
+				<trans-unit id="files[0]"><source>%d file</source><target>%d Datei</target></trans-unit>
+				<trans-unit id="files[1]"><source>%d files</source><target>%d Dateien</target></trans-unit>
+			</group>
+			<group id="half" restype="x-gettext-plurals">
+				<trans-unit id="half[0]" approved="no"><source>one</source><target>eins</target></trans-unit>
+				<trans-unit id="half[1]"><source>many</source><target>viele</target></trans-unit>
+			</group>
+			<group id="none" restype="x-gettext-plurals">
+				<trans-unit id="none[0]" approved="no"><source>one</source><target>eins</target></trans-unit>
+				<trans-unit id="none[1]" approved="no"><source>many</source><target>viele</target></trans-unit>
+			</group>
+			<group id="notarget" restype="x-gettext-plurals">
+				<trans-unit id="notarget[0]"><source>one</source></trans-unit>
+				<trans-unit id="notarget[1]"><source>many</source><target>viele</target></trans-unit>
+			</group>
+		</body>
+	</file>
+</xliff>

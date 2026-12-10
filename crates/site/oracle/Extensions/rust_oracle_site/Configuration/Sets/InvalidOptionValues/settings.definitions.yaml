@@ -1,0 +1,9 @@
+settings:
+  option.values:
+    type: int
+    default: 1
+    label: 'Option values'
+    options:
+      min: 0
+      max: 10
+      step: 3

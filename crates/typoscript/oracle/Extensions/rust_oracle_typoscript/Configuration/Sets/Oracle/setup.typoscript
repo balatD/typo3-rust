@@ -1,0 +1,10 @@
+page = PAGE
+page.typeNum = 0
+page.10 = TEXT
+page.10.value = {$oracle.fromSet}-{$setConstant}-{$oracle.number}-{$oracle.flag}
+page.config.noPageTitle = 2
+config.pageTitleFirst = 1
+json = PAGE
+json.typeNum = 1533906435
+json.config.disableAllHeaderCode = 1
+@import './setup/*.typoscript'

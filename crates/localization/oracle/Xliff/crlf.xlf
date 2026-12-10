@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="crlf" xml:space="preserve"><source>line1
+line2line3
+line4</source></trans-unit>
+			<trans-unit id="crlf-collapsed"><source>line1
+line2line3</source></trans-unit>
+			<trans-unit id="crlf&#13;attr
+x"><source>attr</source></trans-unit>
+		</body>
+	</file>
+</xliff>

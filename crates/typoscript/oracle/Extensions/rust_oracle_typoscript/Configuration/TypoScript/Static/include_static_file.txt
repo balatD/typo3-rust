@@ -1,0 +1,1 @@
+EXT:rust_oracle_typoscript/Configuration/TypoScript/StaticNested, EXT:rust_oracle_typoscript/Configuration/TypoScript/StaticNested

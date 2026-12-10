@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="old" x-unused-since="13.0"><source>old label</source></trans-unit>
+			<trans-unit id="old-empty" x-unused-since=""><source>old empty since</source></trans-unit>
+			<trans-unit id="current"><source>current</source></trans-unit>
+			<group id="plural-old" restype="x-gettext-plurals">
+				<trans-unit id="plural-old[0]"><source>one old</source></trans-unit>
+				<trans-unit id="plural-old[1]" x-unused-since="12"><source>many old</source></trans-unit>
+			</group>
+			<group id="plural-first-old" restype="x-gettext-plurals">
+				<trans-unit id="plural-first-old[0]" x-unused-since="12"><source>one</source></trans-unit>
+				<trans-unit id="plural-first-old[1]"><source>many</source></trans-unit>
+			</group>
+		</body>
+	</file>
+</xliff>

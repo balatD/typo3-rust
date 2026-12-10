@@ -1,0 +1,18 @@
+deeper:
+  first
+    second
+      third
+sameLine: first
+  continued
+quoted:
+  "first
+   second"
+sequence:
+  - item
+    continued
+  -
+    nested
+    continued
+flow:
+  [a,
+   b]

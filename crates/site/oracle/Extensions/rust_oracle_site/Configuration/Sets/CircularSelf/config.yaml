@@ -1,0 +1,4 @@
+name: rust-oracle/circular-self
+label: 'Depends on itself'
+dependencies:
+  - rust-oracle/circular-self

@@ -1,0 +1,20 @@
+[package]
+name = "typo3-routing"
+description = "Frontend routing (SiteMatcher, PageRouter, enhancers, aspects, cHash), ported from typo3/cms-core and typo3/cms-frontend; the symfony/routing parts (MIT, (c) Fabien Potencier) in src/symfony.rs"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+md-5 = "0.10"
+sha3 = "0.10"
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-page = { path = "../page" }
+typo3-php = { path = "../php" }
+typo3-site = { path = "../site" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-expression-language = { path = "../expression-language" }

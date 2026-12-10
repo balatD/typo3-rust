@@ -1,0 +1,6 @@
+# leading comment
+name: &name rust-oracle/anchors
+label: "Anchors é and \"escapes\""
+dependencies: &deps
+  - rust-oracle/base
+optionalDependencies: *deps

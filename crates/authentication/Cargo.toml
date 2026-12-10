@@ -1,0 +1,24 @@
+[package]
+name = "typo3-authentication"
+description = "Backend user authentication shared by the backend and the frontend, ported from typo3/cms-core: BackendUserAuthentication with groups and permissions, user sessions, request tokens, form protection and password hashing"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+argon2 = "0.5"
+base64 = "0.22"
+blowfish = { version = "0.9", features = ["bcrypt"] }
+getrandom = "0.3"
+hmac = "0.12"
+indexmap = "2"
+md-5 = "0.10"
+pbkdf2 = "0.12"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+sha2 = "0.10"
+sha3 = "0.10"
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-php = { path = "../php" }
+typo3-typoscript = { path = "../typoscript" }

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en">
+	<file id="f1">
+		<unit id="plain"><segment><source>Plain   text
+			with whitespace</source></segment></unit>
+		<unit id="preserve"><segment xml:space="preserve"><source>  kept   as is  </source></segment></unit>
+		<unit id="preserve-source"><segment><source xml:space="preserve">  source kept  </source></segment></unit>
+		<unit id="unit-preserve" xml:space="preserve"><segment><source>  not inherited from unit  </source></segment></unit>
+		<group id="g1">
+			<unit id="grouped"><segment><source>in a group</source></segment></unit>
+			<group id="g2"><unit id="deep"><segment><source>deeply grouped</source></segment></unit></group>
+		</group>
+		<unit id="deprecated"><segment subState="deprecated"><source>old</source></segment></unit>
+		<unit id="substate-other"><segment subState="other"><source>other substate</source></segment></unit>
+		<unit id="plural"><segment><source>one item</source></segment><segment><source>many items</source></segment></unit>
+		<unit id="plural3"><segment><source>a</source></segment><segment><source>b</source></segment><segment><source>c</source></segment></unit>
+		<unit id="plural-deprecated"><segment><source>a</source></segment><segment subState="deprecated"><source>b</source></segment></unit>
+		<unit id="inline"><segment><source>Click <pc id="1">here</pc> and <ph id="2"/> done</source></segment></unit>
+		<unit id="cdata"><segment><source><![CDATA[<b>cdata</b>]]></source></segment></unit>
+		<unit id="ignorable"><ignorable><source>ignored text</source></ignorable><segment><source>segment text</source></segment></unit>
+		<unit id="nosegment"><notes><note>note only</note></notes></unit>
+		<unit id="two-sources"><segment><source>first</source><source>second</source></segment></unit>
+		<unit id="with-target"><segment><source>source</source><target>target</target></segment></unit>
+		<unit><segment><source>no id</source></segment></unit>
+		<unit id="12"><segment><source>numeric</source></segment></unit>
+	</file>
+	<file id="f2">
+		<unit id="second-file"><segment><source>from file two</source></segment></unit>
+		<unit id="plain"><segment><source>overridden by file two</source></segment></unit>
+	</file>
+</xliff>

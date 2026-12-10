@@ -1,0 +1,32 @@
+//! TypoScript parsing, ported from `typo3/sysext/core/Classes/TypoScript`.
+
+mod ast;
+pub mod frontend;
+pub mod include_tree;
+mod modifier;
+pub mod sys_template_repository;
+pub mod tokenizer;
+
+use std::collections::HashMap;
+
+pub use ast::{ArrayValue, Ast, TypoScriptArray};
+pub use frontend::{FrontendTypoScript, FrontendTypoScriptFactory};
+
+/// A failure upstream reports by exception. `code` is the upstream exception code,
+/// 0 where PHP raises a `TypeError`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Error {
+    pub code: u64,
+    pub message: &'static str,
+}
+
+impl Error {
+    pub(crate) const fn new(code: u64, message: &'static str) -> Self {
+        Self { code, message }
+    }
+}
+
+/// `TypoScriptStringFactory::parseFromString()`, with flat constants for `{$name}`.
+pub fn parse(source: &str, constants: &HashMap<String, String>) -> Result<Ast, Error> {
+    ast::build(&tokenizer::tokenize(source)?, constants)
+}

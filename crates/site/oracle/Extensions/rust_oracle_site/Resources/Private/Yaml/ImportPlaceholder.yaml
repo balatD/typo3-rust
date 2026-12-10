@@ -1,0 +1,3 @@
+imports:
+  - { resource: '%env(ORACLE_IMPORT)%' }
+own: 1

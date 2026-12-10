@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en" trgLang="de">
+	<file id="f1">
+		<unit id="greeting"><segment state="final"><source>Hello</source><target>Hallo</target></segment></unit>
+		<unit id="items"><segment><source>%d item</source><target>%d Element</target></segment><segment><source>%d items</source><target>%d Elemente</target></segment></unit>
+		<unit id="draft"><segment state="translated"><source>Draft</source><target>Entwurf</target></segment></unit>
+	</file>
+</xliff>

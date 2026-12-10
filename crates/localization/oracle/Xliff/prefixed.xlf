@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<x:xliff version="1.2" xmlns:x="urn:oasis:names:tc:xliff:document:1.2">
+	<x:file source-language="en" datatype="plaintext">
+		<x:body>
+			<x:trans-unit id="a"><x:source>prefixed</x:source></x:trans-unit>
+		</x:body>
+	</x:file>
+</x:xliff>

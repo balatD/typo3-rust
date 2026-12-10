@@ -1,0 +1,18 @@
+"pages"
+,"uid","pid","sorting","deleted","hidden","title","slug","doktype","sys_language_uid","l10n_parent","shortcut","shortcut_mode","fe_group","starttime","extendToSubpages","mount_pid","mount_pid_ol"
+,1,0,256,0,0,"Root","/",1,0,0,0,0,"0",0,0,0,0
+,2,1,256,0,0,"Sub & more","/sub",1,0,0,0,0,"0",0,0,0,0
+,3,1,512,0,1,"Hidden","/hidden",1,0,0,0,0,"0",0,0,0,0
+,4,1,768,0,0,"Unterseite","/sub",1,1,2,0,0,"0",0,0,0,0
+,5,1,1024,0,0,"Shortcut","/shortcut",4,0,0,2,0,"0",0,0,0,0
+,6,1,1280,0,0,"First subpage shortcut","/first",4,0,0,0,1,"0",0,0,0,0
+,7,6,256,0,0,"First child","/first/child",1,0,0,0,0,"0",0,0,0,0
+,8,1,1536,0,0,"Folder","/folder",254,0,0,0,0,"0",0,0,0,0
+,9,1,1792,0,0,"Restricted","/restricted",1,0,0,0,0,"5",0,0,0,0
+,10,0,512,0,0,"Second root","/",1,0,0,0,0,"0",0,0,0,0
+,11,10,256,0,0,"Second sub","/second-sub",1,0,0,0,0,"0",0,0,0,0
+,20,0,768,0,0,"Third root","/",1,0,0,0,0,"0",0,0,0,0
+,21,20,256,0,0,"Third sub","/third-sub",1,0,0,0,0,"0",0,0,0,0
+,23,20,512,0,0,"Section","/section",1,0,0,0,0,"0",4000000000,1,0,0
+,24,23,256,0,0,"Section child","/section/child",1,0,0,0,0,"0",0,0,0,0
+,25,20,768,0,0,"Mount","/mount",7,0,0,0,0,"0",0,0,21,1

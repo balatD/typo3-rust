@@ -1,0 +1,52 @@
+config {
+  doctype = html5
+  htmlTag_setParams = lang="en" data-oracle="1"
+  pageTitleSeparator = |
+  pageTitleSeparator.noTrimWrap = | | |
+  pageTitleFirst = 1
+}
+page = PAGE
+page {
+  bodyTag = <body class="oracle">
+  meta {
+    description = Oracle description
+    keywords.field = title
+    robots = index,follow
+    og:title.data = page:title
+  }
+  headerData {
+    10 = TEXT
+    10.value = <link rel="preconnect" href="https://example.org">
+  }
+  footerData.10 = TEXT
+  footerData.10.value = <!-- footer -->
+  includeCSS {
+    main = EXT:rust_oracle_page/Resources/Public/Css/main.css
+    external = https://cdn.example.org/x.css
+    external.external = 1
+  }
+  includeJSFooter.main = EXT:rust_oracle_page/Resources/Public/JavaScript/main.js
+  cssInline.10 = TEXT
+  cssInline.10.value = h1 { margin: 0; }
+  10 = COA
+  10 {
+    wrap = <main>|</main>
+    10 = TEXT
+    10.field = title
+    10.wrap = <h1>|</h1>
+    10.htmlSpecialChars = 1
+    20 = TEXT
+    20.data = page:uid
+    20.noTrimWrap = |<p>Page |</p>|
+    30 = LOAD_REGISTER
+    30.greeting = Hi
+    40 = TEXT
+    40.data = register:greeting
+    40.case = upper
+    40.wrap = <span>|</span>
+    50 = RESTORE_REGISTER
+    60 = TEXT
+    60.value = a & b < c
+    60.htmlSpecialChars = 1
+  }
+}

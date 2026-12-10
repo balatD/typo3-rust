@@ -1,0 +1,4 @@
+"sys_template"
+,"uid","pid","sorting","deleted","hidden","starttime","endtime","title","root","clear","include_static_file","constants","config","basedOn","includeStaticAfterBasedOn","static_file_mode"
+,1,2,256,0,0,0,0,"Extension template below a site set root",0,0,"EXT:felogin/Configuration/TypoScript","oracle.fromSet = fromSysTemplate","page.50 = TEXT
+page.50.value = {$oracle.fromSet}","",0,0

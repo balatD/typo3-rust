@@ -1,0 +1,6 @@
+name: rust-oracle/custom-paths
+label: 'Custom paths'
+hidden: true
+typoscript: 'EXT:rust_oracle_site/Configuration/TypoScript/Custom/'
+pagets: ~
+labels: 'EXT:rust_oracle_site/Resources/Private/Language/custom.xlf'

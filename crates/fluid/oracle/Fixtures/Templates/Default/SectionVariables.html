@@ -1,0 +1,3 @@
+<f:variable name="local" value="template-local" />
+<f:render section="Show" />|<f:render section="Show" arguments="{local: 'passed'}" />|<f:render section="Show" arguments="{_all}" />
+<f:section name="Show">{local}/{settings.color}</f:section>

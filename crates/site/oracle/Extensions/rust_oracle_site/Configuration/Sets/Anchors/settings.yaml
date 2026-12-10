@@ -1,0 +1,17 @@
+defaults: &defaults
+  a: 1
+  b: two
+  list: [x]
+merged:
+  <<: *defaults
+  b: overridden
+  c: !!str 3
+folded: >
+  folded
+  text
+
+  paragraph
+literal: |-
+  keep
+    indent
+quoted: 'it''s'

@@ -1,0 +1,3 @@
+name: rust-oracle/invalid-null-options-with-labels
+label: 'Null options with labels'
+labels: 'EXT:rust_oracle_site/Resources/Private/Language/custom.xlf'

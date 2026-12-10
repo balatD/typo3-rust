@@ -1,0 +1,9 @@
+categories:
+  broken:
+    label: Broken
+    color: red
+settings:
+  category.ok:
+    type: string
+    default: ''
+    label: Ok

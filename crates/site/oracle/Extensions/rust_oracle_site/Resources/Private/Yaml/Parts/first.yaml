@@ -1,0 +1,9 @@
+list:
+  - first
+map:
+  first: 1
+  override: fromFirst
+  nested:
+    a: first
+scalar: first
+onlyFirst: true

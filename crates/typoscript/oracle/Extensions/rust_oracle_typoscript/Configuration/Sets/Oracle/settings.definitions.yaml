@@ -1,0 +1,13 @@
+settings:
+  oracle.fromSet:
+    type: string
+    default: setDefault
+    label: From set
+  oracle.number:
+    type: int
+    default: 5
+    label: Number
+  oracle.flag:
+    type: bool
+    default: true
+    label: Flag

@@ -1,0 +1,9 @@
+body { background: url(../Images/bg.png); }
+.icon { background-image: url( "Images/icon.svg" ); }
+.data { background: url(data:image/png;base64,AAAA); }
+.anchor { filter: url(#blur); }
+.absolute { background: url(/absolute.png); }
+.remote { background: url(https://example.com/x.png); }
+@import "fonts/fonts.css";
+@import url(other.css);
+h1 { color: red; }

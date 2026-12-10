@@ -1,0 +1,13 @@
+[package]
+name = "typo3-page"
+description = "PageRepository and RootlineUtility, ported from typo3/cms-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+

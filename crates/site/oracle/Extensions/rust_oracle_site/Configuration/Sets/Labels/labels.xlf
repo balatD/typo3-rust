@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+  <file source-language="en" datatype="plaintext" original="EXT:rust_oracle_site/Configuration/Sets/Labels/labels.xlf" product-name="rust_oracle_site">
+    <header/>
+    <body>
+      <trans-unit id="label">
+        <source>Labels from XLIFF</source>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

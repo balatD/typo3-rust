@@ -1,0 +1,4 @@
+imports:
+  - { resource: 'Parts/does-not-exist.yaml' }
+  - { resource: 'Parts/first.yaml' }
+own: 1

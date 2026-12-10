@@ -1,0 +1,2 @@
+<f:render section="Level" arguments="{depth: 1, items: nested}" />
+<f:section name="Level">[{depth}<f:for each="{items}" as="child" key="k"><f:if condition="{child.0}"><f:else>{k}<f:render section="Level" arguments="{depth: '{depth + 1}', items: child}" /></f:else></f:if></f:for>]</f:section>

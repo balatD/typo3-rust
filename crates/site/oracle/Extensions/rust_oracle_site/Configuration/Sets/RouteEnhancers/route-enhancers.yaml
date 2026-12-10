@@ -1,0 +1,11 @@
+routeEnhancers:
+  OracleEnhancer:
+    type: Simple
+    routePath: '/oracle/{param}'
+    defaults:
+      param: ''
+    aspects: []
+  PageTypeSuffix:
+    type: PageType
+    map:
+      oracle.json: 1234

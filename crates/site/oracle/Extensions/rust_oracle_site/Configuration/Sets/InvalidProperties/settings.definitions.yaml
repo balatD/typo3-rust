@@ -1,0 +1,8 @@
+settings:
+  invalid.properties:
+    type: string
+    default: 5
+    label: ~
+    readonly: 'yes'
+    unknown: true
+    options: { a: 1 }

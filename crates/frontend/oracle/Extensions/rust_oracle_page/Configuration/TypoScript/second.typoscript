@@ -1,0 +1,6 @@
+page = PAGE
+page.10 = TEXT
+page.10.data = site:identifier
+page.10.wrap = <p>Site |</p>
+page.20 = TEXT
+page.20.field = title

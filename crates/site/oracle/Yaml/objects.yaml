@@ -1,0 +1,9 @@
+empty: {}
+emptyList: []
+map:
+  a: 1
+  5: five
+  nested: {b: 2}
+list:
+  - c: 3
+  - [d]

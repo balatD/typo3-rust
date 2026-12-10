@@ -1,0 +1,15 @@
+[package]
+name = "typo3-fluid"
+description = "The TYPO3 Fluid template engine (parser, rendering, standalone ViewHelpers, components), ported from typo3fluid/fluid 5.3 (LGPL-3.0-or-later)"
+edition.workspace = true
+license = "LGPL-3.0-or-later"
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+typo3-php = { path = "../php" }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+[dev-dependencies]
+serde = "1"
+serde_json = { version = "1", features = ["unbounded_depth"] }

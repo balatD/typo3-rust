@@ -1,0 +1,4 @@
+name: rust-oracle/order-c
+label: 'Order C'
+dependencies: [rust-oracle/order-a]
+optionalDependencies: [rust-oracle/order-d]

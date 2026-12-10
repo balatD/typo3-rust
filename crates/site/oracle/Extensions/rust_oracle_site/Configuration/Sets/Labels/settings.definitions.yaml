@@ -1,0 +1,19 @@
+categories:
+  labelled: ~
+  explicit:
+    label: 'Explicit'
+settings:
+  labels.derived:
+    type: string
+    default: a
+    enum: [a, b, true, 3]
+    category: labelled
+  labels.explicit:
+    type: int
+    default: 1
+    label: 'Explicit label'
+    description: ~
+    enum:
+      1: '{label}:settings.explicit.one'
+      2: 'Two'
+      5: ~

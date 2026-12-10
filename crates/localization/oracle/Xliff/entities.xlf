@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="amp"><source>Tom &amp; Jerry &lt;b&gt; &quot;q&quot; &apos;a&apos;</source></trans-unit>
+			<trans-unit id="charref"><source>&#65;&#x42;&#x263A;&#x1F600;&#160;x</source></trans-unit>
+			<trans-unit id="ws-refs"><source>a&#10;b&#9;c&#13;d</source></trans-unit>
+			<trans-unit id="ws-refs-preserve" xml:space="preserve"><source>a&#10;b&#9;c&#13;d</source></trans-unit>
+			<trans-unit id="attr &amp; &#x41;"><source>attribute with entity</source></trans-unit>
+			<trans-unit id="attr&#10;newline"><source>attribute with newline ref</source></trans-unit>
+			<trans-unit id="attr
+literal	tab"><source>attribute with literal newline</source></trans-unit>
+			<trans-unit id='single"quote'><source>single quoted</source></trans-unit>
+		</body>
+	</file>
+</xliff>

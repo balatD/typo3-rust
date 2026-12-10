@@ -1,0 +1,8 @@
+oracle:
+  string: fromBaseSet
+oracle.int: 7
+anonymous:
+  nested:
+    value: 1
+  list: [x, y]
+  'dotted.key': kept

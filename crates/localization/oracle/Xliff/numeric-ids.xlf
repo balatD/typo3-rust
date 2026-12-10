@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="10"><source>ten</source></trans-unit>
+			<trans-unit id="01"><source>zero one</source></trans-unit>
+			<trans-unit id="1"><source>one</source></trans-unit>
+			<trans-unit id="-1"><source>minus one</source></trans-unit>
+			<trans-unit id="1.5"><source>one and a half</source></trans-unit>
+			<trans-unit id=" 2"><source>space two</source></trans-unit>
+			<trans-unit id=""><source>empty id</source></trans-unit>
+			<trans-unit><source>no id</source></trans-unit>
+			<trans-unit id="10"><source>ten again</source></trans-unit>
+			<trans-unit id="label.x-unused"><source>literal x-unused id</source></trans-unit>
+		</body>
+	</file>
+</xliff>

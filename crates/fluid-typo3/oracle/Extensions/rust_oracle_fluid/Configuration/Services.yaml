@@ -1,0 +1,6 @@
+services:
+  TYPO3Tests\RustOracleFluid\RecordingUriBuilder:
+    decorates: TYPO3\CMS\Backend\Routing\UriBuilder
+    autowire: true
+    public: true
+    shared: true

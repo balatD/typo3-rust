@@ -1,0 +1,7 @@
+str: !!str 123
+strQuoted: !!str "quoted"
+float: !!float 3
+floatString: !!float 1.5e3
+binary: !!binary SGVsbG8gV29ybGQ=
+nonSpecific: ! 12
+const: !php/const PHP_INT_MAX

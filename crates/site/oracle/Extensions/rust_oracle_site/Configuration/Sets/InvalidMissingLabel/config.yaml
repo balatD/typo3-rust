@@ -1,0 +1,2 @@
+name: rust-oracle/invalid-missing-label
+dependencies: [rust-oracle/base]

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="ümlaut"><source>Grüße, 日本語, emoji 😀</source></trans-unit>
+			<trans-unit id="rtl"><source>مرحبا</source></trans-unit>
+			<élément id="x"><source>non-ascii element name</source></élément>
+		</body>
+	</file>
+</xliff>

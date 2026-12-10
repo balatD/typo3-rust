@@ -1,0 +1,4 @@
+name: rust-oracle/order-e
+label: 'Order E'
+dependencies: [rust-oracle/order-c, rust-oracle/order-b]
+optionalDependencies: [rust-oracle/circular-self, typo3/form]

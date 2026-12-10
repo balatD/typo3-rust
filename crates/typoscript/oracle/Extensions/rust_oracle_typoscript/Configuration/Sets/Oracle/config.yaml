@@ -1,0 +1,4 @@
+name: rust-oracle/typoscript
+label: Rust oracle TypoScript
+dependencies:
+  - typo3/fluid-styled-content

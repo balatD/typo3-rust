@@ -1,0 +1,5 @@
+name: rust-oracle/invalid-set-properties
+label: 'Invalid set properties'
+hidden: 1
+unknownKey:
+  nested: [1, 2.5, "x/y"]

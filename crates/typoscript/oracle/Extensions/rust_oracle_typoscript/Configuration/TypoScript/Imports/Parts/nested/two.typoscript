@@ -1,0 +1,2 @@
+nested2 = 1
+@import "../c.typoscript"

@@ -1,0 +1,197 @@
+//! Backend user authentication of `typo3/cms-core`, shared by the backend application and the
+//! frontend (a backend user previewing the frontend): `BackendUserAuthentication` with its
+//! groups, user TSconfig and page permissions, user sessions with their cookie, request tokens
+//! and nonces, form protection tokens and password hashing.
+//!
+//! Upstream reads `$GLOBALS['TYPO3_CONF_VARS']`, the database connection and the clock from
+//! globals; here they are the explicit [`Context`] of the request.
+
+pub mod database;
+pub mod form_protection;
+pub mod password_hashing;
+pub mod php;
+pub mod security;
+pub mod session;
+pub mod user;
+
+use std::cell::RefCell;
+
+use typo3_core::{Environment, PackageManager, Tca};
+use typo3_php::{Array, Value};
+
+pub use database::Database;
+pub use user::{
+    BackendUser, GroupData, LoginData, LoginRequest, Permission, cookie_scope, row_to_array,
+    typoscript_array,
+};
+
+use crate::password_hashing::PasswordHashFactory;
+use crate::php::{path, to_int, to_string};
+use crate::security::{HashService, SecurityAspect};
+use crate::session::{IpLocker, UserSessionManager, config_int};
+
+/// A failure upstream reports by throwing, or a limit of this port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// An exception with its class and upstream code.
+    Exception {
+        class: String,
+        code: i64,
+        message: String,
+    },
+    /// A PHP engine error (`TypeError`, `ValueError`, ...).
+    Engine(String),
+    /// Upstream behaviour this port does not provide.
+    Unsupported(String),
+    /// A `StatusException` (client error) the entry point renders as error page.
+    Status {
+        class: String,
+        status: u16,
+        title: String,
+        message: String,
+        code: i64,
+    },
+}
+
+impl Error {
+    /// An exception of the given class and code.
+    pub fn exception(class: &str, code: i64, message: impl Into<String>) -> Self {
+        Error::Exception {
+            class: class.to_string(),
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// A PHP engine error.
+    pub fn engine(message: impl Into<String>) -> Self {
+        Error::Engine(message.into())
+    }
+
+    /// Behaviour the port does not provide.
+    pub fn unsupported(what: impl Into<String>) -> Self {
+        Error::Unsupported(what.into())
+    }
+
+    /// The exception code, 0 for engine errors and unsupported behaviour.
+    pub fn code(&self) -> i64 {
+        match self {
+            Error::Exception { code, .. } | Error::Status { code, .. } => *code,
+            _ => 0,
+        }
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Exception {
+                class,
+                code,
+                message,
+            } => write!(f, "{class}: {message} ({code})"),
+            Error::Engine(message) => f.write_str(message),
+            Error::Unsupported(what) => write!(f, "not supported by the Rust port: {what}"),
+            Error::Status {
+                class,
+                status,
+                message,
+                code,
+                ..
+            } => write!(f, "{class} ({status}): {message} ({code})"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// What the authentication reads of the instance and the current request: the configuration
+/// (`TYPO3_CONF_VARS`), the database, the clock and the request-scoped security state.
+pub struct Context<'a> {
+    pub database: Database<'a>,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['BE']`.
+    pub backend: &'a Array,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']`.
+    pub system: &'a Array,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['FE']`.
+    pub frontend: &'a Array,
+    pub hash: &'a HashService,
+    pub environment: &'a Environment,
+    pub packages: &'a PackageManager,
+    pub tca: &'a Tca,
+    /// `Environment::getContext()`.
+    pub application_context: &'a str,
+    /// `$GLOBALS['EXEC_TIME']`.
+    pub exec_time: i64,
+    /// `time()` while the response is produced.
+    pub now: i64,
+    /// `$_SERVER['REMOTE_ADDR']`.
+    pub remote_address: &'a str,
+    /// The IP `sys_log` records, empty before `$GLOBALS['TYPO3_REQUEST']` is set.
+    pub log_ip: String,
+    /// The `security` aspect of the `Context`.
+    pub security: &'a RefCell<SecurityAspect>,
+    /// The session token `BackendFormProtection` keeps for the request.
+    pub form_protection_token: &'a RefCell<Option<String>>,
+}
+
+impl<'a> Context<'a> {
+    /// `$GLOBALS['SIM_ACCESS_TIME']`.
+    pub fn access_time(&self) -> i64 {
+        self.exec_time - self.exec_time % 60
+    }
+
+    /// `$GLOBALS['TYPO3_CONF_VARS']['BE'][...]`.
+    pub fn be(&self, keys: &[&str]) -> Option<&'a Value> {
+        path(self.backend, keys)
+    }
+
+    pub fn be_int(&self, keys: &[&str]) -> i64 {
+        self.be(keys).map(to_int).unwrap_or(0)
+    }
+
+    pub fn be_string(&self, keys: &[&str]) -> String {
+        self.be(keys).map(to_string).unwrap_or_default()
+    }
+
+    /// `$GLOBALS['TYPO3_CONF_VARS']['SYS'][...]`.
+    pub fn sys(&self, keys: &[&str]) -> Option<&'a Value> {
+        path(self.system, keys)
+    }
+
+    /// `UserSessionManager::create('BE')`.
+    pub fn session_manager(&self) -> UserSessionManager<'a> {
+        let lifetime = self.be_int(&["lifetime"]);
+        let mut session_lifetime = self.be_int(&["sessionTimeout"]);
+        if session_lifetime > 0 && session_lifetime < lifetime {
+            session_lifetime = lifetime;
+        }
+        UserSessionManager {
+            database: self.database,
+            hash: self.hash,
+            session_lifetime,
+            ip_locker: IpLocker {
+                ipv4_parts: config_int(self.be(&["lockIP"])),
+                ipv6_parts: config_int(self.be(&["lockIPv6"])),
+            },
+            remote_address: self.remote_address.to_string(),
+            exec_time: self.exec_time,
+            now: self.now,
+        }
+    }
+
+    /// The `PasswordHashFactory` of the configuration.
+    pub fn password_hash_factory(&self) -> PasswordHashFactory<'a> {
+        PasswordHashFactory {
+            available: path(self.system, &["availablePasswordHashAlgorithms"])
+                .unwrap_or(&Value::Null),
+            frontend: path(self.frontend, &["passwordHashing"]),
+            backend: self.be(&["passwordHashing"]),
+        }
+    }
+
+    /// `Environment::getContext()->isDevelopment()`.
+    pub fn is_development(&self) -> bool {
+        self.application_context.starts_with("Development")
+    }
+}

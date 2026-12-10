@@ -1,0 +1,19 @@
+"sys_template"
+,"uid","pid","sorting","deleted","hidden","starttime","endtime","title","root","clear","include_static_file","constants","config","basedOn","includeStaticAfterBasedOn","static_file_mode"
+,1,1,256,0,0,0,0,"Root template",1,3,"EXT:rust_oracle_typoscript/Configuration/TypoScript/Static,EXT:fluid_styled_content/Configuration/TypoScript/,EXT:felogin/Configuration/TypoScript,EXT:seo/Configuration/TypoScript/XmlSitemap,EXT:form/Configuration/TypoScript/,EXT:indexed_search/Configuration/TypoScript,EXT:not_loaded/Configuration/TypoScript","own = 1
+own.level = {$static.constant}","page.30 = TEXT
+page.30.value = own {$own}
+[page[""uid""] == 2]
+  onPage2 = 1
+[ELSE]
+  notOnPage2 = 1
+[END]
+[{$own} == 1]
+  ownConstantCondition = 1
+[end]
+[this is not valid
+afterInvalid = 1","",0,0
+,2,2,256,0,0,0,0,"Sub template",0,0,"","sub = 1","page.40 = TEXT
+page.40.value = sub
+page.10 >
+config.subConfig = 1","",0,0

@@ -1,0 +1,3 @@
+name: rust-oracle/order-b
+label: 'Order B'
+dependencies: [rust-oracle/order-a]

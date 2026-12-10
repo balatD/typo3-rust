@@ -1,0 +1,9 @@
+settings:
+  option.unsupported:
+    type: int
+    default: 1
+    label: Unsupported
+    options:
+      min: 0
+      precision: 2
+      foo: bar

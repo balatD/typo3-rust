@@ -1,0 +1,13 @@
+page = PAGE
+page.10 = TEXT
+page.10.value = {$static.constant}
+page.20 = TEXT
+page.20.value = {$static.missing}
+page.config.staticPageConfig = 1
+config.staticConfig = {$static.list}
+[{$static.constant} == "fromStatic"]
+  constantCondition = matched
+[end]
+[{$static.missing} == 1]
+  missingConstantCondition = 1
+[end]

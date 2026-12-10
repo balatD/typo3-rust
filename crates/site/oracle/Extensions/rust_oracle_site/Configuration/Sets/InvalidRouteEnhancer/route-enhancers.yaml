@@ -1,0 +1,4 @@
+routeEnhancers:
+  Valid:
+    type: Simple
+  Scalar: 'not an array'

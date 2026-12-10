@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="lead"><source>   leading and trailing   </source></trans-unit>
+			<trans-unit id="inner"><source>inner    spaces
+		and	tabs</source></trans-unit>
+			<trans-unit id="nbsp"><source>non breaking   space</source></trans-unit>
+			<trans-unit id="unit-preserve" xml:space="preserve"><source>  unit   preserve  </source></trans-unit>
+			<trans-unit id="source-preserve"><source xml:space="preserve">  source   preserve  </source></trans-unit>
+			<trans-unit id="source-default" xml:space="preserve"><source xml:space="default">  source   default  </source></trans-unit>
+			<trans-unit id="source-empty-space" xml:space="preserve"><source xml:space="">  empty   space  </source></trans-unit>
+			<trans-unit id="only-ws"><source>   	  </source></trans-unit>
+			<trans-unit id="empty"><source></source></trans-unit>
+			<trans-unit id="selfclosed"><source/></trans-unit>
+			<trans-unit id="nosource"></trans-unit>
+			<trans-unit id="unicode-ws"><source>em space and line separator</source></trans-unit>
+		</body>
+	</file>
+</xliff>

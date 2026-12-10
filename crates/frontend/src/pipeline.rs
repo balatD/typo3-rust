@@ -1,0 +1,152 @@
+//! The request as it travels through the middlewares: the server request with its
+//! attributes, and the request-scoped services PHP shares through the container.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use typo3_page::{Globals, PageRepository, Record};
+use typo3_page_renderer::PageRenderer;
+use typo3_routing::PageArguments;
+use typo3_site::uri::Uri;
+use typo3_site::{Site, SiteLanguage};
+use typo3_typoscript::FrontendTypoScript;
+
+use crate::NormalizedParams;
+use crate::application::RequestGlobals;
+use crate::http::ServerRequest;
+use crate::instance::Instance;
+
+/// The `routing` attribute before `PageResolver`: `SiteRouteResult`.
+#[derive(Debug, Clone)]
+pub(crate) struct SiteRoute {
+    pub uri: Uri,
+    pub language: Option<SiteLanguage>,
+    pub tail: String,
+}
+
+/// `frontend.page.information`. Root lines are vectors in PHP iteration order: `root_line`
+/// from the page up to the tree root, `local_root_line` from the local root down to the page.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct PageInformation {
+    pub id: i64,
+    pub mount_point: String,
+    pub content_from_pid: i64,
+    pub page_record: Record,
+    pub original_shortcut_page_record: Record,
+    pub original_mount_point_page_record: Record,
+    pub root_line: Vec<Record>,
+    pub local_root_line: Vec<Record>,
+    pub sys_template_rows: Vec<typo3_database::Row>,
+}
+
+/// A server request with the attributes the middlewares add.
+pub(crate) struct FrontendRequest<'a> {
+    pub server: ServerRequest,
+    pub normalized_params: Option<NormalizedParams>,
+    /// The `site` attribute; `None` for `NullSite` (and before `SiteResolver`).
+    pub site: Option<&'a Site>,
+    pub language: Option<SiteLanguage>,
+    pub site_route: Option<SiteRoute>,
+    /// The `routing` attribute once `PageResolver` replaced the site route.
+    pub page_arguments: Option<PageArguments>,
+    pub page_information: Option<Rc<PageInformation>>,
+    pub typoscript: Option<Rc<FrontendTypoScript>>,
+}
+
+impl<'a> FrontendRequest<'a> {
+    pub fn new(server: ServerRequest) -> Self {
+        Self {
+            server,
+            normalized_params: None,
+            site: None,
+            language: None,
+            site_route: None,
+            page_arguments: None,
+            page_information: None,
+            typoscript: None,
+        }
+    }
+
+    /// `$request->getAttribute('language') ?? $site->getDefaultLanguage()`.
+    pub fn language_or_default(&self) -> Option<SiteLanguage> {
+        self.language
+            .clone()
+            .or_else(|| self.site.and_then(|site| site.default_language().cloned()))
+    }
+}
+
+/// The per-request services and mutable state PHP keeps in shared objects: the `Context`
+/// singleton, `CacheInstruction`, the cache data collector, `PageRenderer` and `RequestId`.
+pub(crate) struct Scope<'a> {
+    pub instance: &'a Instance,
+    pub globals: RequestGlobals,
+    pub context: RefCell<typo3_page::Context>,
+    pub caching_allowed: Cell<bool>,
+    /// The lifetime restrictions of the cache data collector, in seconds.
+    pub maximum_lifetime: Cell<Option<i64>>,
+    pub page_renderer: RefCell<PageRenderer>,
+    /// `$GLOBALS['BE_USER']` when a backend user previews the frontend.
+    pub backend_user: RefCell<Option<typo3_authentication::BackendUser>>,
+    /// The `security` aspect and form protection state the authentication context needs.
+    pub security: RefCell<typo3_authentication::security::SecurityAspect>,
+    pub form_protection_token: RefCell<Option<String>>,
+    /// The `frontend.preview` aspect: a backend user sees a hidden page.
+    pub preview: Cell<bool>,
+}
+
+impl<'a> Scope<'a> {
+    /// The authentication context of a backend user previewing the frontend.
+    pub fn auth(&self, remote_address: &'a str) -> typo3_authentication::Context<'_> {
+        let instance = self.instance;
+        typo3_authentication::Context {
+            database: typo3_authentication::Database {
+                connection: &instance.connection,
+                tca: &instance.tca,
+            },
+            backend: &instance.backend,
+            system: &instance.system,
+            frontend: &instance.frontend,
+            hash: &instance.hash,
+            environment: &instance.environment,
+            packages: &instance.packages,
+            tca: &instance.tca,
+            application_context: &instance.application_context,
+            exec_time: self.globals.exec_time,
+            now: self.globals.exec_time,
+            remote_address,
+            log_ip: String::new(),
+            security: &self.security,
+            form_protection_token: &self.form_protection_token,
+        }
+    }
+
+    /// Whether the `backend.user` aspect has a logged-in user.
+    pub fn is_backend_user_logged_in(&self) -> bool {
+        self.backend_user
+            .borrow()
+            .as_ref()
+            .is_some_and(typo3_authentication::BackendUser::is_logged_in)
+    }
+
+    /// The `$GLOBALS` values `PageRepository` and `RootlineUtility` read.
+    pub fn page_globals(&self) -> Globals {
+        Globals {
+            sim_exec_time: self.globals.exec_time,
+            sim_access_time: self.globals.sim_access_time,
+            enable_mount_pids: self.instance.fe_flag("enable_mount_pids"),
+            hide_pages_if_not_translated_by_default: self
+                .instance
+                .fe_flag("hidePagesIfNotTranslatedByDefault"),
+        }
+    }
+
+    /// `GeneralUtility::makeInstance(PageRepository::class)` with the current context.
+    pub fn page_repository(&self) -> PageRepository<'a> {
+        PageRepository::new(
+            &self.instance.connection,
+            &self.instance.tca,
+            self.context.borrow().clone(),
+            self.page_globals(),
+        )
+    }
+}

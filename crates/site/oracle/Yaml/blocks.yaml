@@ -1,0 +1,32 @@
+literal: |
+  line one
+    indented
+  line three
+
+literalStrip: |-
+  stripped
+literalKeep: |+
+  kept
+
+folded: >
+  folded one
+  folded two
+
+  new paragraph
+    more indented
+  back
+foldedStrip: >-
+  a
+  b
+indentIndicator: |2
+    two extra
+plainMultiline: first
+  second
+  third
+quotedMultiline: "first
+  second\
+  third"
+singleMultiline: 'one
+
+  two'
+last: end

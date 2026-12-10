@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" target-language="de" datatype="plaintext" original="x" date="2025-01-01T00:00:00Z">
+		<body>
+			<trans-unit id="plain">
+				<source>Plain label</source>
+				<target>Einfaches Label</target>
+			</trans-unit>
+			<trans-unit id="sprintf">
+				<source>Downloaded %d times from %s</source>
+				<target>%d-mal von %s heruntergeladen</target>
+			</trans-unit>
+			<trans-unit id="unicode" approved="no">
+				<source>Grüße 😀</source>
+				<target>Grüße auf Deutsch</target>
+			</trans-unit>
+			<trans-unit id="empty_target">
+				<source>Empty target</source>
+			</trans-unit>
+			<trans-unit id="de_only">
+				<source>Only German</source>
+				<target>Nur Deutsch</target>
+			</trans-unit>
+			<trans-unit id="deprecated" x-unused-since="14.0">
+				<source>Deprecated label</source>
+				<target>Veraltetes Label</target>
+			</trans-unit>
+			<group id="files" restype="x-gettext-plurals">
+				<trans-unit id="files[0]"><source>%d file</source><target>%d Datei</target></trans-unit>
+				<trans-unit id="files[1]"><source>%d files</source><target>%d Dateien</target></trans-unit>
+			</group>
+			<trans-unit id="zero">
+				<source>0</source>
+				<target>0</target>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

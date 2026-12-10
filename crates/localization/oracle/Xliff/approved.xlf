@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" target-language="de" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="yes" approved="yes"><source>Yes</source><target>Ja</target></trans-unit>
+			<trans-unit id="no" approved="no"><source>No</source><target>Nein</target></trans-unit>
+			<trans-unit id="upper" approved="YES"><source>Upper</source><target>Gross</target></trans-unit>
+			<trans-unit id="empty-approved" approved=""><source>Empty</source><target>Leer</target></trans-unit>
+			<trans-unit id="implicit"><source>Implicit</source><target>Implizit</target></trans-unit>
+			<trans-unit id="missing-target"><source>Missing</source></trans-unit>
+			<trans-unit id="empty-target"><source>Empty target</source><target></target></trans-unit>
+			<trans-unit id="target-state" approved="yes"><source>State</source><target state="needs-review-translation">Zustand</target></trans-unit>
+			<trans-unit id="target-preserve"><source>  Pre  </source><target xml:space="preserve">  Vor   behalten  </target></trans-unit>
+			<trans-unit id="two-targets"><source>Two</source><target>Erstes</target><target>Zweites</target></trans-unit>
+			<trans-unit id="restype" restype="x"><source>R</source><target>R</target></trans-unit>
+			<trans-unit id="unused-no" approved="no" x-unused-since="1"><source>U</source><target>Ungenutzt</target></trans-unit>
+			<trans-unit id="unused-yes" x-unused-since="1"><source>U</source><target>Ungenutzt ja</target></trans-unit>
+		</body>
+	</file>
+</xliff>

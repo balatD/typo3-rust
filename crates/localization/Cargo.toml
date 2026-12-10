@@ -1,0 +1,14 @@
+[package]
+name = "typo3-localization"
+description = "XLIFF loading, label resolution and LanguageService, ported from typo3/cms-core Localization"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+typo3-core = { path = "../core" }
+typo3-php = { path = "../php" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

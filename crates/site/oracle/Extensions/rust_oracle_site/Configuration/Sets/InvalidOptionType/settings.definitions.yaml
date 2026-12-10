@@ -1,0 +1,7 @@
+settings:
+  option.type:
+    type: number
+    default: 1
+    label: 'Option type'
+    options:
+      max: '10'

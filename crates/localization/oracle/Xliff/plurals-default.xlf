@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<group id="files" restype="x-gettext-plurals">
+				<trans-unit id="files[0]"><source>%d file</source></trans-unit>
+				<trans-unit id="files[1]"><source>%d files</source></trans-unit>
+			</group>
+			<group restype="x-gettext-plurals">
+				<trans-unit id="noid[0]"><source>one thing</source></trans-unit>
+				<trans-unit id="noid[1]"><source>many things</source></trans-unit>
+			</group>
+			<group restype="x-gettext-plurals">
+				<trans-unit id="nobracket"><source>no bracket form</source></trans-unit>
+				<trans-unit id="xx"><source>second no bracket</source></trans-unit>
+			</group>
+			<group id="three" restype="x-gettext-plurals">
+				<trans-unit id="three[0]"><source>one</source></trans-unit>
+				<trans-unit id="three[1]"><source>few</source></trans-unit>
+				<trans-unit id="three[2]"><source>many</source></trans-unit>
+			</group>
+			<group id="single" restype="x-gettext-plurals">
+				<trans-unit id="single[0]"><source>only form</source></trans-unit>
+			</group>
+			<group id="reversed" restype="x-gettext-plurals">
+				<trans-unit id="reversed[1]"><source>second</source></trans-unit>
+				<trans-unit id="reversed[0]"><source>first</source></trans-unit>
+			</group>
+			<group id="duplicate" restype="x-gettext-plurals">
+				<trans-unit id="duplicate[0]"><source>first</source></trans-unit>
+				<trans-unit id="duplicate[0]"><source>replaced</source></trans-unit>
+				<trans-unit id="duplicate[1]"><source>other</source></trans-unit>
+			</group>
+			<group id="braces" restype="x-gettext-plurals">
+				<trans-unit id="braces[0]"><source>with {brace}</source></trans-unit>
+				<trans-unit id="braces[1]"><source>and } more</source></trans-unit>
+			</group>
+			<group id="emptyform" restype="x-gettext-plurals">
+				<trans-unit id="emptyform[0]"><source></source></trans-unit>
+				<trans-unit id="emptyform[1]"><source>other</source></trans-unit>
+			</group>
+			<group id="spaced" restype="x-gettext-plurals">
+				<trans-unit id="spaced[0]" xml:space="preserve"><source>line
+one</source></trans-unit>
+				<trans-unit id="spaced[1]"><source>  two  </source></trans-unit>
+			</group>
+			<group id="mixed" restype="x-gettext-plurals">
+				<note>a note</note>
+				<trans-unit id="mixed[0]" restype="x-gettext-domain-header"><source>restype form</source></trans-unit>
+				<group><trans-unit id="mixed[1]"><source>nested</source></trans-unit></group>
+			</group>
+			<group id="empty" restype="x-gettext-plurals"></group>
+			<group id="plain-group"><trans-unit id="in-plain-group"><source>skipped</source></trans-unit></group>
+			<group id="other-restype" restype="x-other"><trans-unit id="x[0]"><source>skipped</source></trans-unit></group>
+			<trans-unit id="files"><source>plain unit with the plural id</source></trans-unit>
+			<trans-unit id="header" restype="x-gettext-domain-header"><source>skipped header</source></trans-unit>
+			<group id="ICU" restype="x-gettext-plurals">
+				<trans-unit id="ICU[0]"><source>{0, plural, one {nested}}</source></trans-unit>
+				<trans-unit id="ICU[1]"><source>x</source></trans-unit>
+			</group>
+			<group id="numbers" restype="x-gettext-plurals">
+				<trans-unit id="numbers[1e1]"><source>exp</source></trans-unit>
+				<trans-unit id="numbers[ 3]"><source>space</source></trans-unit>
+				<trans-unit id="numbers[x]"><source>x</source></trans-unit>
+			</group>
+		</body>
+	</file>
+</xliff>

@@ -1,0 +1,15 @@
+nulls: [null, Null, NULL, nUlL, ~, '', ]
+emptyValue:
+bools: [true, True, TRUE, false, FALSE, yes, no, on, off, y, n]
+ints: [0, 1, -1, +1, 012, 0012, 1_000, -1_000, 9223372036854775807, 9223372036854775808, -9223372036854775808, -0, +0]
+hex: [0x1A, 0xff, 0X1A, 0x1_F, 0xFFFFFFFFFFFFFFFFFF]
+octal: [0o17, -0o17, +0o1_7, 0o]
+floats: [1.5, -1.5, .5, 5., 1e3, 1E-3, -1.2e+3, 1_000.5, .inf, -.inf, .Inf, .NaN, 0.1, 1.0, 100000000000000000000.0]
+strings: [abc, 'single', "double", 1.2.3, 1-2, +, ., '123', "0x1A", 1e, e3, 1.5a]
+dates: [2001-12-14, 2001-12-14t21:59:43.10-05:00, 2001-12-14 21:59:43.10 -5, 2002-12-14 00:00:00, 2001-12-15T02:59:43.1Z, 2004-02-30]
+special: ['@at', "`tick", '%percent', 'a: b', '# not a comment', "tab\there", 'it''s']
+unicode: ["é€\U0001F600", 'ümlaut', "\x41\x42", "\N\_\L\P", "\0", "\e"]
+comment: value # trailing comment
+hash: value#no-comment
+colon: http://example.com:8080/path
+spaces:    padded value   

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x" date="2025-01-01T00:00:00Z">
+		<body>
+			<trans-unit id="one">
+				<source>One</source>
+			</trans-unit>
+			<trans-unit id="two">
+				<source>Two</source>
+			</trans-unit>
+			<group id="things" restype="x-gettext-plurals">
+				<trans-unit id="things[0]"><source>%d thing</source></trans-unit>
+				<trans-unit id="things[1]"><source>%d things</source></trans-unit>
+			</group>
+		</body>
+	</file>
+</xliff>

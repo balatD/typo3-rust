@@ -1,0 +1,24 @@
+main = 1
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/a.typoscript'
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/nested/'
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/nested'
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/b*.typoscript'
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/b*'
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/c'
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/*b*.typoscript'
+@import './Parts/relative.typoscript'
+@import 'Parts/relative2.typoscript'
+@import './Parts/rel*'
+@import './Parts/doesNotExist/*'
+@import 'EXT:rust_oracle_typoscript/Configuration/TypoScript/Imports/Parts/evil.php.typoscript'
+@import 'EXT:rust_oracle_typoscript/../composer.json'
+@import 'EXT:unknown_ext/foo.typoscript'
+@import 'fileadmin/doesNotExist.typoscript'
+@import '/etc/hosts'
+[page["uid"] == 1]
+  @import './Parts/conditional.typoscript'
+  inCondition = 1
+[else]
+  inElse = 1
+[end]
+afterCondition = 1

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2" xmlns:t3="http://typo3.org/ns">
+	<file source-language="en" datatype="plaintext">
+		<body>
+			<t3:trans-unit id="a"><source>prefixed unit</source></t3:trans-unit>
+			<trans-unit id="b"><t3:source>prefixed source</t3:source><source>plain source</source></trans-unit>
+			<trans-unit id="c" t3:id="other" t3:approved="no"><source t3:space="preserve">  attr  </source></trans-unit>
+		</body>
+	</file>
+</xliff>

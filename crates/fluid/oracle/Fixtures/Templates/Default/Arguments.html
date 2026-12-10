@@ -1,0 +1,5 @@
+<f:argument name="text" type="string" />
+<f:argument name="number" type="int" />
+<f:argument name="optionalValue" type="string" optional="true" default="defaulted" />
+<f:argument name="maybe" type="array" optional="true" />
+{text}|{number}|{optionalValue}|<f:count subject="{maybe}" />

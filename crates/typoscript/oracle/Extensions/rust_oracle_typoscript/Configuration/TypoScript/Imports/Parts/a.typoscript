@@ -1,0 +1,6 @@
+a = 1
+a.copy < main
+@import './b1.typoscript'
+[tree.level == 0]
+  aCondition = 1
+[global]

@@ -1,0 +1,7 @@
+print = PAGE
+print.typeNum = 98
+print.10 = TEXT
+print.10.field = title
+print.10.wrap = <print>|</print>
+print.config.disableAllHeaderCode = 1
+print.config.additionalHeaders.10.header = Content-Type: text/plain; charset=utf-8

@@ -1,0 +1,4 @@
+name: rust-oracle/route-enhancers
+label: 'Route enhancers'
+dependencies:
+  - typo3/seo-sitemap

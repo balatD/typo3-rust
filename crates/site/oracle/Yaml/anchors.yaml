@@ -1,0 +1,25 @@
+base: &base
+  name: base
+  list: [1, 2]
+  nested:
+    deep: true
+scalar: &scalar value
+copy: *base
+scalarCopy: *scalar
+list:
+  - &item { id: 1 }
+  - *item
+merge:
+  <<: *base
+  name: merged
+mergeFirst:
+  name: first
+  <<: *base
+mergeList:
+  <<: [*base, {extra: 1, name: second}]
+  own: 1
+mergeAfterOverwrite:
+  <<: *base
+  name: one
+  name: two
+inlineMerge: {<<: *base, name: inline}

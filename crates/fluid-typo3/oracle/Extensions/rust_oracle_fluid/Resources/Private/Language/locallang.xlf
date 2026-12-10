@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="EXT:rust_oracle_fluid/Resources/Private/Language/locallang.xlf" date="2024-01-01T00:00:00Z" product-name="rust_oracle_fluid">
+		<header/>
+		<body>
+			<trans-unit id="hello" resname="hello">
+				<source>Hello world</source>
+			</trans-unit>
+			<trans-unit id="greeting" resname="greeting">
+				<source>Hello %s, you have %d new messages</source>
+			</trans-unit>
+			<trans-unit id="html" resname="html">
+				<source>&lt;b&gt;bold&lt;/b&gt; &amp; "quoted"</source>
+			</trans-unit>
+			<trans-unit id="onlyEnglish" resname="onlyEnglish">
+				<source>Only in English</source>
+			</trans-unit>
+			<trans-unit id="empty" resname="empty">
+				<source></source>
+			</trans-unit>
+			<trans-unit id="percent" resname="percent">
+				<source>100% sure about %s</source>
+			</trans-unit>
+			<trans-unit id="overridden" resname="overridden">
+				<source>Not overridden</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

@@ -1,0 +1,8 @@
+imports:
+  - { resource: 'nested.yaml' }
+list: [second]
+map:
+  second: 2
+  override: fromSecond
+  nested:
+    b: second

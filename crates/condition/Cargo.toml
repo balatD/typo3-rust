@@ -1,0 +1,18 @@
+[package]
+name = "typo3-condition"
+description = "TYPO3's ExpressionLanguage resolver, condition providers and TypoScript condition matcher, ported from typo3/cms-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+typo3-expression-language = { path = "../expression-language" }
+typo3-page = { path = "../page" }
+typo3-php = { path = "../php" }
+typo3-routing = { path = "../routing" }
+typo3-site = { path = "../site" }
+typo3-typoscript = { path = "../typoscript" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

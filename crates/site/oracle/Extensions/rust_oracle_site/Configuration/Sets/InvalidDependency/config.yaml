@@ -1,0 +1,5 @@
+name: rust-oracle/invalid-dependency
+label: 'Depends on missing'
+dependencies:
+  - rust-oracle/base
+  - rust-oracle/missing-chain

@@ -1,0 +1,32 @@
+settings:
+  domain: example.com
+  port: 8080
+  ratio: 0.1
+  enabled: true
+  list: [a, b]
+  empty: ~
+plain: '%env(ORACLE_A)%'
+doubleQuoted: '%env("ORACLE_A")%'
+singleQuoted: "%env('ORACLE_A')%"
+embedded: 'prefix-%env(ORACLE_A)%-suffix'
+twice: '%env(ORACLE_A)%/%env(ORACLE_A)%'
+unset: '%env(ORACLE_UNSET)%'
+unsetEmbedded: 'x-%env(ORACLE_UNSET)%-y'
+empty: '%env(ORACLE_EMPTY)%'
+reference: '%settings.domain%'
+referenceInt: '%settings.port%'
+referenceIntEmbedded: 'https://%settings.domain%:%settings.port%/'
+referenceFloatEmbedded: 'ratio %settings.ratio%'
+referenceBool: '%settings.enabled%'
+referenceArray: '%settings.list%'
+referenceNull: '%settings.empty%'
+referenceMissing: '%settings.missing%'
+referenceString: '%plain.0%'
+nested: '%env(ORACLE_NESTED)%'
+mixed: '%settings.domain% %env(ORACLE_A)%'
+percent: '100% sure, 50% done'
+'%env(ORACLE_KEY)%': fromEnvKey
+'%settings.domain%': fromReferenceKey
+deep:
+  value: '%env(ORACLE_A)%'
+  '%env(ORACLE_KEY)%2': deepKey

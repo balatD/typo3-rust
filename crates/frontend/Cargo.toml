@@ -1,0 +1,32 @@
+[package]
+name = "typo3-frontend"
+description = "Frontend request pipeline and ContentObjectRenderer, ported from typo3/cms-frontend"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+md-5 = "0.10"
+pcre2-sys = "0.2"
+sha1 = "0.10"
+sha2 = "0.10"
+sha3 = "0.10"
+typo3-authentication = { path = "../authentication" }
+typo3-condition = { path = "../condition" }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-fluid = { path = "../fluid" }
+typo3-localization = { path = "../localization" }
+typo3-page = { path = "../page" }
+typo3-page-renderer = { path = "../page-renderer" }
+typo3-php = { path = "../php" }
+typo3-routing = { path = "../routing" }
+typo3-site = { path = "../site" }
+typo3-typoscript = { path = "../typoscript" }
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+
+[dev-dependencies]
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"

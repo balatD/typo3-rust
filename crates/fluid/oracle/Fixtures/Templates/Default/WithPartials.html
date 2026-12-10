@@ -1,0 +1,6 @@
+<f:render partial="Card" arguments="{title: 'One'}" />
+<f:render partial="Card" section="Footer" arguments="{title: 'Two'}" />
+<f:render partial="Sub/Nested" arguments="{_all}" />
+<f:render partial="Missing" optional="true" default="fallback" />
+<f:render partial="Recursive/Tree" arguments="{nodes: nested}" />
+<f:render partial="{partialName}" arguments="{title: text}" />

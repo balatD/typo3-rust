@@ -1,0 +1,9 @@
+settings:
+  child.flag:
+    type: bool
+    default: 'yes'
+    label: 'Child flag'
+  oracle.string:
+    type: string
+    default: 'redefined by child'
+    label: 'String (child)'

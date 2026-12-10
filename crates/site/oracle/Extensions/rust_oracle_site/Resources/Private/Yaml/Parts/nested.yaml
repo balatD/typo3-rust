@@ -1,0 +1,4 @@
+fromNested: yes
+map:
+  nested:
+    c: nested

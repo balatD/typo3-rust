@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<!-- a comment in the body -->
+			<trans-unit id="c1"><source>a<!-- inner -->b</source></trans-unit>
+			<?processing instruction?>
+			<trans-unit id="c2"><source>x<?pi y?>z</source><!-- after source --></trans-unit>
+			<trans-unit id="c3"><!-- before --><source>s</source><note>a note</note></trans-unit>
+		</body>
+	</file>
+</xliff>

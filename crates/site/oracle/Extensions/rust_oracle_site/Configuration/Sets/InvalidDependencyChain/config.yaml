@@ -1,0 +1,4 @@
+name: rust-oracle/invalid-dependency-chain
+label: 'Depends on invalid'
+dependencies:
+  - rust-oracle/invalid-dependency

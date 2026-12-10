@@ -1,0 +1,3 @@
+imports:
+  - { resource: '../../../../../../../../../../../../etc/outside.yaml' }
+own: 1

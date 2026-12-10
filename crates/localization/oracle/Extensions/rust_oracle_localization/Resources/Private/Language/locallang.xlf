@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x" date="2025-01-01T00:00:00Z">
+		<body>
+			<trans-unit id="plain">
+				<source>Plain label</source>
+			</trans-unit>
+			<trans-unit id="sprintf">
+				<source>Downloaded %d times from %s</source>
+			</trans-unit>
+			<trans-unit id="sprintf_positional">
+				<source>Value %2$s and %1$s</source>
+			</trans-unit>
+			<trans-unit id="sprintf_three">
+				<source>%s-%s-%s</source>
+			</trans-unit>
+			<trans-unit id="percent">
+				<source>100% sure</source>
+			</trans-unit>
+			<trans-unit id="invalid_format">
+				<source>%? broken</source>
+			</trans-unit>
+			<trans-unit id="unicode">
+				<source>Grüße 😀</source>
+			</trans-unit>
+			<trans-unit id="empty">
+				<source></source>
+			</trans-unit>
+			<trans-unit id="whitespace">
+				<source>  spaced    out  </source>
+			</trans-unit>
+			<trans-unit id="only_default">
+				<source>Only in default</source>
+			</trans-unit>
+			<trans-unit id="english_variant">
+				<source>Default English</source>
+			</trans-unit>
+			<trans-unit id="deprecated" x-unused-since="14.0">
+				<source>Deprecated label</source>
+			</trans-unit>
+			<trans-unit id="both">
+				<source>Both plain</source>
+			</trans-unit>
+			<trans-unit id="both.x-unused">
+				<source>Both deprecated</source>
+			</trans-unit>
+			<group id="files" restype="x-gettext-plurals">
+				<trans-unit id="files[0]"><source>%d file</source></trans-unit>
+				<trans-unit id="files[1]"><source>%d files</source></trans-unit>
+			</group>
+			<group id="single_form" restype="x-gettext-plurals">
+				<trans-unit id="single_form[0]"><source>Only one form</source></trans-unit>
+			</group>
+			<trans-unit id="icu_lookalike">
+				<source>{0, plural, one {looks like one} other {looks like other}}</source>
+			</trans-unit>
+			<trans-unit id="icu_broken">
+				<source>{0, plural, oops}</source>
+			</trans-unit>
+			<trans-unit id="42">
+				<source>The answer</source>
+			</trans-unit>
+			<trans-unit id="with.dot">
+				<source>Dotted id</source>
+			</trans-unit>
+			<trans-unit id="colon:id">
+				<source>Colon in id</source>
+			</trans-unit>
+			<trans-unit id="html">
+				<source><![CDATA[<b>bold</b> & more]]></source>
+			</trans-unit>
+			<trans-unit id="en">
+				<source>Label with id en</source>
+			</trans-unit>
+			<trans-unit id="de">
+				<source>Label with id de</source>
+			</trans-unit>
+			<trans-unit id="zero">
+				<source>0</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

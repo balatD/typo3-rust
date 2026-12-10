@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en" trgLang="de">
+	<file id="f1">
+		<unit id="nostate"><segment><source>No state</source><target>Kein Zustand</target></segment></unit>
+		<unit id="initial"><segment state="initial"><source>Initial</source><target>Initial DE</target></segment></unit>
+		<unit id="translated"><segment state="translated"><source>Translated</source><target>Übersetzt</target></segment></unit>
+		<unit id="reviewed"><segment state="reviewed"><source>Reviewed</source><target>Geprüft</target></segment></unit>
+		<unit id="final"><segment state="final"><source>Final</source><target>Endgültig</target></segment></unit>
+		<unit id="other-state"><segment state="bogus"><source>Bogus</source><target>Unsinn</target></segment></unit>
+		<unit id="notarget"><segment><source>No target</source></segment></unit>
+		<unit id="emptytarget"><segment><source>Empty</source><target/></segment></unit>
+		<unit id="deprecated"><segment subState="deprecated" state="final"><source>Old</source><target>Alt</target></segment></unit>
+		<unit id="plural"><segment><source>one</source><target>eins</target></segment><segment><source>many</source><target>viele</target></segment></unit>
+		<unit id="plural-half"><segment state="initial"><source>one</source><target>eins</target></segment><segment><source>many</source><target>viele</target></segment></unit>
+		<unit id="plural-none"><segment state="initial"><source>one</source><target>eins</target></segment><segment state="translated"><source>many</source><target>viele</target></segment></unit>
+		<unit id="plural-notarget"><segment><source>one</source></segment><segment><source>many</source><target>viele</target></segment></unit>
+		<unit id="nosource"><segment><target>only target</target></segment></unit>
+	</file>
+</xliff>

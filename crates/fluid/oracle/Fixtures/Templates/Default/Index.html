@@ -1,0 +1,8 @@
+<f:layout name="Main" />
+<f:section name="Main">
+<h1>{text}</h1>
+<f:for each="{list}" as="item" iteration="i">{i.cycle}:{item}<f:if condition="{i.isLast}"><f:else>, </f:else></f:if></f:for>
+<f:render partial="Card" arguments="{title: html}" />
+</f:section>
+<f:section name="Sidebar">Sidebar for {text} / {settings.color}</f:section>
+outside sections is ignored

@@ -1,0 +1,31 @@
+config {
+  headerComment = Oracle header comment
+  additionalHeaders.10.header = X-Oracle: yes
+  additionalHeaders.20.header = X-Oracle-Status: 1
+  htmlTag.attributes.class = no-js
+  pageTitle.wrap = [|]
+}
+page {
+  headTag = <head data-head="1">
+  bodyTagAdd = data-page="sub"
+  includeCSSLibs.lib = EXT:rust_oracle_page/Resources/Public/Css/lib.css
+  includeCSSLibs.lib.media = print
+  includeJSLibs.lib = EXT:rust_oracle_page/Resources/Public/JavaScript/lib.js
+  includeJSLibs.lib.async = 1
+  includeJSLibs.lib.data-oracle = lib
+  includeJS.head = EXT:rust_oracle_page/Resources/Public/JavaScript/head.js
+  includeJS.head.defer = 1
+  includeJSFooterlibs.footerlib = EXT:rust_oracle_page/Resources/Public/JavaScript/footerlib.js
+  jsInline.10 = TEXT
+  jsInline.10.value = var oracle = 1;
+  jsFooterInline.10 = TEXT
+  jsFooterInline.10.value = var oracleFooter = 2;
+  meta.refresh = 600
+  meta.X-UA-Compatible = IE=edge
+  meta.X-UA-Compatible.httpEquivalent = 1
+  meta.og:type = website
+  meta.og:type.attribute = property
+  meta.viewport = width=device-width
+  headerData.20 = TEXT
+  headerData.20.value = <meta name="x-header" content="20">
+}

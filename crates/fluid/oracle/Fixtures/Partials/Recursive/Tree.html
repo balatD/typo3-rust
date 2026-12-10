@@ -1,0 +1,1 @@
+<ul><f:for each="{nodes}" as="node" key="name"><li>{name}<f:if condition="{node.0}"><f:else><f:render partial="Recursive/Tree" arguments="{nodes: node}" /></f:else></f:if></li></f:for></ul>

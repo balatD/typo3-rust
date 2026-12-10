@@ -1,0 +1,9 @@
+page.30 = COA_INT
+page.30 {
+  10 = TEXT
+  10.data = page:title
+  10.wrap = <aside>|</aside>
+}
+page.headerData.30 = COA_INT
+page.headerData.30.10 = TEXT
+page.headerData.30.10.value = <meta name="uncached" content="1">

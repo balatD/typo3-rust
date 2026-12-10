@@ -1,0 +1,3 @@
+name: rust-oracle/optional-cycle-a
+label: 'Optional cycle A'
+dependencies: [rust-oracle/optional-cycle-b]

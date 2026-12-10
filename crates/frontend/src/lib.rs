@@ -1,0 +1,104 @@
+//! The frontend of `typo3/sysext/frontend`: the request pipeline of the frontend
+//! [`Application`] (middlewares, `PageInformationFactory`, `RequestHandler`, error pages) on
+//! a booted [`Instance`], and the `ContentObjectRenderer` with `stdWrap()`, `getData()` and
+//! the content objects that need neither the database nor Fluid.
+//!
+//! A request is rendered end to end like this:
+//!
+//! ```no_run
+//! # fn render(configuration: typo3_frontend::InstanceConfiguration) -> Result<(), typo3_frontend::Error> {
+//! use typo3_frontend::{Application, Instance, RequestGlobals, RequestId, ServerRequest};
+//!
+//! let instance = Instance::boot(configuration)?;
+//! let request = ServerRequest::get("https://example.com/about")?;
+//! let request_id = RequestId { short: "0123456789abc".into(), nonce: "nonce".into() };
+//! let response = Application::new(&instance).handle(request, RequestGlobals::at(1700000000, request_id))?;
+//! println!("{} {:?}\n{}", response.status, response.headers.all(), response.body);
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! The request attributes and globals the renderer reads are explicit input in
+//! [`Request`]; the renderer borrows it mutably, as registers and page parts are shared
+//! by all renderers of a request.
+
+mod application;
+mod bridge;
+mod conditions;
+mod content_object;
+mod cropper;
+mod debug;
+mod error_controller;
+mod flexform;
+mod get_data;
+pub mod http;
+mod instance;
+mod link;
+mod middleware;
+mod normalized_params;
+mod page_information;
+pub mod php;
+mod pipeline;
+mod renderer;
+mod request;
+mod request_handler;
+mod routing;
+mod std_wrap;
+mod utility;
+mod value;
+
+pub use application::{Application, RequestGlobals, RequestId};
+pub use http::{Headers, Response, ServerRequest};
+pub use instance::{Instance, InstanceConfiguration};
+pub use normalized_params::{ProxyConfiguration, cmp_ip, valid_ip};
+pub use renderer::{ContentObjectRenderer, UserObjectType};
+pub use request::{
+    Context, Locale, NormalizedParams, NotCachedElement, PageInformation, PageParts, Register,
+    RegisterStack, Request, Site, SiteLanguage, UserFunction, UserFunctions,
+};
+pub(crate) use request_handler::page_renderer_error;
+pub use typo3_typoscript::{ArrayValue, TypoScriptArray};
+pub use value::{Array, Value};
+
+/// A failure upstream reports by throwing, or a limit of this port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    /// An `\Exception` with its upstream code.
+    Exception { code: u64, message: String },
+    /// A PHP engine error (`TypeError`, `ValueError`, `DivisionByZeroError`, ...).
+    Engine(String),
+    /// Upstream behaviour this port does not provide (typolink, parseFunc, images, ...).
+    Unsupported(String),
+    /// PHP would produce a byte string that is not valid UTF-8 here.
+    NotUtf8,
+}
+
+impl Error {
+    pub(crate) fn exception(code: u64, message: impl Into<String>) -> Self {
+        Error::Exception {
+            code,
+            message: message.into(),
+        }
+    }
+
+    pub(crate) fn type_error(message: impl Into<String>) -> Self {
+        Error::Engine(message.into())
+    }
+
+    pub(crate) fn unsupported(what: impl Into<String>) -> Self {
+        Error::Unsupported(what.into())
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Error::Exception { code, message } => write!(f, "{message} ({code})"),
+            Error::Engine(message) => f.write_str(message),
+            Error::Unsupported(what) => write!(f, "not supported by the Rust port: {what}"),
+            Error::NotUtf8 => f.write_str("result is not valid UTF-8"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}

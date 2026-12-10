@@ -1,0 +1,5 @@
+"pages"
+,"uid","pid","sorting","deleted","hidden","title","slug","is_siteroot"
+,1,0,256,0,0,"Root","/",1
+,2,1,256,0,0,"Sub","/sub",0
+,3,2,256,0,0,"SubSub","/sub/subsub",0

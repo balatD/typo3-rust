@@ -1,0 +1,3 @@
+"sys_template"
+,"uid","pid","sorting","deleted","hidden","starttime","endtime","title","root","clear","include_static_file","constants","config","basedOn","includeStaticAfterBasedOn","static_file_mode"
+,1,1,256,0,0,0,0,"Invalid static",1,3,"fileadmin/foo","","page = PAGE","",0,0

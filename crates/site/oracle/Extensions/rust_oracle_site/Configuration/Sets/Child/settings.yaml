@@ -1,0 +1,15 @@
+oracle.int: 11
+oracle.intStep: '6'
+oracle.number: '2.5'
+oracle.numberInt: '7'
+oracle.boolOff: 'on'
+oracle.stringlist: '["c", 1, true, null]'
+oracle.color: 'rgba(10, 20, 30, 0.25)'
+oracle.url: 'http://not-https.example/'
+oracle.page: '42'
+oracle.text: 'this text is far too long for the max option'
+felogin:
+  pid: '5'
+child:
+  flag: 'off'
+  extra: [1, 2]

@@ -1,0 +1,9 @@
+settings:
+  valid.first:
+    type: string
+    default: ok
+    label: First
+  default.invalid:
+    type: color
+    default: 'red'
+    label: Invalid

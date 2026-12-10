@@ -1,0 +1,15 @@
+[package]
+name = "typo3-typoscript"
+description = "TypoScript tokenizer and AST builder, ported from typo3/cms-core"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+
+[dev-dependencies]
+serde_json = "1"
+typo3-condition = { path = "../condition" }

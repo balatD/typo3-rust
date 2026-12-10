@@ -1,0 +1,19 @@
+[page["uid"] == 2]
+page.70 = TEXT
+page.70.value = <p>Condition on page uid</p>
+[END]
+[siteLanguage("locale").getName() == "de-DE"]
+page.71 = TEXT
+page.71.value = <p>German</p>
+[END]
+[tree.level == 1 && applicationContext == "Testing"]
+page.72 = TEXT
+page.72.value = <p>Level one</p>
+[ELSE]
+page.72 = TEXT
+page.72.value = <p>Not level one</p>
+[END]
+[request.getNormalizedParams().getHttpHost() == "website.local" && site("identifier") == "oracle"]
+page.73 = TEXT
+page.73.value = <p>Host and site</p>
+[END]

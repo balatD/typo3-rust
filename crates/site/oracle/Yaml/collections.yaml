@@ -1,0 +1,12 @@
+- plain
+- - nested
+  - list
+- key: value
+  other: 2
+-
+  late: 1
+- [flow, list, {a: b}]
+- {}
+- []
+- ~
+-

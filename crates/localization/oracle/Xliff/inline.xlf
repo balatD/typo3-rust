@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="x">
+		<body>
+			<trans-unit id="g"><source>Click <g id="1">here</g> now</source></trans-unit>
+			<trans-unit id="x"><source>A<x id="1"/>B</source></trans-unit>
+			<trans-unit id="b"><source><b>only element</b></source></trans-unit>
+			<trans-unit id="nested"><source>a<b>b<i>c</i>d</b>e</source></trans-unit>
+			<trans-unit id="html-escaped"><source>&lt;strong&gt;escaped&lt;/strong&gt;</source></trans-unit>
+		</body>
+	</file>
+</xliff>

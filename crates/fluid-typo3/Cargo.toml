@@ -1,0 +1,23 @@
+[package]
+name = "typo3-fluid-typo3"
+description = "TYPO3's Fluid integration and ViewHelpers (sysext fluid, core, backend) and the icon API, ported from typo3/cms-fluid, typo3/cms-core and typo3/cms-backend"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-fluid = { path = "../fluid" }
+typo3-localization = { path = "../localization" }
+typo3-page = { path = "../page" }
+typo3-page-renderer = { path = "../page-renderer" }
+typo3-php = { path = "../php" }
+typo3-routing = { path = "../routing" }
+typo3-site = { path = "../site" }
+
+[dev-dependencies]
+md-5 = "0.10"
+regex = "1"

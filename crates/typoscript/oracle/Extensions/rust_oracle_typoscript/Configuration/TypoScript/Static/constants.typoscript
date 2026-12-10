@@ -1,0 +1,3 @@
+static.constant = fromStatic
+static.list = a,b
+static.list := addToList(c)

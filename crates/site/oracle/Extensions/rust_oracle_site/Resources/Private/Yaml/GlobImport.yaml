@@ -1,0 +1,4 @@
+imports:
+  - { resource: 'Glob/*.yaml', glob: true }
+  - { resource: 'Glob/[n]*/*.yaml', glob: true }
+glob: [main]

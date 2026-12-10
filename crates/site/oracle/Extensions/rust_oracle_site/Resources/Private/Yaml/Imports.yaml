@@ -1,0 +1,10 @@
+imports:
+  - { resource: 'Parts/first.yaml' }
+  - { resource: 'EXT:rust_oracle_site/Resources/Private/Yaml/Parts/second.yaml' }
+  - { resource: './Parts/../Parts/third.yaml' }
+list:
+  - own
+map:
+  own: value
+  override: fromMain
+scalar: main
