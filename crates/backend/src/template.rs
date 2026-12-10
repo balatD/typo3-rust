@@ -932,6 +932,19 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
                 .template_paths()
                 .set_template_source(source.as_bytes().to_vec());
         }
+        // the messages a previous request stored in the session come first
+        let stored =
+            crate::data_handler::session_flash_messages(shell, crate::data_handler::FLASH_MESSAGES);
+        if !stored.is_empty() {
+            let queued = shell
+                .flash_messages
+                .take_all(crate::data_handler::FLASH_MESSAGES);
+            for message in stored.into_iter().chain(queued) {
+                shell
+                    .flash_messages
+                    .enqueue(crate::data_handler::FLASH_MESSAGES, message);
+            }
+        }
         let content = view.render(template).map_err(fluid_error)?;
         for rendered in errors.borrow().iter() {
             if let Some(error) = rendered.error.borrow_mut().take() {
@@ -943,17 +956,22 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             let ctx = scope.auth();
             let mut user = scope.user.borrow_mut();
             let user = user.as_mut().expect("backend user");
-            if user
-                .session_data(queue)
-                .is_some_and(|messages| messages.to_bool())
+            if queue == "core.template.notifications"
+                && user
+                    .session_data(queue)
+                    .is_some_and(|messages| messages.to_bool())
             {
-                return Err(Error::unsupported("flash messages of the session"));
+                return Err(Error::unsupported("notifications of the session"));
             }
             user.set_and_save_session_data(&ctx, queue, Value::Null)?;
         }
+        let update_signals = crate::data_handler::update_signal_details(shell)?;
         let mut renderer = shell.renderer.borrow_mut();
         renderer.add_body_content(&format!("<body>{}", value_string(&content)));
         renderer.set_title(&self.title);
+        if !update_signals.is_empty() {
+            renderer.add_header_data(&update_signals.join("\n"));
+        }
         renderer.set_backend(crate::page::backend_settings(
             scope,
             request,

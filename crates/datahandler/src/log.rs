@@ -101,7 +101,7 @@ pub fn write_log_entry(
     row.insert("log_data", log_data);
     row.insert("tablename", table);
     row.insert("recuid", record_uid);
-    row.insert("IP", "");
+    row.insert("IP", ctx.log_ip.as_str());
     row.insert("tstamp", ctx.exec_time);
     row.insert("event_pid", event_pid);
     row.insert("workspace", ctx.user.workspace);

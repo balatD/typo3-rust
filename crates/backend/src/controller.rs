@@ -165,6 +165,15 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ClipboardController::processRequest" => {
             crate::clipboard::process_request(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::mainAction" => {
+            crate::simple_data_handler::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::processAjaxRequest" => {
+            crate::simple_data_handler::process_ajax_request(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\RecordListController::toggleRecordVisibilityAction" => {
+            crate::simple_data_handler::toggle_record_visibility_action(scope, request)
+        }
         _ if request.module.is_some() => {
             let module = request.module.clone().unwrap_or_default();
             let data = crate::modules::module_data_of(request);

@@ -220,6 +220,8 @@ pub struct Ctx<'a> {
     pub refindex: RefCell<ReferenceIndexUpdater>,
     pub runtime: RefCell<RuntimeCache>,
     pub clear_cache: RefCell<ClearCacheQueue>,
+    /// The IP of `sys_log` entries.
+    pub log_ip: String,
     page_ts_config: RefCell<HashMap<i64, Array>>,
 }
 
@@ -239,6 +241,7 @@ impl<'a> Ctx<'a> {
             refindex: RefCell::new(ReferenceIndexUpdater::default()),
             runtime: RefCell::new(RuntimeCache::default()),
             clear_cache: RefCell::new(ClearCacheQueue::default()),
+            log_ip: String::new(),
             page_ts_config: RefCell::new(HashMap::new()),
         }
     }

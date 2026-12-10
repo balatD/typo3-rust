@@ -88,6 +88,7 @@ impl Default for State {
 pub struct DataHandler<'a> {
     env: &'a Environment<'a>,
     user: &'a BackendUser,
+    log_ip: String,
     pub state: State,
 }
 
@@ -97,8 +98,21 @@ impl<'a> DataHandler<'a> {
         Self {
             env,
             user,
+            log_ip: String::new(),
             state: State::default(),
         }
+    }
+
+    /// The IP `sys_log` entries record: the remote address of `$GLOBALS['TYPO3_REQUEST']`,
+    /// empty outside of a request.
+    pub fn set_log_ip(&mut self, ip: &str) {
+        self.log_ip = ip.to_string();
+    }
+
+    fn ctx(&self) -> Ctx<'a> {
+        let mut ctx = Ctx::new(self.env, self.user);
+        ctx.log_ip = self.log_ip.clone();
+        ctx
     }
 
     /// `setControl()`: the "active" flags of nullable fields as submitted by FormEngine.
@@ -153,7 +167,7 @@ impl<'a> DataHandler<'a> {
 
     /// `process_datamap()`: creates and updates the records of the data map.
     pub fn process_datamap(&mut self) -> Result<(), Error> {
-        let ctx = Ctx::new(self.env, self.user);
+        let ctx = self.ctx();
         let mut instance = Instance::new(&ctx, std::mem::take(&mut self.state), true);
         let result = instance.process_datamap();
         self.state = instance.into_state();
@@ -162,7 +176,7 @@ impl<'a> DataHandler<'a> {
 
     /// `process_cmdmap()`: runs the commands of the command map.
     pub fn process_cmdmap(&mut self) -> Result<(), Error> {
-        let ctx = Ctx::new(self.env, self.user);
+        let ctx = self.ctx();
         let mut instance = Instance::new(&ctx, std::mem::take(&mut self.state), true);
         let result = instance.process_cmdmap();
         self.state = instance.into_state();
@@ -178,7 +192,7 @@ impl<'a> DataHandler<'a> {
         no_record_check: bool,
         force_hard_delete: bool,
     ) -> Result<(), Error> {
-        let ctx = Ctx::new(self.env, self.user);
+        let ctx = self.ctx();
         let mut instance = Instance::new(&ctx, std::mem::take(&mut self.state), true);
         let result = instance.delete_action(table, uid, no_record_check, force_hard_delete);
         self.state = instance.into_state();

@@ -219,6 +219,20 @@ impl Clipboard {
         Ok(())
     }
 
+    /// `removeElement()`: removes an element of the current pad.
+    pub fn remove_element(&mut self, key: &str) {
+        let current = self.current.clone();
+        if let Some(Value::Array(mut elements)) = self
+            .pad(&current)
+            .and_then(|pad| pad.get(&Key::from("el")))
+            .cloned()
+        {
+            elements.remove(&Key::from(key));
+            self.set_pad_entry(&current, "el", Value::Array(elements));
+        }
+        self.changed = true;
+    }
+
     /// `currentMode()`.
     pub fn current_mode(&self) -> &'static str {
         match self
