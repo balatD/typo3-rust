@@ -56,6 +56,9 @@ nbproject
 /vendor/*
 /index.php
 #
+# Ignore Rust build output
+/target/
+#
 # Ignore common TYPO3 CMS files/directories
 /typo3temp/*
 /typo3conf/*
@@ -79,3 +82,6 @@ Documentation-GENERATED-temp/
 # globally, so make sure a personal ignore rule does not hide them here.
 !/AGENTS.md
 !/CLAUDE.md
+#
+# Snapshots of demo instances (crates/server/demo)
+/var/

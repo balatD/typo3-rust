@@ -1,0 +1,4 @@
+[env]
+# Build the PCRE2 10.42 bundled with pcre2-sys (the version the PHP oracle uses) instead of linking
+# a system PCRE2, whose newer versions accept different patterns and word errors differently.
+PCRE2_SYS_STATIC = "1"
