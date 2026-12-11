@@ -193,7 +193,11 @@ pub(crate) fn main_action(
             && search_term != "0")
     {
         if cmd == "delete" && request.server.method == "POST" {
-            return Err(Error::unsupported("deleting records from the record list"));
+            crate::simple_data_handler::delete_records(
+                &shell,
+                request,
+                list.clip_obj.as_ref().expect("clipboard"),
+            )?;
         }
         list.start(
             page_context.page_id,
@@ -350,13 +354,32 @@ fn initialize_clipboard(
         .map(|v| to_string(&v))
         .unwrap_or_default();
     if cmd == "copyMarked" || cmd == "removeMarked" {
-        return Err(Error::unsupported("copying or removing marked records"));
+        let copy = cmd == "copyMarked";
+        let marked: Array = match request
+            .body
+            .as_ref()
+            .and_then(|body| body.get(&Key::from("CBC")).cloned())
+        {
+            Some(Value::Array(marked)) => marked,
+            None | Some(Value::Null) => Array::new(),
+            Some(other) => [other].into_iter().collect(),
+        }
+        .iter()
+        .map(|(key, _)| (key.clone(), Value::Bool(copy)))
+        .collect();
+        let cmd_table = parameter(request, "cmd_table")
+            .map(|v| to_string(&v))
+            .unwrap_or_default();
+        command.insert(
+            "el",
+            Value::Array(clipboard.clean_up_cbc(&marked, &cmd_table, false)),
+        );
     }
     if !shown {
         command.insert("setP", "normal");
     }
     clipboard.set_cmd(&command)?;
-    clipboard.clean_current()?;
+    clipboard.clean_current(shell)?;
     clipboard.end_clipboard(shell)?;
     Ok(clipboard)
 }
@@ -593,7 +616,29 @@ fn doc_header_buttons(
             .as_ref()
             .is_some_and(|clipboard| !clipboard.el_from_table("").is_empty())
     {
-        return Err(Error::unsupported("the paste button of the record list"));
+        let clipboard = list.clip_obj.as_ref().expect("clipboard");
+        let content = clipboard.confirm_msg_text(
+            shell,
+            "pages",
+            page_context.page_record.as_ref(),
+            "into",
+            crate::clipboard::CountMode::All,
+        )?;
+        let title = shell.sl(&format!("{LIST}clip_paste"))?;
+        let button = LinkButton {
+            href: clipboard.paste_url(shell, "", &page_context.page_id.to_string(), true, None)?,
+            title: title.clone(),
+            classes: "t3js-modal-trigger".into(),
+            attributes: Attributes::from([
+                ("data-severity", "warning".to_string()),
+                ("data-content", content),
+                ("data-title", title),
+            ]),
+            show_label_text: true,
+            icon: Some(view.icon("actions-document-paste-into", IconSize::Small)?),
+            ..Default::default()
+        };
+        view.doc_header.add_button(Button::Link(button), "left", 40);
     }
     if page_context.page_id != 0 {
         let button = GenericButton {

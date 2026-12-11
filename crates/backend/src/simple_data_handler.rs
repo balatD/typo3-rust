@@ -480,6 +480,46 @@ fn toggle_record_visibility(
     Ok(response)
 }
 
+/// `RecordListController::deleteRecords()`: deletes the records selected in a table of the
+/// List module.
+pub(crate) fn delete_records(
+    shell: &Shell<'_, '_>,
+    request: &BackendRequest,
+    clipboard: &Clipboard,
+) -> Result<(), Error> {
+    let body = request.body.clone().unwrap_or_default();
+    let selected = to_array(body.get(&Key::from("CBC")).cloned());
+    let cmd_table = body
+        .get(&Key::from("cmd_table"))
+        .map(to_string)
+        .unwrap_or_default();
+    let items = clipboard.clean_up_cbc(&selected, &cmd_table, true);
+    if items.is_empty() {
+        return Ok(());
+    }
+    let mut cmd = Array::new();
+    for (reference, _) in items.iter() {
+        let reference = crate::php::key_string(reference);
+        let mut parts = reference.split('|');
+        let table = parts.next().unwrap_or_default().to_string();
+        let Some(uid) = parts.next() else {
+            return Err(Error::engine("Undefined array key 1"));
+        };
+        set_command(&mut cmd, &table, uid, "delete", Value::Int(1));
+    }
+    let has_pages = cmd.get(&Key::from("pages")).is_some();
+    with_data_handler(shell, |data_handler| {
+        data_handler
+            .start(Array::new(), cmd)
+            .map_err(data_handler_error)?;
+        data_handler.process_cmdmap().map_err(data_handler_error)
+    })?;
+    if has_pages {
+        set_update_signal(shell, "updatePageTree", Value::from(""))?;
+    }
+    print_log_error_messages(shell)
+}
+
 /// `GeneralUtility::sanitizeLocalUrl()`: the URL if it stays on this TYPO3 installation, ""
 /// otherwise.
 pub(crate) fn sanitize_local_url(

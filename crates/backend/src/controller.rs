@@ -165,6 +165,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ClipboardController::processRequest" => {
             crate::clipboard::process_request(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\ContextMenuController::clipboardAction" => {
+            crate::clipboard::context_menu_clipboard_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::mainAction" => {
             crate::simple_data_handler::main_action(scope, request)
         }

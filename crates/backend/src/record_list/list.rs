@@ -2040,8 +2040,21 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                     .as_ref()
                     .is_some_and(|clipboard| clipboard.current != "normal")
             {
-                return Err(Error::unsupported(
-                    "selecting duplicates on numeric clipboard pads",
+                let title = self.sl(&format!("{LIST}clip_duplicates"))?;
+                let attributes = vec![
+                    ("class".to_string(), "dropdown-item".to_string()),
+                    (
+                        "href".to_string(),
+                        format!("{}&duplicateField={field}", self.list_url(None, None, &[])?),
+                    ),
+                    ("title".to_string(), title.clone()),
+                    ("aria-label".to_string(), title.clone()),
+                ];
+                extra.push(format!(
+                    "\n                    <a {}>\n                        <span class=\"dropdown-item-columns\">\n                            <span class=\"dropdown-item-column dropdown-item-column-icon\">\n                                {}\n                            </span>\n                            <span class=\"dropdown-item-column dropdown-item-column-title\">\n                                {}\n                            </span>\n                        </span>\n                    </a>\n                ",
+                    typo3_backend_utility::php::implode_attributes(&attributes),
+                    self.render_icon("actions-document-duplicates-select")?,
+                    htmlspecialchars(&title)
                 ));
             }
             if self.is_editable(table, field)? && self.can_edit_table(table)? {
@@ -3143,7 +3156,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             let selected = self
                 .clip_obj
                 .as_ref()
-                .map(|clipboard| clipboard.is_selected(table, uid))
+                .map(|clipboard| clipboard.is_selected(table, &uid.to_string()))
                 .unwrap_or_default();
             let copy_title = self.sl(&format!(
                 "{CORE}cm.{}",
@@ -3239,8 +3252,33 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             && has_table_elements
             && self.overlay_edit_lock_permissions(table, Some(record), true)?
         {
-            return Err(Error::unsupported(
-                "pasting from the clipboard in the record list",
+            actions.push(("divider", Some(Action::Divider)));
+            let clipboard = self.clip_obj.as_ref().expect("clipboard");
+            let url = clipboard.paste_url(self.shell, table, &(-uid).to_string(), true, None)?;
+            let content = clipboard.confirm_msg_text(
+                self.shell,
+                table,
+                Some(record),
+                "after",
+                crate::clipboard::CountMode::Current,
+            )?;
+            let title = self.sl(&format!("{LIST}clip_pasteAfter"))?;
+            actions.push((
+                "pasteAfter",
+                Some(Action::Generic(
+                    GenericButton {
+                        title: Some(title),
+                        classes: "t3js-modal-trigger".into(),
+                        attributes: Attributes::from([
+                            ("data-severity", "warning".to_string()),
+                            ("aria-haspopup", "dialog".to_string()),
+                            ("data-uri", url),
+                            ("data-content", content),
+                        ]),
+                        ..Default::default()
+                    }
+                    .with_icon(self.icon("actions-document-paste-after", IconSize::Small)?),
+                )),
             ));
         }
         let has_elements = self
@@ -3248,7 +3286,33 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             .as_ref()
             .is_some_and(|clipboard| !clipboard.el_from_table("").is_empty());
         if table == "pages" && editable && has_elements {
-            return Err(Error::unsupported("pasting into pages in the record list"));
+            let clipboard = self.clip_obj.as_ref().expect("clipboard");
+            let url = clipboard.paste_url(self.shell, "", &uid.to_string(), true, None)?;
+            let content = clipboard.confirm_msg_text(
+                self.shell,
+                table,
+                Some(record),
+                "into",
+                crate::clipboard::CountMode::Current,
+            )?;
+            let title = self.sl(&format!("{LIST}clip_pasteInto"))?;
+            actions.push((
+                "pasteInto",
+                Some(Action::Generic(
+                    GenericButton {
+                        title: Some(title),
+                        classes: "t3js-modal-trigger".into(),
+                        attributes: Attributes::from([
+                            ("data-severity", "warning".to_string()),
+                            ("aria-haspopup", "dialog".to_string()),
+                            ("data-uri", url),
+                            ("data-content", content),
+                        ]),
+                        ..Default::default()
+                    }
+                    .with_icon(self.icon("actions-document-paste-into", IconSize::Small)?),
+                )),
+            ));
         }
         Ok(actions)
     }
@@ -3602,7 +3666,30 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 .as_ref()
                 .is_some_and(|clipboard| clipboard.current != "normal")
         {
-            return Err(Error::unsupported("clipboard actions of numeric pads"));
+            let marked_button = |action: &str, label: &str, icon: String| -> String {
+                let label = htmlspecialchars(label);
+                format!(
+                    "\n                <button type=\"button\"\n                    class=\"btn btn-sm btn-default\"\n                    title=\"{label}\"\n                    data-multi-record-selection-action=\"{action}\"\n                >\n                    {icon}\n                    {label}\n                </button>"
+                )
+            };
+            let copy_marked = marked_button(
+                "copyMarked",
+                &self.sl(&format!("{CORE}cm.transferToClipboard"))?,
+                self.render_icon("actions-edit-copy")?,
+            );
+            let remove_marked = marked_button(
+                "removeMarked",
+                &self.sl(&format!("{CORE}cm.removeFromClipboard"))?,
+                self.render_icon("actions-minus")?,
+            );
+            match actions.iter().position(|(name, _)| *name == "edit") {
+                // upstream adds only "copy marked" when there is no "edit" action
+                None => actions.insert(0, ("copyMarked", copy_marked)),
+                Some(position) => {
+                    actions.insert(position + 1, ("copyMarked", copy_marked));
+                    actions.insert(position + 2, ("removeMarked", remove_marked));
+                }
+            }
         }
         if actions.is_empty() {
             return Ok(format!(

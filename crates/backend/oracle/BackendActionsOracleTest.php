@@ -119,6 +119,23 @@ final class BackendActionsOracleTest extends FunctionalTestCase
         $tree = static fn(array $body): array => $ajax('/record/process', '', 'POST', $body);
         $toggle = static fn(string $table, string $uid, string $action): array => $ajax('/record/toggle-visibility', '', 'POST', ['table' => $table, 'uid' => $uid, 'action' => $action]);
         $start = static fn(string $username): array => [$loginPage, $login($username), $main];
+        $contextMenu = static fn(string $query): array => $ajax('/context-menu', $query);
+        // `ContextMenuActions.copy()`, `.cut()` and `.clipboardRelease()`
+        $contextMenuClipboard = static fn(string $table, int $uid, ?bool $copy): array => $ajax(
+            '/context-menu/clipboard',
+            'CB%5Bel%5D%5B' . $table . '%7C' . $uid . '%5D=' . ($copy === null ? '0' : '1') . ($copy === null ? '' : '&CB%5BsetCopyMode%5D=' . ($copy ? '1' : '0'))
+        );
+        $clipboardPanel = static fn(array $body, string $action = ''): array => [
+            'POST',
+            $https . '/typo3/clipboard/process?token={token:/typo3/clipboard/process}' . ($action !== '' ? '&action=' . $action : ''),
+            ['body' => $body],
+        ];
+        // the form of the List module, submitted by its multi record selection actions
+        $listForm = static fn(string $query, array $body): array => [
+            'POST',
+            $https . '/typo3/module/content/records?token={token:/typo3/module/content/records}&' . $query,
+            ['headers' => ['Referer' => $https . '/typo3/main'], 'body' => $body],
+        ];
 
         $admin = [
             $toggle('tt_content', '1', 'hide'),
@@ -152,6 +169,32 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $tree(['data' => ['pages' => [7 => ['title' => 'Shortcut renamed']]]]),
             $layout('id=1'),
             $layout('id=3'),
+            $contextMenuClipboard('tt_content', 1, true),
+            $contextMenu('table=tt_content&uid=2'),
+            $contextMenu('table=tt_content&uid=1'),
+            $layout('id=1'),
+            $commit(['CB' => ['paste' => 'tt_content|-2', 'pad' => 'normal']], $returnUrl('/web/layout', 'id=1')),
+            $layout('id=1'),
+            $contextMenuClipboard('tt_content', 41, false),
+            $process(['CB' => ['paste' => 'tt_content|1', 'pad' => 'normal', 'update' => ['colPos' => 0, 'sys_language_uid' => 0]]]),
+            $contextMenuClipboard('pages', 13, true),
+            $contextMenu('table=pages&uid=6'),
+            $contextMenu('table=pages&uid=13'),
+            $commit(['CB' => ['paste' => 'pages|6', 'pad' => 'normal']], $returnUrl('/content/records', 'id=6')),
+            $records('id=6'),
+            $clipboardPanel(['table' => ''], 'getClipboardData'),
+            $clipboardPanel(['CB' => ['setP' => 'tab_1']]),
+            $listForm('id=6', ['cmd' => 'copyMarked', 'cmd_table' => 'sys_category', 'CBC' => ['sys_category|1' => '1', 'sys_category|2' => '1', 'tt_content|60' => '1']]),
+            $clipboardPanel(['table' => 'sys_category'], 'getClipboardData'),
+            $listForm('id=6', ['cmd' => 'removeMarked', 'cmd_table' => 'sys_category', 'CBC' => ['sys_category|1' => '1']]),
+            $records('id=6&table=sys_category'),
+            $clipboardPanel(['CB' => ['removeAll' => 'tab_1', 'setP' => 'normal']]),
+            $listForm('id=6&table=sys_category', ['cmd' => 'delete', 'cmd_table' => 'sys_category', 'CBC' => ['sys_category|3' => '1', 'sys_category|4' => '0', 'tt_content|60' => '1']]),
+            $clipboardPanel(['CB' => ['remove' => 'pages|13']], 'getClipboardData'),
+            $contextMenuClipboard('sys_category', 5, false),
+            $contextMenuClipboard('sys_category', 6, null),
+            $commit(['CB' => ['delete' => '1', 'pad' => 'normal']], $returnUrl('/content/records', 'id=6')),
+            $records('id=6'),
         ];
         $editor = [
             $toggle('tt_content', '1', 'hide'),
@@ -174,6 +217,18 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $tree(['cmd' => ['pages' => [9 => ['move' => '6']]]]),
             $tree(['cmd' => ['pages' => [12 => ['delete' => '1']]]]),
             $layout('id=1'),
+            $contextMenuClipboard('be_users', 1, true),
+            $contextMenuClipboard('tt_content', 90, true),
+            $contextMenu('table=tt_content&uid=1'),
+            $layout('id=1'),
+            $commit(['CB' => ['paste' => 'tt_content|-1', 'pad' => 'normal']], $returnUrl('/web/layout', 'id=1')),
+            $layout('id=1'),
+            $process(['CB' => ['paste' => 'tt_content|9', 'pad' => 'normal', 'update' => ['colPos' => 0, 'sys_language_uid' => 0]]]),
+            $contextMenuClipboard('pages', 9, true),
+            $contextMenu('table=pages&uid=6'),
+            $commit(['CB' => ['paste' => 'pages|6', 'pad' => 'normal']], $returnUrl('/content/records', 'id=6')),
+            $records('id=6'),
+            $clipboardPanel(['table' => ''], 'getClipboardData'),
         ];
 
         yield 'admin' => [array_merge($start('admin'), $admin)];
