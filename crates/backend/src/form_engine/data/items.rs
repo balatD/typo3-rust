@@ -1115,7 +1115,7 @@ impl FormEngine<'_, '_, '_> {
     fn add_invalid_items_from_database(
         &self,
         r: &FormData,
-        table: &str,
+        _table: &str,
         field: &str,
         field_config: &Array,
         database_values: &Array,
@@ -1165,7 +1165,7 @@ impl FormEngine<'_, '_, '_> {
             let mut invalid = Array::new();
             invalid.insert(
                 "label",
-                crate::form_engine::sprintf_bytes(&label, &[value.clone()])
+                crate::form_engine::sprintf_bytes(&label, std::slice::from_ref(value))
                     .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
                     .unwrap_or_default(),
             );
@@ -1938,9 +1938,10 @@ impl FormEngine<'_, '_, '_> {
         let no_matching = self.sl(
             "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.noMatchingValue",
         )?;
-        let new_label = crate::form_engine::sprintf_bytes(&no_matching, &[current_type.clone()])
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default();
+        let new_label =
+            crate::form_engine::sprintf_bytes(&no_matching, std::slice::from_ref(&current_type))
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default();
         let is_current = |value: &Value| typo3_php::compare::identical(value, &current_type);
         let in_list_strict = |list: &[String], value: &Value| matches!(value, Value::String(s) if list.iter().any(|l| l.as_bytes() == s.as_slice()));
         if filled(&configuration, "allowedContentTypes") {

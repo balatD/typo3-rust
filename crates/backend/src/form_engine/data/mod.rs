@@ -16,7 +16,6 @@ use typo3_php::{Array, Key, Value};
 use super::{FormData, FormEngine};
 use crate::Error;
 use crate::page_context::BackendSite;
-use crate::php::to_string;
 
 /// The input of `FormDataCompiler::compile()`.
 pub(crate) struct CompilerInput {
@@ -291,9 +290,4 @@ pub(crate) fn trim_explode_limit(
         })
         .filter(|part| !remove_empty || !part.is_empty())
         .collect()
-}
-
-/// The string value of an array, `(string)$value`.
-pub(crate) fn value_string(value: Option<&Value>) -> String {
-    value.map(to_string).unwrap_or_default()
 }

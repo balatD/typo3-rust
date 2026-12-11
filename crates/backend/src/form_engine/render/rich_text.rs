@@ -62,7 +62,7 @@ impl typo3_html::richtext::PresetLoader for Presets<'_, '_, '_> {
                     | typo3_site::yaml_loader::PROCESS_IMPORTS,
             )
             .map_err(|error| {
-                typo3_html::Error::exception(&error.class, error.code, error.message)
+                typo3_html::Error::exception(error.class, error.code, error.message)
             })?;
         Ok(Some(crate::routing::site_to_php(&loaded)))
     }

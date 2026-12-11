@@ -47,13 +47,6 @@ pub(crate) fn standard_wizards() -> Array {
     ])
 }
 
-/// What elements render around their main field.
-pub(crate) struct Expansions {
-    pub information: String,
-    pub control: String,
-    pub wizard: String,
-}
-
 impl FormEngine<'_, '_, '_> {
     /// `renderFieldInformation()` merged into the result, its HTML returned.
     pub(crate) fn element_information(
@@ -96,12 +89,14 @@ impl FormEngine<'_, '_, '_> {
 
     /// `InputHiddenElement`.
     pub(super) fn input_hidden_element(&self, data: &FormData) -> Result<NodeResult, Error> {
-        let mut result = NodeResult::default();
-        result.html = format!(
-            "<input type=\"hidden\" name=\"{}\" value=\"{}\" />",
-            data.string(&["parameterArray", "itemFormElName"]),
-            htmlspecialchars(&data.string(&["parameterArray", "itemFormElValue"]))
-        );
+        let result = NodeResult {
+            html: format!(
+                "<input type=\"hidden\" name=\"{}\" value=\"{}\" />",
+                data.string(&["parameterArray", "itemFormElName"]),
+                htmlspecialchars(&data.string(&["parameterArray", "itemFormElValue"]))
+            ),
+            ..Default::default()
+        };
         Ok(result)
     }
 

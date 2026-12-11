@@ -158,9 +158,7 @@ impl FileResolver for Services<'_, '_, '_> {
         if file.is_empty() || !instance.environment.is_file(&file) {
             return None;
         }
-        Some(std::path::PathBuf::from(
-            instance.environment.real_path(&file),
-        ))
+        Some(instance.environment.real_path(&file))
     }
 }
 

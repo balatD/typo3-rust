@@ -13,7 +13,10 @@ use crate::php::{htmlspecialchars, to_string};
 use crate::view::{fluid_error, value_string};
 
 /// `explodeSingleFieldShowItemConfiguration()`: field name, label and palette name.
-fn explode_field(field: &str) -> Result<(String, Option<String>, Option<String>), Error> {
+/// A field of `showitem`: name, label and palette.
+type ExplodedField = (String, Option<String>, Option<String>);
+
+fn explode_field(field: &str) -> Result<ExplodedField, Error> {
     let parts = trim_explode(";", field, false);
     let filled = |index: usize| {
         parts
@@ -226,7 +229,7 @@ impl FormEngine<'_, '_, '_> {
             .values()
             .map(to_string)
             .collect();
-        let mut tabs: Vec<(String, Vec<(String, Option<String>, Option<String>)>)> = Vec::new();
+        let mut tabs: Vec<(String, Vec<ExplodedField>)> = Vec::new();
         for field in &fields {
             let exploded = explode_field(field)?;
             if exploded.0 == "--div--" {

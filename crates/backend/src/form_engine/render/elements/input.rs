@@ -149,7 +149,7 @@ impl FormEngine<'_, '_, '_> {
                 eval_list.push("null".into());
             }
             if eval_list.iter().any(|e| e == "is_in") {
-                if config_string(&config, &["is_in"]) != "" {
+                if !config_string(&config, &["is_in"]).is_empty() {
                     params.insert(
                         "is_in",
                         config

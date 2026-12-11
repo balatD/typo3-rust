@@ -36,8 +36,12 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   pagination, search, column selection, translations and the (empty) clipboard; the "Storage"
   folder has a small page size to show the pagination. The context menu works for records of all
   tables.
-- Not ported yet: FormEngine (edit, new record, the new content element wizard), the
-  DataHandler (hide, delete, move, paste, translate, drag and drop, editable page titles), the
+- Record editing (`record_edit`): the edit forms of pages and content elements (incl. rich text
+  with CKEditor), new records, saving with "save", "save and close", "save and view", "save and
+  new", closing, notifications. Inline records (IRRE), file references, flex forms and some
+  field types are not ported and answer with status 501.
+- Not ported yet: the new content element wizard, the DataHandler actions of the page and list
+  module (hide, delete, move, paste, translate, drag and drop, editable page titles), the
   clipboard commands, the record download, history, info and the other modules. These links and
   requests answer with "Not supported by the Rust port yet" (status 501).
 - With a backend login, the frontend shows hidden pages with the preview badge.

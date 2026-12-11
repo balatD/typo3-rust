@@ -448,8 +448,10 @@ impl FormEngine<'_, '_, '_> {
                 .cloned()
                 .unwrap_or_else(|| Value::Array(Array::new())),
         );
-        let mut result = NodeResult::default();
-        result.inline_data = inline_data;
+        let mut result = NodeResult {
+            inline_data,
+            ..Default::default()
+        };
         if read_only || config.get(&Key::from("maxitems")).map(to_int).unwrap_or(0) <= 0 {
             config.set_at(&["inline", "showNewFileReferenceButton"], false);
             config.set_at(&["inline", "showCreateNewRelationButton"], false);

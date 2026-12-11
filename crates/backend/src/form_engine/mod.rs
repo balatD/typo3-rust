@@ -248,7 +248,6 @@ pub(crate) mod exception {
         "TYPO3\\CMS\\Backend\\Form\\Exception\\DatabaseDefaultLanguageException";
     pub const NO_FIELDS_TO_RENDER: &str =
         "TYPO3\\CMS\\Backend\\Form\\Exception\\NoFieldsToRenderException";
-    pub const FORM_ENGINE: &str = "TYPO3\\CMS\\Backend\\Form\\Exception";
 
     /// The class of an `AccessDenied*Exception`.
     pub fn access_denied(kind: &str) -> String {

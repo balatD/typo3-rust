@@ -383,9 +383,9 @@ impl FormEngine<'_, '_, '_> {
                 .is_some_and(|s| s.is_language_aware());
             if !language_field.is_empty()
                 && reference_language_aware
-                && !config
+                && config
                     .at(&["inline", "parentSysLanguageUid"])
-                    .is_some_and(|v| !v.is_null())
+                    .is_none_or(Value::is_null)
                 && r.isset(&["databaseRow", &language_field])
             {
                 let language = match r.at(&["databaseRow", &language_field]) {

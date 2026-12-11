@@ -172,7 +172,7 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
     view.shared_icons = true;
     let utility = shell.utility();
     typo3_backend_utility::record::unlock_records(&utility)?;
-    let module = parameter(request, "module").map(|v| to_string(&v));
+    let module = request.query.get(&Key::from("module")).map(to_string);
     if module.as_deref().is_some_and(|module| !module.is_empty()) {
         return Err(Error::unsupported(
             "the module context of the record editing",

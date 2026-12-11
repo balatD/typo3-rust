@@ -954,7 +954,7 @@ impl FormEngine<'_, '_, '_> {
                 ),
             ));
         }
-        if r.string(&["recordTypeValue"]) != "" {
+        if !r.string(&["recordTypeValue"]).is_empty() {
             return Ok(());
         }
         let mut record_type = Value::from("0");

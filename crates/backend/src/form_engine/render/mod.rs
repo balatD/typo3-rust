@@ -14,7 +14,7 @@ use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
-use super::{FormData, FormEngine, key_string};
+use super::{FormData, FormEngine};
 use crate::Error;
 use crate::php::{htmlspecialchars, to_string};
 
@@ -95,11 +95,6 @@ pub(crate) fn json(value: &Value) -> String {
 /// `GeneralUtility::jsonEncodeForHtmlAttribute($value, false)`.
 pub(crate) fn json_attribute(value: &Value) -> String {
     crate::shell::json_for_html_attribute(value)
-}
-
-/// `GeneralUtility::jsonEncodeForHtmlAttribute($value)` with `htmlspecialchars()`.
-pub(crate) fn json_attribute_escaped(value: &Value) -> String {
-    htmlspecialchars(&crate::shell::json_for_html_attribute(value))
 }
 
 /// `MathUtility::forceIntegerInRange()`.
@@ -467,11 +462,6 @@ pub(crate) fn on_field_change_attributes(event: &str, items: &Array) -> Vec<(Str
 /// `parameterArray['fieldChangeFunc']` of the element.
 pub(crate) fn field_change_func(data: &FormData) -> Array {
     data.array(&["parameterArray", "fieldChangeFunc"])
-}
-
-/// The keys of an array as strings.
-pub(crate) fn keys(array: &Array) -> Vec<String> {
-    array.keys().map(key_string).collect()
 }
 
 /// `(string)($config[$key] ?? '')`.

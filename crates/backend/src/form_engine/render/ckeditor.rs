@@ -1023,6 +1023,7 @@ mod tests {
         let items = strings(&["|", "bold", "|", "|", "Bold", "italic", "-", "|"]);
         let migrated = migrate_toolbar_items(&items).unwrap();
         let values: Vec<String> = migrated.values().map(to_string).collect();
-        assert_eq!(values, ["bold", "|", "italic"]);
+        // a "-" before the final "|" stays, as upstream
+        assert_eq!(values, ["bold", "|", "italic", "-"]);
     }
 }

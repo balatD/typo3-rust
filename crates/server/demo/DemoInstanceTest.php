@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Server;
 
 use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Backend\CodeEditor\CodeEditor;
 use TYPO3\CMS\Backend\Module\ModuleInterface;
 use TYPO3\CMS\Backend\Routing\Router;
 use TYPO3\CMS\Core\Core\Environment;
@@ -43,7 +44,7 @@ final class DemoInstanceTest extends FunctionalTestCase
         'DE' => ['id' => 1, 'title' => 'Deutsch', 'locale' => 'de_DE.UTF-8'],
     ];
 
-    protected array $coreExtensionsToLoad = ['fluid_styled_content', 'filelist', 'info', 'setup', 'belog', 'beuser', 'tstemplate', 'viewpage'];
+    protected array $coreExtensionsToLoad = ['fluid_styled_content', 'rte_ckeditor', 'filelist', 'info', 'setup', 'belog', 'beuser', 'tstemplate', 'viewpage'];
 
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
@@ -84,6 +85,24 @@ TYPOSCRIPT;
             ],
         );
         $this->setUpFrontendRootPage(1, [], ['title' => 'Demo']);
+        // A storage of its own: StorageRepository would otherwise create one and probe the case
+        // sensitivity of the file system
+        $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_storage')->insert('sys_file_storage', [
+            'uid' => 1,
+            'pid' => 0,
+            'name' => 'fileadmin',
+            'driver' => 'Local',
+            'configuration' => '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><T3FlexForms><data><sheet index="sDEF"><language index="lDEF">'
+                . '<field index="basePath"><value index="vDEF">fileadmin/</value></field>'
+                . '<field index="pathType"><value index="vDEF">relative</value></field>'
+                . '<field index="caseSensitive"><value index="vDEF">1</value></field>'
+                . '</language></sheet></data></T3FlexForms>',
+            'is_default' => 1,
+            'is_browsable' => 1,
+            'is_public' => 1,
+            'is_writable' => 1,
+            'is_online' => 1,
+        ]);
         $this->get(ConnectionPool::class)->getConnectionForTable('sys_template')
             ->update('sys_template', ['config' => self::TYPOSCRIPT], ['pid' => 1]);
 
@@ -190,7 +209,10 @@ TYPOSCRIPT;
                 'EXTENSIONS' => $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS'] ?? [],
                 'EXTCONF' => ['backend' => $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['backend'] ?? []],
                 'LANG' => $GLOBALS['TYPO3_CONF_VARS']['LANG'] ?? [],
+                'RTE' => $GLOBALS['TYPO3_CONF_VARS']['RTE'] ?? [],
             ],
+            'codeEditor' => json_decode(json_encode((new \ReflectionMethod(CodeEditor::class, 'buildConfiguration'))->invoke(GeneralUtility::makeInstance(CodeEditor::class))), true),
+            'maxUploadFileSize' => GeneralUtility::getMaxUploadFileSize(),
         ];
     }
 }

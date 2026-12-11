@@ -14,6 +14,9 @@ use crate::Error;
 use crate::form_engine::{FormData, FormEngine, string_of, unique_id};
 use crate::php::{htmlspecialchars, to_int, to_string};
 
+/// An option group of a select field: label, whether it is the default group, and its options.
+type OptionGroup = (Option<String>, bool, Vec<(String, Array)>);
+
 /// `htmlspecialchars($text, ENT_COMPAT, 'UTF-8', false)`.
 fn htmlspecialchars_compat(text: &str) -> String {
     String::from_utf8_lossy(&typo3_php::string::htmlspecialchars(
@@ -297,8 +300,7 @@ impl FormEngine<'_, '_, '_> {
             }
         }
         let selected_strings: Vec<String> = selected.iter().map(to_string).collect();
-        let mut groups: Vec<(Option<String>, bool, Vec<(String, Array)>)> =
-            vec![(None, true, Vec::new())];
+        let mut groups: Vec<OptionGroup> = vec![(None, true, Vec::new())];
         let mut counter = 0;
         for item in possible.values() {
             let Value::Array(item) = item else { continue };
