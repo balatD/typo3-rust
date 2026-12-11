@@ -1,6 +1,7 @@
 //! The "move page" and "move content element" wizards: `Page\MovePageController` (`move_page`)
-//! and `ContentElement\MoveElementController` (`move_element`) with the position map of
-//! `ContentMovingPagePositionMap`. The paste buttons send their commands to `record_process`.
+//! and `ContentElement\MoveElementController` (`move_element`) with the position maps of
+//! `AbstractContentPagePositionMap` (moving, and creating for the new content element wizard).
+//! The paste buttons send their commands to `record_process`.
 
 use typo3_backend_utility::php::{get_int, get_string};
 use typo3_database::{Order, Restriction, Restrictions};
@@ -407,8 +408,10 @@ fn move_element_variables(shell: &Shell<'_, '_>, request: &BackendRequest) -> Re
     variables.insert("pageRecord", Value::Array(page_record));
     let map = PositionMap {
         shell,
-        move_uid: uid,
-        copy_mode: if make_copy { "copy" } else { "move" },
+        kind: PositionMapKind::Moving {
+            move_uid: uid,
+            copy_mode: if make_copy { "copy" } else { "move" },
+        },
         language,
     };
     variables.insert(
@@ -419,11 +422,23 @@ fn move_element_variables(shell: &Shell<'_, '_>, request: &BackendRequest) -> Re
 }
 
 /// `ContentMovingPagePositionMap`.
-struct PositionMap<'h, 's, 'a> {
-    shell: &'h Shell<'s, 'a>,
-    move_uid: i64,
-    copy_mode: &'static str,
-    language: i64,
+pub(crate) struct PositionMap<'h, 's, 'a> {
+    pub shell: &'h Shell<'s, 'a>,
+    pub kind: PositionMapKind,
+    pub language: i64,
+}
+
+/// `ContentMovingPagePositionMap` or `ContentCreationPagePositionMap`.
+pub(crate) enum PositionMapKind {
+    Moving {
+        move_uid: i64,
+        copy_mode: &'static str,
+    },
+    Creating {
+        default_values: Array,
+        save_and_close: bool,
+        return_url: String,
+    },
 }
 
 /// A column of `getColumnsConfiguration()`.
@@ -451,6 +466,23 @@ impl PositionMap<'_, '_, '_> {
         col_pos: i64,
         pid: i64,
     ) -> Result<String, Error> {
+        let copy_mode = match &self.kind {
+            PositionMapKind::Moving { copy_mode, .. } => *copy_mode,
+            PositionMapKind::Creating {
+                default_values,
+                save_and_close,
+                return_url,
+            } => {
+                return self.insert_creation_icon(
+                    row,
+                    col_pos,
+                    pid,
+                    default_values,
+                    *save_and_close,
+                    return_url,
+                );
+            }
+        };
         let position = match row {
             Some(row) => format!("-{}", get_string(row, "uid")),
             None => pid.to_string(),
@@ -462,7 +494,7 @@ impl PositionMap<'_, '_, '_> {
         ];
         let label = htmlspecialchars(&self.shell.sl(&format!(
             "LLL:EXT:core/Resources/Private/Language/locallang_misc.xlf:{}",
-            if self.copy_mode == "move" {
+            if copy_mode == "move" {
                 "moveElementToHere"
             } else {
                 "copyElementToHere"
@@ -471,6 +503,68 @@ impl PositionMap<'_, '_, '_> {
         Ok(format!(
             "\n            <div class=\"page-position-action\">\n                <button class=\"btn btn-default\" title=\"{label}\" {}>\n                    {} <span class=\"t3js-button-label\">{label}</span>\n                </button>\n            </div>",
             typo3_backend_utility::php::implode_attributes(&attributes),
+            self.icon("actions-arrow-left-alt")?
+        ))
+    }
+
+    /// `ContentCreationPagePositionMap::insertPositionIcon()`: FormEngine (or `tce_db` for types
+    /// created without a form) with the default values and the position.
+    fn insert_creation_icon(
+        &self,
+        row: Option<&Array>,
+        col_pos: i64,
+        pid: i64,
+        default_values: &Array,
+        save_and_close: bool,
+        return_url: &str,
+    ) -> Result<String, Error> {
+        let shell = self.shell;
+        let target_pid = match row {
+            Some(row) => -get_int(row, "uid"),
+            None => pid,
+        };
+        let mut values = default_values.clone();
+        let target = if save_and_close {
+            values.insert("colPos", Value::Int(col_pos));
+            values.insert("pid", Value::Int(target_pid));
+            values.insert("sys_language_uid", Value::Int(self.language));
+            let mut records = Array::new();
+            records.insert(
+                crate::new_content_element::unique_id("NEW").as_str(),
+                Value::Array(values),
+            );
+            let data: Array = [("tt_content", Value::Array(records))]
+                .into_iter()
+                .collect();
+            let parameters: Array = [
+                ("data", Value::Array(data)),
+                ("redirect", Value::from(return_url)),
+            ]
+            .into_iter()
+            .collect();
+            shell.uri("tce_db", &parameters)?
+        } else {
+            values.insert("colPos", Value::Int(col_pos));
+            values.insert("sys_language_uid", Value::Int(self.language));
+            let mut new = Array::new();
+            new.insert(Key::Int(target_pid), Value::from("new"));
+            let edit: Array = [("tt_content", Value::Array(new))].into_iter().collect();
+            let defaults: Array = [("tt_content", Value::Array(values))].into_iter().collect();
+            let parameters: Array = [
+                ("edit", Value::Array(edit)),
+                ("returnUrl", Value::from(return_url)),
+                ("defVals", Value::Array(defaults)),
+            ]
+            .into_iter()
+            .collect();
+            shell.uri("record_edit", &parameters)?
+        };
+        let label = htmlspecialchars(&shell.sl(
+            "LLL:EXT:core/Resources/Private/Language/locallang_misc.xlf:insertNewRecordHere",
+        )?);
+        Ok(format!(
+            "\n            <div class=\"page-position-action\">\n                <button type=\"button\" class=\"btn btn-default btn-sm\" data-target=\"{}\" title=\"{label}\">\n                    {} {label}\n                </button>\n            </div>",
+            htmlspecialchars(&target),
             self.icon("actions-arrow-left-alt")?
         ))
     }
@@ -486,7 +580,28 @@ impl PositionMap<'_, '_, '_> {
             .get_icon_for_record("tt_content", row, IconSize::Small)
             .and_then(|icon| icon.render(None))
             .map_err(fluid_error)?;
-        let moved = self.move_uid == get_int(row, "uid");
+        let move_uid = match &self.kind {
+            PositionMapKind::Moving { move_uid, .. } => *move_uid,
+            PositionMapKind::Creating { .. } => {
+                return Ok(format!(
+                    "\n            <div class=\"page-position-record\">\n                <span title=\"{}\">\n                    {icon}\n                    {}\n                </span>\n            </div>",
+                    typo3_backend_utility::record::get_record_icon_alt_text(
+                        &utility,
+                        row,
+                        "tt_content",
+                        true
+                    )?,
+                    typo3_backend_utility::record::get_record_title(
+                        &utility,
+                        "tt_content",
+                        row,
+                        true,
+                        true
+                    )?,
+                ));
+            }
+        };
+        let moved = move_uid == get_int(row, "uid");
         Ok(format!(
             "\n            <div class=\"page-position-record\">\n                <span title=\"{}\">\n                    {icon}\n                    {}\n                    {}\n                    {}\n                </span>\n            </div>",
             typo3_backend_utility::record::get_record_icon_alt_text(
@@ -542,7 +657,7 @@ impl PositionMap<'_, '_, '_> {
     }
 
     /// `printContentElementColumns()`.
-    fn content_element_columns(&self, pid: i64) -> Result<Value, Error> {
+    pub(crate) fn content_element_columns(&self, pid: i64) -> Result<Value, Error> {
         let cache = BackendLayoutCache::default();
         let columns = self.columns(pid, &cache)?;
         let mut lines: Vec<(i64, Vec<String>)> = Vec::new();

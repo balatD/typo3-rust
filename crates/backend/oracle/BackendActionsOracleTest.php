@@ -126,6 +126,12 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $https . '/typo3/record/content/wizard/new?token={token:/typo3/record/content/wizard/new}&' . $query,
             [],
         ];
+        // the wizard opened without a column posts the selected type to its position map
+        $positionMap = static fn(string $query, array $body): array => [
+            'POST',
+            $https . '/typo3/record/content/wizard/new?token={token:/typo3/record/content/wizard/new}&action=positionMap&' . $query,
+            ['body' => $body],
+        ];
         // the steps of the localization wizard
         $localization = static fn(string $path, string $query): array => $ajax('/wizard/localization/' . $path, $query);
         $localize = static fn(array $body): array => $ajax('/wizard/localization/localize', '', 'POST', $body);
@@ -226,6 +232,10 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $wizard('id=4&sys_language_uid=1&colPos=0&uid_pid=4'),
             $wizard('id=999&colPos=0'),
             $wizard('id=1&colPos=0&action=unknown'),
+            $wizard('id=1&sys_language_uid=0&returnUrl=' . $returnUrl('/web/layout', 'id=1')),
+            $positionMap('id=1&sys_language_uid=0&returnUrl=' . $returnUrl('/web/layout', 'id=1'), ['defVals' => ['CType' => 'text'], 'saveAndClose' => '0']),
+            $positionMap('id=2&sys_language_uid=0', ['defVals' => ['CType' => 'div'], 'saveAndClose' => '1']),
+            $positionMap('id=3&sys_language_uid=1', ['defVals' => ['CType' => 'header', 'header' => 'Preset'], 'saveAndClose' => '0']),
             $newRecord('id=6&returnUrl=' . $returnUrl('/content/records', 'id=6')),
             $newRecord('id=1'),
             $newRecord('id=0'),

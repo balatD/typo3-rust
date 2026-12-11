@@ -1,8 +1,8 @@
 //! `NewContentElementController` (`new_content_element_wizard`): the wizard listing the content
 //! types of the `CType` field and the `mod.wizards.newContentElement` page TSconfig, filtered by
 //! the column restrictions of the backend layout, `TCEFORM` and the user's `authMode` access,
-//! with links to FormEngine (`record_edit`) or `tce_db` for types created without a form. The
-//! position map of the wizard opened without a column is not ported.
+//! with links to FormEngine (`record_edit`) or `tce_db` for types created without a form, and the
+//! position map of the wizard opened without a column (`move_wizard::PositionMap`).
 
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
@@ -92,9 +92,7 @@ pub(crate) fn handle_request(
         .unwrap_or_else(|| "wizard".into());
     match action.as_str() {
         "wizard" => wizard.wizard_action(),
-        "positionMap" => Err(Error::unsupported(
-            "the position map of the new content element wizard",
-        )),
+        "positionMap" => wizard.position_map_action(request),
         _ => Ok(Response::html("Action not allowed", 400, &[])),
     }
 }
@@ -249,6 +247,40 @@ impl Wizard<'_, '_> {
         let html = value_string(
             &view
                 .render(Some("NewContentElement/Wizard"))
+                .map_err(fluid_error)?,
+        );
+        Ok(Response::html(&html, 200, &[]))
+    }
+
+    /// `positionMapAction()`: the columns of the page with the positions to create the content
+    /// element at.
+    fn position_map_action(&self, request: &BackendRequest) -> Result<Response, Error> {
+        let shell = self.shell;
+        let body = request.body.clone().unwrap_or_default();
+        let default_values = match body.get(&Key::from("defVals")) {
+            Some(Value::Array(values)) => values.clone(),
+            None | Some(Value::Null) => Array::new(),
+            Some(other) => [other.clone()].into_iter().collect(),
+        };
+        let map = crate::move_wizard::PositionMap {
+            shell,
+            kind: crate::move_wizard::PositionMapKind::Creating {
+                default_values,
+                save_and_close: body
+                    .get(&Key::from("saveAndClose"))
+                    .is_some_and(Value::to_bool),
+                return_url: self.return_url.clone(),
+            },
+            language: self.sys_language,
+        };
+        let view = shell.view()?;
+        let variables: Array = [("posMap", map.content_element_columns(self.id)?)]
+            .into_iter()
+            .collect();
+        view.assign_multiple(&variables).map_err(fluid_error)?;
+        let html = value_string(
+            &view
+                .render(Some("NewContentElement/PositionMap"))
                 .map_err(fluid_error)?,
         );
         Ok(Response::html(&html, 200, &[]))
@@ -679,7 +711,7 @@ impl Wizard<'_, '_> {
 }
 
 /// `StringUtility::getUniqueId($prefix)`: the prefix, 13 hex digits and 9 digits.
-fn unique_id(prefix: &str) -> String {
+pub(crate) fn unique_id(prefix: &str) -> String {
     let elapsed = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default();
