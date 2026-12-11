@@ -104,5 +104,5 @@ from the database rendered byte-identical to TYPO3 (reached: see
    DataHandler, Extbase and the remaining system extensions. Reached so far: login,
    shell, Page and List module, backend actions, DataHandler for the live workspace
    and FormEngine: the backend can edit and save.
-7. Next: translated records in FormEngine, FAL (file list, file fields, images),
-   workspaces and the remaining backend modules
+7. Next: FAL (file list, file fields, images), workspaces and the remaining backend
+   modules
