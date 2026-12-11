@@ -273,6 +273,10 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $movePage('uid=7&table=pages&expandPage=1&contentOnly=1&makeCopy=1'),
             $movePage('uid=7&table=pages&expandPage=7&contentOnly=1'),
             $process(['cmd' => ['pages' => [7 => ['move' => '-9']]]]),
+            // the page browser of the move wizards
+            $ajax('/browser/page/tree/fetchConfiguration'),
+            $ajax('/page/tree/fetchData', 'readOnly=1'),
+            $ajax('/page/tree/filterData', 'readOnly=1&q=Home'),
         ];
         $editor = [
             $toggle('tt_content', '1', 'hide'),
@@ -320,6 +324,8 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $moveElement('uid=2&expandPage=9&contentOnly=1'),
             $movePage('uid=5&table=pages&expandPage=9&contentOnly=1'),
             $movePage('uid=9&table=pages&expandPage=1&contentOnly=1'),
+            $ajax('/browser/page/tree/fetchConfiguration'),
+            $ajax('/page/tree/fetchData', 'readOnly=1'),
         ];
 
         yield 'admin' => [array_merge($start('admin'), $admin)];

@@ -129,6 +129,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ContextMenuController::getContextMenuAction" => {
             crate::context_menu::context_menu_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\Page\\TreeController::fetchReadOnlyConfigurationAction" => {
+            crate::tree::fetch_read_only_configuration(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\Page\\TreeController::fetchConfigurationAction" => {
             crate::tree::fetch_configuration(scope, request)
         }

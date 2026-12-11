@@ -680,22 +680,41 @@ struct Controller<'s, 'a, 'h> {
 impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
     fn new(shell: &'h Shell<'s, 'a>) -> Result<Self, Error> {
         let scope = shell.scope;
+        let ts_config = shell.ts_config()?;
         if shell
             .request
             .query
             .get(&Key::from("readOnly"))
             .is_some_and(Value::to_bool)
-            || shell
-                .request
-                .query
-                .get(&Key::from("alternativeEntryPoints"))
-                .is_some_and(Value::to_bool)
+        {
+            // initializeWebmountsForElementBrowser() changes nothing without alternative mounts
+            let temporary = scope
+                .user
+                .borrow()
+                .as_ref()
+                .and_then(|user| user.session_data("pageTree_temporaryMountPoint"))
+                .is_some_and(|value| to_int(&value) != 0);
+            let alternative = path(
+                &ts_config,
+                &["options.", "pageTree.", "altElementBrowserMountPoints"],
+            )
+            .is_some_and(|value| !to_string(value).trim().is_empty());
+            if temporary || alternative {
+                return Err(Error::unsupported(
+                    "alternative mount points of the element browser",
+                ));
+            }
+        }
+        if shell
+            .request
+            .query
+            .get(&Key::from("alternativeEntryPoints"))
+            .is_some_and(Value::to_bool)
         {
             return Err(Error::unsupported(
-                "the read-only page tree of the element browser",
+                "alternative entry points of the element browser",
             ));
         }
-        let ts_config = shell.ts_config()?;
         let option = |keys: &[&str]| -> Option<Value> {
             let mut full = vec!["options."];
             full.extend_from_slice(keys);
@@ -1283,12 +1302,15 @@ fn title_attrib_for_pages(
             shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.hidden")?,
         );
     }
-    if field(row, "starttime").is_some_and(Value::to_bool)
-        || field(row, "endtime").is_some_and(Value::to_bool)
-    {
-        return Err(Error::unsupported(
-            "start and end times in page titles (dateTimeAge)",
-        ));
+    for name in ["starttime", "endtime"] {
+        let value = field(row, name).map(to_int).unwrap_or(0);
+        if value != 0 {
+            parts.push(format!(
+                "{} {}",
+                column_label(shell, name)?,
+                typo3_backend_utility::date::date_time_age(&shell.utility(), value, -1, "date")?
+            ));
+        }
     }
     if field(row, "fe_group").is_some_and(Value::to_bool) {
         return Err(Error::unsupported("frontend groups in page titles"));
@@ -1377,6 +1399,81 @@ pub(crate) fn fetch_configuration(
         ),
         ("searchByFrontendUriEnabled", Value::Bool(uri_enabled)),
         ("searchByFrontendUriAvailable", Value::Bool(uri_available)),
+    ]
+    .into_iter()
+    .collect();
+    Ok(json_response(&Value::Array(configuration)))
+}
+
+/// `fetchReadOnlyConfigurationAction()`: the page tree of the element browser and the page
+/// browser of the move wizards.
+pub(crate) fn fetch_read_only_configuration(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    let shell = Shell::new(scope, request)?;
+    let entry_points = request
+        .query
+        .get(&Key::from("alternativeEntryPoints"))
+        .map(to_string)
+        .unwrap_or_default();
+    let entry_points = typo3_authentication::user::int_explode(&entry_points);
+    let mut arguments: Array = [("readOnly", Value::Int(1))].into_iter().collect();
+    if !entry_points.is_empty() {
+        arguments.insert(
+            "alternativeEntryPoints",
+            Value::Array(entry_points.into_iter().map(Value::Int).collect()),
+        );
+    }
+    let delete_confirmation = {
+        let mut user = scope.user.borrow_mut();
+        let user = user.as_mut().expect("logged-in user");
+        user.js_confirmation(&scope.auth(), 4)?
+    };
+    let temporary = shell
+        .uc()
+        .get(&Key::from("pageTree_temporaryMountPoint"))
+        .map(to_int)
+        .unwrap_or(0);
+    let non_viewable: Array = scope
+        .instance
+        .tca
+        .table("pages")
+        .and_then(|pages| pages.get("types"))
+        .and_then(|types| types.as_object())
+        .into_iter()
+        .flatten()
+        .filter(|(_, configuration)| {
+            configuration
+                .get("isViewable")
+                .filter(|value| !value.is_null())
+                .is_some_and(|value| !typo3_core::tca::php_bool(value))
+        })
+        .map(|(doktype, _)| Value::Int(to_int(&Value::from(doktype.as_str()))))
+        .collect();
+    let configuration: Array = [
+        (
+            "displayDeleteConfirmation",
+            Value::Bool(delete_confirmation),
+        ),
+        (
+            "temporaryMountPoint",
+            Value::from(mount_point_path(&shell, temporary, false)?),
+        ),
+        ("showIcons", Value::Bool(true)),
+        (
+            "dataUrl",
+            Value::from(shell.uri("ajax_page_tree_data", &arguments)?),
+        ),
+        (
+            "filterUrl",
+            Value::from(shell.uri("ajax_page_tree_filter", &arguments)?),
+        ),
+        (
+            "setTemporaryMountPointUrl",
+            Value::from(shell.uri("ajax_page_tree_set_temporary_mount_point", &Array::new())?),
+        ),
+        ("nonViewableDoktypes", Value::Array(non_viewable)),
     ]
     .into_iter()
     .collect();
