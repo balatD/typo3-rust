@@ -985,6 +985,21 @@ impl FormEngine<'_, '_, '_> {
         Ok(result)
     }
 
+    /// `AbstractFormElement::formatValue()` of the date and time formats without options.
+    fn format_date_value(&self, format: &str, item_value: &str) -> String {
+        use typo3_backend_utility::date;
+        let timestamp = to_int(&Value::from(item_value));
+        match format {
+            "date" if Value::from(item_value).to_bool() => date::date(&self.utility, timestamp),
+            "date" => String::new(),
+            "datetime" if !item_value.is_empty() => date::datetime(&self.utility, timestamp),
+            "time" if !item_value.is_empty() => date::time(timestamp, false),
+            "datetimesec" if !item_value.is_empty() => date::datetimesec(&self.utility, timestamp),
+            "timesec" if !item_value.is_empty() => date::time(timestamp, true),
+            _ => item_value.to_string(),
+        }
+    }
+
     /// `DatetimeElement`.
     pub(in super::super) fn datetime_element(&self, data: &FormData) -> Result<NodeResult, Error> {
         let table = data.table();
@@ -1034,7 +1049,38 @@ impl FormEngine<'_, '_, '_> {
             .get(&Key::from("readOnly"))
             .is_some_and(Value::to_bool)
         {
-            return Err(Error::unsupported("read only datetime fields"));
+            let item_value = match &datetime {
+                None => String::new(),
+                Some(datetime) => {
+                    let part = |format: &str| to_int(&Value::from(datetime.format(format)));
+                    match format.as_str() {
+                        "time" => (part("H") * 3600 + part("i") * 60).to_string(),
+                        "timesec" => (part("H") * 3600 + part("i") * 60 + part("s")).to_string(),
+                        _ => datetime.timestamp().to_string(),
+                    }
+                }
+            };
+            let formatted = self.format_date_value(&format, &item_value);
+            let html = [
+                label,
+                "<div class=\"formengine-field-item t3js-formengine-field-item\">".into(),
+                information,
+                "<div class=\"form-wizards-wrap\">".into(),
+                "<div class=\"form-wizards-item-element\">".into(),
+                format!("<div class=\"form-control-wrap\" style=\"max-width: {width}px\">"),
+                format!(
+                    "<input class=\"form-control\" id=\"{}\" name=\"{}\" value=\"{}\" type=\"text\" disabled>",
+                    htmlspecialchars(&id),
+                    htmlspecialchars(&name),
+                    htmlspecialchars(&formatted)
+                ),
+                "</div>".into(),
+                "</div>".into(),
+                "</div>".into(),
+                "</div>".into(),
+            ];
+            result.html = html.join("\n");
+            return Ok(result);
         }
         let mut eval_list = vec![format.clone()];
         if config

@@ -246,6 +246,33 @@ final class FormEngineOracleTest extends FunctionalTestCase
             ['userid' => 0, 'feuserid' => 0, 'username' => 'someone', 'tstamp' => $now - 4000, 'record_table' => 'pages', 'record_uid' => 2, 'record_pid' => 0],
             ['userid' => 1, 'feuserid' => 0, 'username' => 'admin', 'tstamp' => $now - 7300, 'record_table' => 'tt_content', 'record_uid' => 4, 'record_pid' => 1],
         ]]];
+        $localize = static fn(array $body): array => [
+            'POST',
+            $https . '/typo3/ajax/wizard/localization/localize?token={token:/typo3/ajax/wizard/localization/localize}',
+            ['body' => $body],
+        ];
+        // Translated records show the values of their default language record next to the fields
+        yield 'translated' => [array_merge($start('admin'), [
+            $edit('edit%5Btt_content%5D%5B43%5D=edit', 4),
+            $submit(['data' => ['tt_content' => ['43' => ['header' => 'Erstes, gespeichert', 'bodytext' => 'Neuer Text']]], '_savedok' => '1', 'doSave' => '1'], 4),
+            $follow,
+            $edit('edit%5Btt_content%5D%5B44%5D=edit&module=web_layout', 4),
+            $contextual('edit%5Btt_content%5D%5B44%5D=edit'),
+            $edit('edit%5Bpages%5D%5B15%5D=edit', 4),
+            $edit('edit%5Bpages%5D%5B17%5D=edit'),
+            $submit(['data' => ['pages' => ['17' => ['title' => 'Startseite, gespeichert', 'nav_title' => 'Start']]], '_savedok' => '1', 'doSave' => '1']),
+            $follow,
+            // A new translation of a content element, then its form
+            $localize(['recordType' => 'pages', 'recordUid' => '4', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '2', 'localizationMode' => 'localize', 'localizationHandler' => 'manual', 'selectedRecordUids' => ['41']]]),
+            $edit('edit%5Btt_content%5D%5B102%5D=edit', 4),
+            $submit(['data' => ['tt_content' => ['102' => ['header' => 'Deuxième']]], '_saveandclosedok' => '1', 'doSave' => '1'], 4),
+        ])];
+        yield 'translated editor' => [array_merge($start('editor'), [
+            $edit('edit%5Btt_content%5D%5B43%5D=edit', 4),
+            $submit(['data' => ['tt_content' => ['43' => ['hidden' => '1']]], '_savedok' => '1', 'doSave' => '1'], 4),
+            $follow,
+            $edit('edit%5Bpages%5D%5B15%5D=edit', 4),
+        ])];
         yield 'trees' => [array_merge($start('admin'), [
             $edit('edit%5Bpages%5D%5B1%5D=edit'),
             $tree('pages', 'categories', 1, '1'),
