@@ -69,6 +69,11 @@ pub struct Instance {
 }
 
 impl Instance {
+    /// What the TypoScript include tree reads from the instance.
+    pub fn typoscript_context(&self) -> &TypoScriptContext {
+        &self.typoscript_context
+    }
+
     /// Boots the instance: collects the site sets of the packages and reads the site
     /// configurations below `<config path>/sites`.
     pub fn boot(configuration: InstanceConfiguration) -> Result<Self, Error> {

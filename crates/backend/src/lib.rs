@@ -6,6 +6,7 @@ mod ajax;
 mod application;
 mod authentication;
 mod clipboard;
+mod code_editor;
 mod context_menu;
 mod contextual_record_edit;
 mod controller;

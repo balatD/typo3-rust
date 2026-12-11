@@ -255,7 +255,25 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $tree('be_users', 'category_perms', 2, '0'),
             $tree('tt_content_missing', 'categories', 1, 'text'),
             $tree('tt_content', 'missing', 1, 'text'),
-        ]), [], ['sys_category_record_mm' => [
+            // The code completion of the code editor's TypoScript mode
+            $ajax('/code-editor/tsref'),
+            $ajax('/code-editor/codecompletion/load-templates', 'pageId=2'),
+            $ajax('/code-editor/codecompletion/load-templates', 'pageId=0'),
+        ]), [], ['sys_template' => [
+            ['pid' => 2, 'title' => 'Sub', 'root' => 0, 'clear' => 0, 'sorting' => 256, 'config' => implode("\n", [
+                'page = PAGE',
+                'page.10 = TEXT',
+                'page.10.value = A value that is longer than twenty characters',
+                'page.20 = COA',
+                'page.20.0 = TEXT',
+                'page.20.0.value = {$sub.text}',
+                'lib.empty =',
+                'temp.zero = 0',
+                '[page["uid"] == 99]',
+                'page.30 = TEXT',
+                '[END]',
+            ])],
+        ], 'sys_category_record_mm' => [
             ['uid_local' => 2, 'uid_foreign' => 1, 'tablenames' => 'pages', 'fieldname' => 'categories', 'sorting' => 0, 'sorting_foreign' => 1],
             ['uid_local' => 7, 'uid_foreign' => 1, 'tablenames' => 'tt_content', 'fieldname' => 'categories', 'sorting' => 0, 'sorting_foreign' => 1],
             ['uid_local' => 3, 'uid_foreign' => 1, 'tablenames' => 'tt_content', 'fieldname' => 'categories', 'sorting' => 0, 'sorting_foreign' => 2],
@@ -264,6 +282,7 @@ final class FormEngineOracleTest extends FunctionalTestCase
         yield 'tree mounts' => [array_merge($start('categorist'), [
             $tree('pages', 'categories', 1, '1'),
             $tree('tt_content', 'categories', 1, 'text'),
+            $ajax('/code-editor/codecompletion/load-templates', 'pageId=1'),
         ]), ['categorist' => 'page.TCEFORM.tt_content.categories.config.treeConfig.startingPoints = 1,4'], ['be_users' => [
             ['uid' => 3, 'pid' => 0, 'username' => 'categorist', 'admin' => 0, 'usergroup' => '1', 'realName' => 'Categorist', 'lang' => 'default', 'options' => 3, 'category_perms' => '2,4'],
         ]]];

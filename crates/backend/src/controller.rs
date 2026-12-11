@@ -171,6 +171,12 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\EditDocumentController::mainAction" => {
             crate::edit_document::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\CodeEditor\\TypoScriptReferenceController::loadReference" => {
+            crate::code_editor::load_reference(scope)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\CodeEditor\\CodeCompletionController::loadCompletions" => {
+            crate::code_editor::load_completions(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\FormSelectTreeAjaxController::fetchDataAction" => {
             crate::form_select_tree_ajax::fetch_data_action(scope, request)
         }
