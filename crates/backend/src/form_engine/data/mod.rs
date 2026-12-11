@@ -35,6 +35,15 @@ const PROVIDER_NAMESPACE: &str = "TYPO3\\CMS\\Backend\\Form\\FormDataProvider\\"
 impl FormEngine<'_, '_, '_> {
     /// `FormDataCompiler::compile($input, TcaDatabaseRecord)`.
     pub(crate) fn compile(&self, input: CompilerInput) -> Result<FormData, Error> {
+        self.compile_group(input, "tcaDatabaseRecord")
+    }
+
+    /// `FormDataCompiler::compile()` with the providers of the given `formDataGroup`.
+    pub(crate) fn compile_group(
+        &self,
+        input: CompilerInput,
+        group: &str,
+    ) -> Result<FormData, Error> {
         let mut result = initialize_result_array();
         if input.command != "edit" && input.command != "new" {
             return Err(Error::exception(
@@ -86,7 +95,7 @@ impl FormEngine<'_, '_, '_> {
             data: result,
             site: Rc::new(BackendSite::Null),
         };
-        self.run_providers(&mut form_data, "tcaDatabaseRecord")?;
+        self.run_providers(&mut form_data, group)?;
         Ok(form_data)
     }
 

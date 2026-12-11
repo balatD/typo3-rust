@@ -171,6 +171,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\EditDocumentController::mainAction" => {
             crate::edit_document::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\FormSelectTreeAjaxController::fetchDataAction" => {
+            crate::form_select_tree_ajax::fetch_data_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\ClipboardController::processRequest" => {
             crate::clipboard::process_request(scope, request)
         }

@@ -11,6 +11,8 @@ use typo3_database::{Restriction, Restrictions};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
+mod tree;
+
 use super::trim_explode;
 use crate::Error;
 use crate::form_engine::{FormData, FormEngine, array_of, filled, key_string, string_of};
@@ -1450,8 +1452,8 @@ impl FormEngine<'_, '_, '_> {
         Ok(())
     }
 
-    /// `TcaSelectTreeItems` without compiling the tree (`selectTreeCompileItems` is false when a
-    /// record is opened; the tree is loaded with an AJAX request).
+    /// `TcaSelectTreeItems`: the tree is only compiled when `selectTreeCompileItems` is set, by the
+    /// AJAX request of the tree element.
     pub(super) fn tca_select_tree_items(&self, r: &mut FormData) -> Result<(), Error> {
         for (field, configuration) in r.array(&["processedTca", "columns"]).iter() {
             let Value::Array(configuration) = configuration else {
@@ -1465,9 +1467,6 @@ impl FormEngine<'_, '_, '_> {
                 continue;
             }
             let field = key_string(field);
-            if r.filled(&["selectTreeCompileItems"]) {
-                return Err(Error::unsupported("compiling the items of select trees"));
-            }
             let maxitems = typo3_datahandler::php::force_integer_in_range(
                 config.get(&Key::from("maxitems")).unwrap_or(&Value::Int(0)),
                 0,
@@ -1494,6 +1493,11 @@ impl FormEngine<'_, '_, '_> {
                 r.set(&["databaseRow", &field], values);
             }
             r.set(&["processedTca", "columns", &field], field_config.clone());
+            if r.filled(&["selectTreeCompileItems"]) {
+                let field_config = self.compile_select_tree_items(r, &field, field_config)?;
+                r.set(&["processedTca", "columns", &field], field_config);
+                continue;
+            }
             let selectable = self.has_selectable_tree_items(r, &field)?;
             field_config.insert("_hasSelectableItems", selectable);
             r.set(&["processedTca", "columns", &field], field_config);
@@ -1501,7 +1505,7 @@ impl FormEngine<'_, '_, '_> {
         Ok(())
     }
 
-    /// `TcaCategory` without compiling the tree.
+    /// `TcaCategory`.
     pub(super) fn tca_category(&self, r: &mut FormData) -> Result<(), Error> {
         let table = r.table();
         for (field, configuration) in r.array(&["processedTca", "columns"]).iter() {
@@ -1583,7 +1587,12 @@ impl FormEngine<'_, '_, '_> {
                 ));
             }
             if r.filled(&["selectTreeCompileItems"]) {
-                return Err(Error::unsupported("compiling the items of category trees"));
+                let items = self.compile_category_tree_items(r, &field)?;
+                r.set(
+                    &["processedTca", "columns", &field, "config", "items"],
+                    items,
+                );
+                continue;
             }
             let selectable = self.has_selectable_tree_items(r, &field)?;
             r.set(

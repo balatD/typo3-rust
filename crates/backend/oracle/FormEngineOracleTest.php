@@ -149,7 +149,24 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $https . '/typo3/module' . $path . '?token={token:/typo3/module' . $path . '}&' . $query,
             ['headers' => ['Referer' => $https . '/typo3/main']],
         ];
-        $ajax = static fn(string $path): array => ['GET', $https . '/typo3/ajax' . $path . '?token={token:/typo3/ajax' . $path . '}'];
+        $ajax = static fn(string $path, string $query = ''): array => ['GET', $https . '/typo3/ajax' . $path . '?token={token:/typo3/ajax' . $path . '}' . ($query !== '' ? '&' . $query : '')];
+        // What the tree element of a select or category field requests
+        $tree = static fn(string $table, string $field, int $uid, string $recordType, string $command = 'edit', string $defaultValues = '[]'): array => $ajax('/record/tree/fetchData', http_build_query([
+            'uid' => $uid,
+            'command' => $command,
+            'tableName' => $table,
+            'fieldName' => $field,
+            'defaultValues' => $defaultValues,
+            'overrideValues' => '[]',
+            'recordTypeValue' => $recordType,
+            'flexFormSheetName' => '',
+            'flexFormFieldName' => '',
+            'flexFormContainerName' => '',
+            'dataStructureIdentifier' => '',
+            'flexFormContainerFieldName' => '',
+            'flexFormContainerIdentifier' => '',
+            'flexFormSectionContainerIsNew' => '',
+        ]));
         $newHeader = 'edit%5Btt_content%5D%5B1%5D=new&defVals%5Btt_content%5D%5BcolPos%5D=0&defVals%5Btt_content%5D%5BCType%5D=header&defVals%5Btt_content%5D%5Bsys_language_uid%5D=0';
 
         yield 'admin' => [array_merge($start('admin'), [
@@ -224,11 +241,32 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $contextual('edit%5Btt_content%5D%5B3%5D=edit'),
             $edit('edit%5Bpages%5D%5B2%5D=edit'),
             $edit('edit%5Btt_content%5D%5B4%5D=edit'),
-        ]), [], [
+        ]), [], ['sys_lockedrecords' => [
             ['userid' => 1, 'feuserid' => 0, 'username' => 'admin', 'tstamp' => $now - 300, 'record_table' => 'tt_content', 'record_uid' => 3, 'record_pid' => 1],
             ['userid' => 0, 'feuserid' => 0, 'username' => 'someone', 'tstamp' => $now - 4000, 'record_table' => 'pages', 'record_uid' => 2, 'record_pid' => 0],
             ['userid' => 1, 'feuserid' => 0, 'username' => 'admin', 'tstamp' => $now - 7300, 'record_table' => 'tt_content', 'record_uid' => 4, 'record_pid' => 1],
-        ]];
+        ]]];
+        yield 'trees' => [array_merge($start('admin'), [
+            $edit('edit%5Bpages%5D%5B1%5D=edit'),
+            $tree('pages', 'categories', 1, '1'),
+            $tree('tt_content', 'categories', 1, 'text'),
+            $tree('tt_content', 'categories', 1, 'header', 'new', '{"tt_content":{"colPos":"0","CType":"header"}}'),
+            $tree('sys_category', 'parent', 1, '0'),
+            $tree('be_users', 'category_perms', 2, '0'),
+            $tree('tt_content_missing', 'categories', 1, 'text'),
+            $tree('tt_content', 'missing', 1, 'text'),
+        ]), [], ['sys_category_record_mm' => [
+            ['uid_local' => 2, 'uid_foreign' => 1, 'tablenames' => 'pages', 'fieldname' => 'categories', 'sorting' => 0, 'sorting_foreign' => 1],
+            ['uid_local' => 7, 'uid_foreign' => 1, 'tablenames' => 'tt_content', 'fieldname' => 'categories', 'sorting' => 0, 'sorting_foreign' => 1],
+            ['uid_local' => 3, 'uid_foreign' => 1, 'tablenames' => 'tt_content', 'fieldname' => 'categories', 'sorting' => 0, 'sorting_foreign' => 2],
+        ]]];
+        // A user with category mounts, and starting points that are not all within them
+        yield 'tree mounts' => [array_merge($start('categorist'), [
+            $tree('pages', 'categories', 1, '1'),
+            $tree('tt_content', 'categories', 1, 'text'),
+        ]), ['categorist' => 'page.TCEFORM.tt_content.categories.config.treeConfig.startingPoints = 1,4'], ['be_users' => [
+            ['uid' => 3, 'pid' => 0, 'username' => 'categorist', 'admin' => 0, 'usergroup' => '1', 'realName' => 'Categorist', 'lang' => 'default', 'options' => 3, 'category_perms' => '2,4'],
+        ]]];
     }
 
     protected function setUp(): void
@@ -271,19 +309,21 @@ final class FormEngineOracleTest extends FunctionalTestCase
 
     #[DataProvider('scenarios')]
     #[Test]
-    public function record(array $steps, array $tsConfig = [], array $lockedRecords = []): void
+    public function record(array $steps, array $tsConfig = [], array $records = []): void
     {
         self::$languageDomainCacheBust = $this->get(PackageDependentCacheIdentifier::class)
             ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString();
         $this->get(CacheManager::class)->getCache('ratelimiter')->flush();
+        foreach ($records as $table => $rows) {
+            foreach ($rows as $row) {
+                $this->get(ConnectionPool::class)->getConnectionForTable($table)->insert($table, $row);
+            }
+        }
         $hash = GeneralUtility::makeInstance(PasswordHashFactory::class)->getDefaultHashInstance('BE')->getHashedPassword(self::PASSWORD);
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('be_users');
         $connection->update('be_users', ['password' => $hash], ['deleted' => 0]);
         foreach ($tsConfig as $username => $typoScript) {
             $connection->update('be_users', ['TSconfig' => $typoScript], ['username' => $username]);
-        }
-        foreach ($lockedRecords as $lockedRecord) {
-            $this->get(ConnectionPool::class)->getConnectionForTable('sys_lockedrecords')->insert('sys_lockedrecords', $lockedRecord);
         }
 
         $database = $this->databaseContents();

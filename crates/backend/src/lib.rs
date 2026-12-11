@@ -13,6 +13,7 @@ mod csp;
 mod data_handler;
 mod edit_document;
 mod form_engine;
+mod form_select_tree_ajax;
 pub mod http;
 mod instance;
 mod localization;
