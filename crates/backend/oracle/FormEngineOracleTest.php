@@ -129,6 +129,21 @@ final class FormEngineOracleTest extends FunctionalTestCase
             ]],
         ];
         $start = static fn(string $username): array => [$loginPage, $login($username), $main, $layout('id=1')];
+        // The contextual sidebar of the Page module (record_edit_contextual)
+        $contextual = static fn(string $query): array => [
+            'GET',
+            $https . '/typo3/record/edit/contextual?token={token:/typo3/record/edit/contextual}&' . $query
+                . '&module=web_layout&returnUrl=%2Ftypo3%2Fmodule%2Fweb%2Flayout%3Ftoken%3D{token:/typo3/module/web/layout}%26id%3D1',
+            ['headers' => ['Referer' => $https . '/typo3/main']],
+        ];
+        $submitContextual = static fn(array $body): array => [
+            'POST',
+            $https . '{formAction}',
+            ['headers' => ['Referer' => $https . '/typo3/main'], 'body' => $body + [
+                'returnUrl' => $returnUrl(1),
+                'closeDoc' => '0',
+            ]],
+        ];
         $newHeader = 'edit%5Btt_content%5D%5B1%5D=new&defVals%5Btt_content%5D%5BcolPos%5D=0&defVals%5Btt_content%5D%5BCType%5D=header&defVals%5Btt_content%5D%5Bsys_language_uid%5D=0';
 
         yield 'admin' => [array_merge($start('admin'), [
@@ -163,6 +178,15 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $edit('edit%5Btt_content%5D%5B3%5D=edit&columnsOnly%5Btt_content%5D=header,header_layout'),
             $edit('edit%5Bpages%5D%5B1%5D=new'),
             $submit(['data' => ['pages' => ['{new:pages}' => ['title' => 'A new page', 'pid' => '1']]], '_savedok' => '1', 'doSave' => '1']),
+            $follow,
+            $edit('edit%5Btt_content%5D%5B3%5D=edit&module=web_layout'),
+            $contextual('edit%5Btt_content%5D%5B3%5D=edit'),
+            $submitContextual(['data' => ['tt_content' => ['3' => ['header' => 'Saved in the sidebar']]], '_savedok' => '1']),
+            $follow,
+            $submitContextual(['data' => ['tt_content' => ['3' => ['header' => 'Saved and closed in the sidebar']]], '_saveandclosedok' => '1']),
+            $follow,
+            $contextual('edit%5Bpages%5D%5B1%5D=edit'),
+            $submitContextual(['closeDoc' => '1']),
             $follow,
             $edit('edit%5Btt_content%5D%5B1%5D=edit'),
             $submit(['data' => ['tt_content' => ['1' => ['bodytext' => '<p>Hello <b>rich</b> text &amp; <a href="t3://page?uid=2">a link</a></p><ul><li>One</li></ul>']]], '_savedok' => '1', 'doSave' => '1']),

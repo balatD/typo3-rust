@@ -65,14 +65,14 @@ impl ElementData {
 }
 
 /// `FormAction`: what the submitted buttons ask for.
-struct FormAction {
+pub(crate) struct FormAction {
     body: Array,
     is_post_request: bool,
     close_doc: i64,
 }
 
 impl FormAction {
-    fn from_request(request: &BackendRequest) -> Self {
+    pub(crate) fn from_request(request: &BackendRequest) -> Self {
         let body = request.body.clone().unwrap_or_default();
         let close_doc = body
             .get(&Key::from("closeDoc"))
@@ -112,7 +112,7 @@ impl FormAction {
         self.flag("_savedokaddrecord")
     }
 
-    fn should_process_data(&self) -> bool {
+    pub(crate) fn should_process_data(&self) -> bool {
         self.is_post_request
             && (self.flag("_savedok")
                 || self.flag("_saveandclosedok")
@@ -122,11 +122,11 @@ impl FormAction {
                 || self.savedokaddrecord())
     }
 
-    fn should_handle_document_closing(&self) -> bool {
+    pub(crate) fn should_handle_document_closing(&self) -> bool {
         self.close_doc > 0
     }
 
-    fn should_close_after_save(&self) -> bool {
+    pub(crate) fn should_close_after_save(&self) -> bool {
         self.close_doc < 0 || self.flag("_saveandclosedok")
     }
 
@@ -139,6 +139,8 @@ impl FormAction {
 struct Controller<'h, 's, 'a> {
     shell: &'h Shell<'s, 'a>,
     request: &'h BackendRequest,
+    /// The module of the `module` parameter.
+    module: Option<String>,
     engine: FormEngine<'h, 's, 'a>,
     editconf: Array,
     columns_only: Array,
@@ -172,15 +174,25 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
     view.shared_icons = true;
     let utility = shell.utility();
     typo3_backend_utility::record::unlock_records(&utility)?;
-    let module = request.query.get(&Key::from("module")).map(to_string);
-    if module.as_deref().is_some_and(|module| !module.is_empty()) {
-        return Err(Error::unsupported(
-            "the module context of the record editing",
-        ));
-    }
+    // ModuleProvider::getModule(): the module when the user may access it
+    let module = match request.query.get(&Key::from("module")).map(to_string) {
+        Some(identifier) if !identifier.is_empty() => {
+            let user = scope.user.borrow();
+            let user = user.as_ref().expect("backend user");
+            let module_user = shell.module_user(user)?;
+            shell
+                .modules()
+                .access_granted(&identifier, &module_user)
+                .then(|| scope.backend.modules.module(&identifier))
+                .flatten()
+                .map(|module| module.identifier.clone())
+        }
+        _ => None,
+    };
     let mut controller = Controller {
         shell: &shell,
         request,
+        module,
         engine: FormEngine::new(&shell),
         editconf: Array::new(),
         columns_only: Array::new(),
@@ -276,10 +288,8 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
         let url = shell.uri("record_edit", &url_parameters)?;
         return Ok(Response::redirect(&url, 302, &[]));
     }
-    // setModuleContext() without a module
     let mut variables = Array::new();
-    variables.insert("moduleContext", "");
-    variables.insert("moduleContextId", "");
+    controller.set_module_context(&mut view, &mut variables);
     {
         let mut renderer = shell.renderer.borrow_mut();
         renderer.add_inline_language_label_file(
@@ -360,7 +370,7 @@ fn parameter(request: &BackendRequest, name: &str) -> Option<Value> {
 }
 
 /// `FormResultHandler::addAssets()` of a `FormResultCollection`.
-fn add_assets(shell: &Shell<'_, '_>, results: &[NodeResult]) -> Result<(), Error> {
+pub(crate) fn add_assets(shell: &Shell<'_, '_>, results: &[NodeResult]) -> Result<(), Error> {
     let mut renderer = shell.renderer.borrow_mut();
     let mut stylesheets: Vec<&String> = Vec::new();
     for result in results {
@@ -553,6 +563,34 @@ impl Controller<'_, '_, '_> {
         Ok(result)
     }
 
+    /// `setModuleContext()`: the module of the request and the main module it belongs to.
+    fn set_module_context(&self, view: &mut ModuleTemplate<'_, '_, '_>, variables: &mut Array) {
+        variables.insert("moduleContext", "");
+        variables.insert("moduleContextId", "");
+        let Some(module) = &self.module else {
+            return;
+        };
+        view.module_name = module.clone();
+        let registry = &self.shell.scope.backend.modules;
+        let standalone = registry
+            .module(module)
+            .is_some_and(|module| module.standalone);
+        let mut parent = if standalone {
+            Some(module.as_str())
+        } else {
+            registry.parent(module)
+        };
+        while let Some(next) = parent.and_then(|identifier| registry.parent(identifier)) {
+            parent = Some(next);
+        }
+        let Some(parent) = parent else {
+            return;
+        };
+        // the file list uses "media" as context of the module state storage
+        let context = if parent == "file" { "media" } else { parent };
+        variables.insert("moduleContext", context);
+    }
+
     /// `resolveDefaultReturnUrl()`.
     fn resolve_default_return_url(&self) -> Result<String, Error> {
         let route = {
@@ -697,7 +735,7 @@ impl Controller<'_, '_, '_> {
 
 /// `GeneralUtility::sanitizeLocalUrl($url, $request)`: the URL when it is local, empty
 /// otherwise.
-fn sanitize_local_url(
+pub(crate) fn sanitize_local_url(
     scope: &Scope<'_>,
     request: &BackendRequest,
     url: &str,
@@ -1353,7 +1391,8 @@ impl Controller<'_, '_, '_> {
         };
         self.elements.push(element.clone());
         if command != "new" {
-            self.lock_record(
+            lock_record(
+                self.shell,
                 table,
                 &element.uid,
                 if table == "tt_content" {
@@ -1413,36 +1452,6 @@ impl Controller<'_, '_, '_> {
         }
         result.stylesheet_files = unique;
         Ok(result)
-    }
-
-    /// `BackendUtility::lockRecords($table, $uid, $pid)`.
-    fn lock_record(&self, table: &str, uid: &Value, pid: i64) -> Result<(), Error> {
-        let (user_id, username) = self.user(|user| {
-            (
-                user.user_id(),
-                user.user_field("username")
-                    .map(to_string)
-                    .unwrap_or_default(),
-            )
-        });
-        let Some(user_id) = user_id else {
-            return Ok(());
-        };
-        if table.is_empty() || !uid.to_bool() {
-            return Ok(());
-        }
-        self.shell.scope.database.execute(
-            "INSERT INTO \"sys_lockedrecords\" (\"userid\", \"feuserid\", \"tstamp\", \"record_table\", \"record_uid\", \"username\", \"record_pid\") VALUES (:userid, :feuserid, :tstamp, :record_table, :record_uid, :username, :record_pid)",
-            &[
-                ("userid", typo3_database::Value::Int(user_id)),
-                ("feuserid", typo3_database::Value::Int(0)),
-                ("tstamp", typo3_database::Value::Int(self.shell.scope.globals.exec_time)),
-                ("record_table", typo3_database::Value::Text(table.to_string())),
-                ("record_uid", typo3_database::Value::Int(to_int(uid))),
-                ("username", typo3_database::Value::Text(username)),
-                ("record_pid", typo3_database::Value::Int(pid)),
-            ],
-        )
     }
 
     /// `resolveDocumentTitle()`.
@@ -1632,19 +1641,68 @@ impl Controller<'_, '_, '_> {
 
     /// `NullContextBreadcrumbProvider::generate()` without a module.
     fn null_breadcrumb(&self) -> Result<Array, Error> {
-        let mut nodes = Array::new();
-        nodes.push(crate::modules::node(
-            "0",
-            &crate::page::sitename(self.shell.scope),
-            "apps-pagetree-root",
-            None,
-            None,
-            false,
-        ));
+        let mut nodes = self.module_hierarchy()?;
+        if self.shows_root_line() {
+            nodes.push(crate::modules::node(
+                "0",
+                &crate::page::sitename(self.shell.scope),
+                "apps-pagetree-root",
+                None,
+                None,
+                false,
+            ));
+        }
         Ok(nodes)
     }
 
-    /// `RecordBreadcrumbProvider::generate()` without a module, with the suffix nodes.
+    /// `shouldShowRootline()`: without a module or for modules of the page tree.
+    fn shows_root_line(&self) -> bool {
+        self.module.as_ref().is_none_or(|module| {
+            self.shell
+                .scope
+                .backend
+                .modules
+                .navigation_component(module)
+                == "@typo3/backend/tree/page-tree-element"
+        })
+    }
+
+    /// `buildModuleHierarchy()`: the module and its parents without the main module.
+    fn module_hierarchy(&self) -> Result<Array, Error> {
+        let mut nodes = Array::new();
+        let Some(module) = &self.module else {
+            return Ok(nodes);
+        };
+        let registry = &self.shell.scope.backend.modules;
+        let root_line = self.shows_root_line();
+        let mut chain = vec![module.clone()];
+        while let Some(parent) = chain.last().and_then(|last| registry.parent(last)) {
+            chain.push(parent.to_string());
+        }
+        chain.reverse();
+        if chain.len() > 1 {
+            chain.remove(0);
+        }
+        for identifier in &chain {
+            let definition = registry.module(identifier).expect("registered module");
+            let parameters: Array = if root_line {
+                [("id", "0")].into_iter().collect()
+            } else {
+                Array::new()
+            };
+            nodes.push(crate::modules::node(
+                identifier,
+                &self.sl(&definition.title)?,
+                &registry.icon_identifier(identifier),
+                None,
+                Some(self.shell.uri(identifier, &parameters)?),
+                true,
+            ));
+        }
+        Ok(nodes)
+    }
+
+    /// `RecordBreadcrumbProvider::generate()` with the suffix nodes.
     fn record_breadcrumb(
         &self,
         table: &str,
@@ -1653,18 +1711,29 @@ impl Controller<'_, '_, '_> {
     ) -> Result<Array, Error> {
         let scope = self.shell.scope;
         let utility = self.shell.utility();
-        let mut nodes = Array::new();
-        let root: Array = [("id", "0")].into_iter().collect();
-        nodes.push(crate::modules::node(
-            "0",
-            &crate::page::sitename(scope),
-            "apps-pagetree-root",
-            None,
-            Some(self.shell.uri("web_layout", &root)?),
-            false,
-        ));
+        let target = self.module.clone().unwrap_or_else(|| "web_layout".into());
+        let mut nodes = match &self.module {
+            Some(_) => self.module_hierarchy()?,
+            None => {
+                let mut nodes = Array::new();
+                let root: Array = [("id", "0")].into_iter().collect();
+                nodes.push(crate::modules::node(
+                    "0",
+                    &crate::page::sitename(scope),
+                    "apps-pagetree-root",
+                    None,
+                    Some(self.shell.uri(&target, &root)?),
+                    false,
+                ));
+                nodes
+            }
+        };
         let pid = record.get(&Key::from("pid")).map(to_int).unwrap_or(0);
-        let mut root_line = typo3_authentication::user::be_root_line(&scope.auth(), pid, "", &[])?;
+        let mut root_line = if self.shows_root_line() {
+            typo3_authentication::user::be_root_line(&scope.auth(), pid, "", &[])?
+        } else {
+            Vec::new()
+        };
         if !root_line.is_empty() {
             root_line.pop();
             root_line.reverse();
@@ -1692,7 +1761,7 @@ impl Controller<'_, '_, '_> {
                     icon.identifier(),
                     icon.overlay_icon()
                         .map(|overlay| overlay.identifier().to_string()),
-                    Some(self.shell.uri("web_layout", &parameters)?),
+                    Some(self.shell.uri(&target, &parameters)?),
                     false,
                 ));
             }
@@ -1710,7 +1779,7 @@ impl Controller<'_, '_, '_> {
             .unwrap_or_default();
         let url = if table == "pages" {
             let parameters: Array = [("id", uid.as_str())].into_iter().collect();
-            Some(self.shell.uri("web_layout", &parameters)?)
+            Some(self.shell.uri(&target, &parameters)?)
         } else {
             None
         };
@@ -2434,7 +2503,10 @@ impl Controller<'_, '_, '_> {
                         .unwrap_or_default();
                     let mut parameters: Array = [
                         (format!("edit[{table}][{row_uid}]"), Value::from("edit")),
-                        ("module".to_string(), Value::from("")),
+                        (
+                            "module".to_string(),
+                            Value::from(self.module.clone().unwrap_or_default()),
+                        ),
                         ("returnUrl".to_string(), Value::from(self.ret_url.as_str())),
                     ]
                     .into_iter()
@@ -2607,4 +2679,41 @@ fn query_parameter(query: &str, name: &str) -> Option<String> {
         }
     }
     found
+}
+
+/// `BackendUtility::lockRecords($table, $uid, $pid)`.
+pub(crate) fn lock_record(
+    shell: &Shell<'_, '_>,
+    table: &str,
+    uid: &Value,
+    pid: i64,
+) -> Result<(), Error> {
+    let (user_id, username) = {
+        let user = shell.scope.user.borrow();
+        let user = user.as_ref().expect("backend user");
+        (
+            user.user_id(),
+            user.user_field("username")
+                .map(to_string)
+                .unwrap_or_default(),
+        )
+    };
+    let Some(user_id) = user_id else {
+        return Ok(());
+    };
+    if table.is_empty() || !uid.to_bool() {
+        return Ok(());
+    }
+    shell.scope.database.execute(
+        "INSERT INTO \"sys_lockedrecords\" (\"userid\", \"feuserid\", \"tstamp\", \"record_table\", \"record_uid\", \"username\", \"record_pid\") VALUES (:userid, :feuserid, :tstamp, :record_table, :record_uid, :username, :record_pid)",
+        &[
+            ("userid", typo3_database::Value::Int(user_id)),
+            ("feuserid", typo3_database::Value::Int(0)),
+            ("tstamp", typo3_database::Value::Int(shell.scope.globals.exec_time)),
+            ("record_table", typo3_database::Value::Text(table.to_string())),
+            ("record_uid", typo3_database::Value::Int(to_int(uid))),
+            ("username", typo3_database::Value::Text(username)),
+            ("record_pid", typo3_database::Value::Int(pid)),
+        ],
+    )
 }

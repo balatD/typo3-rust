@@ -165,6 +165,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ColumnSelectorController::updateVisibleColumnsAction" => {
             crate::record_list::update_visible_columns_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\ContextualRecordEditController::mainAction" => {
+            crate::contextual_record_edit::main_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\EditDocumentController::mainAction" => {
             crate::edit_document::main_action(scope, request)
         }

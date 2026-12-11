@@ -7,6 +7,7 @@ mod application;
 mod authentication;
 mod clipboard;
 mod context_menu;
+mod contextual_record_edit;
 mod controller;
 mod csp;
 mod data_handler;
