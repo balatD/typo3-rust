@@ -7,6 +7,7 @@ pub mod datetime;
 pub mod entities;
 pub mod error;
 pub mod format;
+pub mod mbstring;
 pub mod operators;
 pub mod pcre;
 pub mod php;
@@ -15,6 +16,7 @@ pub mod serialize;
 pub mod sort;
 pub mod standard;
 pub mod string;
+pub mod url;
 mod value;
 
 pub use error::{Error, Level, Warning, Warnings};

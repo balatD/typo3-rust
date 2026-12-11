@@ -18,6 +18,8 @@ use typo3_datahandler::{
     LabelProvider, PageTsConfigProvider, Site, SiteLanguage, Value,
 };
 
+mod richtext;
+
 const EXCLUDED_TABLES: [&str; 6] = [
     "be_sessions",
     "fe_sessions",
@@ -933,6 +935,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
         );
         let ts_config = ts_config_of(&run["pageTsConfig"]);
         let files = FILES.with(Rc::clone);
+        let richtext = richtext::processor(environment, &run["pageTsConfig"]);
         let env = Environment {
             connection: &db.connection,
             tca: &tca,
@@ -943,7 +946,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
             files: files.as_ref(),
             items_processor: &TestItemsProcessors,
             content_restrictions: &typo3_datahandler::NoContentRestrictions,
-            richtext: &typo3_datahandler::NoRichtextProcessor,
+            richtext: &richtext,
             password_hashing: plain(&environment["passwordHashing"]),
             system_maintainers: environment["systemMaintainers"]
                 .as_array()

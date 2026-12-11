@@ -1,0 +1,15 @@
+[package]
+name = "typo3-html-sanitizer"
+description = "HTML sanitizer ported from typo3/html-sanitizer 2.4.0 (MIT), with the parser and serializer of masterminds/html5 2.12.0 (MIT) and the libxml2 DOM behaviour they rely on"
+edition.workspace = true
+license = "MIT"
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+stacker = "0.1"
+typo3-php = { path = "../php" }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
