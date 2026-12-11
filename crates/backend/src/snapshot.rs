@@ -150,6 +150,7 @@ pub fn configurations(
         extensions: object_array(&conf["EXTENSIONS"]),
         extconf: object_array(&conf["EXTCONF"]),
         lang: object_array(&conf["LANG"]),
+        rte: object_array(&conf["RTE"]),
         labels_path: string(&environment["labelsPath"]),
         module_routes,
         javascript_modules,

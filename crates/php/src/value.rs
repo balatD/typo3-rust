@@ -236,6 +236,34 @@ impl Array {
     pub fn ptr_eq(&self, other: &Array) -> bool {
         Rc::ptr_eq(&self.0, &other.0)
     }
+
+    /// The value of a key for modification in place (`$array[$key] = ...` on an element).
+    pub fn get_mut(&mut self, key: &Key) -> Option<&mut Value> {
+        if !self.0.map.contains_key(key) {
+            return None;
+        }
+        Rc::make_mut(&mut self.0).map.get_mut(key)
+    }
+
+    /// `array_key_exists($key, $array)`.
+    pub fn contains_key(&self, key: &Key) -> bool {
+        self.0.map.contains_key(key)
+    }
+
+    /// `array_keys($array)`.
+    pub fn keys(&self) -> impl Iterator<Item = &Key> {
+        self.0.map.keys()
+    }
+
+    /// The first entry (`reset()` with `key()`).
+    pub fn first(&self) -> Option<(&Key, &Value)> {
+        self.0.map.first()
+    }
+
+    /// The last entry (`end()` with `key()`).
+    pub fn last(&self) -> Option<(&Key, &Value)> {
+        self.0.map.last()
+    }
 }
 
 impl fmt::Debug for Array {

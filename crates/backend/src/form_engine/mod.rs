@@ -1,0 +1,217 @@
+//! FormEngine of `typo3/cms-backend`: the `FormDataCompiler` with the data providers of the
+//! `tcaDatabaseRecord` group ([`data`]) and the rendering with the `NodeFactory`, containers and
+//! elements ([`render`]), whose results the `FormResultHandler` hands to the page renderer
+//! ([`result`]).
+//!
+//! The result array of upstream (`$result` of the data providers, `$this->data` of the nodes)
+//! stays a PHP array here; the objects it holds upstream (request, site, schema collection, full
+//! TCA) are explicit: the request and the TCA come from the [`FormEngine`], the site is a field
+//! of [`FormData`].
+
+pub(crate) mod data;
+pub(crate) mod render;
+pub(crate) mod result;
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use typo3_php::array::ArrayPath;
+use typo3_php::{Array, Key, Value};
+
+use crate::Error;
+use crate::authentication::BackendUser;
+use crate::page_context::BackendSite;
+use crate::php::{to_int, to_string};
+use crate::shell::Shell;
+
+/// The request scope of FormEngine: the shell of the request (labels, URIs, icons, the page
+/// renderer) and the helpers of `BackendUtility` with their runtime caches.
+pub(crate) struct FormEngine<'h, 's, 'a> {
+    pub shell: &'h Shell<'s, 'a>,
+    pub utility: typo3_backend_utility::Context<'h>,
+    tca: RefCell<HashMap<String, Option<Array>>>,
+}
+
+impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
+    pub fn new(shell: &'h Shell<'s, 'a>) -> Self {
+        Self {
+            shell,
+            utility: shell.utility(),
+            tca: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// `$GLOBALS['TCA'][$table]` as PHP array.
+    pub fn tca(&self, table: &str) -> Option<Array> {
+        if let Some(cached) = self.tca.borrow().get(table) {
+            return cached.clone();
+        }
+        let definition = self
+            .shell
+            .scope
+            .instance
+            .tca
+            .table(table)
+            .map(typo3_backend_utility::php::json_to_php)
+            .and_then(|value| match value {
+                Value::Array(array) => Some(array),
+                _ => None,
+            });
+        self.tca
+            .borrow_mut()
+            .insert(table.to_string(), definition.clone());
+        definition
+    }
+
+    /// Whether the TCA has the table (`TcaSchemaFactory::has()`).
+    pub fn has_table(&self, table: &str) -> bool {
+        self.shell.scope.instance.tca.has(table)
+    }
+
+    /// `$GLOBALS['BE_USER']`; panics without a logged-in user, which the routes require.
+    pub fn user<R>(&self, f: impl FnOnce(&BackendUser) -> R) -> R {
+        let user = self.shell.scope.user.borrow();
+        f(user.as_ref().expect("a backend user is logged in"))
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.user(BackendUser::is_admin)
+    }
+
+    /// `$GLOBALS['LANG']->sL()`.
+    pub fn sl(&self, label: &str) -> Result<String, Error> {
+        self.shell.sl(label)
+    }
+
+    /// `$GLOBALS['TYPO3_CONF_VARS']['SYS'][...]`.
+    pub fn sys(&self, keys: &[&str]) -> Option<&Value> {
+        self.shell.scope.sys(keys)
+    }
+}
+
+/// The result array of the data providers with the site, which upstream is an object in it.
+#[derive(Clone)]
+pub(crate) struct FormData {
+    pub data: Array,
+    pub site: Rc<BackendSite>,
+}
+
+impl FormData {
+    pub fn at(&self, keys: &[&str]) -> Option<&Value> {
+        self.data.at(keys)
+    }
+
+    pub fn array(&self, keys: &[&str]) -> Array {
+        self.data.array_at(keys).cloned().unwrap_or_default()
+    }
+
+    pub fn string(&self, keys: &[&str]) -> String {
+        self.data.at(keys).map(to_string).unwrap_or_default()
+    }
+
+    pub fn int(&self, keys: &[&str]) -> i64 {
+        self.data.at(keys).map(to_int).unwrap_or(0)
+    }
+
+    /// `!empty(...)`.
+    pub fn filled(&self, keys: &[&str]) -> bool {
+        self.data.at(keys).is_some_and(Value::to_bool)
+    }
+
+    /// `isset(...)`.
+    pub fn isset(&self, keys: &[&str]) -> bool {
+        self.data.at(keys).is_some_and(|value| !value.is_null())
+    }
+
+    pub fn set(&mut self, keys: &[&str], value: impl Into<Value>) {
+        self.data.set_at(keys, value);
+    }
+
+    pub fn unset(&mut self, keys: &[&str]) {
+        self.data.unset_at(keys);
+    }
+
+    pub fn table(&self) -> String {
+        self.string(&["tableName"])
+    }
+
+    pub fn command(&self) -> String {
+        self.string(&["command"])
+    }
+}
+
+/// `StringUtility::getUniqueId($prefix)`: the prefix with 13 hexadecimal and 9 decimal digits,
+/// like `uniqid('', true)` without the dot.
+pub(crate) fn unique_id(prefix: &str) -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x6b1b_0141_f000);
+    let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{prefix}{next:013x}{:09}", next % 1_000_000_000)
+}
+
+/// `sprintf($format, ...$arguments)` as bytes, `None` when the arguments do not match.
+pub(crate) fn sprintf_bytes(format: &str, arguments: &[Value]) -> Option<Vec<u8>> {
+    typo3_datahandler::php::sprintf(format, arguments).map(String::into_bytes)
+}
+
+/// `sprintf($format, ...$arguments)`, empty when the arguments do not match.
+pub(crate) fn sprintf(format: &str, arguments: &[Value]) -> String {
+    typo3_datahandler::php::sprintf(format, arguments).unwrap_or_default()
+}
+
+/// The string of an array key.
+pub(crate) fn key_string(key: &Key) -> String {
+    crate::php::key_string(key)
+}
+
+/// `(string)` of a value inside an array, empty for missing values.
+pub(crate) fn string_of(array: &Array, key: &str) -> String {
+    array
+        .get(&Key::from(key))
+        .map(to_string)
+        .unwrap_or_default()
+}
+
+/// `(int)` of a value inside an array, 0 for missing values.
+pub(crate) fn int_of(array: &Array, key: &str) -> i64 {
+    array.get(&Key::from(key)).map(to_int).unwrap_or(0)
+}
+
+/// `!empty($array[$key])`.
+pub(crate) fn filled(array: &Array, key: &str) -> bool {
+    array.get(&Key::from(key)).is_some_and(Value::to_bool)
+}
+
+/// `$array[$key] ?? []` when it is an array.
+pub(crate) fn array_of(array: &Array, key: &str) -> Array {
+    match array.get(&Key::from(key)) {
+        Some(Value::Array(array)) => array.clone(),
+        _ => Array::new(),
+    }
+}
+
+/// A string list as PHP list.
+pub(crate) fn list(items: impl IntoIterator<Item = impl Into<Value>>) -> Array {
+    items.into_iter().map(Into::into).collect()
+}
+
+/// Whether an exception is one of the `AccessDeniedException`s of FormEngine.
+pub(crate) fn is_access_denied(error: &Error) -> bool {
+    matches!(error, Error::Exception { class, .. } if class.starts_with("TYPO3\\CMS\\Backend\\Form\\Exception\\AccessDenied"))
+}
+
+/// The class names of the FormEngine exceptions.
+pub(crate) mod exception {
+    pub const DATABASE_RECORD: &str =
+        "TYPO3\\CMS\\Backend\\Form\\Exception\\DatabaseRecordException";
+    pub const DATABASE_DEFAULT_LANGUAGE: &str =
+        "TYPO3\\CMS\\Backend\\Form\\Exception\\DatabaseDefaultLanguageException";
+    pub const NO_FIELDS_TO_RENDER: &str =
+        "TYPO3\\CMS\\Backend\\Form\\Exception\\NoFieldsToRenderException";
+    pub const FORM_ENGINE: &str = "TYPO3\\CMS\\Backend\\Form\\Exception";
+
+    /// The class of an `AccessDenied*Exception`.
+    pub fn access_denied(kind: &str) -> String {
+        format!("TYPO3\\CMS\\Backend\\Form\\Exception\\AccessDenied{kind}Exception")
+    }
+}

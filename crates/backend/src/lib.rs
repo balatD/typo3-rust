@@ -9,6 +9,8 @@ mod clipboard;
 mod context_menu;
 mod controller;
 mod csp;
+mod data_handler;
+mod form_engine;
 pub mod http;
 mod instance;
 mod middleware;

@@ -26,6 +26,8 @@ pub struct BackendConfiguration {
     pub extconf: Array,
     /// `$GLOBALS['TYPO3_CONF_VARS']['LANG']`.
     pub lang: Array,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['RTE']` (the presets of the rich text editor).
+    pub rte: Array,
     /// `Environment::getLabelsPath()`.
     pub labels_path: String,
     /// The routes the module registry adds; module registration is not ported yet.

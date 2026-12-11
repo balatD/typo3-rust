@@ -452,3 +452,180 @@ pub(crate) fn is_ctype_allowed_in_col_pos_by_page(
     }
     Ok(true)
 }
+
+/// The items `BackendLayoutView::addBackendLayoutItems()` adds for a page: label, combined
+/// identifier and icon of the layouts of the data providers (`default`, then `pagets`).
+pub(crate) fn backend_layout_items(
+    shell: &Shell<'_, '_>,
+    page_id: i64,
+    field: &str,
+) -> Result<Vec<(String, String, String)>, Error> {
+    let utility = shell.utility();
+    let ts_config = typo3_backend_utility::tsconfig::pages_ts_config(&utility, page_id)?;
+    let excluded = match crate::php::path(&ts_config, &["options.", "backendLayout.", "exclude"]) {
+        Some(value) => trim_explode(",", &to_string(value), true),
+        None => Vec::new(),
+    };
+    let mut items = Vec::new();
+    // DefaultDataProvider::getLayoutData()
+    let storage_pid = crate::php::path(&ts_config, &["TCEFORM.", "pages.", "_STORAGE_PID"])
+        .filter(|value| value.to_bool())
+        .map(to_int)
+        .unwrap_or(0);
+    let ts_config_id = |name: &str| {
+        crate::php::path(
+            &ts_config,
+            &["TCEFORM.", "pages.", name, "PAGE_TSCONFIG_ID"],
+        )
+        .filter(|value| value.to_bool())
+        .map(to_int)
+        .unwrap_or(0)
+    };
+    let field_ts_config_id = match field {
+        "backend_layout" => ts_config_id("backend_layout."),
+        "backend_layout_next_level" => ts_config_id("backend_layout_next_level."),
+        _ => 0,
+    };
+    let mut restrictions =
+        typo3_database::Restrictions::default_container(shell.scope.globals.access_time());
+    restrictions.add(typo3_database::Restriction::Workspace {
+        workspace_id: 0,
+        include_all_versioned_records: false,
+    });
+    let mut query = shell.scope.database.query_builder(restrictions);
+    let id = query.create_named_parameter(field_ts_config_id);
+    let zero = query.create_named_parameter(0);
+    let storage = query.create_named_parameter(storage_pid);
+    let zero2 = query.create_named_parameter(0);
+    let id2 = query.create_named_parameter(field_ts_config_id);
+    let storage2 = query.create_named_parameter(storage_pid);
+    let id3 = query.create_named_parameter(field_ts_config_id);
+    let zero3 = query.create_named_parameter(0);
+    let page = query.create_named_parameter(page_id);
+    let expression = query.expr();
+    let pid = query.quote_identifier("backend_layout.pid");
+    let condition = expression.or(vec![
+        expression.and(vec![
+            format!("{id} = {zero}"),
+            format!("{storage} = {zero2}"),
+        ]),
+        expression.or(vec![
+            format!("{pid} = {id2}"),
+            format!("{pid} = {storage2}"),
+        ]),
+        expression.and(vec![format!("{id3} = {zero3}"), format!("{pid} = {page}")]),
+    ]);
+    query
+        .select(&["*"])
+        .from("backend_layout", None)
+        .and_where(condition);
+    if let Some(sorting) = utility
+        .schema("backend_layout")
+        .and_then(|schema| schema.sort_by_field())
+    {
+        query.order_by(&sorting, typo3_database::Order::Asc);
+    }
+    let mut records: indexmap::IndexMap<String, Array> = indexmap::IndexMap::new();
+    for row in query
+        .fetch_all()
+        .map_err(typo3_authentication::database::database_error)?
+    {
+        let record = typo3_authentication::row_to_array(&row);
+        let key = match get(&record, "t3ver_oid").filter(|value| value.to_bool()) {
+            Some(oid) => to_string(oid),
+            None => get_string(&record, "uid"),
+        };
+        records.insert(key, record);
+    }
+    for record in records.values() {
+        let references = shell
+            .scope
+            .instance
+            .connection
+            .fetch_all(
+                "SELECT COUNT(*) AS \"count\" FROM \"sys_file_reference\" WHERE \"tablenames\" = 'backend_layout' AND \"fieldname\" = 'icon' AND \"uid_foreign\" = :uid AND \"deleted\" = 0",
+                &[(":uid".into(), typo3_database::Value::Int(get_int(record, "uid")))],
+            )
+            .map_err(typo3_authentication::database::database_error)?
+            .first()
+            .and_then(|row| row.get("count"))
+            .map(typo3_database::Value::as_int)
+            .unwrap_or(0);
+        if references > 0 {
+            return Err(Error::unsupported("icons of backend layouts"));
+        }
+        let identifier = get_string(record, "uid");
+        check_identifier(&identifier)?;
+        if !excluded.contains(&identifier) {
+            items.push((get_string(record, "title"), identifier, String::new()));
+        }
+    }
+    // PageTsBackendLayoutDataProvider::addBackendLayouts()
+    if let Some(Value::Array(layouts)) =
+        crate::php::path(&ts_config, &["mod.", "web_layout.", "BackendLayouts."])
+        && !layouts.is_empty()
+    {
+        let mut generated: indexmap::IndexMap<String, (String, String)> = indexmap::IndexMap::new();
+        for (key, data) in layouts.iter() {
+            let Value::Array(data) = data else { continue };
+            let Some(Value::Array(config)) = crate::php::path(data, &["config."]) else {
+                continue;
+            };
+            if !matches!(
+                config.get(&Key::from("backend_layout.")),
+                Some(Value::Array(_))
+            ) {
+                continue;
+            }
+            let key = match key {
+                Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                Key::Int(i) => i.to_string(),
+            };
+            let uid = key[..key.len().saturating_sub(1)].to_string();
+            let title = data
+                .get(&Key::from("title"))
+                .map(to_string)
+                .unwrap_or_else(|| uid.clone());
+            let icon = data
+                .get(&Key::from("icon"))
+                .map(to_string)
+                .unwrap_or_default();
+            let mut source = String::new();
+            for (path, value) in flatten(config, "") {
+                source.push_str(&format!("{path} = {value}\r\n"));
+            }
+            check_identifier(&uid)?;
+            generated.insert(uid, (title, icon));
+        }
+        for (uid, (title, icon)) in generated {
+            let identifier = format!("pagets__{uid}");
+            if !excluded.contains(&identifier) {
+                items.push((title, identifier, icon));
+            }
+        }
+    }
+    Ok(items)
+}
+
+/// `getColPosConfigurationForPage()` with the backend layout of the page, as the content
+/// element restriction hook of the DataHandler reads it.
+pub(crate) fn column_configuration_of_page(
+    shell: &Shell<'_, '_>,
+    page_id: i64,
+    col_pos: i64,
+) -> Result<Option<Array>, Error> {
+    let layout = backend_layout_for_page(shell, &BackendLayoutCache::default(), page_id)?;
+    Ok(Some(col_pos_configuration(&layout, col_pos)))
+}
+
+/// The identifier check of `BackendLayout::setIdentifier()`.
+fn check_identifier(identifier: &str) -> Result<(), Error> {
+    if identifier.contains("__") {
+        return Err(Error::exception(
+            "UnexpectedValueException",
+            1381597630,
+            format!("Identifier \"{identifier}\" must not contain \"__\""),
+        ));
+    }
+    Ok(())
+}

@@ -126,6 +126,16 @@ impl<'a> Context<'a> {
 
     /// `$GLOBALS['BE_USER']->getTSConfig()`.
     pub fn user_ts_config(&self) -> Result<Array, Error> {
+        // A computed configuration is read without a mutable borrow, so that the helpers work
+        // while the user is borrowed elsewhere (the DataHandler holds it during a run).
+        if let Some(cached) = self
+            .user
+            .borrow()
+            .as_ref()
+            .and_then(|user| user.cached_ts_config().cloned())
+        {
+            return Ok(cached);
+        }
         let mut user = self.user.borrow_mut();
         match user.as_mut() {
             Some(user) => user.ts_config(&self.auth),
