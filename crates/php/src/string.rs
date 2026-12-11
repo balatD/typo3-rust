@@ -265,6 +265,81 @@ pub fn htmlspecialchars(
     out
 }
 
+/// `htmlspecialchars_decode($string, $flags)` (`traverse_for_entities()` with `all = 0`):
+/// decodes `&amp;`, `&quot;`, `&lt;`, `&gt;`, `&apos;` (not with `ENT_HTML401`) and the
+/// numeric entities of these characters, quotes only with the matching quote flag.
+pub fn htmlspecialchars_decode(s: &[u8], flags: u32) -> Vec<u8> {
+    let doctype = flags & 48;
+    let mut out = Vec::with_capacity(s.len());
+    let mut p = 0;
+    while p < s.len() {
+        if s[p] != b'&' || p + 3 >= s.len() {
+            out.push(s[p]);
+            p += 1;
+            continue;
+        }
+        let (code, next) = if s[p + 1] == b'#' {
+            let mut next = p + 2;
+            let hex = matches!(s[next], b'x' | b'X');
+            if hex {
+                next += 1;
+            }
+            let start = next;
+            while next < s.len()
+                && if hex {
+                    s[next].is_ascii_hexdigit()
+                } else {
+                    s[next].is_ascii_digit()
+                }
+            {
+                next += 1;
+            }
+            let code = if next == start || s.get(next) != Some(&b';') {
+                None
+            } else {
+                let digits = std::str::from_utf8(&s[start..next]).unwrap_or("");
+                i64::from_str_radix(digits, if hex { 16 } else { 10 })
+                    .ok()
+                    .filter(|code| matches!(code, 34 | 38 | 39 | 60 | 62))
+                    .map(|code| code as u8)
+            };
+            (code, next)
+        } else {
+            let mut next = p + 1;
+            while next < s.len() && s[next].is_ascii_alphanumeric() {
+                next += 1;
+            }
+            let code = if next == p + 1 || s.get(next) != Some(&b';') {
+                None
+            } else {
+                match &s[p + 1..next] {
+                    b"amp" => Some(b'&'),
+                    b"quot" => Some(b'"'),
+                    b"lt" => Some(b'<'),
+                    b"gt" => Some(b'>'),
+                    b"apos" if doctype != 0 => Some(b'\''),
+                    _ => None,
+                }
+            };
+            (code, next)
+        };
+        match code {
+            Some(b'\'') if flags & 1 == 0 => {}
+            Some(b'"') if flags & 2 == 0 => {}
+            Some(c) => {
+                out.push(c);
+                p = next + 1;
+                continue;
+            }
+            None => {}
+        }
+        let end = next.min(s.len());
+        out.extend_from_slice(&s[p..end]);
+        p = end;
+    }
+    out
+}
+
 /// `php_charmask()`: the characters of a `trim()` character list with `a..z` ranges.
 fn charmask(input: &[u8], function: &str, w: &mut Warnings) -> [bool; 256] {
     let mut mask = [false; 256];

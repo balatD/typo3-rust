@@ -1,0 +1,21 @@
+[package]
+name = "typo3-html"
+description = "HTML processing of typo3/cms-core (HtmlParser, RteHtmlParser, sanitizer builders, HtmlCropper, rich text configuration), on top of typo3-html-sanitizer"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[features]
+# The `RichtextProcessor` of typo3-datahandler, implemented with `RteHtmlParser`.
+datahandler = ["dep:typo3-datahandler"]
+
+[dependencies]
+indexmap = "2"
+stacker = "0.1"
+typo3-datahandler = { path = "../datahandler", optional = true }
+typo3-html-sanitizer = { path = "../html-sanitizer" }
+typo3-php = { path = "../php" }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
