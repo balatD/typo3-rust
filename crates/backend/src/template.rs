@@ -548,6 +548,55 @@ impl ShortcutButton {
     }
 }
 
+/// `InputButton`.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct InputButton {
+    pub name: String,
+    pub value: String,
+    pub title: String,
+    pub form: String,
+    pub classes: String,
+    pub icon: Option<Rc<Icon>>,
+    pub show_label_text: bool,
+    pub disabled: bool,
+    pub attributes: Attributes,
+}
+
+impl InputButton {
+    pub fn with_icon(mut self, icon: Rc<Icon>) -> Self {
+        icon.set_size(IconSize::Small);
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn render(&self) -> Result<String, Error> {
+        let mut attributes = Attributes::from([
+            ("name", self.name.clone()),
+            ("class", format!("btn btn-sm btn-default {}", self.classes)),
+            ("value", self.value.clone()),
+            ("title", self.title.clone()),
+            ("form", self.form.trim().to_string()),
+        ]);
+        if self.disabled {
+            attributes.set("disabled", "disabled");
+        }
+        for (name, value) in &self.attributes.0 {
+            attributes.set(name, value.clone());
+        }
+        let label = if self.show_label_text {
+            format!(" {}", self.title)
+        } else {
+            String::new()
+        };
+        Ok(format!(
+            "<button {}>{}{}</button>",
+            attributes.implode(),
+            render_icon(&self.icon)?,
+            htmlspecialchars(&label)
+        ))
+    }
+}
+
 /// A button of the button bar.
 #[derive(Debug, Clone)]
 pub(crate) enum Button {
@@ -555,6 +604,7 @@ pub(crate) enum Button {
     Link(LinkButton),
     DropDown(DropDownButton),
     Shortcut(ShortcutButton),
+    Input(InputButton),
 }
 
 impl Button {
@@ -564,6 +614,7 @@ impl Button {
             Button::Link(button) => button.render(),
             Button::DropDown(button) => button.render(environment),
             Button::Shortcut(button) => button.render(environment),
+            Button::Input(button) => button.render(),
         }
     }
 }
@@ -588,6 +639,7 @@ impl Object for RenderedButton {
             Button::Shortcut(_) => {
                 "TYPO3\\CMS\\Backend\\Template\\Components\\Buttons\\Action\\ShortcutButton"
             }
+            Button::Input(_) => "TYPO3\\CMS\\Backend\\Template\\Components\\Buttons\\InputButton",
         }
     }
 
@@ -617,6 +669,8 @@ pub(crate) enum Breadcrumb {
     None,
     /// `setPageBreadcrumb()`.
     Page(Array),
+    /// The nodes of a breadcrumb context the controller resolved (`setBreadcrumbContext()`).
+    Nodes(Array),
 }
 
 /// `DocHeaderComponent`.
@@ -671,6 +725,11 @@ pub(crate) struct ModuleTemplate<'h, 's, 'a> {
     pub module_class: String,
     pub form_tag: String,
     pub ui_block: bool,
+    /// `ModuleLayout` ("wide" or "normal").
+    pub layout: &'static str,
+    /// Whether the view shares the icon instances the controller created (as upstream, where the
+    /// view exists from the start of the action).
+    pub shared_icons: bool,
 }
 
 impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
@@ -693,6 +752,8 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             module_class: String::new(),
             form_tag: String::new(),
             ui_block: false,
+            layout: "wide",
+            shared_icons: false,
         })
     }
 
@@ -797,7 +858,11 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
         let shell = self.shell;
         let scope = shell.scope;
         let request = shell.request;
-        let view = shell.view()?;
+        let view = if self.shared_icons {
+            shell.view_keeping_icons()?
+        } else {
+            shell.view()?
+        };
         let environment = ButtonEnvironment {
             icons: scope.backend.icon_factory.clone(),
             renderer: shell.renderer.clone(),
@@ -873,11 +938,13 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             }
             buttons.insert(position.as_str(), Value::Array(position_array));
         }
-        let page = match &self.doc_header.breadcrumb {
-            Breadcrumb::Page(page) => Some(page.clone()),
-            Breadcrumb::None => None,
+        let breadcrumb = match &self.doc_header.breadcrumb {
+            Breadcrumb::Page(page) => {
+                crate::modules::breadcrumb(shell, &self.module_name, Some(page))?
+            }
+            Breadcrumb::None => crate::modules::breadcrumb(shell, &self.module_name, None)?,
+            Breadcrumb::Nodes(nodes) => nodes.clone(),
         };
-        let breadcrumb = crate::modules::breadcrumb(shell, &self.module_name, page.as_ref())?;
         let language_selector = match self.doc_header.language_selector.take() {
             Some(selector) => object(selector),
             None => Value::Null,
@@ -896,7 +963,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             ("moduleId", Value::from("")),
             ("moduleName", Value::from(self.module_name.as_str())),
             ("moduleClass", Value::from(self.module_class.as_str())),
-            ("moduleLayout", Value::from("wide")),
+            ("moduleLayout", Value::from(self.layout)),
             ("uiBlock", Value::Bool(self.ui_block)),
             (
                 "flashMessageQueueIdentifier",
@@ -932,26 +999,51 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
                 .template_paths()
                 .set_template_source(source.as_bytes().to_vec());
         }
+        // the messages of the session come first in the queue f:flashMessages flushes
+        let stored = session_flash_messages(shell, FLASH_MESSAGE_QUEUE);
+        if !stored.is_empty() {
+            let current = shell.flash_messages.take_all(FLASH_MESSAGE_QUEUE);
+            for message in stored.into_iter().chain(current) {
+                shell.flash_messages.enqueue(FLASH_MESSAGE_QUEUE, message);
+            }
+        }
         let content = view.render(template).map_err(fluid_error)?;
         for rendered in errors.borrow().iter() {
             if let Some(error) = rendered.error.borrow_mut().take() {
                 return Err(error);
             }
         }
+        let update_signals = update_signal_details(shell)?;
         // f:flashMessages of the layout and dispatchNotificationMessages() flush their queues
-        for queue in ["core.template.flashMessages", "core.template.notifications"] {
+        let mut notifications = session_flash_messages(shell, NOTIFICATION_QUEUE);
+        notifications.extend(shell.flash_messages.take_all(NOTIFICATION_QUEUE));
+        for queue in [FLASH_MESSAGE_QUEUE, NOTIFICATION_QUEUE] {
             let ctx = scope.auth();
             let mut user = scope.user.borrow_mut();
             let user = user.as_mut().expect("backend user");
-            if user
-                .session_data(queue)
-                .is_some_and(|messages| messages.to_bool())
-            {
-                return Err(Error::unsupported("flash messages of the session"));
-            }
             user.set_and_save_session_data(&ctx, queue, Value::Null)?;
         }
         let mut renderer = shell.renderer.borrow_mut();
+        if !update_signals.is_empty() {
+            renderer.add_header_data(&update_signals.join("\n"));
+        }
+        for message in notifications {
+            let mut instruction = typo3_page_renderer::JavaScriptModuleInstruction::create(
+                "@typo3/backend/notification.js",
+                None,
+            );
+            instruction.invoke(
+                Some("showMessage"),
+                vec![
+                    Value::from(message.title.as_str()),
+                    Value::from(message.message.as_str()),
+                    Value::Int(message.severity.value()),
+                ],
+            );
+            renderer
+                .add_java_script_module_instruction(instruction)
+                .map_err(crate::page::page_renderer_error)?;
+        }
         renderer.add_body_content(&format!("<body>{}", value_string(&content)));
         renderer.set_title(&self.title);
         renderer.set_backend(crate::page::backend_settings(
@@ -967,6 +1059,146 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
         }
         Ok(Response::html(&html, 200, &[]))
     }
+}
+
+/// `FlashMessageQueue::FLASHMESSAGE_QUEUE`.
+pub(crate) const FLASH_MESSAGE_QUEUE: &str = "core.template.flashMessages";
+/// `FlashMessageQueue::NOTIFICATION_QUEUE`.
+pub(crate) const NOTIFICATION_QUEUE: &str = "core.template.notifications";
+
+/// `FlashMessageQueue::getFlashMessagesFromSession()`.
+fn session_flash_messages(shell: &Shell<'_, '_>, queue: &str) -> Vec<FlashMessage> {
+    let user = shell.scope.user.borrow();
+    let Some(Value::Array(stored)) = user.as_ref().and_then(|user| user.session_data(queue)) else {
+        return Vec::new();
+    };
+    stored
+        .values()
+        .map(|json| {
+            let data = match crate::shell::json_decode(&to_string(json)) {
+                Some(Value::Array(data)) => data,
+                _ => Array::new(),
+            };
+            let get = |name: &str| data.get(&typo3_php::Key::from(name));
+            FlashMessage {
+                message: get("message").map(to_string).unwrap_or_default(),
+                title: get("title").map(to_string).unwrap_or_default(),
+                severity: Severity::try_from(get("severity").map(crate::php::to_int).unwrap_or(0))
+                    .unwrap_or(Severity::Ok),
+                store_in_session: get("storeInSession").is_some_and(Value::to_bool),
+            }
+        })
+        .collect()
+}
+
+/// `FlashMessageQueue::enqueue()` of a message stored in the session
+/// (`addFlashMessageToSession()`): the messages as JSON in the session data of the user.
+pub(crate) fn enqueue_session_flash_message(
+    shell: &Shell<'_, '_>,
+    queue: &str,
+    message: &FlashMessage,
+) -> Result<(), Error> {
+    let mut messages: Vec<FlashMessage> = session_flash_messages(shell, queue);
+    messages.push(message.clone());
+    let stored: Array = messages
+        .iter()
+        .map(|message| {
+            let data: Array = [
+                ("severity", Value::Int(message.severity.value())),
+                ("title", Value::from(message.title.as_str())),
+                ("message", Value::from(message.message.as_str())),
+                ("storeInSession", Value::Bool(message.store_in_session)),
+            ]
+            .into_iter()
+            .collect();
+            Value::from(crate::shell::json(&Value::Array(data), 0))
+        })
+        .collect();
+    let scope = shell.scope;
+    let ctx = scope.auth();
+    let mut user = scope.user.borrow_mut();
+    let user = user.as_mut().expect("backend user");
+    user.set_and_save_session_data(&ctx, queue, Value::Array(stored))?;
+    Ok(())
+}
+
+/// The module data key of `BackendUtility::setUpdateSignal()`.
+const UPDATE_SIGNAL: &str = "TYPO3\\CMS\\Backend\\Utility\\BackendUtility::getUpdateSignal";
+
+/// `BackendUtility::setUpdateSignal($set)`: nothing on the command line.
+pub(crate) fn set_update_signal(shell: &Shell<'_, '_>, set: &str) -> Result<(), Error> {
+    let scope = shell.scope;
+    if scope.backend.configuration.cli {
+        return Ok(());
+    }
+    let ctx = scope.auth();
+    let mut user = scope.user.borrow_mut();
+    let user = user.as_mut().expect("backend user");
+    let mut data = match user.module_data(&ctx, UPDATE_SIGNAL, "ses") {
+        Some(Value::Array(data)) => data,
+        _ => Array::new(),
+    };
+    if set.is_empty() {
+        data = Array::new();
+    } else {
+        let signal: Array = [("set", Value::from(set)), ("parameter", Value::from(""))]
+            .into_iter()
+            .collect();
+        data.insert(set, Value::Array(signal));
+    }
+    user.push_module_data(&ctx, UPDATE_SIGNAL, Value::Array(data), false)?;
+    Ok(())
+}
+
+/// `BackendUtility::getUpdateSignalDetails()['html']`, resetting the signals.
+fn update_signal_details(shell: &Shell<'_, '_>) -> Result<Vec<String>, Error> {
+    let scope = shell.scope;
+    let data = {
+        let ctx = scope.auth();
+        let user = scope.user.borrow();
+        match user
+            .as_ref()
+            .and_then(|user| user.module_data(&ctx, UPDATE_SIGNAL, "ses"))
+        {
+            Some(Value::Array(data)) if !data.is_empty() => data,
+            _ => return Ok(Vec::new()),
+        }
+    };
+    let mut html = Vec::new();
+    for (set, _) in data.iter() {
+        let set = crate::php::key_string(set);
+        // the signals of hooks (redirects, opendocs) are not ported
+        match set.as_str() {
+            "updatePageTree" => {
+                let arguments: Array = [
+                    Value::from("typo3:pagetree:refresh"),
+                    Value::Null,
+                    Value::Bool(true),
+                ]
+                .into_iter()
+                .collect();
+                let attributes = Attributes::from([
+                    (
+                        "action",
+                        "TYPO3.Backend.Event.EventDispatcher.dispatchCustomEvent".to_string(),
+                    ),
+                    (
+                        "args",
+                        htmlspecialchars(&crate::shell::json_for_html_attribute(&Value::Array(
+                            arguments,
+                        ))),
+                    ),
+                ]);
+                html.push(format!(
+                    "<typo3-immediate-action {}></typo3-immediate-action>",
+                    attributes.implode()
+                ));
+            }
+            other => return Err(Error::unsupported(format!("the update signal {other}"))),
+        }
+    }
+    set_update_signal(shell, "")?;
+    Ok(html)
 }
 
 /// `LanguageSelectorBuilder::build()` for the page module (`multi_select`: comparison mode).

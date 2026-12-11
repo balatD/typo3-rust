@@ -6,7 +6,8 @@ use typo3_php::{Array, Key, Value};
 
 use super::super::{
     Attributes, NodeResult, config_string, field_change_func, force_integer_in_range,
-    form_max_width, json, json_attribute, module, on_field_change_attributes, validation_data,
+    form_max_width, implode_attributes, json, json_attribute, module, on_field_change_attributes,
+    validation_data,
 };
 use super::{render_textarea, standard_wizards};
 use crate::Error;
@@ -1150,9 +1151,300 @@ impl FormEngine<'_, '_, '_> {
 }
 
 impl FormEngine<'_, '_, '_> {
-    /// `LinkElement`.
-    pub(in super::super) fn link_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported("link fields"))
+    /// `LinkElement`; the explanation of a link (`LinkService::resolve()`) is not ported.
+    pub(in super::super) fn link_element(&self, data: &FormData) -> Result<NodeResult, Error> {
+        let table = data.table();
+        let field = data.string(&["fieldName"]);
+        let config = config_of(data);
+        if matches!(config.get(&Key::from("allowedTypes")), Some(Value::Array(types)) if types.is_empty())
+        {
+            return Err(Error::exception(
+                "RuntimeException",
+                1646922484,
+                format!(
+                    "Field \"{field}\" in table \"{table}\" of type \"link\" defines an empty list of allowed link types."
+                ),
+            ));
+        }
+        let value = data
+            .at(&["parameterArray", "itemFormElValue"])
+            .cloned()
+            .unwrap_or(Value::Null);
+        let width = width_of(&config, 30);
+        let id = unique_id("formengine-input-");
+        let name = item_name(data);
+        let label = self.render_label(data, &id)?;
+        let mut result = NodeResult::default();
+        let information = self.element_information(data, Array::new(), &mut result)?;
+        if config
+            .get(&Key::from("readOnly"))
+            .is_some_and(Value::to_bool)
+        {
+            result.html = [
+                label,
+                "<div class=\"formengine-field-item t3js-formengine-field-item\">".into(),
+                information,
+                "<div class=\"form-wizards-wrap\">".into(),
+                "<div class=\"form-wizards-item-element\">".into(),
+                format!("<div class=\"form-control-wrap\" style=\"max-width: {width}px\">"),
+                format!(
+                    "<input class=\"form-control\" id=\"{}\" name=\"{}\" value=\"{}\" type=\"text\" disabled>",
+                    htmlspecialchars(&id),
+                    htmlspecialchars(&name),
+                    htmlspecialchars(&to_string(&value))
+                ),
+                "</div>".into(),
+                "</div>".into(),
+                "</div>".into(),
+                "</div>".into(),
+            ]
+            .join("\n");
+            return Ok(result);
+        }
+        let mut eval_list = vec!["trim"];
+        if config
+            .get(&Key::from("nullable"))
+            .is_some_and(Value::to_bool)
+        {
+            eval_list.push("null");
+        }
+        let mut params = Array::new();
+        params.insert("field", name.as_str());
+        params.insert("evalList", eval_list.join(","));
+        let mut attributes = Attributes::default();
+        attributes.set("value", "");
+        attributes.set("id", id.as_str());
+        attributes.set(
+            "class",
+            "form-control form-control-clearable t3js-clearable t3js-form-field-link-input",
+        );
+        attributes.set(
+            "data-formengine-validation-rules",
+            validation_data(&config, self.timezone_offset()),
+        );
+        attributes.set("data-formengine-input-params", json(&Value::Array(params)));
+        attributes.set("data-formengine-input-name", name.as_str());
+        if config
+            .get(&Key::from("placeholder"))
+            .is_some_and(Value::to_bool)
+        {
+            attributes.set(
+                "placeholder",
+                config_string(&config, &["placeholder"]).trim(),
+            );
+        }
+        if let Some(autocomplete) = config
+            .get(&Key::from("autocomplete"))
+            .filter(|v| !v.is_null())
+        {
+            attributes.set(
+                "autocomplete",
+                if autocomplete.to_bool() {
+                    "on".to_string()
+                } else {
+                    format!("new-{field}")
+                },
+            );
+        }
+        let mut value_picker = Vec::new();
+        if let Some(Value::Array(items)) = config.at(&["valuePicker", "items"]) {
+            let picker = [
+                (
+                    "linked-field".to_string(),
+                    format!("[data-formengine-input-name=\"{name}\"]"),
+                ),
+                ("class".into(), "form-control-clearable-wrapper".into()),
+            ];
+            let mut select = vec![(
+                "class".to_string(),
+                "form-select form-control-adapt".to_string(),
+            )];
+            select.extend(on_field_change_attributes(
+                "change",
+                &data.array(&["parameterArray", "fieldChangeFunc"]),
+            ));
+            value_picker.push(format!(
+                "<typo3-formengine-valuepicker {}>",
+                implode_attributes(&picker)
+            ));
+            value_picker.push(format!("<select {}>", implode_attributes(&select)));
+            value_picker.push("<option></option>".into());
+            for item in items.values() {
+                let item = match item {
+                    Value::Array(item) => item.clone(),
+                    _ => Array::new(),
+                };
+                value_picker.push(format!(
+                    "<option value=\"{}\">{}</option>",
+                    htmlspecialchars(&config_string(&item, &["value"])),
+                    htmlspecialchars(&self.sl(&config_string(&item, &["label"]))?)
+                ));
+            }
+            value_picker.push("</select>".into());
+            value_picker.push("</typo3-formengine-valuepicker>".into());
+            result.module(module(
+                "@typo3/backend/form-engine/field-wizard/value-picker.js",
+            ));
+        }
+        let wizard = self.element_wizard(data, standard_wizards(), &mut result)?;
+        // initializeLinkPopup(): the link browser as field control
+        let mut data = data.clone();
+        if config
+            .at(&["appearance", "enableBrowser"])
+            .is_none_or(|enabled| enabled.is_null() || enabled.to_bool())
+        {
+            let mut options = Array::new();
+            if let Some(Value::Array(types)) = config.get(&Key::from("allowedTypes"))
+                && types.values().next().map(to_string).as_deref() != Some("*")
+            {
+                options.insert(
+                    "allowedTypes",
+                    self.resolve_allowed_link_types(&data, types),
+                );
+            }
+            for (key, option) in [
+                ("allowedOptions", "allowedOptions"),
+                ("allowedFileExtensions", "allowedFileExtensions"),
+            ] {
+                if let Some(Value::Array(values)) = config.at(&["appearance", key])
+                    && values.values().next().map(to_string).as_deref() != Some("*")
+                {
+                    options.insert(option, values.clone());
+                }
+            }
+            if let Some(title) = config
+                .at(&["appearance", "browserTitle"])
+                .filter(|v| v.to_bool())
+            {
+                options.insert("title", title.clone());
+            }
+            let popup: Array = [
+                ("renderType", Value::from("linkPopup")),
+                ("options", Value::Array(options)),
+            ]
+            .into_iter()
+            .collect();
+            data.set(
+                &[
+                    "parameterArray",
+                    "fieldConf",
+                    "config",
+                    "fieldControl",
+                    "linkPopup",
+                ],
+                popup,
+            );
+        }
+        let control = self.element_control(&data, Array::new(), &mut result)?;
+        if !to_string(&value).is_empty() {
+            return Err(Error::unsupported(
+                "the explanation of links (LinkService::resolve())",
+            ));
+        }
+        let toggle_title = self.sl(
+            "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:buttons.toggleLinkExplanation",
+        )?;
+        let mut expansion = vec![
+            format!("<div class=\"form-control-wrap\" style=\"max-width: {width}px\">"),
+            "<div class=\"form-wizards-wrap\">".into(),
+            "<div class=\"form-wizards-item-element\">".into(),
+            "<div class=\"input-group t3js-form-field-link\">".into(),
+            "<span class=\"t3js-form-field-link-icon input-group-text\"></span>".into(),
+            "<input class=\"form-control form-control-explanation t3js-form-field-link-explanation\" title=\"\" value=\"\" readonly hidden>".into(),
+            format!("<input type=\"text\" {} />", attributes.implode()),
+            format!(
+                "<input type=\"hidden\" name=\"{name}\" value=\"{}\" />",
+                htmlspecialchars(&to_string(&value))
+            ),
+            format!(
+                "<button class=\"btn btn-default t3js-form-field-link-explanation-toggle\" type=\"button\" title=\"{}\" disabled>",
+                htmlspecialchars(&toggle_title)
+            ),
+            self.icon_html("actions-version-workspaces-preview-link")?,
+            "</button>".into(),
+            "</div>".into(),
+            "</div>".into(),
+        ];
+        if !value_picker.is_empty() || !control.is_empty() {
+            expansion.extend([
+                "<div class=\"form-wizards-item-aside form-wizards-item-aside--field-control\">"
+                    .to_string(),
+                "<div class=\"input-group\">".into(),
+                value_picker.join("\n"),
+                control,
+                "</div>".into(),
+                "</div>".into(),
+            ]);
+        }
+        if !wizard.is_empty() {
+            expansion.extend([
+                "<div class=\"form-wizards-item-bottom\">".to_string(),
+                String::new(),
+                wizard,
+                "</div>".into(),
+            ]);
+        }
+        expansion.extend(["</div>".to_string(), "</div>".into()]);
+        let full = self.null_checkbox_wrap(
+            &data,
+            value.is_null(),
+            expansion.join("\n"),
+            |shortened| {
+                format!(
+                    "<div class=\"form-control-wrap\" style=\"max-width:{width}px\">\n<input type=\"text\" class=\"form-control\" disabled=\"disabled\" value=\"{}\" />\n</div>",
+                    htmlspecialchars(shortened)
+                )
+            },
+            false,
+        )?;
+        result.html = format!(
+            "{label}\n            <typo3-formengine-element-link class=\"formengine-field-item t3js-formengine-field-item\" recordFieldId=\"{}\">\n                {information}\n                {full}\n            </typo3-formengine-element-link>",
+            htmlspecialchars(&id)
+        );
+        result.module(module("@typo3/backend/form-engine/element/link-element.js"));
+        Ok(result)
+    }
+
+    /// `LinkElement::resolveAllowedTypes()`: "record" stands for the record link handlers of the
+    /// page TSconfig.
+    fn resolve_allowed_link_types(&self, data: &FormData, types: &Array) -> Array {
+        let unique = |types: &Array| -> Array {
+            let mut seen: Vec<String> = Vec::new();
+            let mut out = Array::new();
+            for (key, value) in types.iter() {
+                let value_string = to_string(value);
+                if !seen.contains(&value_string) {
+                    seen.push(value_string);
+                    out.insert(key.clone(), value.clone());
+                }
+            }
+            out
+        };
+        let mut types = unique(types);
+        let record = types
+            .iter()
+            .find(|(_, value)| matches!(value, Value::String(s) if s == b"record"))
+            .map(|(key, _)| key.clone());
+        if let Some(position) = record {
+            types.remove(&position);
+            let mut merged: Array = types.values().cloned().collect();
+            if let Some(Value::Array(handlers)) =
+                data.at(&["pageTsConfig", "TCEMAIN.", "linkHandler."])
+            {
+                for (identifier, handler) in handlers.iter() {
+                    if let Value::Array(handler) = handler
+                        && config_string(handler, &["handler"])
+                            == "TYPO3\\CMS\\Backend\\LinkHandler\\RecordLinkHandler"
+                    {
+                        merged.push(Value::from(
+                            crate::form_engine::key_string(identifier).trim_matches('.'),
+                        ));
+                    }
+                }
+            }
+            types = merged;
+        }
+        unique(&types)
     }
 
     /// `NumberElement`.

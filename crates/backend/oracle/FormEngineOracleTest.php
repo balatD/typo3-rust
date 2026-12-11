@@ -6,6 +6,7 @@ namespace TYPO3\CMS\RustOracle\Backend;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Backend\CodeEditor\CodeEditor;
 use TYPO3\CMS\Backend\Module\ModuleInterface;
 use TYPO3\CMS\Backend\Routing\Router;
 use TYPO3\CMS\Core\Cache\CacheManager;
@@ -145,14 +146,27 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $submit(['data' => ['tt_content' => ['{new:tt_content}' => ['header' => 'Created', 'CType' => 'header', 'colPos' => '0', 'sys_language_uid' => '0', 'pid' => '1']]], '_savedoknew' => '1', 'doSave' => '1']),
             $follow,
             $submit(['closeDoc' => '1']),
-            $edit('edit%5Btt_content%5D%5B1%5D=edit'),
-            $edit('edit%5Btt_content%5D%5B2%5D=edit'),
             $edit('edit%5Btt_content%5D%5B7%5D=edit'),
             $edit('edit%5Btt_content%5D%5B8%5D=edit'),
             $edit('edit%5Btt_content%5D%5B9%5D=edit'),
             $edit('edit%5Btt_content%5D%5B6%5D=edit'),
             $submit(['cmd' => ['tt_content' => ['6' => ['delete' => '1']]], '_savedok' => '1', 'doSave' => '1']),
             $follow,
+            $edit('edit%5Btt_content%5D%5B10%5D=edit'),
+            $edit('edit%5Btt_content%5D%5B42%5D=edit', 4),
+            $edit('edit%5Btt_content%5D%5B53%5D=edit', 5),
+            $edit('edit%5Bpages%5D%5B4%5D=edit', 4),
+            $edit('edit%5Bpages%5D%5B6%5D=edit', 6),
+            $edit('edit%5Bpages%5D%5B7%5D=edit', 7),
+            $edit('edit%5Btt_content%5D%5B999%5D=edit'),
+            $edit('edit%5Btt_content%5D%5B3,5%5D=edit'),
+            $edit('edit%5Btt_content%5D%5B3%5D=edit&columnsOnly%5Btt_content%5D=header,header_layout'),
+            $edit('edit%5Bpages%5D%5B1%5D=new'),
+            $submit(['data' => ['pages' => ['{new:pages}' => ['title' => 'A new page', 'pid' => '1']]], '_savedok' => '1', 'doSave' => '1']),
+            $follow,
+            // rich text needs the RTE transformation, which the port does not have yet: last
+            $edit('edit%5Btt_content%5D%5B1%5D=edit'),
+            $edit('edit%5Btt_content%5D%5B2%5D=edit'),
         ])];
         yield 'editor' => [array_merge($start('editor'), [
             $edit('edit%5Bpages%5D%5B1%5D=edit'),
@@ -160,11 +174,14 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $follow,
             $edit('edit%5Btt_content%5D%5B3%5D=edit'),
             $submit(['data' => ['tt_content' => ['3' => ['header' => 'Editor header', 'hidden' => '1']]], '_saveandclosedok' => '1', 'doSave' => '1']),
-            $edit('edit%5Btt_content%5D%5B1%5D=edit'),
             $edit('edit%5Btt_content%5D%5B7%5D=edit'),
             $edit($newHeader),
             $submit(['data' => ['tt_content' => ['{new:tt_content}' => ['header' => 'Created by the editor', 'CType' => 'header', 'colPos' => '0', 'sys_language_uid' => '0', 'pid' => '1']]], '_savedok' => '1', 'doSave' => '1']),
             $follow,
+            $edit('edit%5Btt_content%5D%5B53%5D=edit', 5),
+            $edit('edit%5Bpages%5D%5B4%5D=edit', 4),
+            // rich text needs the RTE transformation, which the port does not have yet: last
+            $edit('edit%5Btt_content%5D%5B1%5D=edit'),
         ])];
     }
 
@@ -182,6 +199,24 @@ final class FormEngineOracleTest extends FunctionalTestCase
             ],
         );
         $this->setUpFrontendRootPage(1, [], ['title' => 'Modules']);
+        // A storage of its own: StorageRepository would otherwise create one and probe the case
+        // sensitivity of the file system
+        $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_storage')->insert('sys_file_storage', [
+            'uid' => 1,
+            'pid' => 0,
+            'name' => 'fileadmin',
+            'driver' => 'Local',
+            'configuration' => '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><T3FlexForms><data><sheet index="sDEF"><language index="lDEF">'
+                . '<field index="basePath"><value index="vDEF">fileadmin/</value></field>'
+                . '<field index="pathType"><value index="vDEF">relative</value></field>'
+                . '<field index="caseSensitive"><value index="vDEF">1</value></field>'
+                . '</language></sheet></data></T3FlexForms>',
+            'is_default' => 1,
+            'is_browsable' => 1,
+            'is_public' => 1,
+            'is_writable' => 1,
+            'is_online' => 1,
+        ]);
         foreach (self::FILES as $file => $content) {
             GeneralUtility::mkdir_deep(dirname($this->instancePath . '/' . $file));
             file_put_contents($this->instancePath . '/' . $file, $content);
@@ -598,6 +633,8 @@ final class FormEngineOracleTest extends FunctionalTestCase
                 'LANG' => $GLOBALS['TYPO3_CONF_VARS']['LANG'] ?? [],
                 'RTE' => $GLOBALS['TYPO3_CONF_VARS']['RTE'] ?? [],
             ],
+            'codeEditor' => json_decode(json_encode((new \ReflectionMethod(CodeEditor::class, 'buildConfiguration'))->invoke(GeneralUtility::makeInstance(CodeEditor::class))), true),
+            'maxUploadFileSize' => GeneralUtility::getMaxUploadFileSize(),
         ];
     }
 }

@@ -193,6 +193,9 @@ pub struct Environment<'a> {
     pub default_permissions: Array,
     /// The time zone of dates (`date_default_timezone_get()`).
     pub timezone: String,
+    /// `GeneralUtility::getIndpEnv('REMOTE_ADDR')`, the `IP` of log entries; empty on the
+    /// command line.
+    pub remote_address: String,
 }
 
 /// `cache.runtime` entries of the DataHandler: nested element calls and elements to be deleted.

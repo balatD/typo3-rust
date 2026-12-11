@@ -9,7 +9,7 @@ use typo3_php::{Array, Key, Value};
 use super::trim_explode;
 use crate::Error;
 use crate::form_engine::{FormData, FormEngine, array_of, filled, key_string, string_of};
-use crate::php::to_string;
+use crate::php::{to_int, to_string};
 
 fn max_items(config: &Array) -> i64 {
     let value = typo3_datahandler::php::force_integer_in_range(
@@ -221,6 +221,121 @@ impl FormEngine<'_, '_, '_> {
         if r.filled(&["isInlineChild"]) {
             return Err(Error::unsupported("inline children (IRRE)"));
         }
+        self.add_inline_first_pid(r)?;
+        for (field, configuration) in r.array(&["processedTca", "columns"]).iter() {
+            let Value::Array(configuration) = configuration else {
+                continue;
+            };
+            if configuration
+                .at(&["config", "type"])
+                .map(to_string)
+                .as_deref()
+                != Some("inline")
+            {
+                continue;
+            }
+            let field = key_string(field);
+            r.set(
+                &["processedTca", "columns", &field, "children"],
+                Array::new(),
+            );
+            let foreign_table = configuration
+                .at(&["config", "foreign_table"])
+                .map(to_string)
+                .unwrap_or_default();
+            if !self.user(|user| user.check("tables_modify", &foreign_table)) {
+                continue;
+            }
+            if r.filled(&["inlineResolveExistingChildren"]) {
+                return Err(Error::unsupported("inline fields (IRRE)"));
+            }
+        }
+        Ok(())
+    }
+
+    /// `TcaInline::addInlineFirstPid()`: the page inline children of the record are stored on.
+    fn add_inline_first_pid(&self, r: &mut FormData) -> Result<(), Error> {
+        if r.at(&["inlineFirstPid"]).is_some_and(|v| !v.is_null()) {
+            return Ok(());
+        }
+        let table = r.table();
+        let row = r.array(&["databaseRow"]);
+        let utility = &self.utility;
+        let mut pid = if table == "pages" {
+            let uid = row.get(&Key::from("uid")).cloned().unwrap_or(Value::Null);
+            // getLiveVersionIdOfRecord(): only versioned records have a live version
+            if self.shell.scope.instance.packages.is_active("workspaces")
+                && typo3_backend_utility::php::can_be_interpreted_as_integer(&uid)
+                && typo3_backend_utility::record::get_record(
+                    utility,
+                    "pages",
+                    &uid,
+                    "pid,t3ver_oid,t3ver_state",
+                    "",
+                    true,
+                )?
+                .is_some_and(|record| {
+                    record.get(&Key::from("t3ver_oid")).map(to_int).unwrap_or(0) > 0
+                        || record
+                            .get(&Key::from("t3ver_state"))
+                            .map(to_int)
+                            .unwrap_or(0)
+                            == 1
+                })
+            {
+                return Err(Error::unsupported(
+                    "the live version of versioned pages (workspaces)",
+                ));
+            }
+            uid
+        } else if row.get(&Key::from("pid")).map(to_int).unwrap_or(0) < 0 {
+            let previous = typo3_backend_utility::record::get_record(
+                utility,
+                &table,
+                &Value::Int(row.get(&Key::from("pid")).map(to_int).unwrap_or(0).abs()),
+                "*",
+                "",
+                true,
+            )?
+            .unwrap_or_default();
+            previous
+                .get(&Key::from("pid"))
+                .cloned()
+                .unwrap_or(Value::Null)
+        } else {
+            row.get(&Key::from("pid")).cloned().unwrap_or(Value::Int(0))
+        };
+        if typo3_backend_utility::php::can_be_interpreted_as_integer(&pid) {
+            if let Some(page) = typo3_backend_utility::record::get_record(
+                utility,
+                "pages",
+                &Value::Int(to_int(&pid)),
+                "*",
+                "",
+                true,
+            )? && let Some(pointer) = utility
+                .schema("pages")
+                .and_then(|schema| schema.translation_origin_pointer_field())
+                && page
+                    .get(&Key::from(pointer.as_str()))
+                    .map(to_int)
+                    .unwrap_or(0)
+                    > 0
+            {
+                pid = Value::Int(
+                    page.get(&Key::from(pointer.as_str()))
+                        .map(to_int)
+                        .unwrap_or(0),
+                );
+            }
+        } else if !to_string(&pid).starts_with("NEW") {
+            return Err(Error::exception(
+                "RuntimeException",
+                1521220142,
+                "inlineFirstPid should either be an integer or a \"NEW...\" string",
+            ));
+        }
+        r.set(&["inlineFirstPid"], pid);
         Ok(())
     }
 

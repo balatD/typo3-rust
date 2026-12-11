@@ -264,7 +264,7 @@ pub(crate) fn read_page_access(scope: &Scope<'_>, id: i64) -> Result<Option<Arra
 }
 
 /// A breadcrumb node (`BreadcrumbNode`).
-fn node(
+pub(crate) fn node(
     identifier: &str,
     label: &str,
     icon: &str,

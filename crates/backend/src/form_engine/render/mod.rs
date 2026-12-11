@@ -294,6 +294,30 @@ impl FormEngine<'_, '_, '_> {
         .join("\n"))
     }
 
+    /// `AbstractContainer::wrapWithFieldsetAndLegend()`: unlike the one of the elements, on one
+    /// line.
+    pub(crate) fn wrap_container_with_fieldset_and_legend(
+        &self,
+        data: &FormData,
+        content: &str,
+    ) -> Result<String, Error> {
+        let mut legend = htmlspecialchars(&data.string(&["parameterArray", "fieldConf", "label"]));
+        if self.utility.shall_display_debug_information() {
+            let field = data
+                .at(&["flexFormContainerFieldName"])
+                .filter(|v| !v.is_null())
+                .or_else(|| data.at(&["flexFormFieldName"]).filter(|v| !v.is_null()))
+                .or_else(|| data.at(&["fieldName"]))
+                .map(to_string)
+                .unwrap_or_default();
+            legend.push_str(&format!(" <code>[{}]</code>", htmlspecialchars(&field)));
+        }
+        Ok(format!(
+            "<fieldset><legend class=\"form-label t3js-formengine-label\">{legend}</legend>{}{content}</fieldset>",
+            self.render_description(data)?
+        ))
+    }
+
     /// `renderDescription()`.
     pub(crate) fn render_description(&self, data: &FormData) -> Result<String, Error> {
         let description = data.string(&["parameterArray", "fieldConf", "description"]);

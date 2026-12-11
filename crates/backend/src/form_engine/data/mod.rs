@@ -200,6 +200,7 @@ impl FormEngine<'_, '_, '_> {
             "TcaInlineIsOnSymmetricSide" => self.tca_inline_is_on_symmetric_side(r),
             "TcaRecordTitle" => self.tca_record_title(r),
             "EvaluateDisplayConditions" => self.evaluate_display_conditions(r),
+            "SystemMaintainerAsReadonly" => self.system_maintainer_as_readonly(r),
             other => Err(Error::unsupported(format!(
                 "the form data provider {PROVIDER_NAMESPACE}{other}"
             ))),

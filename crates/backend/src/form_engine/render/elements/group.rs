@@ -390,8 +390,9 @@ impl FormEngine<'_, '_, '_> {
             "originalReturnUrl",
             data.at(&["returnUrl"]).cloned().unwrap_or(Value::Null),
         );
-        config.set_at(&["inline", "first"], false);
+        // `$a["first"] = $a["last"] = false` assigns "last" first
         config.set_at(&["inline", "last"], false);
+        config.set_at(&["inline", "first"], false);
         let mut inline_data = data.array(&["inlineData"]);
         let mut table_config = Array::new();
         table_config.insert("table", "sys_file_reference");
@@ -597,7 +598,7 @@ impl FormEngine<'_, '_, '_> {
         result.module(module(
             "@typo3/backend/form-engine/container/inline-control-container.js",
         ));
-        result.html = self.wrap_with_fieldset_and_legend(data, &rendered)?;
+        result.html = self.wrap_container_with_fieldset_and_legend(data, &rendered)?;
         Ok(result)
     }
 

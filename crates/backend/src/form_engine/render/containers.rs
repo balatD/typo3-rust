@@ -48,7 +48,7 @@ impl FormEngine<'_, '_, '_> {
         template: &str,
         variables: Array,
     ) -> Result<String, Error> {
-        let view = self.shell.view()?;
+        let view = self.shell.view_keeping_icons()?;
         view.assign_multiple(&variables).map_err(fluid_error)?;
         Ok(value_string(
             &view.render(Some(template)).map_err(fluid_error)?,

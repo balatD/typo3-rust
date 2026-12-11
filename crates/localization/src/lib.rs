@@ -20,6 +20,7 @@ pub mod config;
 pub mod domain;
 pub mod extbase;
 pub mod factory;
+mod icu;
 pub mod locale;
 pub mod locales;
 mod resolver;

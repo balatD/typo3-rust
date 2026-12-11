@@ -163,6 +163,20 @@ impl<'s, 'a> Shell<'s, 'a> {
         &self,
         renderer: Rc<RefCell<PageRenderer>>,
     ) -> Result<TemplateView, Error> {
+        crate::view::create_backend_view(self, renderer, &self.view_packages())
+    }
+
+    /// [`Shell::view()`] for a further view of the request: the icon instances the request
+    /// created stay shared, as upstream.
+    pub(crate) fn view_keeping_icons(&self) -> Result<TemplateView, Error> {
+        crate::view::create_backend_view_keeping_icons(
+            self,
+            self.renderer.clone(),
+            &self.view_packages(),
+        )
+    }
+
+    fn view_packages(&self) -> Vec<String> {
         let package = self
             .request
             .route
@@ -173,7 +187,7 @@ impl<'s, 'a> Shell<'s, 'a> {
         if !package.is_empty() && !packages.contains(&package) {
             packages.push(package);
         }
-        crate::view::create_backend_view(self, renderer, &packages)
+        packages
     }
 
     /// The module access subject of the user.

@@ -663,29 +663,118 @@ fn set_page_languages(shell: &Shell<'_, '_>, page_id: i64, languages: &[i64]) ->
     user.write_uc(&scope.auth())
 }
 
-/// The page id of a request (`PageContextInitialization::determinePageId()` for `id`).
-pub(crate) fn request_page_id(request: &BackendRequest) -> Result<i64, Error> {
-    let id = request
-        .body
-        .as_ref()
-        .and_then(|body| body.get(&Key::from("id")).cloned())
-        .or_else(|| request.query.get(&Key::from("id")).cloned());
-    if let Some(id) = id {
-        return Ok(to_int(&id));
-    }
-    for name in ["edit", "cmd"] {
-        let statement = request
+/// The page id of a request (`PageContextInitialization::determinePageId()`): `id`, or the page
+/// of the first record of an `edit` or `cmd` statement.
+pub(crate) fn request_page_id(
+    shell: &Shell<'_, '_>,
+    request: &BackendRequest,
+) -> Result<i64, Error> {
+    let parameter = |name: &str| {
+        request
             .body
             .as_ref()
             .and_then(|body| body.get(&Key::from(name)).cloned())
-            .or_else(|| request.query.get(&Key::from(name)).cloned());
-        if matches!(statement, Some(Value::Array(_))) {
-            return Err(Error::unsupported(format!(
-                "the page context of {name} statements"
-            )));
+            .filter(|value| !value.is_null())
+            .or_else(|| request.query.get(&Key::from(name)).cloned())
+            .filter(|value| !value.is_null())
+    };
+    if let Some(id) = parameter("id") {
+        return Ok(to_int(&id));
+    }
+    let first = |statement: &Array| -> Result<(String, Value), Error> {
+        let Some((key, value)) = statement.iter().next() else {
+            return Ok((String::new(), Value::Null));
+        };
+        Ok((crate::php::key_string(key), value.clone()))
+    };
+    if let Some(Value::Array(statement)) = parameter("edit") {
+        let (table, uid_and_action) = first(&statement)?;
+        let Value::Array(uid_and_action) = uid_and_action else {
+            return Err(Error::unsupported(
+                "edit statements that are not arrays (TypeError)",
+            ));
+        };
+        let (uid, action) = first(&uid_and_action)?;
+        let uid = to_int(&Value::from(uid.as_str()));
+        if matches!(&action, Value::String(s) if s == b"edit") {
+            return page_id_by_record(shell, &table, uid, false);
+        }
+        if matches!(&action, Value::String(s) if s == b"new") {
+            return page_id_by_record(shell, &table, uid, true);
+        }
+    }
+    if let Some(Value::Array(statement)) = parameter("cmd") {
+        let (table, uid_action_and_target) = first(&statement)?;
+        let Value::Array(uid_action_and_target) = uid_action_and_target else {
+            return Err(Error::unsupported(
+                "cmd statements that are not arrays (TypeError)",
+            ));
+        };
+        let (uid, action_and_target) = first(&uid_action_and_target)?;
+        let uid = to_int(&Value::from(uid.as_str()));
+        let Value::Array(action_and_target) = action_and_target else {
+            return Err(Error::unsupported(
+                "cmd statements that are not arrays (TypeError)",
+            ));
+        };
+        let (action, target) = first(&action_and_target)?;
+        if action == "delete" {
+            return page_id_by_record(shell, &table, uid, false);
+        }
+        if action == "copy" || action == "move" {
+            let target = match &target {
+                Value::Array(target) => target
+                    .get(&Key::from("target"))
+                    .filter(|value| !value.is_null())
+                    .cloned()
+                    .unwrap_or_else(|| Value::Array(target.clone())),
+                other => other.clone(),
+            };
+            let target = match target {
+                Value::Array(array) => i64::from(!array.is_empty()),
+                other => to_int(&other),
+            };
+            return page_id_by_record(shell, &table, target, true);
         }
     }
     Ok(0)
+}
+
+/// `PageContextInitialization::getPageIdByRecord()`: `getRecordWSOL()` without the delete
+/// clause, in the live workspace.
+fn page_id_by_record(
+    shell: &Shell<'_, '_>,
+    table: &str,
+    id: i64,
+    ignore_table: bool,
+) -> Result<i64, Error> {
+    if table.is_empty() || id == 0 {
+        return Ok(0);
+    }
+    if (ignore_table || table == "pages") && id >= 0 {
+        return Ok(id);
+    }
+    if shell
+        .scope
+        .user
+        .borrow()
+        .as_ref()
+        .is_some_and(|user| user.workspace > 0)
+    {
+        return Err(Error::unsupported(
+            "the page context of records in a workspace",
+        ));
+    }
+    Ok(typo3_backend_utility::record::get_record(
+        &shell.utility(),
+        table,
+        &Value::Int(id.abs()),
+        "*",
+        "",
+        false,
+    )?
+    .and_then(|record| get(&record, "pid").map(to_int))
+    .unwrap_or(0))
 }
 
 /// `PageContextFactory::createFromRequest()`; the module data of the request gets the selected

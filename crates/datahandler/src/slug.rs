@@ -1218,6 +1218,7 @@ mod tests {
             sites,
             default_permissions: Array::new(),
             timezone: "UTC".to_string(),
+            remote_address: String::new(),
         };
         let user = typo3_authentication::BackendUser::from_state(
             Array::new(),

@@ -155,7 +155,7 @@ impl<'a> LanguageService<'a> {
 
     /// `translate()`: the label `id` of a domain or file reference, formatted with `vsprintf()`
     /// for positional arguments; `None` when it is not found and there is no default.
-    /// Named arguments need ICU MessageFormat, which is not ported.
+    /// Named arguments are formatted as ICU MessageFormat (the subset [`crate::icu`] knows).
     pub fn translate(
         &self,
         id: &str,
@@ -218,8 +218,10 @@ impl<'a> LanguageService<'a> {
         };
         if !arguments.is_empty() {
             if !array_is_list(arguments) {
-                return Err(Error::Unsupported(
-                    "ICU MessageFormat (named label arguments)".into(),
+                // formatIcuMessage(): the message itself where the pattern is invalid
+                return Ok(Some(
+                    crate::icu::format_message(self.locale.language_code(), &result, arguments)?
+                        .unwrap_or(result),
                 ));
             }
             let values: Vec<Value> = arguments.values().cloned().collect();

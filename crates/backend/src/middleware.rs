@@ -653,10 +653,10 @@ fn page_context<'a>(
     {
         return next(request);
     }
-    let page_id = crate::page_context::request_page_id(&request)?;
     let mut module_data = request.module_data.take();
     let context = {
         let shell = crate::shell::Shell::new(scope, &request)?;
+        let page_id = crate::page_context::request_page_id(&shell, &request)?;
         crate::page_context::create_from_request(&shell, page_id, module_data.as_mut())?
     };
     request.module_data = module_data;

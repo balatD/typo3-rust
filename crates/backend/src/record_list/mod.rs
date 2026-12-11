@@ -4,7 +4,7 @@
 //! preview links of records (`PreviewUriBuilder::createForRecordPreview()`).
 
 mod list;
-mod translation;
+pub(crate) mod translation;
 
 use std::rc::Rc;
 
@@ -901,6 +901,20 @@ pub(crate) fn record_preview_attributes(
     record: &Array,
     page_id: i64,
 ) -> Result<Option<Vec<(String, String)>>, Error> {
+    match record_preview_uri(shell, table, record, page_id)? {
+        Some(uri) => Ok(Some(dispatcher_attributes(shell, &uri)?)),
+        None => Ok(None),
+    }
+}
+
+/// `PreviewUriBuilder::createForRecordPreview($table, $record, $pageId)->buildUri()` for pages and
+/// content elements.
+pub(crate) fn record_preview_uri(
+    shell: &Shell<'_, '_>,
+    table: &str,
+    record: &Array,
+    page_id: i64,
+) -> Result<Option<String>, Error> {
     let utility = shell.utility();
     let uid = get_int(record, "uid");
     // getPreviewPageId()
@@ -999,7 +1013,7 @@ pub(crate) fn record_preview_attributes(
     if uri.is_empty() {
         return Ok(None);
     }
-    Ok(Some(dispatcher_attributes(shell, &uri)?))
+    Ok(Some(uri))
 }
 
 /// `BackendLayoutView::isCTypeAllowedInColPosByPage()`.

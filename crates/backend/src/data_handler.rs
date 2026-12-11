@@ -89,6 +89,7 @@ impl<'h, 's, 'a> Services<'h, 's, 'a> {
                 .system_information
                 .timezone
                 .clone(),
+            remote_address: scope.remote_address.clone(),
         })
     }
 }

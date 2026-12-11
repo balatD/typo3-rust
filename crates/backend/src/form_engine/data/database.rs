@@ -337,7 +337,7 @@ impl FormEngine<'_, '_, '_> {
                     &table,
                     &r.array(&["databaseRow"]),
                     false,
-                    true,
+                    false,
                 )?;
                 if !access.is_allowed {
                     exception = denied("EditInternals", 1437687404, access.error_message);
@@ -1132,4 +1132,47 @@ fn merge_type_specific_tca_defaults(defaults: &Array, record_type: &str) -> Arra
         }
     }
     merged
+}
+
+impl FormEngine<'_, '_, '_> {
+    /// `SystemMaintainerAsReadonly`: other users see the records of system maintainers read-only.
+    pub(super) fn system_maintainer_as_readonly(&self, r: &mut FormData) -> Result<(), Error> {
+        if r.table() != "be_users" || r.command() != "edit" {
+            return Ok(());
+        }
+        let id = r.int(&["vanillaUid"]);
+        let maintainers: Vec<i64> = match self.sys(&["systemMaintainers"]) {
+            Some(Value::Array(uids)) => uids.values().map(to_int).collect(),
+            _ => Vec::new(),
+        };
+        let scope = self.shell.scope;
+        let is_maintainer = self.user(|user| user.is_system_maintainer(&scope.auth()));
+        if is_maintainer || !maintainers.contains(&id) {
+            return Ok(());
+        }
+        let message = self.sl(
+            "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:formEngine.beUser.information.adminCanNotChangeSystemMaintainer",
+        )?;
+        self.shell.flash_messages.enqueue(
+            crate::template::FLASH_MESSAGE_QUEUE,
+            typo3_fluid_typo3::messaging::FlashMessage {
+                message,
+                title: String::new(),
+                severity: typo3_fluid_typo3::messaging::Severity::Info,
+                store_in_session: false,
+            },
+        );
+        let columns: Vec<String> = r
+            .array(&["processedTca", "columns"])
+            .keys()
+            .map(crate::form_engine::key_string)
+            .collect();
+        for column in columns {
+            r.set(
+                &["processedTca", "columns", &column, "config", "readOnly"],
+                true,
+            );
+        }
+        Ok(())
+    }
 }
