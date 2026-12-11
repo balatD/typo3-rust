@@ -124,6 +124,7 @@ impl Normalizer {
             ("hint", r#"live-search-hint hint="[^"]*""#),
             ("module-session", r#"s:40:\\"[0-9a-f]{40}\\""#),
             ("correlation", r"0400\$[A-Za-z0-9_-]{32}"),
+            ("unique-id", r"NEW[0-9a-f]{13}[0-9]{9}"),
         ];
         let mut out = text.to_string();
         for (kind, pattern) in patterns {

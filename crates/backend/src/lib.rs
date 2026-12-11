@@ -15,6 +15,8 @@ mod instance;
 mod middleware;
 pub mod module;
 mod modules;
+mod new_content_element;
+mod new_record;
 mod page;
 mod page_layout;
 mod page_context;

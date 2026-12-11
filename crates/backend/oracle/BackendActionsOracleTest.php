@@ -120,6 +120,17 @@ final class BackendActionsOracleTest extends FunctionalTestCase
         $toggle = static fn(string $table, string $uid, string $action): array => $ajax('/record/toggle-visibility', '', 'POST', ['table' => $table, 'uid' => $uid, 'action' => $action]);
         $start = static fn(string $username): array => [$loginPage, $login($username), $main];
         $contextMenu = static fn(string $query): array => $ajax('/context-menu', $query);
+        // the modal of `NewContentElementWizardButton` loads the wizard
+        $wizard = static fn(string $query): array => [
+            'GET',
+            $https . '/typo3/record/content/wizard/new?token={token:/typo3/record/content/wizard/new}&' . $query,
+            [],
+        ];
+        $newRecord = static fn(string $query): array => [
+            'GET',
+            $https . '/typo3/record/new?token={token:/typo3/record/new}&' . $query,
+            ['headers' => ['Referer' => $https . '/typo3/main']],
+        ];
         // `ContextMenuActions.copy()`, `.cut()` and `.clipboardRelease()`
         $contextMenuClipboard = static fn(string $table, int $uid, ?bool $copy): array => $ajax(
             '/context-menu/clipboard',
@@ -195,6 +206,17 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $contextMenuClipboard('sys_category', 6, null),
             $commit(['CB' => ['delete' => '1', 'pad' => 'normal']], $returnUrl('/content/records', 'id=6')),
             $records('id=6'),
+            $wizard('id=1&sys_language_uid=0&colPos=0&uid_pid=1&returnUrl=' . $returnUrl('/web/layout', 'id=1')),
+            $wizard('id=1&sys_language_uid=0&colPos=0&uid_pid=-2&returnUrl=' . $returnUrl('/web/layout', 'id=1')),
+            $wizard('id=2&sys_language_uid=0&colPos=0&uid_pid=2&returnUrl=' . $returnUrl('/web/layout', 'id=2')),
+            $wizard('id=3&sys_language_uid=0&colPos=2&uid_pid=-33&returnUrl=' . $returnUrl('/web/layout', 'id=3')),
+            $wizard('id=4&sys_language_uid=1&colPos=0&uid_pid=4'),
+            $wizard('id=999&colPos=0'),
+            $wizard('id=1&colPos=0&action=unknown'),
+            $newRecord('id=6&returnUrl=' . $returnUrl('/content/records', 'id=6')),
+            $newRecord('id=1'),
+            $newRecord('id=0'),
+            $newRecord('id=6&pagesOnly=1'),
         ];
         $editor = [
             $toggle('tt_content', '1', 'hide'),
@@ -229,10 +251,29 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $commit(['CB' => ['paste' => 'pages|6', 'pad' => 'normal']], $returnUrl('/content/records', 'id=6')),
             $records('id=6'),
             $clipboardPanel(['table' => ''], 'getClipboardData'),
+            $wizard('id=1&sys_language_uid=0&colPos=0&uid_pid=1&returnUrl=' . $returnUrl('/web/layout', 'id=1')),
+            $wizard('id=9&sys_language_uid=0&colPos=0&uid_pid=9'),
+            $newRecord('id=6&returnUrl=' . $returnUrl('/content/records', 'id=6')),
+            $newRecord('id=9'),
+            $newRecord('id=0'),
         ];
 
         yield 'admin' => [array_merge($start('admin'), $admin)];
         yield 'editor' => [array_merge($start('editor'), $editor)];
+        yield 'admin with wizard TSconfig' => [array_merge($start('admin'), [
+            $layout('id=1'),
+            $wizard('id=1&sys_language_uid=0&colPos=0&uid_pid=1'),
+            $wizard('id=1&sys_language_uid=0&colPos=1&uid_pid=1'),
+            $records('id=6'),
+            $newRecord('id=6'),
+        ]), ['admin' => implode("\n", [
+            'page.mod.wizards.newContentElement.wizardItems.removeItems = menu',
+            'page.mod.wizards.newContentElement.wizardItems.default.removeItems = textpic,image',
+            'page.mod.wizards.newContentElement.wizardItems.special.elements.html.saveAndClose = 1',
+            'page.TCEFORM.tt_content.CType.removeItems = bullets',
+            'page.mod.web_list.deniedNewTables = sys_file_collection',
+            'page.mod.wizards.newRecord.order = system,content',
+        ])]];
     }
 
     protected function setUp(): void

@@ -295,12 +295,30 @@ pub(crate) fn breadcrumb(
 ) -> Result<Array, Error> {
     let scope = shell.scope;
     let registry = &scope.backend.modules;
-    let page_tree =
-        registry.navigation_component(module) == "@typo3/backend/tree/page-tree-element";
+    // routes without a module link the root line to the Page module
+    let without_module = registry.module(module).is_none();
+    let page_tree = without_module
+        || registry.navigation_component(module) == "@typo3/backend/tree/page-tree-element";
+    let module = if without_module { "web_layout" } else { module };
     let mut nodes = Array::new();
+    if without_module && page.is_some() {
+        let parameters: Array = [("id", "0")].into_iter().collect();
+        nodes.push(node(
+            "0",
+            &crate::page::sitename(scope),
+            "apps-pagetree-root",
+            None,
+            Some(shell.uri(module, &parameters)?),
+            false,
+        ));
+    }
     // buildModuleHierarchy(): the module and its parents without the main module
-    let mut chain = vec![module.to_string()];
-    while let Some(parent) = registry.parent(chain.last().expect("module")) {
+    let mut chain = if without_module {
+        Vec::new()
+    } else {
+        vec![module.to_string()]
+    };
+    while let Some(parent) = chain.last().and_then(|last| registry.parent(last)) {
         chain.push(parent.to_string());
     }
     chain.reverse();

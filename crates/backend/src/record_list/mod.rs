@@ -869,7 +869,10 @@ fn create_language_selector(
 
 /// `PreviewUriBuilder::create($page)->isPreviewable()`: the page id to preview and its
 /// language, `None` for pages without preview.
-fn previewable_page(shell: &Shell<'_, '_>, page: &Array) -> Result<Option<(i64, i64)>, Error> {
+pub(crate) fn previewable_page(
+    shell: &Shell<'_, '_>,
+    page: &Array,
+) -> Result<Option<(i64, i64)>, Error> {
     if page.is_empty() {
         return Ok(None);
     }
@@ -913,7 +916,10 @@ fn is_previewable_doktype(
 }
 
 /// `buildDispatcherAttributes()` of a preview URL, loading the action dispatcher.
-fn dispatcher_attributes(shell: &Shell<'_, '_>, uri: &str) -> Result<Vec<(String, String)>, Error> {
+pub(crate) fn dispatcher_attributes(
+    shell: &Shell<'_, '_>,
+    uri: &str,
+) -> Result<Vec<(String, String)>, Error> {
     shell
         .renderer
         .borrow_mut()

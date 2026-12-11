@@ -168,6 +168,12 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ContextMenuController::clipboardAction" => {
             crate::clipboard::context_menu_clipboard_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\ContentElement\\NewContentElementController::handleRequest" => {
+            crate::new_content_element::handle_request(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\NewRecordController::mainAction" => {
+            crate::new_record::main_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::mainAction" => {
             crate::simple_data_handler::main_action(scope, request)
         }
