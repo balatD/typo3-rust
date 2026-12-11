@@ -48,6 +48,36 @@ pub fn dirname(path: &str) -> &str {
     if parent.is_empty() { "/" } else { parent }
 }
 
+/// `hexdec($hex_string)` (`_php_math_basetozval()`): invalid characters are skipped (PHP
+/// deprecates them), the result turns into a float once it exceeds `PHP_INT_MAX`.
+pub fn hexdec(s: &[u8]) -> Value {
+    let cutoff = i64::MAX / 16;
+    let cutlim = i64::MAX % 16;
+    let mut num: i64 = 0;
+    let mut fnum: f64 = 0.0;
+    let mut float = false;
+    for &c in s {
+        let Some(digit) = char::from(c).to_digit(16) else {
+            continue;
+        };
+        let digit = i64::from(digit);
+        if !float {
+            if num < cutoff || (num == cutoff && digit <= cutlim) {
+                num = num * 16 + digit;
+                continue;
+            }
+            fnum = num as f64;
+            float = true;
+        }
+        fnum = fnum * 16.0 + digit as f64;
+    }
+    if float {
+        Value::Float(fnum)
+    } else {
+        Value::Int(num)
+    }
+}
+
 /// `array_is_list($array)`.
 pub fn array_is_list(array: &Array) -> bool {
     array

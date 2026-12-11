@@ -15,3 +15,7 @@ typo3-php = { path = "../php" }
 md-5 = "0.10"
 getrandom = "0.3"
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+[dev-dependencies]
+typo3-html = { path = "../html", features = ["datahandler"] }
+typo3-site = { path = "../site" }

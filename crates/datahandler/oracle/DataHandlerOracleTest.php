@@ -537,6 +537,24 @@ final class Recorder
                 'FE' => $GLOBALS['TYPO3_CONF_VARS']['FE']['passwordHashing'] ?? null,
             ],
             'systemMaintainers' => array_values(array_map('intval', $GLOBALS['TYPO3_CONF_VARS']['SYS']['systemMaintainers'] ?? [])),
+            'rte' => self::rte(),
+        ];
+    }
+
+    /**
+     * What the rich text transformation reads besides the TCA and the page TSconfig.
+     */
+    private static function rte(): array
+    {
+        $request = $GLOBALS['TYPO3_REQUEST'] ?? null;
+        $normalizedParams = $request instanceof \Psr\Http\Message\ServerRequestInterface ? $request->getAttribute('normalizedParams') : null;
+        return [
+            'htmlSanitizeRte' => ($GLOBALS['TYPO3_CONF_VARS']['SYS']['features']['security.backend.htmlSanitizeRte'] ?? null) === true,
+            'presets' => $GLOBALS['TYPO3_CONF_VARS']['RTE']['Presets'] ?? [],
+            'htmlSanitizer' => $GLOBALS['TYPO3_CONF_VARS']['SYS']['htmlSanitizer'] ?? [],
+            'linkHandler' => $GLOBALS['TYPO3_CONF_VARS']['SYS']['linkHandler'] ?? [],
+            'defaultScheme' => (string)($GLOBALS['TYPO3_CONF_VARS']['SYS']['defaultScheme'] ?? ''),
+            'requestHost' => $normalizedParams?->getRequestHost(),
         ];
     }
 
@@ -711,7 +729,8 @@ final class Recorder
     }
 
     /**
-     * The parts of the page TSconfig the DataHandler reads, for page 0 and every page.
+     * The parts of the page TSconfig the DataHandler reads (with the rich text transformation),
+     * for page 0 and every page.
      */
     private static function pageTsConfig(): array
     {
@@ -722,7 +741,7 @@ final class Recorder
         foreach ([0, ...$pageIds] as $pageId) {
             $tsConfig = BackendUtility::getPagesTSconfig($pageId);
             $subset = [];
-            foreach (['TCEMAIN.', 'TCAdefaults.'] as $key) {
+            foreach (['TCEMAIN.', 'TCAdefaults.', 'RTE.'] as $key) {
                 if (isset($tsConfig[$key])) {
                     $subset[$key] = $tsConfig[$key];
                 }
