@@ -338,6 +338,7 @@ struct RecordProvider<'h, 's, 'a> {
     disabled: Vec<String>,
     schema: std::rc::Rc<typo3_backend_utility::TcaSchema>,
     ts_config: Array,
+    clipboard: crate::clipboard::Clipboard,
 }
 
 impl<'h, 's, 'a> RecordProvider<'h, 's, 'a> {
@@ -349,11 +350,7 @@ impl<'h, 's, 'a> RecordProvider<'h, 's, 'a> {
     ) -> Result<Self, Error> {
         let scope = shell.scope;
         let ts_config = shell.ts_config()?;
-        // initClipboard()
-        let clipboard = crate::clipboard::Clipboard::initialize(shell)?;
-        if clipboard.has_elements() {
-            return Err(Error::unsupported("the clipboard in the context menu"));
-        }
+        let clipboard = init_clipboard(shell)?;
         // initDisabledItems()
         let mut keys = vec![
             "options.".to_string(),
@@ -399,6 +396,7 @@ impl<'h, 's, 'a> RecordProvider<'h, 's, 'a> {
             disabled: trim_explode(&disabled),
             schema,
             ts_config,
+            clipboard,
         })
     }
 
@@ -641,10 +639,26 @@ impl<'h, 's, 'a> RecordProvider<'h, 's, 'a> {
                 let value = self.ts_option("showHistory", "1");
                 !value.is_empty() && value != "0"
             }
-            "copy" => !self.is_translation(),
-            "cut" => self.can_be_edited()? && !self.is_translation(),
+            "copy" => !self.is_record_in_clipboard("copy") && !self.is_translation(),
+            "copyRelease" => self.is_record_in_clipboard("copy"),
+            "cut" => {
+                !self.is_record_in_clipboard("cut")
+                    && self.can_be_edited()?
+                    && !self.is_translation()
+            }
+            "cutRelease" => self.is_record_in_clipboard("cut"),
+            "pasteAfter" => {
+                !self.clipboard.el_from_table(&self.table).is_empty()
+                    && self.user(|user| user.check("tables_modify", &self.table))
+                    && self.has_page_permission(Permission::CONTENT_EDIT)
+            }
             _ => false,
         })
+    }
+
+    /// `isRecordInClipboard()`.
+    fn is_record_in_clipboard(&self, mode: &str) -> bool {
+        record_in_clipboard(&self.clipboard, &self.table, &self.record, mode)
     }
 
     /// `getAdditionalAttributes()`.
@@ -690,6 +704,13 @@ impl<'h, 's, 'a> RecordProvider<'h, 's, 'a> {
             }
             "delete" => {
                 for (key, value) in self.delete_attributes()? {
+                    attributes.insert(key, value);
+                }
+            }
+            "pasteAfter" => {
+                for (key, value) in
+                    paste_attributes(shell, &self.clipboard, &self.table, &self.record, "after")?
+                {
                     attributes.insert(key, value);
                 }
             }
@@ -912,15 +933,14 @@ struct PageProvider<'h, 's, 'a> {
     permissions: i64,
     language_access: bool,
     ts_config: Array,
+    clipboard: crate::clipboard::Clipboard,
 }
 
 impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
     fn new(shell: &'h Shell<'s, 'a>, identifier: &str, context: &str) -> Result<Self, Error> {
         let scope = shell.scope;
         let ts_config = shell.ts_config()?;
-        if clipboard_has_elements(shell) {
-            return Err(Error::unsupported("the clipboard in the context menu"));
-        }
+        let clipboard = init_clipboard(shell)?;
         let disabled = if context.is_empty() {
             path(
                 &ts_config,
@@ -972,6 +992,7 @@ impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
             permissions,
             language_access,
             ts_config,
+            clipboard,
         })
     }
 
@@ -1075,7 +1096,21 @@ impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
             && self.check("tables_select", "pages")
             && !self.is_root()
             && !self.is_web_mount()
+            && !self.is_record_in_clipboard("copy")
             && self.has_permission(Permission::PAGE_SHOW)
+            && !self.is_delete_placeholder()
+    }
+
+    /// `isRecordInClipboard()`.
+    fn is_record_in_clipboard(&self, mode: &str) -> bool {
+        record_in_clipboard(&self.clipboard, "pages", &self.record, mode)
+    }
+
+    /// `canBePastedInto()` and `canBePastedAfter()`.
+    fn can_be_pasted(&self) -> bool {
+        self.language_access
+            && !self.clipboard.el_from_table("pages").is_empty()
+            && self.can_be_created()
             && !self.is_delete_placeholder()
     }
 
@@ -1200,9 +1235,10 @@ impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
             "pagesSort" => self.can_be_sorted(),
             "mountAsTreeRoot" => !self.is_root(),
             "copy" => self.can_be_copied(),
-            "copyRelease" | "cutRelease" => false,
-            "cut" => self.can_be_cut(),
-            "pasteAfter" | "pasteInto" => false,
+            "copyRelease" => self.is_record_in_clipboard("copy"),
+            "cut" => self.can_be_cut() && !self.is_record_in_clipboard("cut"),
+            "cutRelease" => self.is_record_in_clipboard("cut"),
+            "pasteAfter" | "pasteInto" => self.can_be_pasted(),
             "clearCache" => self.can_clear_cache(),
             _ => false,
         })
@@ -1223,6 +1259,14 @@ impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
             }
             "delete" => {
                 for (key, value) in self.delete_attributes()? {
+                    attributes.insert(key, value);
+                }
+            }
+            "pasteInto" | "pasteAfter" => {
+                let kind = if name == "pasteInto" { "into" } else { "after" };
+                for (key, value) in
+                    paste_attributes(self.shell, &self.clipboard, "pages", &self.record, kind)?
+                {
                     attributes.insert(key, value);
                 }
             }
@@ -1447,30 +1491,84 @@ fn sprintf(format: &str, arguments: &[&str]) -> String {
     .unwrap_or_default()
 }
 
-/// Whether the clipboard of the user has elements (`Clipboard::elFromTable()`).
-fn clipboard_has_elements(shell: &Shell<'_, '_>) -> bool {
-    let uc = shell.uc();
-    let in_uc = path(&uc, &["moduleData", "clipboard"]);
-    let in_session = shell
-        .scope
-        .user
-        .borrow()
-        .as_ref()
-        .and_then(|user| user.session_data("moduleData"))
-        .and_then(|data| match data {
-            Value::Array(data) => data.get(&Key::from("clipboard")).cloned(),
-            _ => None,
-        });
-    let has = |clipboard: Option<&Value>| {
-        match clipboard {
-        Some(Value::Array(pads)) => pads.values().any(|pad| match pad {
-            Value::Array(pad) => matches!(pad.get(&Key::from("el")), Some(Value::Array(elements)) if !elements.is_empty()),
-            _ => false,
-        }),
-        _ => false,
+/// `AbstractProvider::initClipboard()`: the normal pad without inaccessible elements.
+fn init_clipboard(shell: &Shell<'_, '_>) -> Result<crate::clipboard::Clipboard, Error> {
+    let mut clipboard = crate::clipboard::Clipboard::initialize(shell)?;
+    clipboard.lock_to_normal();
+    clipboard.clean_current(shell)?;
+    clipboard.end_clipboard(shell)?;
+    Ok(clipboard)
+}
+
+/// `RecordProvider::isRecordInClipboard()`: whether the record is on the normal pad in the
+/// mode ("copy", "cut", "" for any).
+fn record_in_clipboard(
+    clipboard: &crate::clipboard::Clipboard,
+    table: &str,
+    record: &Array,
+    mode: &str,
+) -> bool {
+    let mut selected = String::new();
+    if clipboard.current == "normal"
+        && let Some(uid) = record.get(&Key::from("uid")).filter(|uid| !uid.is_null())
+    {
+        selected = clipboard.is_selected(table, &to_string(uid));
     }
+    if mode.is_empty() {
+        !selected.is_empty() && selected != "0"
+    } else {
+        selected == mode
+    }
+}
+
+/// `RecordProvider::getPasteAdditionalAttributes()`: the confirmation of pasting.
+fn paste_attributes(
+    shell: &Shell<'_, '_>,
+    clipboard: &crate::clipboard::Clipboard,
+    table: &str,
+    record: &Array,
+    kind: &str,
+) -> Result<Vec<(&'static str, String)>, Error> {
+    let close = shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_common.xlf:cancel")?;
+    let ok = shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_common.xlf:ok")?;
+    let confirm = {
+        let mut user = shell.scope.user.borrow_mut();
+        let user = user.as_mut().expect("logged-in user");
+        user.js_confirmation(&shell.scope.auth(), 2)?
     };
-    has(in_uc) || has(in_session.as_ref())
+    if !confirm {
+        return Ok(Vec::new());
+    }
+    let selected = clipboard.selected_record(shell)?;
+    let title = shell
+        .sl("LLL:EXT:core/Resources/Private/Language/locallang_mod_web_list.xlf:clip_paste")?;
+    let utility = shell.utility();
+    let selected_title = selected
+        .get(&Key::from("_RECORD_TITLE"))
+        .map(to_string)
+        .unwrap_or_default();
+    let record_title =
+        typo3_backend_utility::record::get_record_title(&utility, table, record, false, true)?;
+    let message = sprintf(
+        &shell.sl(&format!(
+            "{CORE}mess.{}_{kind}",
+            if clipboard.current_mode() == "copy" {
+                "copy"
+            } else {
+                "move"
+            }
+        ))?,
+        &[
+            &typo3_backend_utility::record::crop_to_title_length(&utility, &selected_title, 0),
+            &typo3_backend_utility::record::crop_to_title_length(&utility, &record_title, 0),
+        ],
+    );
+    Ok(vec![
+        ("data-title", title),
+        ("data-message", message),
+        ("data-button-close-text", close),
+        ("data-button-ok-text", ok),
+    ])
 }
 
 /// `PageDoktypeRegistry::isPageTypeViewable()`.

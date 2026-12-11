@@ -473,16 +473,61 @@ impl Controller<'_, '_, '_> {
         Ok(())
     }
 
-    /// `initializeClipboard()`: a paste button needs elements on the clipboard.
+    /// `initializeClipboard()`: the paste buttons of the first content element on the clipboard.
     fn initialize_clipboard(&self) -> Result<(), Error> {
-        let clipboard = crate::clipboard::Clipboard::initialize(self.shell)?;
-        if !clipboard.el_from_table("tt_content").is_empty()
-            && self.is_content_editable(self.page_context.primary_language_id())?
-        {
-            return Err(Error::unsupported(
-                "pasting content elements from the clipboard",
-            ));
+        let shell = self.shell;
+        let mut clipboard = crate::clipboard::Clipboard::initialize(shell)?;
+        clipboard.lock_to_normal();
+        clipboard.clean_current(shell)?;
+        clipboard.end_clipboard(shell)?;
+        let elements = clipboard.el_from_table("tt_content");
+        let Some((reference, _)) = elements.first() else {
+            return Ok(());
+        };
+        if !self.is_content_editable(self.page_context.primary_language_id())? {
+            return Ok(());
         }
+        let uid = to_int(&Value::from(reference.get(11..).unwrap_or_default()));
+        let utility = shell.utility();
+        let record =
+            typo3_backend_utility::record::get_record_wsol(&utility, "tt_content", uid, "*")?
+                .unwrap_or_default();
+        let title = typo3_backend_utility::record::get_record_title(
+            &utility,
+            "tt_content",
+            &record,
+            false,
+            true,
+        )?;
+        let copy_mode = clipboard
+            .clip_data
+            .get(&Key::from("normal"))
+            .and_then(|normal| match normal {
+                Value::Array(normal) => normal.get(&Key::from("mode")).cloned(),
+                _ => None,
+            })
+            .unwrap_or_else(|| Value::from(""));
+        let arguments: Array = [
+            ("itemOnClipboardUid", Value::Int(uid)),
+            ("itemOnClipboardTitle", Value::from(title)),
+            (
+                "itemOnClipboardCType",
+                Value::from(typo3_backend_utility::php::get_string(&record, "CType")),
+            ),
+            ("copyMode", copy_mode),
+        ]
+        .into_iter()
+        .collect();
+        let mut instruction = typo3_page_renderer::JavaScriptModuleInstruction::create(
+            "@typo3/backend/layout-module/paste.js",
+            None,
+        );
+        instruction.instance(vec![Value::Array(arguments)]);
+        shell
+            .renderer
+            .borrow_mut()
+            .add_java_script_module_instruction(instruction)
+            .map_err(crate::page::page_renderer_error)?;
         Ok(())
     }
 

@@ -768,14 +768,12 @@ impl FormEngine<'_, '_, '_> {
             &mut typo3_datahandler::relation::RelationHandler<'_, '_>,
         ) -> Result<R, typo3_datahandler::Error>,
     ) -> Result<R, Error> {
-        let services = crate::data_handler::Services::new(self.shell);
-        let environment = services.environment()?;
-        let user = self.shell.scope.user.borrow();
-        let user = user.as_ref().expect("a backend user is logged in");
-        let ctx = typo3_datahandler::context::Ctx::new(&environment, user);
-        let mut handler =
-            typo3_datahandler::relation::RelationHandler::new(&ctx, user.workspace.max(0));
-        f(&mut handler).map_err(crate::data_handler::from_data_handler_error)
+        crate::data_handler::with_environment(self.shell, |environment, user| {
+            let ctx = typo3_datahandler::context::Ctx::new(environment, user);
+            let mut handler =
+                typo3_datahandler::relation::RelationHandler::new(&ctx, user.workspace.max(0));
+            f(&mut handler).map_err(crate::data_handler::data_handler_error)
+        })
     }
 
     /// `processSelectFieldValue()`.

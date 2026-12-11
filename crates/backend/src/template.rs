@@ -999,12 +999,17 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
                 .template_paths()
                 .set_template_source(source.as_bytes().to_vec());
         }
-        // the messages of the session come first in the queue f:flashMessages flushes
-        let stored = session_flash_messages(shell, FLASH_MESSAGE_QUEUE);
+        // the messages a previous request stored in the session come first
+        let stored =
+            crate::data_handler::session_flash_messages(shell, crate::data_handler::FLASH_MESSAGES);
         if !stored.is_empty() {
-            let current = shell.flash_messages.take_all(FLASH_MESSAGE_QUEUE);
-            for message in stored.into_iter().chain(current) {
-                shell.flash_messages.enqueue(FLASH_MESSAGE_QUEUE, message);
+            let queued = shell
+                .flash_messages
+                .take_all(crate::data_handler::FLASH_MESSAGES);
+            for message in stored.into_iter().chain(queued) {
+                shell
+                    .flash_messages
+                    .enqueue(crate::data_handler::FLASH_MESSAGES, message);
             }
         }
         let content = view.render(template).map_err(fluid_error)?;
@@ -1013,17 +1018,20 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
                 return Err(error);
             }
         }
-        let update_signals = update_signal_details(shell)?;
-        // f:flashMessages of the layout and dispatchNotificationMessages() flush their queues
-        let mut notifications = session_flash_messages(shell, NOTIFICATION_QUEUE);
-        notifications.extend(shell.flash_messages.take_all(NOTIFICATION_QUEUE));
-        for queue in [FLASH_MESSAGE_QUEUE, NOTIFICATION_QUEUE] {
+        // f:flashMessages of the layout flushes its queue
+        {
             let ctx = scope.auth();
             let mut user = scope.user.borrow_mut();
             let user = user.as_mut().expect("backend user");
-            user.set_and_save_session_data(&ctx, queue, Value::Null)?;
+            user.set_and_save_session_data(&ctx, crate::data_handler::FLASH_MESSAGES, Value::Null)?;
         }
+        let update_signals = crate::data_handler::update_signal_details(shell)?;
+        // dispatchNotificationMessages()
+        let notifications =
+            crate::data_handler::take_all_flash_messages(shell, NOTIFICATION_QUEUE)?;
         let mut renderer = shell.renderer.borrow_mut();
+        renderer.add_body_content(&format!("<body>{}", value_string(&content)));
+        renderer.set_title(&self.title);
         if !update_signals.is_empty() {
             renderer.add_header_data(&update_signals.join("\n"));
         }
@@ -1044,8 +1052,6 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
                 .add_java_script_module_instruction(instruction)
                 .map_err(crate::page::page_renderer_error)?;
         }
-        renderer.add_body_content(&format!("<body>{}", value_string(&content)));
-        renderer.set_title(&self.title);
         renderer.set_backend(crate::page::backend_settings(
             scope,
             request,
@@ -1061,146 +1067,8 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
     }
 }
 
-/// `FlashMessageQueue::FLASHMESSAGE_QUEUE`.
-pub(crate) const FLASH_MESSAGE_QUEUE: &str = "core.template.flashMessages";
 /// `FlashMessageQueue::NOTIFICATION_QUEUE`.
 pub(crate) const NOTIFICATION_QUEUE: &str = "core.template.notifications";
-
-/// `FlashMessageQueue::getFlashMessagesFromSession()`.
-fn session_flash_messages(shell: &Shell<'_, '_>, queue: &str) -> Vec<FlashMessage> {
-    let user = shell.scope.user.borrow();
-    let Some(Value::Array(stored)) = user.as_ref().and_then(|user| user.session_data(queue)) else {
-        return Vec::new();
-    };
-    stored
-        .values()
-        .map(|json| {
-            let data = match crate::shell::json_decode(&to_string(json)) {
-                Some(Value::Array(data)) => data,
-                _ => Array::new(),
-            };
-            let get = |name: &str| data.get(&typo3_php::Key::from(name));
-            FlashMessage {
-                message: get("message").map(to_string).unwrap_or_default(),
-                title: get("title").map(to_string).unwrap_or_default(),
-                severity: Severity::try_from(get("severity").map(crate::php::to_int).unwrap_or(0))
-                    .unwrap_or(Severity::Ok),
-                store_in_session: get("storeInSession").is_some_and(Value::to_bool),
-            }
-        })
-        .collect()
-}
-
-/// `FlashMessageQueue::enqueue()` of a message stored in the session
-/// (`addFlashMessageToSession()`): the messages as JSON in the session data of the user.
-pub(crate) fn enqueue_session_flash_message(
-    shell: &Shell<'_, '_>,
-    queue: &str,
-    message: &FlashMessage,
-) -> Result<(), Error> {
-    let mut messages: Vec<FlashMessage> = session_flash_messages(shell, queue);
-    messages.push(message.clone());
-    let stored: Array = messages
-        .iter()
-        .map(|message| {
-            let data: Array = [
-                ("severity", Value::Int(message.severity.value())),
-                ("title", Value::from(message.title.as_str())),
-                ("message", Value::from(message.message.as_str())),
-                ("storeInSession", Value::Bool(message.store_in_session)),
-            ]
-            .into_iter()
-            .collect();
-            Value::from(crate::shell::json(&Value::Array(data), 0))
-        })
-        .collect();
-    let scope = shell.scope;
-    let ctx = scope.auth();
-    let mut user = scope.user.borrow_mut();
-    let user = user.as_mut().expect("backend user");
-    user.set_and_save_session_data(&ctx, queue, Value::Array(stored))?;
-    Ok(())
-}
-
-/// The module data key of `BackendUtility::setUpdateSignal()`.
-const UPDATE_SIGNAL: &str = "TYPO3\\CMS\\Backend\\Utility\\BackendUtility::getUpdateSignal";
-
-/// `BackendUtility::setUpdateSignal($set)`: nothing on the command line.
-pub(crate) fn set_update_signal(shell: &Shell<'_, '_>, set: &str) -> Result<(), Error> {
-    let scope = shell.scope;
-    if scope.backend.configuration.cli {
-        return Ok(());
-    }
-    let ctx = scope.auth();
-    let mut user = scope.user.borrow_mut();
-    let user = user.as_mut().expect("backend user");
-    let mut data = match user.module_data(&ctx, UPDATE_SIGNAL, "ses") {
-        Some(Value::Array(data)) => data,
-        _ => Array::new(),
-    };
-    if set.is_empty() {
-        data = Array::new();
-    } else {
-        let signal: Array = [("set", Value::from(set)), ("parameter", Value::from(""))]
-            .into_iter()
-            .collect();
-        data.insert(set, Value::Array(signal));
-    }
-    user.push_module_data(&ctx, UPDATE_SIGNAL, Value::Array(data), false)?;
-    Ok(())
-}
-
-/// `BackendUtility::getUpdateSignalDetails()['html']`, resetting the signals.
-fn update_signal_details(shell: &Shell<'_, '_>) -> Result<Vec<String>, Error> {
-    let scope = shell.scope;
-    let data = {
-        let ctx = scope.auth();
-        let user = scope.user.borrow();
-        match user
-            .as_ref()
-            .and_then(|user| user.module_data(&ctx, UPDATE_SIGNAL, "ses"))
-        {
-            Some(Value::Array(data)) if !data.is_empty() => data,
-            _ => return Ok(Vec::new()),
-        }
-    };
-    let mut html = Vec::new();
-    for (set, _) in data.iter() {
-        let set = crate::php::key_string(set);
-        // the signals of hooks (redirects, opendocs) are not ported
-        match set.as_str() {
-            "updatePageTree" => {
-                let arguments: Array = [
-                    Value::from("typo3:pagetree:refresh"),
-                    Value::Null,
-                    Value::Bool(true),
-                ]
-                .into_iter()
-                .collect();
-                let attributes = Attributes::from([
-                    (
-                        "action",
-                        "TYPO3.Backend.Event.EventDispatcher.dispatchCustomEvent".to_string(),
-                    ),
-                    (
-                        "args",
-                        htmlspecialchars(&crate::shell::json_for_html_attribute(&Value::Array(
-                            arguments,
-                        ))),
-                    ),
-                ]);
-                html.push(format!(
-                    "<typo3-immediate-action {}></typo3-immediate-action>",
-                    attributes.implode()
-                ));
-            }
-            other => return Err(Error::unsupported(format!("the update signal {other}"))),
-        }
-    }
-    set_update_signal(shell, "")?;
-    Ok(html)
-}
-
 /// `LanguageSelectorBuilder::build()` for the page module (`multi_select`: comparison mode).
 pub(crate) fn language_selector(
     template: &ModuleTemplate<'_, '_, '_>,

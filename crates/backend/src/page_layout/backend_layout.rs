@@ -607,17 +607,6 @@ pub(crate) fn backend_layout_items(
     Ok(items)
 }
 
-/// `getColPosConfigurationForPage()` with the backend layout of the page, as the content
-/// element restriction hook of the DataHandler reads it.
-pub(crate) fn column_configuration_of_page(
-    shell: &Shell<'_, '_>,
-    page_id: i64,
-    col_pos: i64,
-) -> Result<Option<Array>, Error> {
-    let layout = backend_layout_for_page(shell, &BackendLayoutCache::default(), page_id)?;
-    Ok(Some(col_pos_configuration(&layout, col_pos)))
-}
-
 /// The identifier check of `BackendLayout::setIdentifier()`.
 fn check_identifier(identifier: &str) -> Result<(), Error> {
     if identifier.contains("__") {

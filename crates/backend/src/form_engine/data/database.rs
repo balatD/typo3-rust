@@ -1154,7 +1154,7 @@ impl FormEngine<'_, '_, '_> {
             "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:formEngine.beUser.information.adminCanNotChangeSystemMaintainer",
         )?;
         self.shell.flash_messages.enqueue(
-            crate::template::FLASH_MESSAGE_QUEUE,
+            crate::data_handler::FLASH_MESSAGES,
             typo3_fluid_typo3::messaging::FlashMessage {
                 message,
                 title: String::new(),

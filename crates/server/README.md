@@ -28,22 +28,26 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   German, some content types), both with the password `password`. The backend shell works: topbar
   with toolbar items, module menu, page tree with filter and context menu, user settings, system
   information, the clear cache actions (they only write the log entry, the port has no caches yet).
-- Page module (Content > Layout): read-only, rendered like upstream: document header with view
+- Page module (Content > Layout): rendered like upstream: document header with view
   modes, language selector, view, edit and clear cache buttons, page info boxes, the backend layout
   of the page (default layout, `backend_layout` records, `mod.web_layout.BackendLayouts`), content
   elements with their previews, hidden and scheduled elements, the language comparison view.
-- List module (Content > Records): read-only listing of the tables of a page with sorting,
-  pagination, search, column selection, translations and the (empty) clipboard; the "Storage"
+- List module (Content > Records): listing of the tables of a page with sorting,
+  pagination, search, column selection, translations and the clipboard; the "Storage"
   folder has a small page size to show the pagination. The context menu works for records of all
   tables.
-- Record editing (`record_edit`): the edit forms of pages and content elements (incl. rich text
-  with CKEditor), new records, saving with "save", "save and close", "save and view", "save and
-  new", closing, notifications. Inline records (IRRE), file references, flex forms and some
-  field types are not ported and answer with status 501.
-- Not ported yet: the new content element wizard, the DataHandler actions of the page and list
-  module (hide, delete, move, paste, translate, drag and drop, editable page titles), the
-  clipboard commands, the record download, history, info and the other modules. These links and
-  requests answer with "Not supported by the Rust port yet" (status 501).
+- Changing data goes through the DataHandler: hide/unhide, delete, copy, cut and paste (context
+  menu, Page module, List module clipboard and multi record selection), drag and drop of content
+  elements and of pages in the page tree, editable page titles, the new content element wizard
+  (creating a divider directly), the new record view, the localization wizard and the move page
+  and move content element wizards. Error messages of the DataHandler appear as flash messages.
+- Record editing (`record_edit`, FormEngine): the edit forms of pages and content elements (incl.
+  rich text with CKEditor), new records, saving with "save", "save and close", "save and view",
+  "save and new", closing, notifications. Inline records (IRRE), existing file references, flex
+  forms and some field types are not ported and answer with status 501.
+- Not ported yet: the new page wizard of the page tree, the record download, element
+  information, history and the other modules. These links and requests answer with "Not
+  supported by the Rust port yet" (status 501).
 - With a backend login, the frontend shows hidden pages with the preview badge.
 
 `--repository <checkout>` sets the checkout the snapshot's `/repository` paths refer to (default:

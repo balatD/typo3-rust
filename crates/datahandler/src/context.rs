@@ -193,9 +193,6 @@ pub struct Environment<'a> {
     pub default_permissions: Array,
     /// The time zone of dates (`date_default_timezone_get()`).
     pub timezone: String,
-    /// `GeneralUtility::getIndpEnv('REMOTE_ADDR')`, the `IP` of log entries; empty on the
-    /// command line.
-    pub remote_address: String,
 }
 
 /// `cache.runtime` entries of the DataHandler: nested element calls and elements to be deleted.
@@ -223,6 +220,8 @@ pub struct Ctx<'a> {
     pub refindex: RefCell<ReferenceIndexUpdater>,
     pub runtime: RefCell<RuntimeCache>,
     pub clear_cache: RefCell<ClearCacheQueue>,
+    /// The IP of `sys_log` entries.
+    pub log_ip: String,
     page_ts_config: RefCell<HashMap<i64, Array>>,
 }
 
@@ -242,6 +241,7 @@ impl<'a> Ctx<'a> {
             refindex: RefCell::new(ReferenceIndexUpdater::default()),
             runtime: RefCell::new(RuntimeCache::default()),
             clear_cache: RefCell::new(ClearCacheQueue::default()),
+            log_ip: String::new(),
             page_ts_config: RefCell::new(HashMap::new()),
         }
     }

@@ -17,10 +17,10 @@ typo3-backend-utility = { path = "../backend-utility" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-datahandler = { path = "../datahandler" }
-typo3-html = { path = "../html" }
 typo3-fluid = { path = "../fluid" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-frontend = { path = "../frontend" }
+typo3-html = { path = "../html", features = ["datahandler"] }
 typo3-localization = { path = "../localization" }
 typo3-page = { path = "../page" }
 typo3-page-renderer = { path = "../page-renderer" }

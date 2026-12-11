@@ -2,11 +2,7 @@
 //! TSconfig, from `typo3-html`) with the `CKEditor5Migrator` of `rte_ckeditor`, the
 //! `RteHtmlParser` environment of the backend, and `RichTextElement` of `rte_ckeditor`.
 
-use std::rc::Rc;
-
-use typo3_html::link_service::{LinkService, Resource, Resources};
-use typo3_html::rte_html_parser::RteEnvironment;
-use typo3_html::{RequestContext, RteHtmlParser, SanitizerBuilderFactory};
+use typo3_html::RteHtmlParser;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
@@ -38,26 +34,47 @@ impl typo3_html::richtext::PresetLoader for Presets<'_, '_, '_> {
     fn load(&self, name: &[u8]) -> Result<Option<Array>, typo3_html::Error> {
         let scope = self.shell.scope;
         let name = String::from_utf8_lossy(name).into_owned();
-        let Some(Value::String(file)) = scope
+        let configured = scope
             .backend
             .configuration
             .rte
             .at(&["Presets", &name])
-            .cloned()
-        else {
+            .filter(|file| file.to_bool())
+            .map(to_string);
+        // ext_localconf.php of rte_ckeditor registers its presets where none are configured
+        let file = configured.or_else(|| {
+            let file = match name.as_str() {
+                "default" => "Default",
+                "minimal" => "Minimal",
+                "full" => "Full",
+                _ => return None,
+            };
+            scope
+                .instance
+                .packages
+                .is_active("rte_ckeditor")
+                .then(|| format!("EXT:rte_ckeditor/Configuration/RTE/{file}.yaml"))
+        });
+        let Some(file) = file else {
             return Ok(None);
         };
         let instance = scope.instance;
+        let environment = &instance.environment;
+        let config_path = if environment.project_path == environment.public_path {
+            format!("{}/typo3conf", environment.public_path)
+        } else {
+            format!("{}/config", environment.project_path)
+        };
         let context = typo3_site::Context {
-            environment: instance.environment.clone(),
+            environment: environment.clone(),
             packages: instance.packages.clone(),
-            sites_path: String::new(),
-            env: Default::default(),
+            sites_path: format!("{config_path}/sites"),
+            env: instance.env.clone(),
         };
         let loader = typo3_site::yaml_loader::YamlFileLoader { context: &context };
         let loaded = loader
             .load(
-                &String::from_utf8_lossy(&file),
+                &file,
                 typo3_site::yaml_loader::PROCESS_PLACEHOLDERS
                     | typo3_site::yaml_loader::PROCESS_IMPORTS,
             )
@@ -92,98 +109,6 @@ pub(crate) fn richtext_configuration(
         return super::ckeditor::migrate(configuration);
     }
     Ok(configuration)
-}
-
-/// Files and folders of links in rich text need FAL, which is not ported.
-struct FalLite {
-    environment: typo3_core::Environment,
-}
-
-impl Resources for FalLite {
-    fn file(&self, _uid: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
-        Err(typo3_html::Error::unsupported(
-            "file links in rich text (FAL)",
-        ))
-    }
-
-    fn file_by_identifier(
-        &self,
-        _identifier: &[u8],
-    ) -> Result<Option<Resource>, typo3_html::Error> {
-        Err(typo3_html::Error::unsupported(
-            "file links in rich text (FAL)",
-        ))
-    }
-
-    fn folder(&self, _combined_identifier: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
-        Err(typo3_html::Error::unsupported(
-            "folder links in rich text (FAL)",
-        ))
-    }
-
-    fn file_or_folder(&self, _input: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
-        Err(typo3_html::Error::unsupported(
-            "file links in rich text (FAL)",
-        ))
-    }
-
-    fn public_file_exists(&self, path: &[u8]) -> Result<bool, typo3_html::Error> {
-        Ok(self
-            .environment
-            .real_path(&format!(
-                "{}/{}",
-                self.environment.public_path,
-                String::from_utf8_lossy(path)
-            ))
-            .is_file())
-    }
-}
-
-/// The environment of the `RteHtmlParser` of a request.
-pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> RteEnvironment {
-    let scope = shell.scope;
-    let lock_root_paths = match scope.backend.be(&["lockRootPath"]) {
-        Some(Value::Array(paths)) => paths
-            .values()
-            .map(to_string)
-            .filter(|path| !path.is_empty())
-            .map(String::into_bytes)
-            .collect(),
-        Some(path) if path.to_bool() => vec![to_string(path).into_bytes()],
-        _ => Vec::new(),
-    };
-    let context = RequestContext {
-        request_host: Some(
-            shell
-                .request
-                .normalized_params
-                .request_host
-                .clone()
-                .into_bytes(),
-        ),
-        project_path: scope.instance.environment.project_path.clone().into_bytes(),
-        lock_root_paths,
-    };
-    let broken_link_analysis: Option<Rc<typo3_html::rte_html_parser::BrokenLinkAnalysis>> =
-        if scope.instance.packages.is_active("linkvalidator") {
-            Some(Rc::new(|_: &[u8], _: &Array| {
-                Err(typo3_html::Error::unsupported(
-                    "the broken link analysis of linkvalidator",
-                ))
-            }))
-        } else {
-            None
-        };
-    RteEnvironment {
-        html_sanitize_rte: scope
-            .sys(&["features", "security.backend.htmlSanitizeRte"])
-            .is_some_and(Value::to_bool),
-        sanitizers: SanitizerBuilderFactory::with_default_presets(context),
-        link_service: LinkService::new(Rc::new(FalLite {
-            environment: scope.instance.environment.clone(),
-        })),
-        broken_link_analysis,
-    }
 }
 
 impl FormEngine<'_, '_, '_> {
@@ -222,7 +147,9 @@ impl FormEngine<'_, '_, '_> {
         proc: &Array,
     ) -> Result<String, Error> {
         let mut parser = self.rte_parser.borrow_mut();
-        let parser = parser.get_or_insert_with(|| RteHtmlParser::new(rte_environment(self.shell)));
+        let parser = parser.get_or_insert_with(|| {
+            RteHtmlParser::new(crate::data_handler::rte_environment(self.shell))
+        });
         let transformed = parser
             .transform_text_for_rich_text_editor(value.as_bytes(), proc)
             .map_err(html_error)?;

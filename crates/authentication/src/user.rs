@@ -83,6 +83,7 @@ impl GroupData {
 }
 
 /// `$GLOBALS['BE_USER']`.
+#[derive(Clone)]
 pub struct BackendUser {
     /// The cookie name.
     pub name: String,

@@ -415,8 +415,8 @@ fn shortcut_content(controller: &Controller<'_, '_, '_>, item: &Item) -> Result<
     })
 }
 
-/// `GreedyDatabaseBackend::getRows()` for one record without overlays: deleted, hidden and
-/// scheduled records are left out.
+/// `GreedyDatabaseBackend::getRows()` for one record without overlays in the backend context:
+/// deleted records are left out.
 fn visible_relation_row(
     controller: &Controller<'_, '_, '_>,
     table: &str,
@@ -437,23 +437,6 @@ fn visible_relation_row(
     let schema = utility
         .schema(table)
         .ok_or_else(|| Error::unsupported("relations to tables without TCA"))?;
-    let now = controller.shell.scope.globals.access_time();
-    if let Some(field) = schema.disabled_field()
-        && get(&row, &field).is_some_and(Value::to_bool)
-    {
-        return Ok(None);
-    }
-    if let Some(field) = schema.start_time_field()
-        && get_int(&row, &field) > now
-    {
-        return Ok(None);
-    }
-    if let Some(field) = schema.end_time_field() {
-        let end = get_int(&row, &field);
-        if end != 0 && end <= now {
-            return Ok(None);
-        }
-    }
     if let Some(field) = schema.user_group_field() {
         let groups = get_string(&row, &field);
         if !groups.is_empty() && groups != "0" {

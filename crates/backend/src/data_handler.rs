@@ -1,153 +1,58 @@
-//! The bridge from the request scope of the backend to the [`typo3_datahandler::Environment`]:
-//! the services the DataHandler reads of the instance (page TSconfig, labels, files of flex form
-//! data structures, the content element restrictions of backend layouts, sites, the
-//! configuration), backed by the ported helpers of the backend.
+//! The bridge from a backend request to `typo3-datahandler`: the DataHandler's environment
+//! with the services of the request (page TSconfig, labels of the user's language, `EXT:` files,
+//! the content element restrictions of backend layouts, the rich text transformation of
+//! `typo3-html`), `printLogErrorMessages()` into the flash
+//! message queue of the session, the session part of `FlashMessageQueue` and
+//! `BackendUtility::setUpdateSignal()`.
 
 use std::cell::RefCell;
 use typo3_datahandler::records::Db;
 
 use typo3_datahandler::{
-    ContentElementRestrictions, Environment, FileResolver, LabelProvider, NoItemsProcessors,
-    PageTsConfigProvider, RichtextContext, RichtextProcessor,
+    ContentElementRestrictions, DataHandler, Environment, FileResolver, LabelProvider,
+    NoItemsProcessors, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
+    SiteLanguage,
 };
-use typo3_php::{Array, Value};
+use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
+use typo3_html::rte_html_parser::{RteEnvironment, RteHtmlParser};
+use typo3_php::{Array, Key, Value};
 
 use crate::Error;
-use crate::php::path;
+use crate::page_layout::backend_layout::{
+    BackendLayoutCache, backend_layout_for_page, col_pos_configuration,
+};
+use crate::php::{path, to_int, to_string};
 use crate::shell::Shell;
 
-/// The services of an [`Environment`] for one request.
-pub(crate) struct Services<'h, 's, 'a> {
-    utility: typo3_backend_utility::Context<'h>,
-    shell: &'h Shell<'s, 'a>,
-    /// The `RteHtmlParser` of the request (a shared service upstream).
-    rte_parser: RefCell<Option<typo3_html::RteHtmlParser>>,
+/// The flash message queue of the backend (`FlashMessageQueue::NOTIFICATION_QUEUE` aside).
+pub(crate) const FLASH_MESSAGES: &str = "core.template.flashMessages";
+
+/// The services the DataHandler calls during a backend request.
+struct Services<'s, 'a> {
+    shell: &'s Shell<'s, 'a>,
+    layouts: BackendLayoutCache,
 }
 
-impl<'h, 's, 'a> Services<'h, 's, 'a> {
-    pub fn new(shell: &'h Shell<'s, 'a>) -> Self {
-        Self {
-            utility: shell.utility(),
-            shell,
-            rte_parser: RefCell::new(None),
-        }
-    }
-
-    /// The environment of a DataHandler run. The user TSconfig is computed beforehand: the
-    /// DataHandler borrows the backend user while it runs.
-    pub fn environment(&self) -> Result<Environment<'_>, Error> {
-        self.shell.ts_config()?;
-        let scope = self.shell.scope;
-        let backend = &scope.backend.configuration.backend;
-        let mut password_hashing = Array::new();
-        if let Some(value) = path(backend, &["passwordHashing"]) {
-            password_hashing.insert("BE", value.clone());
-        }
-        if let Some(value) = path(&scope.instance.frontend, &["passwordHashing"]) {
-            password_hashing.insert("FE", value.clone());
-        }
-        let system_maintainers = match scope.sys(&["systemMaintainers"]) {
-            Some(Value::Array(uids)) => uids.values().map(crate::php::to_int).collect(),
-            _ => Vec::new(),
-        };
-        let sites = scope
-            .instance
-            .sites
-            .sites
-            .values()
-            .map(|site| typo3_datahandler::Site {
-                identifier: site.identifier.clone(),
-                root_page_id: site.root_page_id,
-                languages: site
-                    .languages
-                    .values()
-                    .map(|language| typo3_datahandler::SiteLanguage {
-                        language_id: language.language_id,
-                        title: language.title.clone(),
-                        enabled: language.enabled,
-                    })
-                    .collect(),
-            })
-            .collect();
-        let default_permissions = match path(backend, &["defaultPermissions"]) {
-            Some(Value::Array(permissions)) => permissions.clone(),
-            _ => Array::new(),
-        };
-        Ok(Environment {
-            connection: &scope.instance.connection,
-            tca: &scope.instance.tca,
-            exec_time: scope.globals.exec_time,
-            workspaces_loaded: scope.instance.packages.get("workspaces").is_some(),
-            page_ts_config: self,
-            labels: self,
-            files: self,
-            items_processor: &NoItemsProcessors,
-            content_restrictions: self,
-            richtext: self,
-            password_hashing,
-            system_maintainers,
-            sites,
-            default_permissions,
-            timezone: scope
-                .backend
-                .configuration
-                .system_information
-                .timezone
-                .clone(),
-            remote_address: scope.remote_address.clone(),
-        })
-    }
-}
-
-/// An error of the backend as error of the DataHandler.
-pub(crate) fn to_data_handler_error(error: Error) -> typo3_datahandler::Error {
-    match error {
-        Error::Exception {
-            class,
-            code,
-            message,
-        } => typo3_datahandler::Error::Exception {
-            class,
-            code,
-            message,
-        },
-        Error::Unsupported(what) => typo3_datahandler::Error::Unsupported(what),
-        other => typo3_datahandler::Error::Database(other.to_string()),
-    }
-}
-
-/// An error of the DataHandler as error of the backend.
-pub(crate) fn from_data_handler_error(error: typo3_datahandler::Error) -> Error {
-    match error {
-        typo3_datahandler::Error::Exception {
-            class,
-            code,
-            message,
-        } => Error::exception(&class, code, message),
-        typo3_datahandler::Error::Unsupported(what) => Error::unsupported(what),
-        typo3_datahandler::Error::Database(message) => Error::engine(message),
-    }
-}
-
-impl PageTsConfigProvider for Services<'_, '_, '_> {
+impl PageTsConfigProvider for Services<'_, '_> {
     fn page_ts_config(
         &self,
         page_id: i64,
         _db: &Db<'_>,
     ) -> Result<Array, typo3_datahandler::Error> {
-        typo3_backend_utility::tsconfig::pages_ts_config(&self.utility, page_id)
+        let utility = self.shell.utility();
+        typo3_backend_utility::tsconfig::pages_ts_config(&utility, page_id)
             .map(|ts_config| (*ts_config).clone())
             .map_err(to_data_handler_error)
     }
 }
 
-impl LabelProvider for Services<'_, '_, '_> {
+impl LabelProvider for Services<'_, '_> {
     fn label(&self, reference: &str) -> String {
-        self.utility.language.sl(reference).unwrap_or_default()
+        self.shell.sl(reference).unwrap_or_default()
     }
 }
 
-impl FileResolver for Services<'_, '_, '_> {
+impl FileResolver for Services<'_, '_> {
     fn resolve(&self, path: &str) -> Option<std::path::PathBuf> {
         let instance = self.shell.scope.instance;
         let file = typo3_core::path::get_file_abs_file_name(
@@ -162,41 +67,102 @@ impl FileResolver for Services<'_, '_, '_> {
     }
 }
 
-impl ContentElementRestrictions for Services<'_, '_, '_> {
+impl ContentElementRestrictions for Services<'_, '_> {
     fn column_configuration(
         &self,
         page_id: i64,
         col_pos: i64,
         _db: &Db<'_>,
     ) -> Result<Option<Array>, typo3_datahandler::Error> {
-        crate::page_layout::backend_layout::column_configuration_of_page(
-            self.shell, page_id, col_pos,
-        )
-        .map_err(to_data_handler_error)
+        let layout = backend_layout_for_page(self.shell, &self.layouts, page_id)
+            .map_err(to_data_handler_error)?;
+        Ok(Some(col_pos_configuration(&layout, col_pos)))
     }
 }
 
-/// `DataHandler::checkValueForText()` of rich text: `Richtext::getConfiguration()` and
-/// `RteHtmlParser::transformTextForPersistence()` with `proc.`.
-impl RichtextProcessor for Services<'_, '_, '_> {
-    fn transform_for_persistence(
-        &self,
-        context: &RichtextContext<'_>,
-        value: &str,
-    ) -> Option<Result<String, typo3_datahandler::Error>> {
-        Some(
-            self.transform_rich_text(context, value)
-                .map_err(to_data_handler_error),
-        )
+/// `RteRichtextProcessor` of typo3-html with the services of the request: its provider traits
+/// take services that outlive the request, these borrow it.
+struct Richtext<'s, 'a> {
+    shell: &'s Shell<'s, 'a>,
+    parser: RefCell<RteHtmlParser>,
+}
+
+/// The environment of the `RteHtmlParser` of a backend request: the sanitizer presets of
+/// `SYS/htmlSanitizer`, the link handlers of `SYS/linkHandler`; files and folders of links need
+/// FAL, which is not ported.
+pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> RteEnvironment {
+    let scope = shell.scope;
+    let system = |name: &str| scope.sys(&[name]).cloned();
+    let pairs = |value: Option<Value>| -> Option<Vec<(String, String)>> {
+        match value {
+            Some(Value::Array(entries)) => Some(
+                entries
+                    .iter()
+                    .map(|(key, value)| (crate::php::key_string(key), to_string(value)))
+                    .collect(),
+            ),
+            _ => None,
+        }
+    };
+    let lock_root_paths = match path(&scope.instance.backend, &["lockRootPath"]) {
+        Some(Value::Array(paths)) => paths
+            .values()
+            .map(|path| to_string(path).into_bytes())
+            .collect(),
+        Some(path) if !to_string(path).is_empty() => vec![to_string(path).into_bytes()],
+        _ => Vec::new(),
+    };
+    let context = typo3_html::RequestContext {
+        request_host: Some(
+            shell
+                .request
+                .normalized_params
+                .request_host
+                .clone()
+                .into_bytes(),
+        ),
+        project_path: scope.instance.environment.project_path.clone().into_bytes(),
+        lock_root_paths,
+    };
+    let mut sanitizers = typo3_html::SanitizerBuilderFactory::with_default_presets(context);
+    if let Some(presets) = pairs(system("htmlSanitizer")) {
+        sanitizers.presets = presets;
+    }
+    let mut link_service = typo3_html::link_service::LinkService::new(std::rc::Rc::new(
+        typo3_html::link_service::NoResources,
+    ));
+    if let Some(handlers) = pairs(system("linkHandler")) {
+        link_service.handlers = handlers;
+    }
+    link_service.default_scheme = scope.sys_string(&["defaultScheme"]);
+    let broken_link_analysis: Option<std::rc::Rc<typo3_html::rte_html_parser::BrokenLinkAnalysis>> =
+        if scope.instance.packages.is_active("linkvalidator") {
+            Some(std::rc::Rc::new(|_: &[u8], _: &Array| {
+                Err(typo3_html::Error::unsupported(
+                    "the broken link analysis of linkvalidator",
+                ))
+            }))
+        } else {
+            None
+        };
+    RteEnvironment {
+        html_sanitize_rte: scope.feature("security.backend.htmlSanitizeRte"),
+        sanitizers,
+        link_service,
+        broken_link_analysis,
     }
 }
 
-impl Services<'_, '_, '_> {
-    fn transform_rich_text(
-        &self,
-        context: &RichtextContext<'_>,
-        value: &str,
-    ) -> Result<String, Error> {
+impl<'s, 'a> Richtext<'s, 'a> {
+    fn new(shell: &'s Shell<'s, 'a>) -> Self {
+        Self {
+            shell,
+            parser: RefCell::new(RteHtmlParser::new(rte_environment(shell))),
+        }
+    }
+
+    /// `RteRichtextProcessor::transform()`.
+    fn transform(&self, context: &RichtextContext<'_>, value: &str) -> Result<String, Error> {
         let configuration = crate::form_engine::render::rich_text::richtext_configuration(
             self.shell,
             context.table,
@@ -205,21 +171,453 @@ impl Services<'_, '_, '_> {
             context.record_type,
             context.config,
         )?;
-        let proc = match configuration.get(&typo3_php::Key::from("proc.")) {
+        let proc = match configuration.get(&Key::from("proc.")) {
             Some(Value::Array(proc)) => proc.clone(),
             _ => Array::new(),
         };
-        let mut parser = self.rte_parser.borrow_mut();
-        let parser = parser.get_or_insert_with(|| {
-            typo3_html::RteHtmlParser::new(crate::form_engine::render::rich_text::rte_environment(
-                self.shell,
-            ))
-        });
-        let transformed = parser
+        let transformed = self
+            .parser
+            .borrow_mut()
             .transform_text_for_persistence(value.as_bytes(), &proc)
             .map_err(crate::form_engine::render::rich_text::html_error)?;
         String::from_utf8(transformed).map_err(|_| {
             Error::unsupported("rich text that is not valid UTF-8 after the transformation")
         })
     }
+}
+
+impl RichtextProcessor for Richtext<'_, '_> {
+    fn transform_for_persistence(
+        &self,
+        context: &RichtextContext<'_>,
+        value: &str,
+    ) -> Option<Result<String, typo3_datahandler::Error>> {
+        Some(
+            self.transform(context, value)
+                .map_err(to_data_handler_error),
+        )
+    }
+}
+
+/// A failure of the backend helpers as DataHandler error.
+fn to_data_handler_error(error: Error) -> typo3_datahandler::Error {
+    match error {
+        Error::Exception {
+            class,
+            code,
+            message,
+        }
+        | Error::Status {
+            class,
+            code,
+            message,
+            ..
+        } => typo3_datahandler::Error::Exception {
+            class,
+            code,
+            message,
+        },
+        Error::Engine(message) => typo3_datahandler::Error::exception("Error", 0, message),
+        Error::Unsupported(what) => typo3_datahandler::Error::Unsupported(what),
+    }
+}
+
+/// A DataHandler failure as backend error.
+pub(crate) fn data_handler_error(error: typo3_datahandler::Error) -> Error {
+    match error {
+        typo3_datahandler::Error::Exception {
+            class,
+            code,
+            message,
+        } => Error::Exception {
+            class,
+            code,
+            message,
+        },
+        typo3_datahandler::Error::Database(message) => Error::engine(message),
+        typo3_datahandler::Error::Unsupported(what) => Error::Unsupported(what),
+    }
+}
+
+/// The sites of the instance as the DataHandler sees them (`getAllLanguages()`).
+fn sites(shell: &Shell<'_, '_>) -> Vec<Site> {
+    shell
+        .scope
+        .instance
+        .sites
+        .sites
+        .values()
+        .map(|site| Site {
+            identifier: site.identifier.clone(),
+            root_page_id: site.root_page_id,
+            languages: site
+                .languages
+                .values()
+                .map(|language| SiteLanguage {
+                    language_id: language.language_id,
+                    title: language.title.clone(),
+                    enabled: language.enabled,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// Runs `f` with a `DataHandler` acting for the backend user of the request
+/// (`GeneralUtility::makeInstance(DataHandler::class)`).
+pub(crate) fn with_data_handler<R>(
+    shell: &Shell<'_, '_>,
+    f: impl FnOnce(&mut DataHandler<'_>) -> Result<R, Error>,
+) -> Result<R, Error> {
+    let log_ip = shell.scope.log_ip();
+    with_environment(shell, |environment, user| {
+        let mut data_handler = DataHandler::new(environment, user);
+        data_handler.set_log_ip(&log_ip);
+        f(&mut data_handler)
+    })
+}
+
+/// Runs `f` with the DataHandler environment of the request and the backend user.
+pub(crate) fn with_environment<R>(
+    shell: &Shell<'_, '_>,
+    f: impl FnOnce(&Environment<'_>, &typo3_authentication::BackendUser) -> Result<R, Error>,
+) -> Result<R, Error> {
+    let scope = shell.scope;
+    let user = scope
+        .user
+        .borrow()
+        .as_ref()
+        .cloned()
+        .ok_or_else(|| Error::unsupported("the DataHandler without backend user"))?;
+    let services = Services {
+        shell,
+        layouts: BackendLayoutCache::default(),
+    };
+    let richtext = Richtext::new(shell);
+    let configuration = |mode: &str| -> Value {
+        let source = if mode == "BE" {
+            &scope.instance.backend
+        } else {
+            &scope.instance.frontend
+        };
+        path(source, &["passwordHashing"])
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    let password_hashing: Array = [("BE", configuration("BE")), ("FE", configuration("FE"))]
+        .into_iter()
+        .collect();
+    let system_maintainers = match scope.sys(&["systemMaintainers"]) {
+        Some(Value::Array(maintainers)) => maintainers.values().map(to_int).collect(),
+        _ => Vec::new(),
+    };
+    let default_permissions = match path(&scope.instance.backend, &["defaultPermissions"]) {
+        Some(Value::Array(permissions)) => permissions.clone(),
+        _ => Array::new(),
+    };
+    let environment = Environment {
+        connection: &scope.instance.connection,
+        tca: &scope.instance.tca,
+        exec_time: scope.globals.exec_time,
+        workspaces_loaded: scope.instance.packages.is_active("workspaces"),
+        page_ts_config: &services,
+        labels: &services,
+        files: &services,
+        items_processor: &NoItemsProcessors,
+        content_restrictions: &services,
+        richtext: &richtext,
+        password_hashing,
+        system_maintainers,
+        sites: sites(shell),
+        default_permissions,
+        timezone: scope
+            .backend
+            .configuration
+            .system_information
+            .timezone
+            .clone(),
+    };
+    f(&environment, &user)
+}
+
+/// `DataHandler::printLogErrorMessages()`: the errors the user caused in this second, as flash
+/// messages stored in the session; the affected records (`table.uid`).
+pub(crate) fn print_log_error_messages(shell: &Shell<'_, '_>) -> Result<Vec<String>, Error> {
+    let scope = shell.scope;
+    let user_id = scope
+        .user
+        .borrow()
+        .as_ref()
+        .and_then(|user| user.user_id())
+        .unwrap_or(0);
+    let rows = scope
+        .instance
+        .connection
+        .fetch_all(
+            "SELECT * FROM sys_log WHERE type = :type AND userid = :userid AND tstamp = :tstamp AND error <> :error",
+            &[
+                (":type".to_string(), typo3_database::Value::Int(1)),
+                (":userid".to_string(), typo3_database::Value::Int(user_id)),
+                (
+                    ":tstamp".to_string(),
+                    typo3_database::Value::Int(scope.globals.exec_time),
+                ),
+                (":error".to_string(), typo3_database::Value::Int(0)),
+            ],
+        )
+        .map_err(typo3_backend_utility::database_error)?;
+    let mut affected = Vec::new();
+    for row in rows {
+        let row = typo3_authentication::row_to_array(&row);
+        affected.push(format!(
+            "{}.{}",
+            row.get(&Key::from("tablename"))
+                .map(to_string)
+                .unwrap_or_default(),
+            row.get(&Key::from("recuid"))
+                .map(to_string)
+                .unwrap_or_default()
+        ));
+        let details = row
+            .get(&Key::from("details"))
+            .map(to_string)
+            .unwrap_or_default();
+        let log_data = row
+            .get(&Key::from("log_data"))
+            .map(to_string)
+            .unwrap_or_default();
+        let substitutes = match crate::shell::json_decode(&log_data) {
+            Some(Value::Array(substitutes)) => substitutes,
+            _ => Array::new(),
+        };
+        let error = row.get(&Key::from("error")).map(to_int).unwrap_or(0);
+        let message = format!(
+            "{error}: {}",
+            typo3_datahandler::log::format_log_details(&details, &substitutes)
+        );
+        let arguments: Array = [Value::from(message.as_str())].into_iter().collect();
+        let message = shell
+            .language()
+            .translate("error_during_saving", "core.data_handler", &arguments, None)
+            .map_err(crate::controller::localization_error)?
+            .unwrap_or(message);
+        // `SystemLogErrorClassification::WARNING`
+        let severity = if error == 4 {
+            Severity::Warning
+        } else {
+            Severity::Error
+        };
+        enqueue_in_session(
+            shell,
+            FLASH_MESSAGES,
+            FlashMessage {
+                message,
+                title: String::new(),
+                severity,
+                store_in_session: true,
+            },
+        )?;
+    }
+    Ok(affected)
+}
+
+/// `FlashMessage::jsonSerialize()`.
+fn flash_message_json(message: &FlashMessage) -> String {
+    let data: Array = [
+        ("severity", Value::Int(message.severity.value())),
+        ("title", Value::from(message.title.as_str())),
+        ("message", Value::from(message.message.as_str())),
+        ("storeInSession", Value::Bool(message.store_in_session)),
+    ]
+    .into_iter()
+    .collect();
+    crate::shell::json(&Value::Array(data), 0)
+}
+
+/// `FlashMessageQueue::getFlashMessagesFromSession()`.
+pub(crate) fn session_flash_messages(shell: &Shell<'_, '_>, queue: &str) -> Vec<FlashMessage> {
+    let stored = shell
+        .scope
+        .user
+        .borrow()
+        .as_ref()
+        .and_then(|user| user.session_data(queue));
+    let Some(Value::Array(stored)) = stored else {
+        return Vec::new();
+    };
+    stored
+        .values()
+        .map(|json| {
+            let data = match crate::shell::json_decode(&to_string(json)) {
+                Some(Value::Array(data)) => data,
+                _ => Array::new(),
+            };
+            let field = |name: &str| data.get(&Key::from(name)).cloned();
+            FlashMessage {
+                message: field("message").map(|v| to_string(&v)).unwrap_or_default(),
+                title: field("title").map(|v| to_string(&v)).unwrap_or_default(),
+                severity: field("severity")
+                    .and_then(|severity| Severity::try_from(to_int(&severity)))
+                    .unwrap_or(Severity::Ok),
+                store_in_session: field("storeInSession").is_some_and(|v| v.to_bool()),
+            }
+        })
+        .collect()
+}
+
+/// `FlashMessageQueue::storeFlashMessagesInSession()`; `None` removes the messages.
+fn store_in_session(
+    shell: &Shell<'_, '_>,
+    queue: &str,
+    messages: Option<&[FlashMessage]>,
+) -> Result<(), Error> {
+    let value = match messages {
+        Some(messages) => Value::Array(
+            messages
+                .iter()
+                .map(|message| Value::from(flash_message_json(message)))
+                .collect(),
+        ),
+        None => Value::Null,
+    };
+    let scope = shell.scope;
+    let ctx = scope.auth();
+    let mut user = scope.user.borrow_mut();
+    let user = user.as_mut().expect("backend user");
+    user.set_and_save_session_data(&ctx, queue, value)
+}
+
+/// `FlashMessageQueue::enqueue()` of a message stored in the session.
+pub(crate) fn enqueue_in_session(
+    shell: &Shell<'_, '_>,
+    queue: &str,
+    message: FlashMessage,
+) -> Result<(), Error> {
+    let mut messages = session_flash_messages(shell, queue);
+    messages.push(message);
+    store_in_session(shell, queue, Some(&messages))
+}
+
+/// `FlashMessageQueue::getAllMessagesAndFlush()`: the messages of the session, then those of
+/// the request.
+pub(crate) fn take_all_flash_messages(
+    shell: &Shell<'_, '_>,
+    queue: &str,
+) -> Result<Vec<FlashMessage>, Error> {
+    let mut messages = session_flash_messages(shell, queue);
+    messages.extend(shell.flash_messages.take_all(queue));
+    store_in_session(shell, queue, None)?;
+    Ok(messages)
+}
+
+/// The `messages` of the JSON responses: title, message and severity of each flash message, and
+/// whether one is an error.
+pub(crate) fn messages_json(messages: &[FlashMessage]) -> (Value, bool) {
+    let mut has_errors = false;
+    let list: Array = messages
+        .iter()
+        .map(|message| {
+            if message.severity == Severity::Error {
+                has_errors = true;
+            }
+            Value::Array(
+                [
+                    ("title", Value::from(message.title.as_str())),
+                    ("message", Value::from(message.message.as_str())),
+                    ("severity", Value::Int(message.severity.value())),
+                ]
+                .into_iter()
+                .collect(),
+            )
+        })
+        .collect();
+    (Value::Array(list), has_errors)
+}
+
+const UPDATE_SIGNAL: &str = "TYPO3\\CMS\\Backend\\Utility\\BackendUtility::getUpdateSignal";
+
+/// `BackendUtility::setUpdateSignal()`; an empty `set` removes all signals. On the command
+/// line (where the oracles run) nothing is stored.
+pub(crate) fn set_update_signal(
+    shell: &Shell<'_, '_>,
+    set: &str,
+    parameter: Value,
+) -> Result<(), Error> {
+    let scope = shell.scope;
+    if scope.backend.configuration.cli {
+        return Ok(());
+    }
+    let ctx = scope.auth();
+    let mut user = scope.user.borrow_mut();
+    let user = user.as_mut().expect("backend user");
+    let mut data = match user.module_data(&ctx, UPDATE_SIGNAL, "ses") {
+        Some(Value::Array(data)) => data,
+        _ => Array::new(),
+    };
+    if set.is_empty() {
+        data = Array::new();
+    } else {
+        data.insert(
+            set,
+            Value::Array(
+                [("set", Value::from(set)), ("parameter", parameter)]
+                    .into_iter()
+                    .collect(),
+            ),
+        );
+    }
+    user.push_module_data(&ctx, UPDATE_SIGNAL, Value::Array(data), false)
+}
+
+/// `ImmediateActionElement::dispatchCustomEvent($name, null, true)` as markup.
+fn dispatch_custom_event(name: &str) -> String {
+    let arguments: Array = [Value::from(name), Value::Null, Value::Bool(true)]
+        .into_iter()
+        .collect();
+    format!(
+        "<typo3-immediate-action {}></typo3-immediate-action>",
+        typo3_backend_utility::php::implode_attributes(&[
+            (
+                "action".to_string(),
+                "TYPO3.Backend.Event.EventDispatcher.dispatchCustomEvent".to_string()
+            ),
+            (
+                "args".to_string(),
+                crate::php::htmlspecialchars(&crate::shell::json_for_html_attribute(
+                    &Value::Array(arguments)
+                ))
+            ),
+        ])
+    )
+}
+
+/// `BackendUtility::getUpdateSignalDetails()`: the markup of the pending update signals, which
+/// are reset.
+pub(crate) fn update_signal_details(shell: &Shell<'_, '_>) -> Result<Vec<String>, Error> {
+    let data = {
+        let scope = shell.scope;
+        let ctx = scope.auth();
+        let user = scope.user.borrow();
+        user.as_ref()
+            .and_then(|user| user.module_data(&ctx, UPDATE_SIGNAL, "ses"))
+    };
+    let Some(Value::Array(data)) = data.filter(|data| data.to_bool()) else {
+        return Ok(Vec::new());
+    };
+    let mut html = Vec::new();
+    for (set, _) in data.iter() {
+        let set = crate::php::key_string(set);
+        match set.as_str() {
+            "updatePageTree" => html.push(dispatch_custom_event("typo3:pagetree:refresh")),
+            "updateFolderTree" => html.push(dispatch_custom_event("typo3:filestoragetree:refresh")),
+            "updateSystemInformationMenu" => html.push(dispatch_custom_event(
+                "typo3:system-information-menu:update",
+            )),
+            other => {
+                return Err(Error::unsupported(format!("the update signal {other}")));
+            }
+        }
+    }
+    set_update_signal(shell, "", Value::Null)?;
+    Ok(html)
 }

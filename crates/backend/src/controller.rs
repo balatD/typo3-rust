@@ -129,6 +129,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ContextMenuController::getContextMenuAction" => {
             crate::context_menu::context_menu_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\Page\\TreeController::fetchReadOnlyConfigurationAction" => {
+            crate::tree::fetch_read_only_configuration(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\Page\\TreeController::fetchConfigurationAction" => {
             crate::tree::fetch_configuration(scope, request)
         }
@@ -167,6 +170,51 @@ pub(crate) fn dispatch(
         }
         "TYPO3\\CMS\\Backend\\Controller\\ClipboardController::processRequest" => {
             crate::clipboard::process_request(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\ContextMenuController::clipboardAction" => {
+            crate::clipboard::context_menu_clipboard_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\ContentElement\\NewContentElementController::handleRequest" => {
+            crate::new_content_element::handle_request(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\NewRecordController::mainAction" => {
+            crate::new_record::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getRecord" => {
+            crate::localization::get_record(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getTargets" => {
+            crate::localization::get_targets(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getSources" => {
+            crate::localization::get_sources(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getModes" => {
+            crate::localization::get_modes(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getHandlers" => {
+            crate::localization::get_handlers(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getContent" => {
+            crate::localization::get_content(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::localize" => {
+            crate::localization::localize(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Page\\MovePageController::mainAction" => {
+            crate::move_wizard::move_page_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\ContentElement\\MoveElementController::mainAction" => {
+            crate::move_wizard::move_element_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::mainAction" => {
+            crate::simple_data_handler::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::processAjaxRequest" => {
+            crate::simple_data_handler::process_ajax_request(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\RecordListController::toggleRecordVisibilityAction" => {
+            crate::simple_data_handler::toggle_record_visibility_action(scope, request)
         }
         _ if request.module.is_some() => {
             let module = request.module.clone().unwrap_or_default();

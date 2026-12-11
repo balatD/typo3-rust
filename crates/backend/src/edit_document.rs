@@ -859,27 +859,22 @@ impl Controller<'_, '_, '_> {
                 "saving before adding a record (Wizard/AddController)",
             ));
         }
-        let services = crate::data_handler::Services::new(self.shell);
-        let environment = services.environment()?;
-        let state = {
-            let user = self.shell.scope.user.borrow();
-            let user = user.as_ref().expect("backend user");
-            let mut data_handler = typo3_datahandler::DataHandler::new(&environment, user);
+        let state = crate::data_handler::with_data_handler(self.shell, |data_handler| {
             data_handler.set_control(control);
             data_handler
                 .start(data_map.clone(), command_map)
-                .map_err(crate::data_handler::from_data_handler_error)?;
+                .map_err(crate::data_handler::data_handler_error)?;
             if let Some(Value::Array(mirror)) = body.get(&Key::from("mirror")) {
                 data_handler.set_mirror(mirror);
             }
             data_handler
                 .process_datamap()
-                .map_err(crate::data_handler::from_data_handler_error)?;
+                .map_err(crate::data_handler::data_handler_error)?;
             data_handler
                 .process_cmdmap()
-                .map_err(crate::data_handler::from_data_handler_error)?;
-            data_handler.state.clone()
-        };
+                .map_err(crate::data_handler::data_handler_error)?;
+            Ok(data_handler.state.clone())
+        })?;
         let current_user_id = self.user(|user| user.user_id()).unwrap_or(0);
         if current_user_id != 0 {
             let language = data_map
@@ -895,7 +890,7 @@ impl Controller<'_, '_, '_> {
             }
         }
         if state.pagetree_needs_refresh {
-            crate::template::set_update_signal(self.shell, "updatePageTree")?;
+            crate::data_handler::set_update_signal(self.shell, "updatePageTree", Value::from(""))?;
         }
         if !state.subst_new_with_ids.is_empty() {
             let uc = parameter(self.request, "uc");
@@ -988,7 +983,7 @@ impl Controller<'_, '_, '_> {
             self.editconf = edit_conf;
         }
         // the saved records as notification
-        let erroneous = self.log_error_messages()?;
+        let erroneous = crate::data_handler::print_log_error_messages(self.shell)?;
         let mut messages = Vec::new();
         let (table, _) = self.first_edit_conf_entry();
         let uids: Vec<i64> = match self.editconf.get(&Key::from(table.as_str())) {
@@ -1081,10 +1076,10 @@ impl Controller<'_, '_, '_> {
                     &[Value::Int(messages.len() as i64)],
                 )];
             }
-            crate::template::enqueue_session_flash_message(
+            crate::data_handler::enqueue_in_session(
                 self.shell,
                 crate::template::NOTIFICATION_QUEUE,
-                &FlashMessage {
+                FlashMessage {
                     message: messages.join("\n"),
                     title: label,
                     severity: Severity::Ok,
@@ -1093,17 +1088,13 @@ impl Controller<'_, '_, '_> {
             )?;
         }
         if action.duplicatedoc() {
-            self.duplicate(&environment, &state)?;
+            self.duplicate(&state)?;
         }
         Ok(())
     }
 
     /// The duplication of "duplicate" (`_duplicatedoc`).
-    fn duplicate(
-        &mut self,
-        environment: &typo3_datahandler::Environment<'_>,
-        state: &typo3_datahandler::State,
-    ) -> Result<(), Error> {
+    fn duplicate(&mut self, state: &typo3_datahandler::State) -> Result<(), Error> {
         let (table, _) = self.first_edit_conf_entry();
         let first = match self.editconf.get(&Key::from(table.as_str())) {
             Some(Value::Array(ids)) => ids.keys().next().map(Key::to_value),
@@ -1136,19 +1127,16 @@ impl Controller<'_, '_, '_> {
         };
         let mut command_map = Array::new();
         command_map.set_at(&[&table, &uid.to_string(), "copy"], related_page_id);
-        let copy_mapping = {
-            let user = self.shell.scope.user.borrow();
-            let user = user.as_ref().expect("backend user");
-            let mut data_handler = typo3_datahandler::DataHandler::new(environment, user);
+        let copy_mapping = crate::data_handler::with_data_handler(self.shell, |data_handler| {
             data_handler
                 .start(Array::new(), command_map)
-                .map_err(crate::data_handler::from_data_handler_error)?;
+                .map_err(crate::data_handler::data_handler_error)?;
             data_handler.set_correlation_scope(&state.correlation_scope);
             data_handler
                 .process_cmdmap()
-                .map_err(crate::data_handler::from_data_handler_error)?;
-            data_handler.state.copy_mapping_array.clone()
-        };
+                .map_err(crate::data_handler::data_handler_error)?;
+            Ok(data_handler.state.copy_mapping_array.clone())
+        })?;
         let duplicate = copy_mapping
             .at(&[&table, &uid.to_string()])
             .filter(|v| !v.is_null())
@@ -1156,7 +1144,11 @@ impl Controller<'_, '_, '_> {
         let message = match duplicate {
             Some(duplicate) => {
                 if table == "pages" {
-                    crate::template::set_update_signal(self.shell, "updatePageTree")?;
+                    crate::data_handler::set_update_signal(
+                        self.shell,
+                        "updatePageTree",
+                        Value::from(""),
+                    )?;
                 }
                 self.editconf
                     .set_at(&[&table, &to_string(&duplicate)], "edit");
@@ -1177,39 +1169,11 @@ impl Controller<'_, '_, '_> {
                 }
             }
         };
-        crate::template::enqueue_session_flash_message(
+        crate::data_handler::enqueue_in_session(
             self.shell,
-            crate::template::FLASH_MESSAGE_QUEUE,
-            &message,
+            crate::data_handler::FLASH_MESSAGES,
+            message,
         )
-    }
-
-    /// `DataHandler::printLogErrorMessages()`: the records with errors of this request. The
-    /// messages themselves are not ported.
-    fn log_error_messages(&self) -> Result<Vec<String>, Error> {
-        let user_id = self.user(|user| user.user_id()).unwrap_or(0);
-        let rows = self
-            .shell
-            .scope
-            .instance
-            .connection
-            .fetch_all(
-                "SELECT * FROM \"sys_log\" WHERE (\"type\" = :type) AND (\"userid\" = :userid) AND (\"tstamp\" = :tstamp) AND (\"error\" <> :error)",
-                &[
-                    (":type".into(), typo3_database::Value::Int(1)),
-                    (":userid".into(), typo3_database::Value::Int(user_id)),
-                    (
-                        ":tstamp".into(),
-                        typo3_database::Value::Int(self.shell.scope.globals.exec_time),
-                    ),
-                    (":error".into(), typo3_database::Value::Int(0)),
-                ],
-            )
-            .map_err(typo3_backend_utility::database_error)?;
-        if !rows.is_empty() {
-            return Err(Error::unsupported("the error messages of the DataHandler"));
-        }
-        Ok(Vec::new())
     }
 
     /// `LabelCapability::getLabelFieldNamesOfAllRecordTypes()` with the type field.
