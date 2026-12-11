@@ -273,6 +273,9 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $movePage('uid=7&table=pages&expandPage=1&contentOnly=1&makeCopy=1'),
             $movePage('uid=7&table=pages&expandPage=7&contentOnly=1'),
             $process(['cmd' => ['pages' => [7 => ['move' => '-9']]]]),
+            // rich text goes through the RTE transformation
+            $process(['data' => ['tt_content' => [1 => ['bodytext' => "<p>Changed <b>bold</b> &amp; <a href=\"t3://page?uid=4\">linked</a></p>\n<script>alert(1)</script><p onclick=\"x()\">Second</p>"]]]]),
+            $commit(['data' => ['tt_content' => ['NEW9e8d7c' => ['pid' => '1', 'CType' => 'text', 'header' => 'Rich', 'bodytext' => '<h2>Title</h2><ul><li>One</li></ul><p><span style="color:red">Red</span></p>']]]], $returnUrl('/web/layout', 'id=1')),
             // the page browser of the move wizards
             $ajax('/browser/page/tree/fetchConfiguration'),
             $ajax('/page/tree/fetchData', 'readOnly=1'),

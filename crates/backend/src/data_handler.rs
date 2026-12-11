@@ -1,15 +1,20 @@
 //! The bridge from a backend request to `typo3-datahandler`: the DataHandler's environment
 //! with the services of the request (page TSconfig, labels of the user's language, `EXT:` files,
-//! the content element restrictions of backend layouts), `printLogErrorMessages()` into the flash
+//! the content element restrictions of backend layouts, the rich text transformation of
+//! `typo3-html`), `printLogErrorMessages()` into the flash
 //! message queue of the session, the session part of `FlashMessageQueue` and
 //! `BackendUtility::setUpdateSignal()`.
 
+use std::cell::RefCell;
 use typo3_datahandler::records::Db;
+
 use typo3_datahandler::{
     ContentElementRestrictions, DataHandler, Environment, FileResolver, LabelProvider,
-    NoItemsProcessors, NoRichtextProcessor, PageTsConfigProvider, Site, SiteLanguage,
+    NoItemsProcessors, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
+    SiteLanguage,
 };
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
+use typo3_html::rte_html_parser::{RteEnvironment, RteHtmlParser};
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
@@ -72,6 +77,197 @@ impl ContentElementRestrictions for Services<'_, '_> {
         let layout = backend_layout_for_page(self.shell, &self.layouts, page_id)
             .map_err(to_data_handler_error)?;
         Ok(Some(col_pos_configuration(&layout, col_pos)))
+    }
+}
+
+/// `RteRichtextProcessor` of typo3-html with the services of the request: its provider traits
+/// take services that outlive the request, these borrow it.
+struct Richtext<'s, 'a> {
+    shell: &'s Shell<'s, 'a>,
+    parser: RefCell<RteHtmlParser>,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['RTE']['Presets']`: name and YAML file.
+    presets: Vec<(String, String)>,
+}
+
+impl<'s, 'a> Richtext<'s, 'a> {
+    fn new(shell: &'s Shell<'s, 'a>) -> Self {
+        let scope = shell.scope;
+        let system = |name: &str| scope.sys(&[name]).cloned();
+        let pairs = |value: Option<Value>| -> Option<Vec<(String, String)>> {
+            match value {
+                Some(Value::Array(entries)) => Some(
+                    entries
+                        .iter()
+                        .map(|(key, value)| (crate::php::key_string(key), to_string(value)))
+                        .collect(),
+                ),
+                _ => None,
+            }
+        };
+        let lock_root_paths = match path(&scope.instance.backend, &["lockRootPath"]) {
+            Some(Value::Array(paths)) => paths
+                .values()
+                .map(|path| to_string(path).into_bytes())
+                .collect(),
+            Some(path) if !to_string(path).is_empty() => vec![to_string(path).into_bytes()],
+            _ => Vec::new(),
+        };
+        let context = typo3_html::RequestContext {
+            request_host: Some(
+                shell
+                    .request
+                    .normalized_params
+                    .request_host
+                    .clone()
+                    .into_bytes(),
+            ),
+            project_path: scope.instance.environment.project_path.clone().into_bytes(),
+            lock_root_paths,
+        };
+        let mut sanitizers = typo3_html::SanitizerBuilderFactory::with_default_presets(context);
+        if let Some(presets) = pairs(system("htmlSanitizer")) {
+            sanitizers.presets = presets;
+        }
+        let mut link_service = typo3_html::link_service::LinkService::new(std::rc::Rc::new(
+            typo3_html::link_service::NoResources,
+        ));
+        if let Some(handlers) = pairs(system("linkHandler")) {
+            link_service.handlers = handlers;
+        }
+        link_service.default_scheme = scope.sys_string(&["defaultScheme"]);
+        let presets = if scope.instance.packages.is_active("rte_ckeditor") {
+            ["default", "minimal", "full"]
+                .iter()
+                .map(|name| {
+                    let file = format!(
+                        "EXT:rte_ckeditor/Configuration/RTE/{}{}.yaml",
+                        name[..1].to_uppercase(),
+                        &name[1..]
+                    );
+                    (name.to_string(), file)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Self {
+            shell,
+            parser: RefCell::new(RteHtmlParser::new(RteEnvironment {
+                html_sanitize_rte: scope.feature("security.backend.htmlSanitizeRte"),
+                sanitizers,
+                link_service,
+                broken_link_analysis: None,
+            })),
+            presets,
+        }
+    }
+
+    /// `RteRichtextProcessor::transform()`.
+    fn transform(
+        &self,
+        context: &RichtextContext<'_>,
+        value: &str,
+    ) -> Result<String, typo3_html::Error> {
+        let utility = self.shell.utility();
+        let page_ts_config =
+            typo3_backend_utility::tsconfig::pages_ts_config(&utility, context.real_pid).map_err(
+                |error| match to_data_handler_error(error) {
+                    typo3_datahandler::Error::Exception {
+                        class,
+                        code,
+                        message,
+                    } => typo3_html::Error::Exception {
+                        class,
+                        code,
+                        message,
+                    },
+                    other => typo3_html::Error::Unsupported(other.to_string()),
+                },
+            )?;
+        let rte = match page_ts_config.get(&Key::from("RTE.")) {
+            Some(Value::Array(rte)) => rte.clone(),
+            _ => Array::new(),
+        };
+        let configuration = typo3_html::richtext::get_configuration(
+            context.table,
+            context.field,
+            context.record_type,
+            context.config,
+            &rte,
+            self,
+        )?;
+        let proc = match configuration.get(&Key::from("proc.")) {
+            Some(Value::Array(proc)) => proc.clone(),
+            _ => Array::new(),
+        };
+        let transformed = self
+            .parser
+            .borrow_mut()
+            .transform_text_for_persistence(value.as_bytes(), &proc)?;
+        String::from_utf8(transformed).map_err(|_| {
+            typo3_html::Error::Unsupported(
+                "rich text that is not valid UTF-8 after the transformation".into(),
+            )
+        })
+    }
+}
+
+impl typo3_html::richtext::PresetLoader for Richtext<'_, '_> {
+    fn load(&self, name: &[u8]) -> Result<Option<Array>, typo3_html::Error> {
+        let Some((_, file)) = self
+            .presets
+            .iter()
+            .find(|(preset, _)| preset.as_bytes() == name)
+        else {
+            return Ok(None);
+        };
+        let instance = self.shell.scope.instance;
+        let environment = &instance.environment;
+        let config_path = if environment.project_path == environment.public_path {
+            format!("{}/typo3conf", environment.public_path)
+        } else {
+            format!("{}/config", environment.project_path)
+        };
+        let context = typo3_site::Context {
+            environment: environment.clone(),
+            packages: instance.packages.clone(),
+            sites_path: format!("{config_path}/sites"),
+            env: instance.env.clone(),
+        };
+        let loader = typo3_site::yaml_loader::YamlFileLoader { context: &context };
+        loader
+            .load(
+                file,
+                typo3_site::yaml_loader::PROCESS_PLACEHOLDERS
+                    | typo3_site::yaml_loader::PROCESS_IMPORTS,
+            )
+            .map(|array| Some(crate::routing::site_to_php(&array)))
+            .map_err(|error| typo3_html::Error::Exception {
+                class: error.class.to_string(),
+                code: error.code,
+                message: error.message,
+            })
+    }
+}
+
+impl RichtextProcessor for Richtext<'_, '_> {
+    fn transform_for_persistence(
+        &self,
+        context: &RichtextContext<'_>,
+        value: &str,
+    ) -> Option<Result<String, typo3_datahandler::Error>> {
+        Some(self.transform(context, value).map_err(|error| match error {
+            typo3_html::Error::Exception {
+                class,
+                code,
+                message,
+            } => typo3_datahandler::Error::Exception {
+                class,
+                code,
+                message,
+            },
+            typo3_html::Error::Unsupported(what) => typo3_datahandler::Error::Unsupported(what),
+        }))
     }
 }
 
@@ -156,6 +352,7 @@ pub(crate) fn with_data_handler<R>(
         shell,
         layouts: BackendLayoutCache::default(),
     };
+    let richtext = Richtext::new(shell);
     let configuration = |mode: &str| -> Value {
         let source = if mode == "BE" {
             &scope.instance.backend
@@ -187,7 +384,7 @@ pub(crate) fn with_data_handler<R>(
         files: &services,
         items_processor: &NoItemsProcessors,
         content_restrictions: &services,
-        richtext: &NoRichtextProcessor,
+        richtext: &richtext,
         password_hashing,
         system_maintainers,
         sites: sites(shell),
