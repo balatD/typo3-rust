@@ -575,11 +575,84 @@ pub fn is_record_locked(ctx: &Context<'_>, table: &str, uid: i64) -> Result<Opti
             ],
         )
         .map_err(database_error)?;
-    if rows.is_empty() {
-        return Ok(None);
+    let core = "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.";
+    let mut locked: indexmap::IndexMap<String, String> = indexmap::IndexMap::new();
+    for row in rows {
+        let column = |name: &str| {
+            row.get(name)
+                .cloned()
+                .unwrap_or(typo3_database::Value::Null)
+        };
+        let (user_type, user_name) = if column("userid").as_int() != 0 {
+            let user_name = match get_record(
+                ctx,
+                "be_users",
+                &Value::Int(column("userid").as_int()),
+                "*",
+                "",
+                true,
+            )? {
+                Some(user) if get(&user, "realName").is_some_and(Value::to_bool) => format!(
+                    "{} [{}]",
+                    get_string(&user, "realName"),
+                    get_string(&user, "username")
+                ),
+                Some(user) => get_string(&user, "username"),
+                None => String::new(),
+            };
+            ("beUser", user_name)
+        } else if column("feuserid").as_int() != 0 {
+            let Some(user) = get_record(
+                ctx,
+                "fe_users",
+                &Value::Int(column("feuserid").as_int()),
+                "*",
+                "",
+                true,
+            )?
+            else {
+                return Err(Error::unsupported(
+                    "a record lock of a deleted frontend user",
+                ));
+            };
+            (
+                "feUser",
+                get_record_title(ctx, "fe_users", &user, false, false)?,
+            )
+        } else {
+            ("user", column("username").as_string())
+        };
+        let user_type = ctx.sl(&format!("{core}{user_type}"))?;
+        let user_name = if user_name.is_empty() || user_name == "0" {
+            ctx.sl(&format!("{core}unknownUser"))?
+        } else {
+            user_name
+        };
+        let age = crate::date::calc_age(
+            ctx,
+            ctx.auth.exec_time - column("tstamp").as_int(),
+            &ctx.sl(&format!("{core}minutesHoursDaysYears"))?,
+        );
+        let record_table = column("record_table").as_string();
+        locked.insert(
+            format!("{record_table}:{}", column("record_uid").as_string()),
+            sprintf(
+                &ctx.sl(&format!("{core}lockedRecordUser"))?,
+                &[&user_type, &user_name, &age],
+            ),
+        );
+        let record_pid = column("record_pid").as_int();
+        if record_pid != 0 && !locked.contains_key(&format!("{record_table}:{record_pid}")) {
+            locked.insert(
+                format!("pages:{record_pid}"),
+                sprintf(
+                    &ctx.sl(&format!("{core}lockedRecordUser_content"))?,
+                    &[&user_type, &user_name, &age],
+                ),
+            );
+        }
     }
-    let _ = (table, uid);
-    Err(Error::unsupported("locked records"))
+    Ok(locked.swap_remove(&format!("{table}:{uid}")))
 }
 
 /// `BackendUtility::referenceCount($table, $ref)`: the number of references to a record.

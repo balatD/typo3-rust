@@ -897,7 +897,7 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
         let stop = field(page, "php_tree_stop").is_some_and(Value::to_bool) && depth > 0;
         let mut name_source = "title";
         let mut visible = text(page, "title");
-        let tooltip = title_attrib_for_pages(self.shell, page, self.use_nav_title)?;
+        let mut tooltip = title_attrib_for_pages(self.shell, page, self.use_nav_title)?;
         let icon = if page_id != 0 {
             scope.backend.icon_factory.get_icon_for_record(
                 "pages",
@@ -930,8 +930,14 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
                 "options.pageTree.showDomainNameWithTitle",
             ));
         }
-        if record_locked(scope, page_id)? {
-            return Err(Error::unsupported("locked records in the page tree"));
+        let lock_info = typo3_backend_utility::record::is_record_locked(
+            &self.shell.utility(),
+            "pages",
+            page_id,
+        )?;
+        if let Some(message) = &lock_info {
+            tooltip.push_str(" - ");
+            tooltip.push_str(message);
         }
         let prefix = if self.add_id_as_prefix {
             format!("[{page_id}] ")
@@ -1008,6 +1014,7 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
             } else {
                 page_id
             },
+            locked: lock_info.is_some(),
             stop_page_tree: stop,
             mount_point: entry_point,
             page: page.clone(),
@@ -1109,6 +1116,7 @@ struct Item {
     doktype: i64,
     name_source_field: &'static str,
     workspace_id: i64,
+    locked: bool,
     stop_page_tree: bool,
     mount_point: i64,
     page: Array,
@@ -1159,7 +1167,7 @@ impl Item {
                 ("doktype", Value::Int(self.doktype)),
                 ("nameSourceField", Value::from(self.name_source_field)),
                 ("workspaceId", Value::Int(self.workspace_id)),
-                ("locked", Value::Bool(false)),
+                ("locked", Value::Bool(self.locked)),
                 ("stopPageTree", Value::Bool(self.stop_page_tree)),
                 ("mountPoint", Value::Int(self.mount_point)),
             ]
@@ -1167,29 +1175,6 @@ impl Item {
             .collect(),
         )
     }
-}
-
-/// `BackendUtility::isRecordLocked('pages', $uid)`: whether another user edits the page.
-fn record_locked(scope: &Scope<'_>, uid: i64) -> Result<bool, Error> {
-    let user = scope
-        .user
-        .borrow()
-        .as_ref()
-        .and_then(typo3_authentication::BackendUser::user_id)
-        .unwrap_or(0);
-    let rows = scope
-        .instance
-        .connection
-        .fetch_all(
-            "SELECT \"uid\" FROM \"sys_lockedrecords\" WHERE \"userid\" <> :user AND \"tstamp\" > :time AND \"record_table\" = 'pages' AND \"record_uid\" = :uid",
-            &[
-                (":user".into(), DbValue::Int(user)),
-                (":time".into(), DbValue::Int(scope.globals.exec_time - 7200)),
-                (":uid".into(), DbValue::Int(uid)),
-            ],
-        )
-        .map_err(typo3_authentication::database::database_error)?;
-    Ok(!rows.is_empty())
 }
 
 /// `getMountPointPath()`.

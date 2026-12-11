@@ -1716,12 +1716,27 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                     false,
                     true,
                 )?;
-                if typo3_backend_utility::record::is_record_locked(&self.utility, table, uid)?
-                    .is_some()
+                let mut warning = String::new();
+                if let Some(message) =
+                    typo3_backend_utility::record::is_record_locked(&self.utility, table, uid)?
                 {
-                    return Err(Error::unsupported("locked records in the record list"));
+                    let message = htmlspecialchars(&message);
+                    let icon = self
+                        .icons
+                        .get_icon(
+                            "status-user-backend",
+                            IconSize::Small,
+                            Some("overlay-edit"),
+                            None,
+                        )
+                        .map_err(fluid_error)?
+                        .render(None)
+                        .map_err(fluid_error)?;
+                    warning = format!(
+                        "<span tabindex=\"0\" title=\"{message}\" aria-label=\"{message}\">{icon}</span>"
+                    );
                 }
-                let linked = self.link_wrap_items(table, uid, &title, record)?;
+                let linked = warning + &self.link_wrap_items(table, uid, &title, record)?;
                 data.insert(column.clone(), linked.clone());
                 data.insert("__label".into(), linked);
             } else if column == "pid" {

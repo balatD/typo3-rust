@@ -144,6 +144,12 @@ final class FormEngineOracleTest extends FunctionalTestCase
                 'closeDoc' => '0',
             ]],
         ];
+        $module = static fn(string $path, string $query): array => [
+            'GET',
+            $https . '/typo3/module' . $path . '?token={token:/typo3/module' . $path . '}&' . $query,
+            ['headers' => ['Referer' => $https . '/typo3/main']],
+        ];
+        $ajax = static fn(string $path): array => ['GET', $https . '/typo3/ajax' . $path . '?token={token:/typo3/ajax' . $path . '}'];
         $newHeader = 'edit%5Btt_content%5D%5B1%5D=new&defVals%5Btt_content%5D%5BcolPos%5D=0&defVals%5Btt_content%5D%5BCType%5D=header&defVals%5Btt_content%5D%5Bsys_language_uid%5D=0';
 
         yield 'admin' => [array_merge($start('admin'), [
@@ -208,6 +214,21 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $edit('edit%5Btt_content%5D%5B1%5D=edit'),
             $submit(['data' => ['tt_content' => ['1' => ['bodytext' => "<p>Edited\n<i>by</i> the editor</p>"]]], '_saveandclosedok' => '1', 'doSave' => '1']),
         ])];
+        // Records other users edit: by a backend user, by a user known only by name, and an expired lock
+        $now = time();
+        yield 'locked' => [array_merge($start('editor'), [
+            $module('/web/layout', 'id=1'),
+            $module('/content/records', 'id=1'),
+            $ajax('/page/tree/fetchData'),
+            $edit('edit%5Btt_content%5D%5B3%5D=edit'),
+            $contextual('edit%5Btt_content%5D%5B3%5D=edit'),
+            $edit('edit%5Bpages%5D%5B2%5D=edit'),
+            $edit('edit%5Btt_content%5D%5B4%5D=edit'),
+        ]), [], [
+            ['userid' => 1, 'feuserid' => 0, 'username' => 'admin', 'tstamp' => $now - 300, 'record_table' => 'tt_content', 'record_uid' => 3, 'record_pid' => 1],
+            ['userid' => 0, 'feuserid' => 0, 'username' => 'someone', 'tstamp' => $now - 4000, 'record_table' => 'pages', 'record_uid' => 2, 'record_pid' => 0],
+            ['userid' => 1, 'feuserid' => 0, 'username' => 'admin', 'tstamp' => $now - 7300, 'record_table' => 'tt_content', 'record_uid' => 4, 'record_pid' => 1],
+        ]];
     }
 
     protected function setUp(): void
@@ -250,7 +271,7 @@ final class FormEngineOracleTest extends FunctionalTestCase
 
     #[DataProvider('scenarios')]
     #[Test]
-    public function record(array $steps, array $tsConfig = []): void
+    public function record(array $steps, array $tsConfig = [], array $lockedRecords = []): void
     {
         self::$languageDomainCacheBust = $this->get(PackageDependentCacheIdentifier::class)
             ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString();
@@ -260,6 +281,9 @@ final class FormEngineOracleTest extends FunctionalTestCase
         $connection->update('be_users', ['password' => $hash], ['deleted' => 0]);
         foreach ($tsConfig as $username => $typoScript) {
             $connection->update('be_users', ['TSconfig' => $typoScript], ['username' => $username]);
+        }
+        foreach ($lockedRecords as $lockedRecord) {
+            $this->get(ConnectionPool::class)->getConnectionForTable('sys_lockedrecords')->insert('sys_lockedrecords', $lockedRecord);
         }
 
         $database = $this->databaseContents();

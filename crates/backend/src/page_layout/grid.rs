@@ -373,14 +373,29 @@ impl Item {
                 None,
             )?;
         }
-        if typo3_backend_utility::record::is_record_locked(
+        if let Some(message) = typo3_backend_utility::record::is_record_locked(
             &utility,
             &self.table,
             self.record.uid(),
-        )?
-        .is_some()
-        {
-            return Err(Error::unsupported("locked records in the page module"));
+        )? {
+            let lock = controller
+                .shell
+                .scope
+                .backend
+                .icon_factory
+                .get_icon(
+                    "status-user-backend",
+                    IconSize::Small,
+                    Some("overlay-edit"),
+                    None,
+                )
+                .map_err(fluid_error)?
+                .render(None)
+                .map_err(fluid_error)?;
+            rendered = format!(
+                "{rendered} <a href=\"#\" title=\"{}\">{lock}</a>",
+                crate::php::htmlspecialchars(&message)
+            );
         }
         Ok(rendered)
     }
