@@ -4,7 +4,7 @@
 //! preview links of records (`PreviewUriBuilder::createForRecordPreview()`).
 
 mod list;
-mod translation;
+pub(crate) mod translation;
 
 use std::rc::Rc;
 

@@ -126,6 +126,9 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $https . '/typo3/record/content/wizard/new?token={token:/typo3/record/content/wizard/new}&' . $query,
             [],
         ];
+        // the steps of the localization wizard
+        $localization = static fn(string $path, string $query): array => $ajax('/wizard/localization/' . $path, $query);
+        $localize = static fn(array $body): array => $ajax('/wizard/localization/localize', '', 'POST', $body);
         $newRecord = static fn(string $query): array => [
             'GET',
             $https . '/typo3/record/new?token={token:/typo3/record/new}&' . $query,
@@ -217,6 +220,29 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $newRecord('id=1'),
             $newRecord('id=0'),
             $newRecord('id=6&pagesOnly=1'),
+            $localization('record', 'recordType=pages&recordUid=4'),
+            $localization('record', 'recordType=tt_content&recordUid=40'),
+            $localization('record', 'recordType=pages'),
+            $localization('record', 'recordType=tt_content&recordUid=9999'),
+            $localization('targets', 'recordType=pages&recordUid=4'),
+            $localization('sources', 'recordType=pages&recordUid=4&targetLanguage=2'),
+            $localization('sources', 'recordType=pages&recordUid=4&targetLanguage=1'),
+            $localization('sources', 'recordType=tt_content&recordUid=40&targetLanguage=2'),
+            $localization('modes', 'recordType=pages&recordUid=4&targetLanguage=1&sourceLanguage=0'),
+            $localization('modes', 'recordType=pages&recordUid=5&targetLanguage=1&sourceLanguage=0'),
+            $localization('modes', 'recordType=be_users&recordUid=1&targetLanguage=1'),
+            $localization('handlers', 'recordType=pages&recordUid=4&sourceLanguage=0&targetLanguage=1&mode=localize'),
+            $localization('handlers', 'recordType=pages&recordUid=4&sourceLanguage=0&targetLanguage=1&mode=bogus'),
+            $localization('content', 'pageUid=4&targetLanguage=1&sourceLanguage=0'),
+            $localization('content', 'pageUid=2&targetLanguage=1&sourceLanguage=0'),
+            $localize(['recordType' => 'pages', 'recordUid' => '4', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '1', 'localizationMode' => 'localize', 'localizationHandler' => 'manual', 'selectedRecordUids' => ['42']]]),
+            $localize(['recordType' => 'pages', 'recordUid' => '5', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '1', 'localizationMode' => 'copy', 'localizationHandler' => 'manual', 'selectedRecordUids' => ['50', '54']]]),
+            $localization('modes', 'recordType=pages&recordUid=5&targetLanguage=1&sourceLanguage=0'),
+            $localize(['recordType' => 'sys_category', 'recordUid' => '1', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '2', 'localizationMode' => 'localize']]),
+            $localize(['recordType' => 'sys_category', 'recordUid' => '1', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '2', 'localizationMode' => 'localize']]),
+            $localize(['recordType' => 'sys_category', 'recordUid' => '2', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '2', 'localizationMode' => 'bogus']]),
+            $localize(['recordType' => 'pages', 'recordUid' => '4']),
+            $layout('id=4&languages%5B0%5D=1'),
         ];
         $editor = [
             $toggle('tt_content', '1', 'hide'),
@@ -256,6 +282,11 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $newRecord('id=6&returnUrl=' . $returnUrl('/content/records', 'id=6')),
             $newRecord('id=9'),
             $newRecord('id=0'),
+            $localization('targets', 'recordType=pages&recordUid=4'),
+            $localization('modes', 'recordType=pages&recordUid=4&targetLanguage=1&sourceLanguage=0'),
+            $localization('record', 'recordType=tt_content&recordUid=90'),
+            $localize(['recordType' => 'pages', 'recordUid' => '4', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '2', 'localizationMode' => 'localize', 'selectedRecordUids' => ['41']]]),
+            $localize(['recordType' => 'pages', 'recordUid' => '4', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '1', 'localizationMode' => 'localize', 'selectedRecordUids' => ['42']]]),
         ];
 
         yield 'admin' => [array_merge($start('admin'), $admin)];

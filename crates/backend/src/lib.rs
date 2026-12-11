@@ -12,6 +12,7 @@ mod csp;
 mod data_handler;
 pub mod http;
 mod instance;
+mod localization;
 mod middleware;
 pub mod module;
 mod modules;

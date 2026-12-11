@@ -174,6 +174,27 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\NewRecordController::mainAction" => {
             crate::new_record::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getRecord" => {
+            crate::localization::get_record(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getTargets" => {
+            crate::localization::get_targets(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getSources" => {
+            crate::localization::get_sources(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getModes" => {
+            crate::localization::get_modes(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getHandlers" => {
+            crate::localization::get_handlers(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getContent" => {
+            crate::localization::get_content(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::localize" => {
+            crate::localization::localize(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::mainAction" => {
             crate::simple_data_handler::main_action(scope, request)
         }
