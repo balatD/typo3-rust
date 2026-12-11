@@ -195,6 +195,12 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::localize" => {
             crate::localization::localize(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\Page\\MovePageController::mainAction" => {
+            crate::move_wizard::move_page_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\ContentElement\\MoveElementController::mainAction" => {
+            crate::move_wizard::move_element_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\SimpleDataHandlerController::mainAction" => {
             crate::simple_data_handler::main_action(scope, request)
         }

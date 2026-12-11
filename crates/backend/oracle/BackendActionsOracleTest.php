@@ -129,6 +129,16 @@ final class BackendActionsOracleTest extends FunctionalTestCase
         // the steps of the localization wizard
         $localization = static fn(string $path, string $query): array => $ajax('/wizard/localization/' . $path, $query);
         $localize = static fn(array $body): array => $ajax('/wizard/localization/localize', '', 'POST', $body);
+        $moveElement = static fn(string $query): array => [
+            'GET',
+            $https . '/typo3/record/move?token={token:/typo3/record/move}&' . $query,
+            ['headers' => ['Referer' => $https . '/typo3/main']],
+        ];
+        $movePage = static fn(string $query): array => [
+            'GET',
+            $https . '/typo3/page/move?token={token:/typo3/page/move}&' . $query,
+            ['headers' => ['Referer' => $https . '/typo3/main']],
+        ];
         $newRecord = static fn(string $query): array => [
             'GET',
             $https . '/typo3/record/new?token={token:/typo3/record/new}&' . $query,
@@ -243,6 +253,16 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $localize(['recordType' => 'sys_category', 'recordUid' => '2', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '2', 'localizationMode' => 'bogus']]),
             $localize(['recordType' => 'pages', 'recordUid' => '4']),
             $layout('id=4&languages%5B0%5D=1'),
+            $records('id=6'),
+            $moveElement('uid=1&originalPid=1&expandPage=1&returnUrl=' . $returnUrl('/web/layout', 'id=1')),
+            $moveElement('uid=1&expandPage=2&contentOnly=1&makeCopy=1'),
+            $moveElement('uid=30&expandPage=3&contentOnly=1'),
+            $moveElement('uid=1&expandPage=999&contentOnly=1'),
+            $process(['cmd' => ['tt_content' => [1 => ['move' => '-21']]], 'data' => ['tt_content' => [1 => ['colPos' => '0']]]]),
+            $movePage('uid=7&table=pages&expandPage=6'),
+            $movePage('uid=7&table=pages&expandPage=1&contentOnly=1&makeCopy=1'),
+            $movePage('uid=7&table=pages&expandPage=7&contentOnly=1'),
+            $process(['cmd' => ['pages' => [7 => ['move' => '-9']]]]),
         ];
         $editor = [
             $toggle('tt_content', '1', 'hide'),
@@ -287,6 +307,9 @@ final class BackendActionsOracleTest extends FunctionalTestCase
             $localization('record', 'recordType=tt_content&recordUid=90'),
             $localize(['recordType' => 'pages', 'recordUid' => '4', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '2', 'localizationMode' => 'localize', 'selectedRecordUids' => ['41']]]),
             $localize(['recordType' => 'pages', 'recordUid' => '4', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '1', 'localizationMode' => 'localize', 'selectedRecordUids' => ['42']]]),
+            $moveElement('uid=2&expandPage=9&contentOnly=1'),
+            $movePage('uid=5&table=pages&expandPage=9&contentOnly=1'),
+            $movePage('uid=9&table=pages&expandPage=1&contentOnly=1'),
         ];
 
         yield 'admin' => [array_merge($start('admin'), $admin)];

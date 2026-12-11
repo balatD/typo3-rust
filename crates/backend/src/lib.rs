@@ -16,6 +16,7 @@ mod localization;
 mod middleware;
 pub mod module;
 mod modules;
+mod move_wizard;
 mod new_content_element;
 mod new_record;
 mod page;
