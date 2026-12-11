@@ -1447,9 +1447,192 @@ impl FormEngine<'_, '_, '_> {
         unique(&types)
     }
 
-    /// `NumberElement`.
-    pub(in super::super) fn number_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported("number fields"))
+    /// `NumberElement`; the value slider is not ported.
+    pub(in super::super) fn number_element(&self, data: &FormData) -> Result<NodeResult, Error> {
+        let table = data.table();
+        let field = data.string(&["fieldName"]);
+        let config = config_of(data);
+        let format = config
+            .get(&Key::from("format"))
+            .filter(|v| !v.is_null())
+            .map(to_string)
+            .unwrap_or_else(|| "integer".into());
+        if format != "integer" && format != "decimal" {
+            return Err(Error::exception(
+                "UnexpectedValueException",
+                1649124682,
+                format!(
+                    "Format \"{format}\" for field \"{field}\" in table \"{table}\" is not valid. Must be either empty or set to one of: \"integer\", \"decimal\"."
+                ),
+            ));
+        }
+        let value = data
+            .at(&["parameterArray", "itemFormElValue"])
+            .cloned()
+            .unwrap_or(Value::Null);
+        let width = width_of(&config, 30);
+        let id = unique_id("formengine-input-");
+        let name = item_name(data);
+        let label = self.render_label(data, &id)?;
+        let mut result = NodeResult::default();
+        let information = self.element_information(data, Array::new(), &mut result)?;
+        if config
+            .get(&Key::from("readOnly"))
+            .is_some_and(Value::to_bool)
+        {
+            result.html = [
+                label,
+                "<div class=\"formengine-field-item t3js-formengine-field-item\">".into(),
+                information,
+                "<div class=\"form-wizards-wrap\">".into(),
+                "<div class=\"form-wizards-item-element\">".into(),
+                format!("<div class=\"form-control-wrap\" style=\"max-width: {width}px\">"),
+                format!(
+                    "<input class=\"form-control\" id=\"{}\" name=\"{}\" value=\"{}\" type=\"text\" disabled>",
+                    htmlspecialchars(&id),
+                    htmlspecialchars(&name),
+                    htmlspecialchars(&to_string(&value))
+                ),
+                "</div>".into(),
+                "</div>".into(),
+                "</div>".into(),
+                "</div>".into(),
+            ]
+            .join("\n");
+            return Ok(result);
+        }
+        let mut eval_list = vec![format.clone()];
+        if config
+            .get(&Key::from("nullable"))
+            .is_some_and(Value::to_bool)
+        {
+            eval_list.push("null".into());
+        }
+        let mut params = Array::new();
+        params.insert("field", name.as_str());
+        params.insert("evalList", eval_list.join(","));
+        let mut attributes = Attributes::default();
+        attributes.set("value", "");
+        attributes.set("id", id.as_str());
+        attributes.set(
+            "data-formengine-validation-rules",
+            validation_data(&config, self.timezone_offset()),
+        );
+        attributes.set("data-formengine-input-params", json(&Value::Array(params)));
+        attributes.set("data-formengine-input-name", name.as_str());
+        if config
+            .get(&Key::from("placeholder"))
+            .is_some_and(Value::to_bool)
+        {
+            attributes.set(
+                "placeholder",
+                config_string(&config, &["placeholder"]).trim(),
+            );
+        }
+        if let Some(autocomplete) = config
+            .get(&Key::from("autocomplete"))
+            .filter(|v| !v.is_null())
+        {
+            attributes.set(
+                "autocomplete",
+                if autocomplete.to_bool() {
+                    "on".to_string()
+                } else {
+                    format!("new-{field}")
+                },
+            );
+        }
+        if matches!(config.get(&Key::from("slider")), Some(Value::Array(_))) {
+            return Err(Error::unsupported("the value slider of number fields"));
+        }
+        let control = self.element_control(data, Array::new(), &mut result)?;
+        let wizard = self.element_wizard(data, standard_wizards(), &mut result)?;
+        let float_string = |value: &Value| {
+            let float =
+                typo3_php::operators::to_float(value, &mut typo3_php::Warnings(&mut Vec::new()));
+            typo3_php::php::float_to_string(float)
+        };
+        if let Some(lower) = config.at(&["range", "lower"]).filter(|v| !v.is_null()) {
+            attributes.set("min", float_string(lower));
+        }
+        if let Some(upper) = config.at(&["range", "upper"]).filter(|v| !v.is_null()) {
+            attributes.set("max", float_string(upper));
+        }
+        if format == "decimal" {
+            attributes.set("step", "0.01");
+        }
+        let mut main = vec![
+            format!("<div class=\"form-control-wrap\" style=\"max-width: {width}px\">"),
+            "<div class=\"form-wizards-wrap\">".into(),
+            "<div class=\"form-wizards-item-element\">".into(),
+        ];
+        if let Some(Value::Array(items)) = config.at(&["valuePicker", "items"]) {
+            attributes.set("class", "form-control");
+            main.push("<typo3-backend-combobox>".into());
+            main.push(format!(
+                "<input type=\"number\" {} />",
+                attributes.implode()
+            ));
+            for item in items.values() {
+                let item = match item {
+                    Value::Array(item) => item.clone(),
+                    _ => Array::new(),
+                };
+                main.push(format!(
+                    "<typo3-backend-combobox-choice value=\"{}\">{}</typo3-backend-combobox-choice>",
+                    htmlspecialchars(&config_string(&item, &["value"])),
+                    htmlspecialchars(&self.sl(&config_string(&item, &["label"]))?)
+                ));
+            }
+            main.push("</typo3-backend-combobox>".into());
+            result.module(module("@typo3/backend/element/combobox-element.js"));
+        } else {
+            attributes.set(
+                "class",
+                "form-control form-control-clearable t3js-clearable",
+            );
+            main.push(format!(
+                "<input type=\"number\" {} />",
+                attributes.implode()
+            ));
+        }
+        main.push(format!(
+            "<input type=\"hidden\" name=\"{name}\" value=\"{}\" />",
+            htmlspecialchars(&to_string(&value))
+        ));
+        main.push("</div>".into());
+        if !control.is_empty() {
+            main.push(
+                "<div class=\"form-wizards-item-aside form-wizards-item-aside--field-control\">"
+                    .into(),
+            );
+            main.push(String::new());
+            main.push(format!("<div class=\"btn-group\">{control}</div>"));
+            main.push("</div>".into());
+        }
+        if !wizard.is_empty() {
+            main.push("<div class=\"form-wizards-item-bottom\">".into());
+            main.push(wizard);
+            main.push("</div>".into());
+        }
+        main.push("</div>".into());
+        main.push("</div>".into());
+        let full = self.null_checkbox_wrap(
+            data,
+            value.is_null(),
+            main.join("\n"),
+            |shortened| {
+                format!(
+                    "<div class=\"form-control-wrap\" style=\"max-width:{width}px\">\n<input type=\"text\" class=\"form-control\" disabled=\"disabled\" value=\"{}\" />\n</div>",
+                    htmlspecialchars(shortened)
+                )
+            },
+            true,
+        )?;
+        result.html = format!(
+            "{label}\n            <div class=\"formengine-field-item t3js-formengine-field-item\">\n                {information}{full}\n            </div>"
+        );
+        Ok(result)
     }
 
     /// `ColorElement`.

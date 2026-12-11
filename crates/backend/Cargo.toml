@@ -17,6 +17,7 @@ typo3-backend-utility = { path = "../backend-utility" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-datahandler = { path = "../datahandler" }
+typo3-html = { path = "../html" }
 typo3-fluid = { path = "../fluid" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-frontend = { path = "../frontend" }

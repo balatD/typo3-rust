@@ -34,6 +34,8 @@ pub(crate) struct FormEngine<'h, 's, 'a> {
     /// How often `CodeEditor::registerConfiguration()` ran: the addon registry is a singleton
     /// each code editor element registers the addons with again.
     pub code_editor_registrations: std::cell::Cell<usize>,
+    /// The `RteHtmlParser` of the request (a shared service upstream).
+    pub rte_parser: RefCell<Option<typo3_html::RteHtmlParser>>,
 }
 
 impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
@@ -43,6 +45,7 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
             utility: shell.utility(),
             tca: RefCell::new(HashMap::new()),
             code_editor_registrations: std::cell::Cell::new(0),
+            rte_parser: RefCell::new(None),
         }
     }
 

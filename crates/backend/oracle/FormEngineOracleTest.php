@@ -164,8 +164,9 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $edit('edit%5Bpages%5D%5B1%5D=new'),
             $submit(['data' => ['pages' => ['{new:pages}' => ['title' => 'A new page', 'pid' => '1']]], '_savedok' => '1', 'doSave' => '1']),
             $follow,
-            // rich text needs the RTE transformation, which the port does not have yet: last
             $edit('edit%5Btt_content%5D%5B1%5D=edit'),
+            $submit(['data' => ['tt_content' => ['1' => ['bodytext' => '<p>Hello <b>rich</b> text &amp; <a href="t3://page?uid=2">a link</a></p><ul><li>One</li></ul>']]], '_savedok' => '1', 'doSave' => '1']),
+            $follow,
             $edit('edit%5Btt_content%5D%5B2%5D=edit'),
         ])];
         yield 'editor' => [array_merge($start('editor'), [
@@ -180,8 +181,8 @@ final class FormEngineOracleTest extends FunctionalTestCase
             $follow,
             $edit('edit%5Btt_content%5D%5B53%5D=edit', 5),
             $edit('edit%5Bpages%5D%5B4%5D=edit', 4),
-            // rich text needs the RTE transformation, which the port does not have yet: last
             $edit('edit%5Btt_content%5D%5B1%5D=edit'),
+            $submit(['data' => ['tt_content' => ['1' => ['bodytext' => "<p>Edited\n<i>by</i> the editor</p>"]]], '_saveandclosedok' => '1', 'doSave' => '1']),
         ])];
     }
 

@@ -1108,6 +1108,7 @@ dependencies = [
  "typo3-fluid",
  "typo3-fluid-typo3",
  "typo3-frontend",
+ "typo3-html",
  "typo3-localization",
  "typo3-page",
  "typo3-page-renderer",

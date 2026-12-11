@@ -3,10 +3,12 @@
 //! data structures, the content element restrictions of backend layouts, sites, the
 //! configuration), backed by the ported helpers of the backend.
 
+use std::cell::RefCell;
 use typo3_datahandler::records::Db;
+
 use typo3_datahandler::{
     ContentElementRestrictions, Environment, FileResolver, LabelProvider, NoItemsProcessors,
-    NoRichtextProcessor, PageTsConfigProvider,
+    PageTsConfigProvider, RichtextContext, RichtextProcessor,
 };
 use typo3_php::{Array, Value};
 
@@ -18,6 +20,8 @@ use crate::shell::Shell;
 pub(crate) struct Services<'h, 's, 'a> {
     utility: typo3_backend_utility::Context<'h>,
     shell: &'h Shell<'s, 'a>,
+    /// The `RteHtmlParser` of the request (a shared service upstream).
+    rte_parser: RefCell<Option<typo3_html::RteHtmlParser>>,
 }
 
 impl<'h, 's, 'a> Services<'h, 's, 'a> {
@@ -25,6 +29,7 @@ impl<'h, 's, 'a> Services<'h, 's, 'a> {
         Self {
             utility: shell.utility(),
             shell,
+            rte_parser: RefCell::new(None),
         }
     }
 
@@ -78,7 +83,7 @@ impl<'h, 's, 'a> Services<'h, 's, 'a> {
             files: self,
             items_processor: &NoItemsProcessors,
             content_restrictions: self,
-            richtext: &NoRichtextProcessor,
+            richtext: self,
             password_hashing,
             system_maintainers,
             sites,
@@ -170,5 +175,53 @@ impl ContentElementRestrictions for Services<'_, '_, '_> {
             self.shell, page_id, col_pos,
         )
         .map_err(to_data_handler_error)
+    }
+}
+
+/// `DataHandler::checkValueForText()` of rich text: `Richtext::getConfiguration()` and
+/// `RteHtmlParser::transformTextForPersistence()` with `proc.`.
+impl RichtextProcessor for Services<'_, '_, '_> {
+    fn transform_for_persistence(
+        &self,
+        context: &RichtextContext<'_>,
+        value: &str,
+    ) -> Option<Result<String, typo3_datahandler::Error>> {
+        Some(
+            self.transform_rich_text(context, value)
+                .map_err(to_data_handler_error),
+        )
+    }
+}
+
+impl Services<'_, '_, '_> {
+    fn transform_rich_text(
+        &self,
+        context: &RichtextContext<'_>,
+        value: &str,
+    ) -> Result<String, Error> {
+        let configuration = crate::form_engine::render::rich_text::richtext_configuration(
+            self.shell,
+            context.table,
+            context.field,
+            context.real_pid,
+            context.record_type,
+            context.config,
+        )?;
+        let proc = match configuration.get(&typo3_php::Key::from("proc.")) {
+            Some(Value::Array(proc)) => proc.clone(),
+            _ => Array::new(),
+        };
+        let mut parser = self.rte_parser.borrow_mut();
+        let parser = parser.get_or_insert_with(|| {
+            typo3_html::RteHtmlParser::new(crate::form_engine::render::rich_text::rte_environment(
+                self.shell,
+            ))
+        });
+        let transformed = parser
+            .transform_text_for_persistence(value.as_bytes(), &proc)
+            .map_err(crate::form_engine::render::rich_text::html_error)?;
+        String::from_utf8(transformed).map_err(|_| {
+            Error::unsupported("rich text that is not valid UTF-8 after the transformation")
+        })
     }
 }

@@ -527,18 +527,6 @@ impl FormEngine<'_, '_, '_> {
         Ok(())
     }
 
-    /// `RteHtmlParser::transformTextForRichTextEditor()`: the RTE transformation is ported in its
-    /// own crate, which this port does not use yet.
-    pub(crate) fn transform_text_for_rich_text_editor(
-        &self,
-        _value: &str,
-        _proc: &Array,
-    ) -> Result<String, Error> {
-        Err(Error::unsupported(
-            "the RTE transformation of rich text fields (RteHtmlParser::transformTextForRichTextEditor())",
-        ))
-    }
-
     /// `TcaJson`.
     pub(super) fn tca_json(&self, r: &mut FormData) -> Result<(), Error> {
         if r.command() != "new" {

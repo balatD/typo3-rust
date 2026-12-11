@@ -2,6 +2,7 @@
 //! controls, wizards and information of the elements (`AbstractNode`, `AbstractContainer`,
 //! `AbstractFormElement`, `NodeExpansion`).
 
+mod ckeditor;
 mod containers;
 pub(crate) mod datetime;
 mod elements;

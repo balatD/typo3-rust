@@ -454,14 +454,7 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
                     bodies.push(String::new());
                     continue;
                 }
-                let url = template["url"].as_str().unwrap();
-                let known = matches!(&error, typo3_backend::Error::Unsupported(what) if what.contains("RteHtmlParser"))
-                    && NEEDS_RTE_TRANSFORMATION
-                        .iter()
-                        .any(|(scenario, part)| *scenario == name && url.contains(part));
-                if !known {
-                    failures.push(format!("{name} #{index} {}: {error}", incoming.url));
-                }
+                failures.push(format!("{name} #{index} {}: {error}", incoming.url));
                 bodies.push(String::new());
                 continue;
             }
@@ -561,14 +554,6 @@ fn first_difference(expected: &str, actual: &str) -> String {
         actual.lines().count()
     )
 }
-
-/// The edit forms of rich text fields need the RTE transformation (`RteHtmlParser`), which is
-/// not ported yet: until then they fail with 501 instead of rendering something different.
-const NEEDS_RTE_TRANSFORMATION: &[(&str, &str)] = &[
-    ("admin", "edit%5Btt_content%5D%5B1%5D=edit"),
-    ("admin", "edit%5Btt_content%5D%5B2%5D=edit"),
-    ("editor", "edit%5Btt_content%5D%5B1%5D=edit"),
-];
 
 #[test]
 fn replays_recorded_requests() {
