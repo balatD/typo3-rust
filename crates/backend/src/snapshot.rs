@@ -151,6 +151,8 @@ pub fn configurations(
         extconf: object_array(&conf["EXTCONF"]),
         lang: object_array(&conf["LANG"]),
         rte: object_array(&conf["RTE"]),
+        code_editor: object_array(&environment["codeEditor"]),
+        max_upload_file_size: environment["maxUploadFileSize"].as_i64().unwrap_or(0),
         labels_path: string(&environment["labelsPath"]),
         module_routes,
         javascript_modules,

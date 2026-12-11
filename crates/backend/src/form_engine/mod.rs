@@ -31,6 +31,9 @@ pub(crate) struct FormEngine<'h, 's, 'a> {
     pub shell: &'h Shell<'s, 'a>,
     pub utility: typo3_backend_utility::Context<'h>,
     tca: RefCell<HashMap<String, Option<Array>>>,
+    /// How often `CodeEditor::registerConfiguration()` ran: the addon registry is a singleton
+    /// each code editor element registers the addons with again.
+    pub code_editor_registrations: std::cell::Cell<usize>,
 }
 
 impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
@@ -39,6 +42,7 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
             shell,
             utility: shell.utility(),
             tca: RefCell::new(HashMap::new()),
+            code_editor_registrations: std::cell::Cell::new(0),
         }
     }
 
@@ -82,6 +86,39 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
     /// `$GLOBALS['LANG']->sL()`.
     pub fn sl(&self, label: &str) -> Result<String, Error> {
         self.shell.sl(label)
+    }
+
+    /// `IconFactory::getIcon($identifier, $size)`.
+    pub fn icon(
+        &self,
+        identifier: &str,
+        size: typo3_fluid_typo3::icon::IconSize,
+    ) -> Result<Rc<typo3_fluid_typo3::icon::Icon>, Error> {
+        self.shell
+            .scope
+            .backend
+            .icon_factory
+            .get_icon(identifier, size, None, None)
+            .map_err(crate::view::fluid_error)
+    }
+
+    /// `IconFactory::getIcon($identifier, IconSize::SMALL)->render()`.
+    pub fn icon_html(&self, identifier: &str) -> Result<String, Error> {
+        self.icon(identifier, typo3_fluid_typo3::icon::IconSize::Small)?
+            .render(None)
+            .map_err(crate::view::fluid_error)
+    }
+
+    /// `UriBuilder::buildUriFromRoute()`.
+    pub fn uri(&self, route: &str, parameters: &Array) -> Result<String, Error> {
+        self.shell.uri(route, parameters)
+    }
+
+    /// The UTC offset of the server time zone in seconds.
+    pub fn timezone_offset(&self) -> i64 {
+        render::datetime::server_zone(&self.timezone())
+            .map(|zone| i64::from(zone.offset()))
+            .unwrap_or(0)
     }
 
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS'][...]`.

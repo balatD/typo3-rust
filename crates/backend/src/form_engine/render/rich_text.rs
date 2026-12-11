@@ -10,6 +10,31 @@ use crate::form_engine::{FormEngine, array_of, key_string};
 use crate::php::to_string;
 
 impl FormEngine<'_, '_, '_> {
+    /// `RichTextNodeResolver::resolve()`: whether a text field renders as rich text element.
+    pub(crate) fn rich_text_resolved(
+        &self,
+        data: &crate::form_engine::FormData,
+    ) -> Result<bool, Error> {
+        let config = data.array(&["parameterArray", "fieldConf", "config"]);
+        Ok(matches!(
+            config.get(&Key::from("enableRichtext")),
+            Some(Value::Bool(true))
+        ) && matches!(
+            config.get(&Key::from("richtextConfiguration")),
+            Some(Value::Array(_))
+        ) && !config
+            .at(&["richtextConfiguration", "disabled"])
+            .is_some_and(Value::to_bool))
+    }
+
+    /// `RichTextElement` of `rte_ckeditor`.
+    pub(crate) fn render_rich_text(
+        &self,
+        _data: &crate::form_engine::FormData,
+    ) -> Result<super::NodeResult, Error> {
+        Err(Error::unsupported("the rich text element of rte_ckeditor"))
+    }
+
     /// `Richtext::getConfiguration($table, $field, $pid, $recordType, $tcaFieldConf)`.
     pub(crate) fn richtext_configuration(
         &self,

@@ -28,6 +28,11 @@ pub struct BackendConfiguration {
     pub lang: Array,
     /// `$GLOBALS['TYPO3_CONF_VARS']['RTE']` (the presets of the rich text editor).
     pub rte: Array,
+    /// The modes and addons of the code editor (`Configuration/Backend/T3editor/*.php` of the
+    /// packages), with their JavaScript modules as instruction states.
+    pub code_editor: Array,
+    /// `GeneralUtility::getMaxUploadFileSize()` in KB as PHP computes it; 0 when unknown.
+    pub max_upload_file_size: i64,
     /// `Environment::getLabelsPath()`.
     pub labels_path: String,
     /// The routes the module registry adds; module registration is not ported yet.
