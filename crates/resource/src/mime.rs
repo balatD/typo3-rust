@@ -166,6 +166,8 @@ pub fn magic_mime_type(data: &[u8]) -> Result<String, Error> {
         "image/vnd.adobe.photoshop"
     } else if starts(&[0, 0, 1, 0]) && data.len() > 6 {
         "image/vnd.microsoft.icon"
+    } else if starts(b"id=ImageMagick") {
+        "image/x-miff"
     } else if starts(&[0x1F, 0x8B]) {
         "application/gzip"
     } else if starts(b"ID3") || (data.len() > 1 && data[0] == 0xFF && data[1] & 0xE0 == 0xE0) {

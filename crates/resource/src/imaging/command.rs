@@ -435,6 +435,7 @@ fn mime_extensions_of(
         "image/gif" => &["gif"],
         "image/webp" => &["webp"],
         "image/bmp" | "image/x-ms-bmp" => &["bmp"],
+        "image/x-miff" => &["miff", "mif"],
         "image/tiff" => &["tif", "tiff"],
         "image/svg+xml" => &[],
         "application/x-empty" | "application/octet-stream" | "text/plain" | "inode/x-empty" => &[],
