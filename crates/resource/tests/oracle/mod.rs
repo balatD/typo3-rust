@@ -135,6 +135,8 @@ pub struct Instance {
     pub configuration: Configuration,
     pub start: i64,
     pub recorded_configuration: Json,
+    /// The TCA of the recording, for tests that change it.
+    pub tca_tables: Json,
 }
 
 /// The configuration of the recording.
@@ -292,10 +294,12 @@ impl Instance {
             }
             insert_rows(&connection, table, rows.as_array().map(Vec::as_slice).unwrap_or_default(), start);
         }
+        // The recorded counters, also where imports reset them (`resetTableSequences()`)
+        let _ = connection.execute_batch("DELETE FROM sqlite_sequence");
         if let Some(rows) = before["database"]["sqlite_sequence"].as_array() {
-            connection.execute_batch("DELETE FROM sqlite_sequence").expect("sequence");
             insert_rows(&connection, "sqlite_sequence", rows, start);
         }
+        let tca_tables = environment["tca"].clone();
         let tca = Tca::new(environment["tca"].as_object().cloned().unwrap_or_default());
         let environment = Environment {
             project_path: "/instance".into(),
@@ -310,6 +314,7 @@ impl Instance {
             configuration: configuration(recorded_configuration),
             start,
             recorded_configuration: recorded_configuration.clone(),
+            tca_tables,
         }
     }
 
@@ -621,6 +626,7 @@ impl Instance {
             configuration: Configuration::default(),
             start: now(),
             recorded_configuration: Json::Null,
+            tca_tables: Json::Null,
         }
     }
 }

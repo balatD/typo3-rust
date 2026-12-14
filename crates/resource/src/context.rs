@@ -118,6 +118,8 @@ pub struct Fal<'a> {
     pub flash_messages: RefCell<Vec<crate::events::FlashMessage>>,
     /// `Environment::getVarPath()`.
     pub var_path: String,
+    /// The `groupIds` of the `frontend.user` aspect (`FrontendRestrictionContainer`).
+    pub frontend_user_groups: Vec<i64>,
     pub(crate) state: RefCell<State>,
 }
 
@@ -165,6 +167,7 @@ impl<'a> Fal<'a> {
             } else {
                 format!("{}/var", environment.project_path)
             },
+            frontend_user_groups: vec![0, -1],
             state: RefCell::new(State::default()),
         }
     }

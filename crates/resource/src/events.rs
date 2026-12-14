@@ -136,6 +136,13 @@ pub struct FlashMessage {
 
 /// `AfterFolderRenamedEvent`: `SynchronizeFolderRelations` (file collections and file mounts).
 pub fn after_folder_renamed(fal: &Fal, folder: &Folder, source: &Folder) -> Result<(), Error> {
+    synchronize_file_collections_after_rename(fal, folder, source)?;
+    synchronize_filemounts_after_rename(fal, folder, source)?;
+    auto_tagging(fal)
+}
+
+/// `SynchronizeFolderRelations::synchronizeFileCollectionsAfterRename()`.
+pub fn synchronize_file_collections_after_rename(fal: &Fal, folder: &Folder, source: &Folder) -> Result<(), Error> {
     synchronize(
         fal,
         "sys_file_collection",
@@ -143,7 +150,11 @@ pub fn after_folder_renamed(fal: &Fal, folder: &Folder, source: &Folder) -> Resu
         &source.combined_identifier(),
         &folder.combined_identifier(),
         true,
-    )?;
+    )
+}
+
+/// `SynchronizeFolderRelations::synchronizeFilemountsAfterRename()`.
+pub fn synchronize_filemounts_after_rename(fal: &Fal, folder: &Folder, source: &Folder) -> Result<(), Error> {
     let storage = source.storage().uid();
     synchronize(
         fal,
@@ -152,8 +163,7 @@ pub fn after_folder_renamed(fal: &Fal, folder: &Folder, source: &Folder) -> Resu
         &format!("{storage}:{}", source.identifier()),
         folder.identifier(),
         false,
-    )?;
-    auto_tagging(fal)
+    )
 }
 
 fn synchronize(fal: &Fal, table: &str, field: &str, source: &str, target: &str, collections: bool) -> Result<(), Error> {

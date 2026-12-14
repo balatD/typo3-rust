@@ -97,7 +97,7 @@ fn compatibility(fal: &Fal) -> Vec<(String, Vec<(String, String)>)> {
 }
 
 /// `MimeTypeCompatibilityTypeGuesser::guessMimeType()`.
-fn guess_compatible(fal: &Fal, mime_type: Option<String>, file_name: &str) -> Option<String> {
+pub fn guess_compatible(fal: &Fal, mime_type: Option<String>, file_name: &str) -> Option<String> {
     let mime = mime_type.clone()?;
     let list = compatibility(fal);
     let Some((_, map)) = list.iter().find(|(from, _)| *from == mime) else {

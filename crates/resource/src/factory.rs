@@ -168,7 +168,26 @@ fn file_reference_data(fal: &Fal, uid: i64, raw: bool) -> Result<Option<Array>, 
         return Err(Error::unsupported("file references in workspaces (BackendUtility::getRecordWSOL())"));
     }
     if !raw && fal.is_frontend_request() {
-        return Err(Error::unsupported("file references in frontend requests (PageRepository::checkRecord())"));
+        // `PageRepository::checkRecord()`: the record with the frontend restrictions, `versionOL()`
+        // has nothing to overlay in the live workspace
+        let workspace = fal.aspects.borrow().workspace;
+        if workspace != 0 {
+            return Err(Error::unsupported("file references in frontend workspace previews (PageRepository::versionOL())"));
+        }
+        if uid <= 0 {
+            return Ok(None);
+        }
+        let restrictions = typo3_database::Restrictions::frontend_container(
+            fal.access_time(),
+            workspace,
+            fal.frontend_user_groups.clone(),
+            typo3_database::Visibility::default(),
+        );
+        let mut query = typo3_database::QueryBuilder::new(fal.connection, fal.tca, restrictions);
+        let parameter = query.create_named_parameter(uid);
+        let condition = query.expr().eq("uid", &parameter);
+        query.select(&["*"]).from("sys_file_reference", None).and_where(condition);
+        return Ok(query.fetch_one()?.map(|row| fal.row(&row)));
     }
     let mut query = fal.query_with(&[typo3_database::Restriction::Deleted]);
     let parameter = query.create_named_parameter(uid);

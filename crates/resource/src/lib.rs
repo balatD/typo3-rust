@@ -15,6 +15,7 @@ pub mod events;
 pub mod factory;
 pub mod file;
 pub mod file_reference;
+pub mod file_repository;
 pub mod file_utility;
 pub mod filter;
 pub mod flexform;
