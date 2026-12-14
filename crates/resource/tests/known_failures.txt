@@ -1,0 +1,215 @@
+# Recorded upstream tests the port does not reproduce, with the reason.
+# Regenerate: FAL_ORACLE_BLESS=1 cargo test -p typo3-resource --test fal_oracle -- --ignored summary
+FileReference::fileReferenceCanBeSoftDeleted # deleting references updates the reference index of the referencing record (ReferenceIndex of typo3-datahandler)
+FileReference::fileReferenceCanBeDeleted # deleting references updates the reference index of the referencing record (ReferenceIndex of typo3-datahandler)
+FileRepository::findByRelationReturnsReferenceOfMovedRecordOnlyOnceInWorkspace # frontend workspace preview: PageRepository::versionOL() is not part of FAL
+Index-ExtractorRegistry::extractorFromTestExtensionGetRegistered # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+Index-ExtractorRegistry::getExtractorsWithHighestPriorityIsFirstInResult # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+Index-ExtractorRegistry::getExtractorsWithSamePriorityAreBothIncluded # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+Index-ExtractorRegistry::getExtractorsWithDriverSupportReturnsExtractorsWithoutRestriction # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+Index-ExtractorRegistry::getExtractorsWithDriverSupportDoesNotReturnNotMatchingExtractor # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+LocalDriver::createFolderRecursiveSanitizesFilename # mocks LocalDriver::sanitizeFileName()
+LocalDriver::determineBaseUrlUrlEncodesUriParts # mocks LocalDriver::hasCapability() and sets protected properties
+LocalDriver::getFileForLocalProcessingCreatesCopyOfFileByDefault # asserts a call of a mocked protected method
+LocalDriver::renameFolderRevertsRenamingIfFilenameMapCannotBeCreated # mocks the protected LocalDriver::createIdentifierMap() to fail
+MetaDataAspect::metaDataIsResolvedForTheLanguageOfTheCurrentContext # frontend language overlay of metadata: FileMetadataOverlayAspect needs PageRepository of the frontend host (Fal::metadata_overlay)
+MetaDataAspect::metaDataIsResolvedAgainWhenTheLanguageChangesWithinTheSameRequest # frontend language overlay of metadata: FileMetadataOverlayAspect needs PageRepository of the frontend host (Fal::metadata_overlay)
+MetaDataAspect::fileReferencePropertiesFollowTheLanguageOfTheCurrentContext # frontend language overlay of metadata: FileMetadataOverlayAspect needs PageRepository of the frontend host (Fal::metadata_overlay)
+OnlineMedia-PreviewProcessing::afterVideoPreviewFetchedEventIsTriggered # not translated yet (imaging and processing)
+ProcessedFile::processedFileArrayCanBeSerialized # not translated yet (imaging and processing)
+ProcessedFile::reprocessedFileInBackendContextIsNotMarkedAsDeleted # not translated yet (imaging and processing)
+ProcessedFile::reprocessedFileFallingBackToOriginalFileIsNotMarkedAsDeleted # not translated yet (imaging and processing)
+ProcessedFile::maskingAnImageLeavesNoTemporaryCopiesOfTheMaskImages # not translated yet (imaging and processing)
+RelativeCssPathFixer::fixRelativeUrlPaths with @import from URI with relative # a system resource helper of the PageRenderer, ported in typo3-page-renderer (css_path_fixer.rs)
+RelativeCssPathFixer::fixRelativeUrlPaths with @import from URI with no relative # a system resource helper of the PageRenderer, ported in typo3-page-renderer (css_path_fixer.rs)
+RelativeCssPathFixer::fixRelativeUrlPaths with @import from package with no relative # a system resource helper of the PageRenderer, ported in typo3-page-renderer (css_path_fixer.rs)
+RelativeCssPathFixer::fixRelativeUrlPaths with url() from package with relative # a system resource helper of the PageRenderer, ported in typo3-page-renderer (css_path_fixer.rs)
+RelativeCssPathFixer::fixRelativeUrlPaths with url() from URI with no relative # a system resource helper of the PageRenderer, ported in typo3-page-renderer (css_path_fixer.rs)
+RelativeCssPathFixer::fixRelativeUrlPaths with url() containing an id only # a system resource helper of the PageRenderer, ported in typo3-page-renderer (css_path_fixer.rs)
+ResourceFactory::retrieveFileOrFolderObjectCallsGetFolderObjectFromCombinedIdentifierWithRelativePath # mocks ResourceFactory methods; EXT: resources of the fallback storage need SystemResourceFactory
+ResourceFactory::retrieveFileOrFolderObjectCallsGetFolderObjectFromCombinedIdentifierWithAbsolutePath # mocks ResourceFactory methods; EXT: resources of the fallback storage need SystemResourceFactory
+ResourceFactory::retrieveFileOrFolderObjectReturnsFileIfPathIsGiven # mocks ResourceFactory methods; EXT: resources of the fallback storage need SystemResourceFactory
+ResourceFactory::retrieveFileOrFolderObjectReturnsFileFromPublicFolderWhenProjectRootIsNotPublic # mocks ResourceFactory methods; EXT: resources of the fallback storage need SystemResourceFactory
+ResourceFactory::retrieveFileOrFolderObjectReturnsFileFromPublicExtensionResourceWhenExtensionIsNotPublic # mocks ResourceFactory methods; EXT: resources of the fallback storage need SystemResourceFactory
+ResourceFactory::retrieveFileOrFolderObjectThrowsExceptionFromPrivateExtensionResourceWhenExtensionIsNotPublic # mocks ResourceFactory methods; EXT: resources of the fallback storage need SystemResourceFactory
+ResourceStorage::getProcessingFolderRestoresPermissionEvaluationWhenFolderCreationFails # mocks ResourceStorage::createFolder()/getNestedProcessingFolder() to fail
+ResourceStorage::getProcessingFolderRestoresPermissionEvaluationOnConfiguredStorageWhenFolderCreationFails # mocks ResourceStorage::createFolder()/getNestedProcessingFolder() to fail
+ResourceStorage::getProcessingFolderRestoresPermissionEvaluationWhenNestedFolderCreationFails # mocks ResourceStorage::createFolder()/getNestedProcessingFolder() to fail
+ResourceStorage::renameFileWillCallRenameFileIfUnsanitizedAndNoChangeInTargetFilename # asserts a call of a mocked LocalDriver::renameFile() with mocked permission checks and indexer
+ResourceStorage::getProcessingFolderReturnsFolderOfAnotherStorageCreatedByAParallelRequest # registers a mocked StorageRepository with GeneralUtility::addInstance()
+Security-SvgSanitizer::svgContentIsSanitized with use.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with svgOne.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with billion_laughs.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with useDos.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with xlink_laughs.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with xlinkLoop.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with external.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with TYPO3_Logo_Script.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with hrefOne.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with TYPO3_Logo_Clean.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with entity.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with xlinkLaughs.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with xss.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with ariaData.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with entity_2.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with hrefTwo.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with TYPO3_Logo_Data.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with html.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::svgContentIsSanitized with simple.svg # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::minifyProducesCompactOutputWithoutIndentation # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::removeLinksStripsAnchorElements # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Security-SvgSanitizer::removeLinksDefaultPreservesAnchorElements # SvgSanitizer (enshrined/svg-sanitize) is not ported
+Service-ExtractorService::isFileTypeSupportedByExtractorReturnsEmptyArrayForFileTypeWithNoMatchingExtractor # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+Service-ExtractorService::isFileTypeSupportedByExtractorReturnsExtraction # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+Service-ExtractorService::extractMetaDataComposesDataByAvailableExtractorsAndPrefersHigherPriority # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+Service-ExtractorService::extractMetaDataKeepsEmptyValuesToAllowUnsettingMetaData # metadata extractors of test extensions: the port has no extractor registry (the core registers none for local files)
+StorageRepository::copyFileKeepsMetadataRecordOfCopyLiveInDefaultLanguage with workspace version of the metadata # frontend overlay of metadata: FileMetadataOverlayAspect needs PageRepository of the frontend host (Fal::metadata_overlay)
+StorageRepository::copyFileKeepsMetadataRecordOfCopyLiveInDefaultLanguage with translation of the metadata # frontend overlay of metadata: FileMetadataOverlayAspect needs PageRepository of the frontend host (Fal::metadata_overlay)
+TextExtraction-PlainTextExtractor::extractTextKeepsOriginalFileOfLocalStorageIfItsNameDiffersFromTheIdentifier # text extraction is not ported
+Unit-AbstractFile::getParentFolderGetsParentFolderFromStorage # unit test of PHP mock interactions (mocked ResourceStorage)
+Unit-AbstractFile::storageIsNotAskedForMimeTypeForPersistedRecord # unit test of PHP mock interactions (mocked ResourceStorage)
+Unit-Area::makeRelativeToFileReducesSizes # not translated yet (imaging and processing)
+Unit-Area::applyRatioRestrictsAreaToRespectRatio with 0 # not translated yet (imaging and processing)
+Unit-Area::applyRatioRestrictsAreaToRespectRatio with 1 # not translated yet (imaging and processing)
+Unit-Area::applyRatioRestrictsAreaToRespectRatio with 2 # not translated yet (imaging and processing)
+Unit-Area::applyRatioRestrictsAreaToRespectRatio with 3 # not translated yet (imaging and processing)
+Unit-Area::applyRatioDoesNothingForFreeRatio # not translated yet (imaging and processing)
+Unit-CropVariant::createFromTcaWorks # not translated yet (imaging and processing)
+Unit-CropVariant::selectedRatioCanBeNull # not translated yet (imaging and processing)
+Unit-CropVariant::throwsExceptionOnTypeMismatchInRatio # not translated yet (imaging and processing)
+Unit-CropVariantCollection::createFromJsonWorks # not translated yet (imaging and processing)
+Unit-CropVariantCollection::duplicateIdThrowsException # not translated yet (imaging and processing)
+Unit-CropVariantCollection::createEmptyWorks # not translated yet (imaging and processing)
+Unit-CropVariantCollection::cropVariantConfiguredAfterPersistingKeepsTcaCropArea # not translated yet (imaging and processing)
+Unit-CropVariantCollection::castToStringReturnsJsonArrayOnEmptyInput # not translated yet (imaging and processing)
+Unit-Dimension::getWidthReturnsValidInteger # not translated yet (imaging and processing)
+Unit-Dimension::getHeightReturnsValidInteger # not translated yet (imaging and processing)
+Unit-DriverRegistry::registeredDriverClassesCanBeRetrieved # driver registration of extensions: the port has only the Local driver
+Unit-DriverRegistry::registerDriverClassThrowsExceptionIfClassDoesNotExist # driver registration of extensions: the port has only the Local driver
+Unit-DriverRegistry::registerDriverClassThrowsExceptionIfShortnameIsAlreadyTakenByAnotherDriverClass # driver registration of extensions: the port has only the Local driver
+Unit-DriverRegistry::getDriverClassThrowsExceptionIfClassIsNotRegistered # driver registration of extensions: the port has only the Local driver
+Unit-DriverRegistry::getDriverClassAcceptsClassNameIfClassIsRegistered # driver registration of extensions: the port has only the Local driver
+Unit-DriverRegistry::driverRegistryIsInitializedWithPreconfiguredDrivers # driver registration of extensions: the port has only the Local driver
+Unit-DriverRegistry::driverExistsReturnsTrueForAllExistingDrivers # driver registration of extensions: the port has only the Local driver
+Unit-DriverRegistry::driverExistsReturnsFalseIfDriverDoesNotExist # driver registration of extensions: the port has only the Local driver
+Unit-File::commonPropertiesAreAvailableWithOwnGetters # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::fileIndexStatusIsTrueIfUidIsSet # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::updatePropertiesUpdatesFileProperties # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::updatePropertiesLeavesPropertiesUntouchedIfNotSetInNewProperties # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::updatePropertiesDiscardsUidIfAlreadySet # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::updatePropertiesRecordsNamesOfChangedProperties # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::updatePropertiesDoesNotRecordPropertyNameIfSameValueIsProvided # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::updatePropertiesMarksPropertyAsChangedOnlyOnce # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::updatePropertiesReloadsStorageObjectIfStorageChanges # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::copyToCallsCopyOperationOnTargetFolderStorage # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::moveToCallsMoveOperationOnTargetFolderStorage # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getNameWithoutExtensionReturnsCorrectName with 0 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getNameWithoutExtensionReturnsCorrectName with 1 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getNameWithoutExtensionReturnsCorrectName with 2 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getNameWithoutExtensionReturnsCorrectName with 3 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getNameWithoutExtensionReturnsCorrectName with 4 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getExtensionReturnsCorrectExtension with 0 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getExtensionReturnsCorrectExtension with 1 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getExtensionReturnsCorrectExtension with 2 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getExtensionReturnsCorrectExtension with 3 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getExtensionReturnsCorrectExtension with 4 # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::hasPropertyReturnsTrueFilePropertyExists # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::hasPropertyReturnsTrueIfMetadataPropertyExists # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-File::getPropertiesContainsUidOfSysFileMetadata # unit test of PHP mock interactions (mocked ResourceStorage, MetaDataRepository); covered by the functional tests
+Unit-FileReference::getPropertiesReturnsMergedPropertiesAndRespectsNullValues with File properties correctly override file reference properties # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::hasPropertyReturnsTrueForAllMergedPropertyKeys with File properties correctly override file reference properties # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::getPropertyReturnsAllMergedPropertyKeys with File properties correctly override file reference properties # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::getPropertyThrowsExceptionForNotAvailableProperty with File properties correctly override file reference properties # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::getPropertyDoesNotThrowExceptionForPropertyOnlyAvailableInOriginalFile with File properties correctly override file reference properties # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::getReferencePropertyThrowsExceptionForPropertyOnlyAvailableInOriginalFile with File properties correctly override file reference properties # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::getTitleReturnsEmptyStringWhenPropertyValueIsNull # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::getAlternativeReturnsEmptyStringWhenPropertyValueIsNull # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-FileReference::getDescriptionReturnsEmptyStringWhenPropertyValueIsNull # unit test of PHP mock interactions (mocked ResourceFactory, File)
+Unit-Folder::constructorArgumentsAreAvailableAtRuntime # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::propertiesCanBeUpdated # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::propertiesAreNotUpdatedIfNotSetInInput # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getFilesReturnsArrayWithFilenamesAsKeys # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getFilesHandsOverRecursiveFALSEifNotExplicitlySet # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getFilesHandsOverRecursiveTRUEifSet # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getFilesWithFilterModeNoFiltersKeepsStorageFilters # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getSubfoldersWithFilterModeNoFiltersKeepsStorageFilters # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getSubfolderCallsFactoryWithCorrectArguments # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getSubfolderThrowsExceptionIfItDoesNotExist # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-Folder::getParentFolderGetsParentFolderFromStorage # unit test of PHP mock interactions (mocked ResourceStorage); covered by the functional tests
+Unit-GraphicalFunctions::resizeWritesToATemporaryFileAndRenamesItIntoPlace # not translated yet (imaging and processing)
+Unit-GraphicalFunctions::temporaryOutputPathEndsWithTheSameExtensionAsTheFinalOutput # not translated yet (imaging and processing)
+Unit-GraphicalFunctions::temporaryOutputPathIsUniquePerCall # not translated yet (imaging and processing)
+Unit-GraphicalFunctions::imageMagickIdentifyReturnsFormattedValues # not translated yet (imaging and processing)
+Unit-GraphicalFunctions::imageMagickIdentifyReturnsFormattedValuesWithOffset # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with max width is applied # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with max width is applied when provided in width # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with max height is applied # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with max height is applied when provided in height # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with crop scale is applied # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with maxWidth higher than crop scale # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with maxWidth lower than crop scale (crop scale is ignored) # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with width and height are applied as given # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with cropping is applied before scaling # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with width and height act as maxWidth and maxHeight for previews # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with width and height act as maxWidth and maxHeight for previews, max height # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with SVGs are scaled when crop scale is applied # not translated yet (imaging and processing)
+Unit-ImageDimension::givenProcessingInstructionsCalculatesCorrectDimension with cropping is applied on SVGs # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Get image scale for a width of 150px # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Get image scale with a maximum width of 100px # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Get image scale with a maximum width+height of 64px (standard preview image) with extreme WIDTH proportions # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Get image scale with a maximum width+height of 64px (standard preview image) with extreme HEIGHT proportions # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Get image scale with a minimum width of 200px # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with minWidth must not shrink a source image that is already wider than minWidth # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with minHeight must not shrink a source image that is already taller than minHeight # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with No PHP warning for zero in input dimensions when scaling # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with width from original image and explicitly given scales an image down # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with width from original image with maxH set, also fills "origH" value # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with width from original image and explicitly given scales an image up # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with width from original image and explicitly given scales an image up but is disabled # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with min width explicitly given scales an image up but is disabled # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with no orig image given monitors "origW" # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Incoming instructions use "m" in width with given height # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Incoming instructions use "m" in width with given height as int # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Incoming instructions use "m" in width without height # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Incoming instructions use "c" in width with given height # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Incoming instructions use "c" in width but without height # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Incoming instructions use "c" in width on both sides # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with Incoming instructions use "c" in width on both sides with given height # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with invalid format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with empty format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with null format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with "false" format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with valid "A,B,C,D" format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with invalid "A,B,C,D,E" format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with valid json encoded format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with invalid json encoded format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with more invalid json encoded format # not translated yet (imaging and processing)
+Unit-ImageProcessingInstructions::fromCropScaleValuesTest with crop array option with even more invalid json encoded format # not translated yet (imaging and processing)
+Unit-Indexer::extractMetaDataCallsSubsequentMethodsWithCorrectArguments # unit test of PHP mock interactions (mocked ResourceStorage, ExtractorService)
+Unit-MetaDataAspect::knownMetaDataIsAdded # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-MetaDataAspect::manuallyAddedMetaDataIsMerged # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-MetaDataAspect::metaDataGetsRemoved # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-MetaDataAspect::positiveUidOfFileIsExpectedToLoadMetaData # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-MetaDataAspect::newMetaDataIsCreated # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-MetaDataAspect::existingMetaDataGetsUpdated # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-MetaDataAspect::propertyIsFetchedProperly with 0 # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-MetaDataAspect::propertyIsFetchedProperly with 1 # unit test of PHP mock interactions (mocked MetaDataRepository, File)
+Unit-ProcessedFile::propertiesOfProcessedFileAreSetFromDatabaseRow # not translated yet (imaging and processing)
+Unit-ProcessedFile::deletingProcessedFileRemovesFile # not translated yet (imaging and processing)
+Unit-ProcessedFile::deletingProcessedFileThatUsesOriginalFileDoesNotRemoveFile # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with missing # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with null # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with empty string # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with serialized empty array # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with serialized false # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with serialized configuration # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with constructor configuration with empty storage # not translated yet (imaging and processing)
+Unit-ProcessedFile::restoresProcessingConfiguration with constructor configuration overrides storage # not translated yet (imaging and processing)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with NoLocalStoragesReturnDefaultStorage # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with NoMatchReturnsDefaultStorage # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with MatchReturnsTheMatch # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with TwoFoldersWithSameStartReturnsCorrect # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with NestedStorageReallyReturnsTheBestMatching # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with CommonPrefixButWrongPath # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with CommonPrefixRightPath # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
+Unit-StorageRepository::findBestMatchingStorageByLocalPathReturnsDefaultStorageIfNoMatchIsFound with FindStorageFromWindowsPath # unit test of PHP mock interactions (mocked DriverRegistry, ConnectionPool)
