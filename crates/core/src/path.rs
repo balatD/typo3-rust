@@ -160,6 +160,7 @@ pub fn strip_path_site_prefix(environment: &Environment, path: &str) -> String {
 #[derive(Debug, Clone)]
 pub struct FileNameValidator {
     deny: Option<Regex>,
+    pattern: String,
 }
 
 impl FileNameValidator {
@@ -167,7 +168,18 @@ impl FileNameValidator {
     pub fn new(deny_pattern: &str) -> Self {
         let deny = (!deny_pattern.is_empty())
             .then(|| Regex::new(&format!("(?iu)(?:[[:cntrl:]]|{deny_pattern})")).expect("valid fileDenyPattern"));
-        Self { deny }
+        Self { deny, pattern: deny_pattern.to_string() }
+    }
+
+    /// `customFileDenyPatternConfigured()`.
+    pub fn custom_file_deny_pattern_configured(&self) -> bool {
+        self.pattern != DEFAULT_FILE_DENY_PATTERN
+    }
+
+    /// `missingImportantPatterns()`: parts of the default pattern the configured one lacks.
+    pub fn missing_important_patterns(&self) -> bool {
+        let given: Vec<&str> = self.pattern.split('|').collect();
+        DEFAULT_FILE_DENY_PATTERN.split('|').any(|part| !given.contains(&part))
     }
 
     pub fn is_valid(&self, file_name: &str) -> bool {

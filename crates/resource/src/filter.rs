@@ -119,6 +119,36 @@ impl FileExtensionFilter {
         Ok(FilterResult::Keep)
     }
 
+    /// `filter()`: the references (`<uid>` or `<table>_<uid>`) to files with an allowed extension;
+    /// empty values and references to missing records are left out.
+    pub fn filter(&self, fal: &Fal, references: &[typo3_php::Value], allowed: &str, disallowed: &str) -> Result<Vec<typo3_php::Value>, Error> {
+        let mut filter = self.clone();
+        if !allowed.is_empty() {
+            filter.set_allowed_file_extensions(allowed);
+        }
+        if !disallowed.is_empty() {
+            filter.set_disallowed_file_extensions(disallowed);
+        }
+        let mut clean = Vec::new();
+        for reference in references {
+            if !reference.to_bool() {
+                continue;
+            }
+            let text = crate::values::string(reference);
+            let uid = text.rsplit('_').next().map(|part| crate::values::int(&typo3_php::Value::from(part))).unwrap_or(0);
+            match crate::factory::get_file_reference_object(fal, uid, None, false) {
+                Ok(reference_object) => {
+                    if filter.is_allowed(&reference_object.original_file().extension()) {
+                        clean.push(reference.clone());
+                    }
+                }
+                Err(error) if error.is(crate::class::RESOURCE_DOES_NOT_EXIST) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(clean)
+    }
+
     /// `isAllowed()`.
     pub fn is_allowed(&self, extension: &str) -> bool {
         let extension = extension.to_ascii_lowercase();
