@@ -3,7 +3,7 @@
 use crate::php::float_repr;
 use crate::{Array, Key, Value};
 
-/// `serialize()`; objects serialize as `N;` because only plain data is supported.
+/// `serialize()`; objects without `Object::serialized_properties()` serialize as `N;`.
 pub fn serialize(value: &Value) -> Vec<u8> {
     let mut out = Vec::new();
     write(&mut out, value);
@@ -12,7 +12,18 @@ pub fn serialize(value: &Value) -> Vec<u8> {
 
 fn write(out: &mut Vec<u8>, value: &Value) {
     match value {
-        Value::Null | Value::Object(_) => out.extend_from_slice(b"N;"),
+        Value::Object(object) => match object.serialized_properties() {
+            Some(properties) => {
+                let class = object.class_name().as_bytes();
+                out.extend_from_slice(format!("O:{}:\"", class.len()).as_bytes());
+                out.extend_from_slice(class);
+                out.extend_from_slice(format!("\":{}:{{", properties.len()).as_bytes());
+                write_entries(out, &properties);
+                out.push(b'}');
+            }
+            None => out.extend_from_slice(b"N;"),
+        },
+        Value::Null => out.extend_from_slice(b"N;"),
         Value::Bool(b) => out.extend_from_slice(if *b { b"b:1;" } else { b"b:0;" }),
         Value::Int(i) => out.extend_from_slice(format!("i:{i};").as_bytes()),
         Value::Float(f) => {
@@ -28,15 +39,19 @@ fn write(out: &mut Vec<u8>, value: &Value) {
         Value::String(s) => write_string(out, s),
         Value::Array(array) => {
             out.extend_from_slice(format!("a:{}:{{", array.len()).as_bytes());
-            for (key, value) in array.iter() {
-                match key {
-                    Key::Int(i) => out.extend_from_slice(format!("i:{i};").as_bytes()),
-                    Key::String(s) => write_string(out, s),
-                }
-                write(out, value);
-            }
+            write_entries(out, array);
             out.push(b'}');
         }
+    }
+}
+
+fn write_entries(out: &mut Vec<u8>, array: &Array) {
+    for (key, value) in array.iter() {
+        match key {
+            Key::Int(i) => out.extend_from_slice(format!("i:{i};").as_bytes()),
+            Key::String(s) => write_string(out, s),
+        }
+        write(out, value);
     }
 }
 
@@ -49,14 +64,34 @@ fn write_string(out: &mut Vec<u8>, s: &[u8]) {
 /// `unserialize($data, ['allowed_classes' => false])` for data without objects; `None` where
 /// PHP returns `false` or would create an object.
 pub fn unserialize(data: &[u8]) -> Option<Value> {
-    let mut parser = Parser { data, position: 0 };
+    let mut parser = Parser {
+        data,
+        position: 0,
+        object: None,
+    };
     let value = parser.value()?;
     Some(value)
 }
 
+/// `unserialize()` of data with objects (`O:`): `object` gets the class name and the serialized
+/// properties (mangled names as keys) and creates the object, like `allowed_classes` decides;
+/// `None` from it makes the whole call `None`.
+pub fn unserialize_with_objects(data: &[u8], object: &ObjectFactory) -> Option<Value> {
+    let mut parser = Parser {
+        data,
+        position: 0,
+        object: Some(object),
+    };
+    parser.value()
+}
+
+/// Creates an object of `unserialize()` from its class name and serialized properties.
+pub type ObjectFactory<'f> = dyn Fn(&[u8], Array) -> Option<Value> + 'f;
+
 struct Parser<'a> {
     data: &'a [u8],
     position: usize,
+    object: Option<&'a ObjectFactory<'a>>,
 }
 
 impl Parser<'_> {
@@ -118,31 +153,51 @@ impl Parser<'_> {
             }
             b's' => self.string().map(Value::String),
             b'a' => {
-                let count = usize::try_from(self.integer(b':')?).ok()?;
-                self.expect(b'{')?;
-                let mut array = Array::new();
-                for _ in 0..count {
-                    let key = match *self.data.get(self.position)? {
-                        b'i' => {
-                            self.position += 1;
-                            self.expect(b':')?;
-                            Key::Int(self.integer(b';')?)
-                        }
-                        b's' => {
-                            self.position += 1;
-                            self.expect(b':')?;
-                            Key::from_bytes(&self.string()?)
-                        }
-                        _ => return None,
-                    };
-                    let value = self.value()?;
-                    array.insert(key, value);
-                }
-                self.expect(b'}')?;
+                let array = self.entries()?;
                 Some(Value::Array(array))
+            }
+            b'O' => {
+                let object = self.object?;
+                let length = usize::try_from(self.integer(b':')?).ok()?;
+                self.expect(b'"')?;
+                let class = self
+                    .data
+                    .get(self.position..self.position + length)?
+                    .to_vec();
+                self.position += length;
+                self.expect(b'"')?;
+                self.expect(b':')?;
+                let properties = self.entries()?;
+                object(&class, properties)
             }
             _ => None,
         }
+    }
+
+    /// `<count>:{<key><value>...}` of arrays and objects.
+    fn entries(&mut self) -> Option<Array> {
+        let count = usize::try_from(self.integer(b':')?).ok()?;
+        self.expect(b'{')?;
+        let mut array = Array::new();
+        for _ in 0..count {
+            let key = match *self.data.get(self.position)? {
+                b'i' => {
+                    self.position += 1;
+                    self.expect(b':')?;
+                    Key::Int(self.integer(b';')?)
+                }
+                b's' => {
+                    self.position += 1;
+                    self.expect(b':')?;
+                    Key::from_bytes(&self.string()?)
+                }
+                _ => return None,
+            };
+            let value = self.value()?;
+            array.insert(key, value);
+        }
+        self.expect(b'}')?;
+        Some(array)
     }
 }
 

@@ -60,6 +60,8 @@ pub struct Aspects {
     pub language_content_id: i64,
     pub language_overlay_type: String,
     pub language_fallback_chain: Vec<String>,
+    /// `deferProcessing` of the `fileProcessing` aspect, `None` without the aspect.
+    pub defer_file_processing: Option<bool>,
 }
 
 impl Default for Aspects {
@@ -69,6 +71,7 @@ impl Default for Aspects {
             language_content_id: 0,
             language_overlay_type: "includeFloating".into(),
             language_fallback_chain: Vec::new(),
+            defer_file_processing: None,
         }
     }
 }
@@ -79,6 +82,10 @@ pub type MetadataOverlay<'a> = Box<dyn Fn(&Array) -> Result<Option<Array>, Error
 
 /// `LanguageService::sL()` of the host.
 pub type Translate<'a> = Box<dyn Fn(&str) -> String + 'a>;
+
+/// `GeneralUtility::locationHeaderUrl((string)UriBuilder::buildUriFromRoute($route, $parameters),
+/// $request)` of the backend (with the route token of the user's session).
+pub type BackendUriBuilder<'a> = Box<dyn Fn(&str, &[(&str, String)]) -> Result<String, Error> + 'a>;
 
 #[derive(Default)]
 pub(crate) struct State {
@@ -93,6 +100,9 @@ pub(crate) struct State {
     pub unique_id: u64,
     /// `ResourceConsistencyService::$exceptionItems`.
     pub consistency_exceptions: Vec<(String, crate::mime::ExceptionItem)>,
+    /// The `runtime` cache of `ProcessedFileRepository::getAllByOriginal()`: identifier → rows and
+    /// tags.
+    pub processed_file_rows: HashMap<String, (Vec<Array>, Vec<String>)>,
 }
 
 pub struct Fal<'a> {
@@ -116,6 +126,8 @@ pub struct Fal<'a> {
     pub url_prefix: Option<String>,
     pub(crate) url_prefix_active: Cell<bool>,
     pub translate: Option<Translate<'a>>,
+    /// The backend `UriBuilder` of the host, for the processing URLs of deferred images.
+    pub backend_uri_builder: Option<BackendUriBuilder<'a>>,
     /// The flash messages FAL adds to the queue (`FlashMessageService`).
     pub flash_messages: RefCell<Vec<crate::events::FlashMessage>>,
     /// `Environment::getVarPath()`.
@@ -163,6 +175,7 @@ impl<'a> Fal<'a> {
             url_prefix: None,
             url_prefix_active: Cell::new(false),
             translate: None,
+            backend_uri_builder: None,
             flash_messages: RefCell::new(Vec::new()),
             var_path: if environment.project_path == environment.public_path {
                 format!("{}/typo3temp/var", environment.public_path)
@@ -291,6 +304,7 @@ impl<'a> Fal<'a> {
         let mut state = self.state.borrow_mut();
         state.files.clear();
         state.file_references.clear();
+        state.processed_file_rows.clear();
     }
 
     /// The `MetaDataAspect` context identifier (language and workspace of the context).

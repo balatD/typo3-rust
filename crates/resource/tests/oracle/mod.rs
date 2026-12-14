@@ -211,8 +211,21 @@ fn configuration(recorded: &Json) -> Configuration {
     if let Some(value) = recorded.get("maxUploadFileSize").and_then(Json::as_i64) {
         configuration.max_upload_file_size = value;
     }
-    if let Some(value) = string(&["GFX", "imagefile_ext"]) {
-        configuration.graphics.imagefile_ext = value;
+    if let Some(gfx) = recorded.get("GFX") {
+        fn php(json: &Json) -> typo3_php::Value {
+            use typo3_php::Value;
+            match json {
+                Json::Null => Value::Null,
+                Json::Bool(b) => Value::Bool(*b),
+                Json::Number(n) => n.as_i64().map_or_else(|| Value::Float(n.as_f64().unwrap_or(0.0)), Value::Int),
+                Json::String(text) => Value::from(text.as_str()),
+                Json::Array(items) => Value::Array(items.iter().map(php).collect()),
+                Json::Object(map) => Value::Array(map.iter().map(|(key, value)| (key.as_str(), php(value))).collect()),
+            }
+        }
+        if let typo3_php::Value::Array(gfx) = php(gfx) {
+            configuration.graphics = typo3_resource::config::Graphics::from_gfx(&gfx);
+        }
     }
     configuration
 }

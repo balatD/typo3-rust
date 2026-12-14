@@ -2,59 +2,144 @@
 
 use typo3_core::path::DEFAULT_FILE_DENY_PATTERN;
 
-/// `$GLOBALS['TYPO3_CONF_VARS']['GFX']` as image processing reads it.
+/// `$GLOBALS['TYPO3_CONF_VARS']['GFX']` as image processing reads it, with the defaults of
+/// `DefaultConfiguration.php`.
 #[derive(Debug, Clone)]
 pub struct Graphics {
+    pub thumbnails: bool,
+    pub imagefile_ext: String,
+    /// `imageFileConversionFormats`: extension of the original → extension of processed files,
+    /// `default` for all others (entries that are no strings are left out).
+    pub image_file_conversion_formats: Vec<(String, String)>,
     pub processor_enabled: bool,
+    /// Where TYPO3 expects `gm`/`convert`/`identify`/`composite`; part of the command lines.
     pub processor_path: String,
     /// `GraphicsMagick` or `ImageMagick`.
     pub processor: String,
     pub processor_effects: bool,
     pub processor_allow_upscaling: bool,
     pub processor_allow_frame_selection: bool,
-    pub processor_strip_color_profile: bool,
+    pub processor_strip_color_profile_by_default: bool,
     pub processor_strip_color_profile_parameters: Vec<String>,
+    /// The legacy `processor_stripColorProfileCommand`, which wins over the parameters if set.
+    pub processor_strip_color_profile_command: Option<String>,
     pub processor_colorspace: String,
     pub processor_interlace: String,
-    pub processor_allow_temporary_master_image_writing: bool,
-    pub gdlib: bool,
-    pub gdlib_png: bool,
-    pub thumbnails: bool,
-    pub thumbnails_png: bool,
-    pub gif_compress: bool,
-    pub imagefile_ext: String,
+    /// `(int)` of the configured value.
     pub jpg_quality: i64,
+    /// A number or `lossless`.
     pub webp_quality: String,
+    /// `(int)` of the configured value.
     pub avif_quality: i64,
-    /// Where `convert`/`identify`/`gm` live on this host, overriding `processor_path`.
+    /// Where the binaries live on this host, replacing `processor_path` when the commands run
+    /// (the command lines keep `processor_path`).
     pub host_binary_path: Option<String>,
 }
 
 impl Default for Graphics {
     fn default() -> Self {
         Self {
+            thumbnails: true,
+            imagefile_ext: "gif,jpg,jpeg,tif,tiff,bmp,pcx,tga,png,pdf,ai,svg,webp,avif".into(),
+            image_file_conversion_formats: [
+                ("jpg", "jpg"),
+                ("jpeg", "jpeg"),
+                ("gif", "gif"),
+                ("png", "png"),
+                ("svg", "svg"),
+                ("webp", "webp"),
+                ("default", "png"),
+            ]
+            .into_iter()
+            .map(|(from, to)| (from.to_string(), to.to_string()))
+            .collect(),
             processor_enabled: true,
             processor_path: "/usr/bin/".into(),
             processor: "ImageMagick".into(),
             processor_effects: false,
             processor_allow_upscaling: true,
-            processor_allow_frame_selection: false,
-            processor_strip_color_profile: false,
+            processor_allow_frame_selection: true,
+            processor_strip_color_profile_by_default: true,
             processor_strip_color_profile_parameters: vec!["+profile".into(), "*".into()],
+            processor_strip_color_profile_command: None,
             processor_colorspace: String::new(),
             processor_interlace: "None".into(),
-            processor_allow_temporary_master_image_writing: false,
-            gdlib: true,
-            gdlib_png: false,
-            thumbnails: true,
-            thumbnails_png: true,
-            gif_compress: true,
-            imagefile_ext: "gif,jpg,jpeg,tif,tiff,bmp,pcx,tga,png,pdf,ai,svg,webp,avif".into(),
             jpg_quality: 85,
             webp_quality: "85".into(),
-            avif_quality: -1,
+            avif_quality: 85,
             host_binary_path: None,
         }
+    }
+}
+
+impl Graphics {
+    /// The configuration of `$GLOBALS['TYPO3_CONF_VARS']['GFX']`; keys it lacks keep their default.
+    pub fn from_gfx(gfx: &typo3_php::Array) -> Graphics {
+        use typo3_php::Value;
+        let mut graphics = Graphics::default();
+        let get = |name: &str| gfx.get(&typo3_php::Key::from(name)).filter(|value| !value.is_null());
+        let string = |name: &str| get(name).map(crate::values::string);
+        let flag = |name: &str| get(name).map(Value::to_bool);
+        let int = |name: &str| get(name).map(crate::values::int);
+        if let Some(value) = flag("thumbnails") {
+            graphics.thumbnails = value;
+        }
+        if let Some(value) = string("imagefile_ext") {
+            graphics.imagefile_ext = value;
+        }
+        if let Some(value) = get("imageFileConversionFormats") {
+            graphics.image_file_conversion_formats = match value {
+                Value::Array(formats) => formats
+                    .iter()
+                    .filter_map(|(key, value)| match value {
+                        Value::String(_) => Some((crate::values::key_string(key), crate::values::string(value))),
+                        _ => None,
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+        }
+        if let Some(value) = flag("processor_enabled") {
+            graphics.processor_enabled = value;
+        }
+        if let Some(value) = string("processor_path") {
+            graphics.processor_path = value;
+        }
+        if let Some(value) = string("processor") {
+            graphics.processor = value;
+        }
+        if let Some(value) = flag("processor_effects") {
+            graphics.processor_effects = value;
+        }
+        if let Some(value) = flag("processor_allowUpscaling") {
+            graphics.processor_allow_upscaling = value;
+        }
+        if let Some(value) = flag("processor_allowFrameSelection") {
+            graphics.processor_allow_frame_selection = value;
+        }
+        if let Some(value) = flag("processor_stripColorProfileByDefault") {
+            graphics.processor_strip_color_profile_by_default = value;
+        }
+        if let Some(Value::Array(parameters)) = get("processor_stripColorProfileParameters") {
+            graphics.processor_strip_color_profile_parameters = parameters.values().map(crate::values::string).collect();
+        }
+        graphics.processor_strip_color_profile_command = string("processor_stripColorProfileCommand");
+        if let Some(value) = string("processor_colorspace") {
+            graphics.processor_colorspace = value;
+        }
+        if let Some(value) = string("processor_interlace") {
+            graphics.processor_interlace = value;
+        }
+        if let Some(value) = int("jpg_quality") {
+            graphics.jpg_quality = value;
+        }
+        if let Some(value) = string("webp_quality") {
+            graphics.webp_quality = value;
+        }
+        if let Some(value) = int("avif_quality") {
+            graphics.avif_quality = value;
+        }
+        graphics
     }
 }
 

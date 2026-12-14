@@ -366,4 +366,15 @@ pub trait Object {
     fn count(&self) -> Option<i64> {
         None
     }
+
+    /// The object as `Any`, for ports that need their concrete type back.
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        None
+    }
+
+    /// The properties `serialize()` writes, with PHP's name mangling (`"\0*\0name"` for
+    /// protected, `"\0Class\0name"` for private properties); `None` serializes as `N;`.
+    fn serialized_properties(&self) -> Option<Array> {
+        None
+    }
 }

@@ -1,6 +1,8 @@
 //! `Type\File\ImageInfo`: image dimensions from PHP's `getimagesize()` (with the EXIF orientation
 //! of `exif_read_data()`), SVG documents and ImageMagick/GraphicsMagick `identify`.
 
+use crate::imaging::GraphicalFunctions;
+use crate::imaging::svg::SvgDocument;
 use crate::{Error, Fal};
 
 /// What `getimagesize()` reports: width, height and the `IMAGETYPE_*` constant.
@@ -186,9 +188,16 @@ pub fn exif_orientation(data: &[u8]) -> Option<i64> {
     })
 }
 
-/// `ImageInfo::getWidth()` and `getHeight()` of a local file: `[0, 0]` where nothing can be
+/// `ImageInfo::getWidth()` and `getHeight()` of a local file: `getimagesize()` (EXIF aware), the
+/// SVG dimensions, else ImageMagick/GraphicsMagick `identify`; `[0, 0]` where nothing can be
 /// determined.
 pub fn dimensions(fal: &Fal, path: &str) -> Result<(i64, i64), Error> {
+    dimensions_with(&mut GraphicalFunctions::new(fal), path)
+}
+
+/// [`dimensions`] with the `GraphicalFunctions` that run `identify`.
+pub fn dimensions_with(functions: &mut GraphicalFunctions, path: &str) -> Result<(i64, i64), Error> {
+    let fal = functions.fal();
     let data = fal.fs().read(path).unwrap_or_default();
     if let Some(size) = getimagesize(&data)? {
         if matches!(exif_orientation(&data), Some(5..=8)) {
@@ -197,10 +206,27 @@ pub fn dimensions(fal: &Fal, path: &str) -> Result<(i64, i64), Error> {
         return Ok((size.width, size.height));
     }
     if fal.fs().is_file(path) && crate::mime::file_info_mime_type(fal, path, "")?.as_deref() == Some("image/svg+xml") {
-        return Err(Error::unsupported("the dimensions of SVG images (SvgDocumentService)"));
+        match SvgDocument::from_path(fal, path) {
+            Ok(document) => {
+                let dimension = document.dimensions();
+                return Ok((dimension.width, dimension.height));
+            }
+            Err(error) if crate::imaging::svg::is_invalid_svg(&error) => {}
+            Err(error) => return Err(error),
+        }
     }
-    if data.is_empty() {
-        return Ok((0, 0));
+    match functions.image_magick_identify(path) {
+        Ok(Some(sizes)) => {
+            let int = |value: &str| crate::values::int(&typo3_php::Value::from(value));
+            Ok((int(&sizes[0]), int(&sizes[1])))
+        }
+        Ok(None) => Ok((0, 0)),
+        Err(error) if error.class() == Some(crate::class::UNSUPPORTED_FILE) => Ok((0, 0)),
+        Err(error) => Err(error),
     }
-    Err(Error::unsupported("image sizes from ImageMagick/GraphicsMagick identify"))
+}
+
+/// `ImageInfo::getSize()`: `filesize()`.
+pub fn size(fal: &Fal, path: &str) -> i64 {
+    fal.fs().size(path).unwrap_or(0)
 }
