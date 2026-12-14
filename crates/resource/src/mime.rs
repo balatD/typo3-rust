@@ -197,35 +197,184 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack.windows(needle.len()).any(|window| window == needle)
 }
 
-/// libmagic's text test: ASCII without control characters other than whitespace, or UTF-8.
+/// libmagic's text test (`text_chars` of `encoding.c`): no byte that never appears in ASCII,
+/// ISO-8859 or extended ASCII text.
 fn is_text(data: &[u8]) -> bool {
-    let text_byte = |b: u8| matches!(b, 0x07..=0x0D | 0x1B | 0x20..=0x7E);
-    if data.iter().all(|&b| text_byte(b)) {
-        return true;
-    }
-    match std::str::from_utf8(data) {
-        Ok(text) => text.chars().all(|c| !c.is_ascii() || text_byte(c as u8)),
-        Err(_) => false,
-    }
+    data.iter().all(|&b| !matches!(b, 0x00..=0x06 | 0x0E..=0x1A | 0x1C..=0x1F | 0x7F))
 }
 
-/// The MIME types of text files: SVG, HTML, XML, otherwise plain text. Texts libmagic would
-/// classify as source code or scripts fail loudly.
-fn text_mime_type(data: &[u8]) -> Result<String, Error> {
-    let text = String::from_utf8_lossy(data);
-    let trimmed = text.trim_start();
-    let lower = trimmed.to_ascii_lowercase();
-    if lower.starts_with("<svg") || (lower.starts_with("<?xml") && lower.contains("<svg")) {
-        return Ok("image/svg+xml".into());
+/// `file_is_json()`: the whole buffer is one JSON object or array.
+fn is_json(data: &[u8]) -> bool {
+    fn whitespace(data: &[u8], mut at: usize) -> usize {
+        while at < data.len() && matches!(data[at], b' ' | b'\t' | b'\n' | b'\r') {
+            at += 1;
+        }
+        at
     }
-    if lower.starts_with("<?xml") {
+    fn value(data: &[u8], at: usize, depth: usize) -> Option<usize> {
+        let at = whitespace(data, at);
+        if depth > 64 {
+            return None;
+        }
+        match *data.get(at)? {
+            b'{' => {
+                let mut at = whitespace(data, at + 1);
+                if data.get(at) == Some(&b'}') {
+                    return Some(at + 1);
+                }
+                loop {
+                    at = whitespace(data, at);
+                    if data.get(at) != Some(&b'"') {
+                        return None;
+                    }
+                    at = string(data, at)?;
+                    at = whitespace(data, at);
+                    if data.get(at) != Some(&b':') {
+                        return None;
+                    }
+                    at = value(data, at + 1, depth + 1)?;
+                    at = whitespace(data, at);
+                    match data.get(at)? {
+                        b',' => at += 1,
+                        b'}' => return Some(at + 1),
+                        _ => return None,
+                    }
+                }
+            }
+            b'[' => {
+                let mut at = whitespace(data, at + 1);
+                if data.get(at) == Some(&b']') {
+                    return Some(at + 1);
+                }
+                loop {
+                    at = value(data, at, depth + 1)?;
+                    at = whitespace(data, at);
+                    match data.get(at)? {
+                        b',' => at += 1,
+                        b']' => return Some(at + 1),
+                        _ => return None,
+                    }
+                }
+            }
+            b'"' => string(data, at),
+            b't' => data[at..].starts_with(b"true").then_some(at + 4),
+            b'f' => data[at..].starts_with(b"false").then_some(at + 5),
+            b'n' => data[at..].starts_with(b"null").then_some(at + 4),
+            b'-' | b'0'..=b'9' => {
+                let mut end = at + 1;
+                while end < data.len() && matches!(data[end], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-') {
+                    end += 1;
+                }
+                Some(end)
+            }
+            _ => None,
+        }
+    }
+    fn string(data: &[u8], at: usize) -> Option<usize> {
+        let mut at = at + 1;
+        while at < data.len() {
+            match data[at] {
+                b'\\' => at += 2,
+                b'"' => return Some(at + 1),
+                _ => at += 1,
+            }
+        }
+        None
+    }
+    let start = whitespace(data, 0);
+    if !matches!(data.get(start), Some(b'{' | b'[')) {
+        return false;
+    }
+    value(data, start, 0).is_some_and(|end| whitespace(data, end) == data.len())
+}
+
+/// `csv_parse()` of libmagic: consistent field counts over more than two lines.
+fn is_csv(data: &[u8]) -> bool {
+    let (mut fields, mut expected, mut lines) = (0usize, 0usize, 0usize);
+    let mut at = 0;
+    while at < data.len() {
+        let c = data[at];
+        at += 1;
+        match c {
+            b'"' => {
+                let mut quote = false;
+                while at < data.len() {
+                    let c = data[at];
+                    at += 1;
+                    if c != b'"' {
+                        if quote {
+                            at -= 1;
+                            break;
+                        }
+                        continue;
+                    }
+                    quote = !quote;
+                }
+            }
+            b',' => fields += 1,
+            b'\n' => {
+                lines += 1;
+                if lines == 10 {
+                    return expected != 0 && expected == fields;
+                }
+                if expected == 0 {
+                    if fields == 0 {
+                        return false;
+                    }
+                    expected = fields;
+                } else if expected != fields {
+                    return false;
+                }
+                fields = 0;
+            }
+            _ => {}
+        }
+    }
+    expected != 0 && lines > 2
+}
+
+/// The MIME types of text files by the text tests and magic patterns of libmagic this port knows:
+/// JSON, CSV, PHP, shell scripts, C, SVG, XML, HTML and plain text.
+fn text_mime_type(data: &[u8]) -> Result<String, Error> {
+    if is_json(data) {
+        return Ok("application/json".into());
+    }
+    if is_csv(data) {
+        return Ok("text/csv".into());
+    }
+    let text = String::from_utf8_lossy(data);
+    let head: String = text.chars().take(4096).collect();
+    let lower = head.to_ascii_lowercase();
+    if text.starts_with("<?php") {
+        return Ok("text/x-php".into());
+    }
+    if let Some(shebang) = text.strip_prefix("#!") {
+        let interpreter = shebang.trim_start().split_whitespace().next().unwrap_or_default();
+        let name = interpreter.rsplit('/').next().unwrap_or_default();
+        return match name {
+            "sh" | "bash" | "zsh" | "ksh" | "dash" => Ok("text/x-shellscript".into()),
+            "php" => Ok("text/x-php".into()),
+            _ => Err(Error::unsupported("MIME type detection of scripts (finfo)")),
+        };
+    }
+    if text.starts_with("<?xml") {
+        let after = text.find("?>").map_or("", |position| &text[position..]);
+        if after.chars().take(420).collect::<String>().contains("<svg") {
+            return Ok("image/svg+xml".into());
+        }
         return Ok("text/xml".into());
     }
-    if lower.starts_with("<!doctype html") || lower.starts_with("<html") || lower.starts_with("<head") || lower.starts_with("<body") {
+    if text.trim_start().starts_with("<svg") {
+        return Ok("image/svg+xml".into());
+    }
+    const HTML: [&str; 14] = [
+        "<!doctype html", "<head>", "<head ", "<title>", "<title ", "<html>", "<html ", "<script>", "<script ", "<style>", "<style ", "<table>", "<table ", "<a href=",
+    ];
+    if HTML.iter().any(|tag| lower.contains(tag)) {
         return Ok("text/html".into());
     }
-    if trimmed.starts_with("#!") || trimmed.starts_with("<?php") || trimmed.starts_with('{') || trimmed.starts_with('[') || trimmed.starts_with('<') {
-        return Err(Error::unsupported("MIME type detection of scripts, JSON and markup (finfo)"));
+    if text.lines().any(|line| line.starts_with("#include")) {
+        return Ok("text/x-c".into());
     }
     Ok("text/plain".into())
 }
@@ -307,6 +456,10 @@ pub fn is_svg_path(fal: &Fal, path: &str) -> Result<bool, Error> {
 pub fn is_svg_file(fal: &Fal, file: &AnyFile) -> Result<bool, Error> {
     Ok(svg_extensions().contains(&file.extension()) || SVG_MIME_TYPES.contains(&file.mime_type(fal)?.as_str()))
 }
+
+#[cfg(test)]
+#[path = "mime_tests.rs"]
+mod tests;
 
 const SVG_MIME_TYPES: [&str; 4] = ["image/svg", "image/svg+xml", "application/svg", "application/svg+xml"];
 

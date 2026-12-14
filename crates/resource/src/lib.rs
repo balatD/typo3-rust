@@ -21,6 +21,7 @@ pub mod folder;
 pub mod fs;
 pub mod hash;
 pub mod image_info;
+pub mod imaging;
 pub mod index;
 pub mod mime;
 pub mod online_media;
