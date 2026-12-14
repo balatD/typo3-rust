@@ -16,7 +16,9 @@ use TYPO3\CMS\Core\Imaging\ImageManipulation\CropVariantCollection;
 use TYPO3\CMS\Core\Resource\File;
 use TYPO3\CMS\Core\Resource\FileInterface;
 use TYPO3\CMS\Core\Resource\ProcessedFile;
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
+use TYPO3\CMS\Core\Resource\Service\ImageProcessingService;
 use TYPO3\CMS\Core\Schema\TcaSchemaFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -94,7 +96,7 @@ final class ImageProcessingOracleTest extends FunctionalTestCase
      * Processing scenarios: file, task type, configuration (areas as `['@area' => …]`, files as
      * `['@file' => name]`, crop variants as `['@cropVariant' => [json, id]]`), backend request.
      * "volatile" scenarios carry files in their configuration, whose times make the checksum differ
-     * between runs.
+     * between runs; "process" scenarios process the deferred file like `/typo3/image/process`.
      */
     private const SCENARIOS = [
         ['file.jpg', 'Image.Preview', [], false],
@@ -116,6 +118,7 @@ final class ImageProcessingOracleTest extends FunctionalTestCase
         ['viewbox.svg', 'Image.Preview', [], false],
         ['portrait.jpg', 'Image.Preview', ['width' => 40, 'height' => 40], true],
         ['large.jpg', 'Image.CropScaleMask', ['width' => '500c', 'height' => '100c'], true],
+        ['portrait.jpg', 'Image.Preview', ['width' => 60, 'height' => 60], true, 'process'],
         ['file.png', 'Image.CropScaleMask', ['width' => '50c', 'height' => '50c', 'maskImages' => ['maskImage' => ['@file' => 'logo.png'], 'backgroundImage' => ['@file' => 'file.gif']]], false, 'volatile'],
         ['clear.gif', 'Image.Unknown', [], false],
     ];
@@ -323,6 +326,9 @@ final class ImageProcessingOracleTest extends FunctionalTestCase
         }
         try {
             $processed = $file->process($taskType, $options);
+            if (($scenario[4] ?? '') === 'process') {
+                $processed = $this->get(ImageProcessingService::class)->process($processed->getUid());
+            }
             $entry['result'] = [
                 'uid' => $processed->getUid(),
                 'identifier' => $processed->getIdentifier(),
@@ -339,6 +345,8 @@ final class ImageProcessingOracleTest extends FunctionalTestCase
             $entry['exception'] = ['class' => get_class($e), 'code' => $e->getCode(), 'message' => $e->getMessage()];
         }
         unset($GLOBALS['TYPO3_REQUEST']);
+        // Every scenario is a request of its own.
+        $this->get(Context::class)->unsetAspect('fileProcessing');
         $entry['executions'] = $this->executions($processorPath);
         $entry['rows'] = $this->processedFileRows();
         $entry['files'] = $this->files();

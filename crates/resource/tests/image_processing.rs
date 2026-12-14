@@ -700,7 +700,10 @@ fn scenario(
                 .make_absolute_based_on_file(&fal, &file)?;
             configuration.insert("crop", area.to_value());
         }
-        let processed = file.process(&fal, task_type, &configuration)?;
+        let mut processed = file.process(&fal, task_type, &configuration)?;
+        if scenario.get(4).and_then(Json::as_str) == Some("process") {
+            processed = processing::process_deferred(&fal, processed.uid())?;
+        }
         Ok(json!({
             "uid": processed.uid(),
             "identifier": processed.identifier(),

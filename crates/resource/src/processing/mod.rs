@@ -670,3 +670,22 @@ pub fn process_file(
     }
     Ok(processed)
 }
+
+/// `ImageProcessingService::process($processedFileId)`, behind the backend route
+/// `image_processing` (`/typo3/image/process?id=…`): processes a deferred file now (with the
+/// `fileProcessing` aspect not deferring); files processed already come back as they are. The
+/// lock upstream takes against parallel requests is not part of the port.
+pub fn process_deferred(fal: &Fal, processed_file_id: i64) -> Result<Rc<ProcessedFile>, Error> {
+    let processed = repository::find_by_uid(fal, processed_file_id)?;
+    if processed.is_processed(fal)? {
+        return Ok(processed);
+    }
+    fal.aspects.borrow_mut().defer_file_processing = Some(false);
+    let original = processed.original_file();
+    let processed = original.process(
+        fal,
+        &processed.task_identifier(),
+        &processed.processing_configuration(),
+    )?;
+    Ok(processed)
+}
