@@ -1,0 +1,4 @@
+{"group": "Unit-Dimension", "tests": [
+{"name":"getWidthReturnsValidInteger","arguments":[],"outcome":"passed"},
+{"name":"getHeightReturnsValidInteger","arguments":[],"outcome":"passed"}
+]}

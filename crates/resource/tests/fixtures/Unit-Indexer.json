@@ -1,0 +1,3 @@
+{"group": "Unit-Indexer", "tests": [
+{"name":"extractMetaDataCallsSubsequentMethodsWithCorrectArguments","arguments":[],"outcome":"passed"}
+]}

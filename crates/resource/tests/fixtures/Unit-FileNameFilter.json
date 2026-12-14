@@ -1,0 +1,10 @@
+{"group": "Unit-FileNameFilter", "tests": [
+{"name":"filterHiddenFilesAndFoldersFiltersHiddenFilesAndFolders with 0","arguments":["file","/file",true],"outcome":"passed"},
+{"name":"filterHiddenFilesAndFoldersFiltersHiddenFilesAndFolders with 1","arguments":[".htaccess","/.htaccess",-1],"outcome":"passed"},
+{"name":"filterHiddenFilesAndFoldersFiltersHiddenFilesAndFolders with 2","arguments":["applypatch-msg.sample","/.git/applypatch-msg.sample",-1],"outcome":"passed"},
+{"name":"filterHiddenFilesAndFoldersFiltersHiddenFilesAndFolders with 3","arguments":["applypatch-msg.sample","/user_upload/.git/applypatch-msg.sample",-1],"outcome":"passed"},
+{"name":"filterHiddenFilesAndFoldersAllowsHiddenFilesAndFolders with 0","arguments":["file","/file",true],"outcome":"passed"},
+{"name":"filterHiddenFilesAndFoldersAllowsHiddenFilesAndFolders with 1","arguments":[".htaccess","/.htaccess",true],"outcome":"passed"},
+{"name":"filterHiddenFilesAndFoldersAllowsHiddenFilesAndFolders with 2","arguments":["applypatch-msg.sample","/.git/applypatch-msg.sample",true],"outcome":"passed"},
+{"name":"filterHiddenFilesAndFoldersAllowsHiddenFilesAndFolders with 3","arguments":["applypatch-msg.sample","/user_upload/.git/applypatch-msg.sample",true],"outcome":"passed"}
+]}

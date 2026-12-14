@@ -1,0 +1,3 @@
+{"group": "Unit-AbstractDriver", "tests": [
+{"name":"isCaseSensitiveFileSystemReturnsTrueIfNothingIsConfigured","arguments":[],"outcome":"passed"}
+]}

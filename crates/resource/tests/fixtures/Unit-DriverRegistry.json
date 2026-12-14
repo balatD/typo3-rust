@@ -1,0 +1,10 @@
+{"group": "Unit-DriverRegistry", "tests": [
+{"name":"registeredDriverClassesCanBeRetrieved","arguments":[],"outcome":"passed"},
+{"name":"registerDriverClassThrowsExceptionIfClassDoesNotExist","arguments":[],"outcome":"exception","exception":{"class":"InvalidArgumentException","code":1314979197,"message":"Class class_@uniqid does not exist."}},
+{"name":"registerDriverClassThrowsExceptionIfShortnameIsAlreadyTakenByAnotherDriverClass","arguments":[],"outcome":"exception","exception":{"class":"InvalidArgumentException","code":1314979451,"message":"Driver foobar is already registered."}},
+{"name":"getDriverClassThrowsExceptionIfClassIsNotRegistered","arguments":[],"outcome":"exception","exception":{"class":"InvalidArgumentException","code":1314085990,"message":"Desired storage \"class_@uniqid\" is not in the list of available storages."}},
+{"name":"getDriverClassAcceptsClassNameIfClassIsRegistered","arguments":[],"outcome":"passed"},
+{"name":"driverRegistryIsInitializedWithPreconfiguredDrivers","arguments":[],"outcome":"passed"},
+{"name":"driverExistsReturnsTrueForAllExistingDrivers","arguments":[],"outcome":"passed"},
+{"name":"driverExistsReturnsFalseIfDriverDoesNotExist","arguments":[],"outcome":"passed"}
+]}

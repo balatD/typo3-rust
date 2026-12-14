@@ -1,0 +1,7 @@
+{"group": "Unit-GraphicalFunctions", "tests": [
+{"name":"resizeWritesToATemporaryFileAndRenamesItIntoPlace","arguments":[],"outcome":"exception","exception":{"class":"TypeError","code":0,"message":"TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(): Argument #2 ($string) must be of type string, null given, called in /repository/typo3/sysext/core/Classes/Imaging/GraphicalFunctions.php on line 236"}},
+{"name":"temporaryOutputPathEndsWithTheSameExtensionAsTheFinalOutput","arguments":[],"outcome":"passed"},
+{"name":"temporaryOutputPathIsUniquePerCall","arguments":[],"outcome":"passed"},
+{"name":"imageMagickIdentifyReturnsFormattedValues","arguments":[],"outcome":"passed"},
+{"name":"imageMagickIdentifyReturnsFormattedValuesWithOffset","arguments":[],"outcome":"passed"}
+]}

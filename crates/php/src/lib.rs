@@ -8,6 +8,7 @@ pub mod entities;
 pub mod error;
 pub mod format;
 pub mod mbstring;
+pub mod normalizer;
 pub mod operators;
 pub mod pcre;
 pub mod php;

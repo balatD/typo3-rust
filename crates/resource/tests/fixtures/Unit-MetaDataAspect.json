@@ -1,0 +1,10 @@
+{"group": "Unit-MetaDataAspect", "tests": [
+{"name":"knownMetaDataIsAdded","arguments":[],"outcome":"passed"},
+{"name":"manuallyAddedMetaDataIsMerged","arguments":[],"outcome":"passed"},
+{"name":"metaDataGetsRemoved","arguments":[],"outcome":"passed"},
+{"name":"positiveUidOfFileIsExpectedToLoadMetaData","arguments":[],"outcome":"exception","exception":{"class":"TYPO3\\CMS\\Core\\Resource\\Exception\\InvalidUidException","code":1381590731,"message":"Metadata can only be retrieved for indexed files. UID: \"-3\""}},
+{"name":"newMetaDataIsCreated","arguments":[],"outcome":"passed"},
+{"name":"existingMetaDataGetsUpdated","arguments":[],"outcome":"passed"},
+{"name":"propertyIsFetchedProperly with 0","arguments":[{"width":4711,"title":"Lorem ipsum meta sit amet"},{"property":"width","expected":true},{"property":"width","expected":4711}],"outcome":"passed"},
+{"name":"propertyIsFetchedProperly with 1","arguments":[{"foo":"bar"},{"property":"husel","expected":false},{"property":"husel","expected":null}],"outcome":"passed"}
+]}

@@ -1,0 +1,5 @@
+{"group": "Unit-CropVariant", "tests": [
+{"name":"createFromTcaWorks","arguments":[],"outcome":"passed"},
+{"name":"selectedRatioCanBeNull","arguments":[],"outcome":"passed"},
+{"name":"throwsExceptionOnTypeMismatchInRatio","arguments":[],"outcome":"exception","exception":{"class":"TYPO3\\CMS\\Core\\Imaging\\ImageManipulation\\InvalidConfigurationException","code":1485278693,"message":"Invalid type in configuration for crop variant: Invalid type for ratio id given: TYPO3\\CMS\\Core\\Imaging\\ImageManipulation\\Ratio::__construct(): Argument #1 ($id) must be of type string, int given, called in /repository/typo3/sysext/core/Classes/Imaging/ImageManipulation/Ratio.php on line 74"}}
+]}

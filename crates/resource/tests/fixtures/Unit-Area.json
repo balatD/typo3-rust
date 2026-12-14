@@ -1,0 +1,8 @@
+{"group": "Unit-Area", "tests": [
+{"name":"makeRelativeToFileReducesSizes","arguments":[],"outcome":"passed"},
+{"name":"applyRatioRestrictsAreaToRespectRatio with 0","arguments":[[0.0,0.0,1,1],1.3333333333333333],"outcome":"passed"},
+{"name":"applyRatioRestrictsAreaToRespectRatio with 1","arguments":[[0.0,0.0,1,1],0.75],"outcome":"passed"},
+{"name":"applyRatioRestrictsAreaToRespectRatio with 2","arguments":[[0.1,0.1,0.2,0.4],1.3333333333333333],"outcome":"passed"},
+{"name":"applyRatioRestrictsAreaToRespectRatio with 3","arguments":[[0.1,0.1,0.4,0.2],1.0],"outcome":"passed"},
+{"name":"applyRatioDoesNothingForFreeRatio","arguments":[],"outcome":"passed"}
+]}

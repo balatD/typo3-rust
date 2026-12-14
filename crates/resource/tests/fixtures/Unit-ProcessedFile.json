@@ -1,0 +1,13 @@
+{"group": "Unit-ProcessedFile", "tests": [
+{"name":"propertiesOfProcessedFileAreSetFromDatabaseRow","arguments":[],"outcome":"passed"},
+{"name":"deletingProcessedFileRemovesFile","arguments":[],"outcome":"passed"},
+{"name":"deletingProcessedFileThatUsesOriginalFileDoesNotRemoveFile","arguments":[],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with missing","arguments":[[],[],[false]],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with null","arguments":[{"configuration":null},[],[false]],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with empty string","arguments":[{"configuration":""},[],[false]],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with serialized empty array","arguments":[{"configuration":"a:0:{}"},[],[]],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with serialized false","arguments":[{"configuration":"b:0;"},[],[false]],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with serialized configuration","arguments":[{"configuration":"a:1:{s:5:\"width\";i:100;}"},[],{"width":100}],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with constructor configuration with empty storage","arguments":[{"configuration":""},{"width":200},{"width":200}],"outcome":"passed"},
+{"name":"restoresProcessingConfiguration with constructor configuration overrides storage","arguments":[{"configuration":"a:1:{s:5:\"width\";i:100;}"},{"width":200},{"width":200}],"outcome":"passed"}
+]}

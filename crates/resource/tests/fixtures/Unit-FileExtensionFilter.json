@@ -1,0 +1,8 @@
+{"group": "Unit-FileExtensionFilter", "tests": [
+{"name":"areInlineChildrenFilteredWithInvalidParameters","arguments":[],"outcome":"passed"},
+{"name":"extensionFilterIgnoresCaseInAllowedExtensionCheck with Allowed extensions","arguments":["ext1","EXT1","",true],"outcome":"passed"},
+{"name":"extensionFilterIgnoresCaseInAllowedExtensionCheck with Allowed extensions, lower and upper case mix","arguments":["ext1","ext2, ExT1, Ext3","",true],"outcome":"passed"},
+{"name":"extensionFilterIgnoresCaseInAllowedExtensionCheck with Disallowed extensions","arguments":["ext1","","EXT1",false],"outcome":"passed"},
+{"name":"extensionFilterIgnoresCaseInAllowedExtensionCheck with Disallowed extensions, lower and upper case mix","arguments":["ext1","","ext2, ExT1, Ext3",false],"outcome":"passed"},
+{"name":"extensionFilterIgnoresCaseInAllowedExtensionCheck with Combine allowed / disallowed extensions","arguments":["ext1","EXT1","EXT1",false],"outcome":"passed"}
+]}

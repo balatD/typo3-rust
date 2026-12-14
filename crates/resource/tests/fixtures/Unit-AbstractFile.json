@@ -1,0 +1,4 @@
+{"group": "Unit-AbstractFile", "tests": [
+{"name":"getParentFolderGetsParentFolderFromStorage","arguments":[],"outcome":"passed"},
+{"name":"storageIsNotAskedForMimeTypeForPersistedRecord","arguments":[],"outcome":"passed"}
+]}

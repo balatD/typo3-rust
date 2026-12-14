@@ -1,0 +1,7 @@
+{"group": "Unit-CropVariantCollection", "tests": [
+{"name":"createFromJsonWorks","arguments":[],"outcome":"passed"},
+{"name":"duplicateIdThrowsException","arguments":[],"outcome":"exception","exception":{"class":"TYPO3\\CMS\\Core\\Imaging\\ImageManipulation\\InvalidConfigurationException","code":1485284352,"message":"Crop variant with with duplicate ID (foo) is configured. Make sure all configured cropVariants have different ids."}},
+{"name":"createEmptyWorks","arguments":[],"outcome":"passed"},
+{"name":"cropVariantConfiguredAfterPersistingKeepsTcaCropArea","arguments":[],"outcome":"passed"},
+{"name":"castToStringReturnsJsonArrayOnEmptyInput","arguments":[],"outcome":"passed"}
+]}

@@ -1,0 +1,17 @@
+{"group": "Unit-AbstractHierarchicalFilesystemDriver", "tests": [
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with File path gets leading slash","arguments":["/foo.php","foo.php"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with Absolute path to file is not modified","arguments":["/bar/foo.php","/bar/foo.php"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with Relative path to file gets leading slash","arguments":["/bar/foo.php","bar/foo.php"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with Empty string is returned as empty string","arguments":["",""],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with Double slashes in path are removed","arguments":["/bar/foo.php","/bar//foo.php"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with Trailing point in path is removed","arguments":["/foo.php","./foo.php"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with Point is replaced by slash","arguments":["/","."],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFileIdentifierCanonicalizesPath with ./ becomes /","arguments":["/","./"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier with Empty string results in slash","arguments":["/",""],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier with Single point results in slash","arguments":["/","."],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier with Single slash results in single slash","arguments":["/","/"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier with Double slash results in single slash","arguments":["/","//"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier with Absolute folder paths without trailing slash gets a trailing slash","arguments":["/foo/","/foo"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier with Absolute path with trailing and leading slash is not modified","arguments":["/foo/","/foo/"],"outcome":"passed"},
+{"name":"canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier with Relative path to folder becomes absolute path with trailing slash","arguments":["/foo/","foo/"],"outcome":"passed"}
+]}

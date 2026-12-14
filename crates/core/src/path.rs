@@ -79,6 +79,83 @@ pub fn get_file_abs_file_name(environment: &Environment, packages: &PackageManag
     checked(format!("{}/{file_name}", environment.public_path))
 }
 
+/// `PathUtility::getCanonicalPath()` on a non-Windows system.
+pub fn canonical_path(path: &str) -> String {
+    let mut path = path.replace('\\', "/").trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B']).to_string();
+    let mut protocol = String::new();
+    if let Some(position) = path.find("://") {
+        protocol = format!("{}://", &path[..position]);
+        let rest = path[position + 3..].to_string();
+        path = rest.split("://").next().unwrap_or_default().to_string();
+    }
+    let mut absolute_prefix = "";
+    if path.starts_with('/') {
+        path = path.trim_start_matches('/').to_string();
+        absolute_prefix = "/";
+    }
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let at = |parts: &[&str], index: i64| -> Option<String> {
+        usize::try_from(index).ok().and_then(|index| parts.get(index).map(|part| part.to_string()))
+    };
+    let mut count = parts.len() as i64;
+    let mut index: i64 = 0;
+    // A literal port: the index arithmetic of the upstream loop decides which parts survive.
+    while index < count {
+        if at(&parts, index).as_deref() == Some("") {
+            parts.remove(index as usize);
+            index -= 1;
+            count -= 1;
+        }
+        if at(&parts, index).as_deref() == Some(".") {
+            parts.remove(index as usize);
+            index -= 1;
+            count -= 1;
+        }
+        if at(&parts, index).as_deref() == Some("..") {
+            if index >= 1 {
+                parts.drain(index as usize - 1..=index as usize);
+                index -= 2;
+                count -= 2;
+            } else if !absolute_prefix.is_empty() {
+                parts.remove(index as usize);
+                index -= 1;
+                count -= 1;
+            }
+        }
+        index += 1;
+    }
+    format!("{protocol}{absolute_prefix}{}", parts.join("/"))
+}
+
+/// `PathUtility::getCommonPrefix()`: the longest common directory of the paths, with a trailing
+/// slash.
+pub fn common_prefix(paths: &[&str]) -> Option<String> {
+    let paths: Vec<String> = paths.iter().map(|path| path.replace('\\', "/")).collect();
+    let common = match paths.len() {
+        0 => None,
+        1 => Some(paths[0].clone()),
+        _ => {
+            let mut common = None;
+            let mut compare = String::new();
+            for part in paths[0].split('/') {
+                compare.push_str(part);
+                compare.push('/');
+                if paths[1..].iter().any(|path| !format!("{path}/").starts_with(&compare)) {
+                    break;
+                }
+                common = Some(compare.clone());
+            }
+            common
+        }
+    };
+    common.map(|path| format!("{}/", path.trim_end_matches('/')))
+}
+
+/// `PathUtility::stripPathSitePrefix()`.
+pub fn strip_path_site_prefix(environment: &Environment, path: &str) -> String {
+    path.get(environment.public_path.len() + 1..).unwrap_or_default().to_string()
+}
+
 /// `FileNameValidator`.
 #[derive(Debug, Clone)]
 pub struct FileNameValidator {
@@ -142,6 +219,16 @@ mod tests {
         assert_eq!(get_file_abs_file_name(&environment, &packages, "/proj/x"), "/proj/x");
         assert_eq!(get_file_abs_file_name(&environment, &packages, "/etc/passwd"), "");
         assert_eq!(get_file_abs_file_name(&environment, &packages, "../x"), "");
+    }
+
+    #[test]
+    fn canonical_paths_and_prefixes() {
+        assert_eq!(canonical_path("/a//b/./c/../d"), "/a/b/d");
+        assert_eq!(canonical_path("../a"), "../a");
+        assert_eq!(canonical_path("/../a"), "/a");
+        assert_eq!(common_prefix(&["/a/b/", "/a/b/c.png"]).as_deref(), Some("/a/b/"));
+        assert_eq!(common_prefix(&["/a/b/", "/x"]).as_deref(), Some("/"));
+        assert_eq!(common_prefix(&["a/b/", "x"]), None);
     }
 
     #[test]

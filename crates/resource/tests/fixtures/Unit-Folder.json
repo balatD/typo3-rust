@@ -1,0 +1,13 @@
+{"group": "Unit-Folder", "tests": [
+{"name":"constructorArgumentsAreAvailableAtRuntime","arguments":[],"outcome":"passed"},
+{"name":"propertiesCanBeUpdated","arguments":[],"outcome":"passed"},
+{"name":"propertiesAreNotUpdatedIfNotSetInInput","arguments":[],"outcome":"passed"},
+{"name":"getFilesReturnsArrayWithFilenamesAsKeys","arguments":[],"outcome":"passed"},
+{"name":"getFilesHandsOverRecursiveFALSEifNotExplicitlySet","arguments":[],"outcome":"passed"},
+{"name":"getFilesHandsOverRecursiveTRUEifSet","arguments":[],"outcome":"passed"},
+{"name":"getFilesWithFilterModeNoFiltersKeepsStorageFilters","arguments":[],"outcome":"passed"},
+{"name":"getSubfoldersWithFilterModeNoFiltersKeepsStorageFilters","arguments":[],"outcome":"passed"},
+{"name":"getSubfolderCallsFactoryWithCorrectArguments","arguments":[],"outcome":"passed"},
+{"name":"getSubfolderThrowsExceptionIfItDoesNotExist","arguments":[],"outcome":"exception","exception":{"class":"TYPO3\\CMS\\Core\\Resource\\Exception\\FolderDoesNotExistException","code":1329836110,"message":"Folder \"someSubfolder\" does not exist in \"/somePath/someFolder/\""}},
+{"name":"getParentFolderGetsParentFolderFromStorage","arguments":[],"outcome":"passed"}
+]}
