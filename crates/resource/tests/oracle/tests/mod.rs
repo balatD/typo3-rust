@@ -4,6 +4,7 @@ use super::TestFn;
 
 mod common;
 mod imaging;
+mod index;
 mod local_driver;
 mod misc;
 mod resource_storage;
@@ -19,6 +20,11 @@ pub fn translations(group: &str) -> Vec<(&'static str, TestFn)> {
         "MimeTypeCompatibilityTypeGuesser" => misc::mime_type_compatibility_type_guesser(),
         "SynchronizeFolderRelations" => misc::synchronize_folder_relations(),
         "ResourceStorageMoveFile" => misc::resource_storage_move_file(),
+        "Index-FileIndexRepository" => index::file_index_repository(),
+        "Index-Indexer" => index::indexer(),
+        "Index-MetaDataRepository" => index::metadata_repository(),
+        "Search-FileSearchQuery" => index::file_search_query(),
+        "Service-ResourceConsistencyService" => index::resource_consistency_service(),
         "ProcessedFile" | "Unit-ProcessedFile" | "OnlineMedia-PreviewProcessing" | "Unit-GraphicalFunctions" | "Unit-ImageProcessingInstructions"
         | "Unit-Dimension" | "Unit-ImageDimension" | "Unit-CropVariantCollection" | "Unit-CropVariant" | "Unit-Area" => imaging::tests(group),
         _ => Vec::new(),

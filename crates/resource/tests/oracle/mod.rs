@@ -344,6 +344,16 @@ impl Instance {
         }
     }
 
+    /// The backend user of a `setUpBackendUser()` in `setUp()` (part of the recorded state).
+    pub fn backend_user(&self, fal: &mut Fal<'_>, uid: i64) {
+        fal.user = Some(User {
+            uid,
+            admin: true,
+            export_enabled: true,
+            ..User::default()
+        });
+    }
+
     /// `setUpBackendUser($uid)` as far as FAL sees the user.
     pub fn set_up_backend_user(&self, fal: &mut Fal<'_>, uid: i64) {
         let rows = self

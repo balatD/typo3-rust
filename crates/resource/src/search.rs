@@ -3,8 +3,6 @@
 
 use std::rc::Rc;
 
-use typo3_database::Order;
-use typo3_php::Value;
 
 use crate::file::File;
 use crate::filter::{FilterResult, NameFilter};
@@ -127,6 +125,25 @@ fn folder_condition(fal: &Fal, folder: &Folder, recursive: bool, quote: &dyn Fn(
 
 /// `FileSearchResult` of a demand: the files of `FileSearchQuery::createForSearchDemand()`.
 pub fn query_files(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<Rc<File>>, Error> {
+    query_rows(fal, demand)?
+        .into_iter()
+        .map(|row| factory::get_file_object(fal, int_at(&row, "uid"), Some(row)))
+        .collect()
+}
+
+/// The rows of `FileSearchQuery::createForSearchDemand()`.
+pub fn query_rows(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<typo3_php::Array>, Error> {
+    let (sql, parameters) = build_query(fal, demand, false)?;
+    Ok(fal.connection.fetch_all(&sql, &parameters)?.iter().map(|row| fal.row(row)).collect())
+}
+
+/// `FileSearchQuery::createCountForSearchDemand()`: without file mount restriction.
+pub fn count_files(fal: &Fal, demand: &FileSearchDemand) -> Result<i64, Error> {
+    let (sql, parameters) = build_query(fal, demand, true)?;
+    Ok(fal.connection.fetch_all(&sql, &parameters)?.first().and_then(|row| row.values().next()).map_or(0, |value| value.as_int()))
+}
+
+fn build_query(fal: &Fal, demand: &FileSearchDemand, count: bool) -> Result<(String, Vec<(String, typo3_database::Value)>), Error> {
     let connection = fal.connection;
     let quote = |value: &str| connection.quote(value);
     let mut parameters: Vec<(String, typo3_database::Value)> = Vec::new();
@@ -169,6 +186,7 @@ pub fn query_files(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<Rc<File>>
     }
     match &demand.folder {
         Some(folder) => conditions.push(folder_condition(fal, folder, demand.recursive, &quote)?),
+        None if count => {}
         None => {
             let user = fal.user.as_ref().ok_or_else(|| Error::unsupported("searching files without folder and backend user"))?;
             if !user.admin {
@@ -188,6 +206,13 @@ pub fn query_files(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<Rc<File>>
                 }
             }
         }
+    }
+    if count {
+        let sql = format!(
+            "SELECT COUNT(DISTINCT \"sys_file\".\"uid\") FROM \"sys_file\" INNER JOIN \"sys_file_metadata\" \"sys_file_metadata\" ON \"sys_file_metadata\".\"file\" = \"sys_file\".\"uid\" WHERE {}",
+            conditions.join(" AND ")
+        );
+        return Ok((sql, parameters));
     }
     let mut orderings = demand.orderings.clone();
     if orderings.is_none() {
@@ -232,14 +257,7 @@ pub fn query_files(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<Rc<File>>
     } else if let Some(first) = demand.first_result {
         sql.push_str(&format!(" LIMIT -1 OFFSET {first}"));
     }
-    let _ = Order::Asc;
-    let rows = connection.fetch_all(&sql, &parameters)?;
-    rows.iter()
-        .map(|row| {
-            let row = fal.row(row);
-            factory::get_file_object(fal, int_at(&row, "uid"), Some(row))
-        })
-        .collect()
+    Ok((sql, parameters))
 }
 
 /// `ResourceStorage::searchFiles()`: the files of the demand in the folder (the root level
@@ -286,11 +304,3 @@ fn apply_filters(fal: &Fal, storage: &ResourceStorage, files: Vec<Rc<File>>, fil
     Ok(filtered)
 }
 
-/// `FileSearchQuery::createCountForSearchDemand()`.
-pub fn count_files(fal: &Fal, demand: &FileSearchDemand) -> Result<i64, Error> {
-    let unlimited = FileSearchDemand { first_result: None, max_results: None, ..demand.clone() };
-    Ok(query_files(fal, &unlimited)?.len() as i64)
-}
-
-#[allow(dead_code)]
-fn value(_: Value) {}

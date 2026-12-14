@@ -3,7 +3,13 @@ use super::*;
 /// What `finfo` of the functional test image (PHP 8.2, libmagic 5.43) reports.
 #[test]
 fn detects_like_libmagic() {
-    let cases: [(&[u8], &str); 20] = [
+    let cases: [(&[u8], &str); 26] = [
+        (b"a", "application/octet-stream"),
+        (b"ab", "application/octet-stream"),
+        (b"ab\n", "text/plain"),
+        (b"{}", "application/json"),
+        ("ü".as_bytes(), "text/plain"),
+        (b"ccc", "text/plain"),
         (b"", "application/x-empty"),
         (b"myData", "text/plain"),
         (b"<?php\necho 1;\n", "text/x-php"),

@@ -142,6 +142,10 @@ pub fn magic_mime_type(data: &[u8]) -> Result<String, Error> {
     if data.is_empty() {
         return Ok("application/x-empty".into());
     }
+    // "very short file (no magic)"
+    if data.len() == 1 {
+        return Ok("application/octet-stream".into());
+    }
     let mime = if starts(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if starts(&[0xFF, 0xD8, 0xFF]) {
@@ -342,6 +346,10 @@ fn text_mime_type(data: &[u8]) -> Result<String, Error> {
     if is_csv(data) {
         return Ok("text/csv".into());
     }
+    // Two bytes of ASCII are no text for libmagic (two bytes of UTF-8 are)
+    if data.len() == 2 && data.is_ascii() {
+        return Ok("application/octet-stream".into());
+    }
     let text = String::from_utf8_lossy(data);
     let head: String = text.chars().take(4096).collect();
     let lower = head.to_ascii_lowercase();
@@ -379,7 +387,64 @@ fn text_mime_type(data: &[u8]) -> Result<String, Error> {
     Ok("text/plain".into())
 }
 
+/// A resource `ResourceConsistencyService` does not validate once.
+#[derive(Debug, Clone)]
+pub struct ExceptionItem {
+    pub storage: std::rc::Rc<crate::storage::ResourceStorage>,
+    pub resource: ExceptionResource,
+    pub target_file_name: String,
+}
+
+/// The resource of an exception item: a local path or a file object.
+#[derive(Debug, Clone)]
+pub enum ExceptionResource {
+    Path(String),
+    File(AnyFile),
+}
+
+impl ExceptionItem {
+    fn matches(&self, other: &ExceptionItem) -> bool {
+        std::rc::Rc::ptr_eq(&self.storage, &other.storage)
+            && self.target_file_name == other.target_file_name
+            && match (&self.resource, &other.resource) {
+                (ExceptionResource::Path(a), ExceptionResource::Path(b)) => a == b,
+                (ExceptionResource::File(a), ExceptionResource::File(b)) => a.ptr_eq(b),
+                _ => false,
+            }
+    }
+}
+
+/// `ResourceConsistencyService::addExceptionItem()`.
+pub fn add_exception_item(fal: &Fal, item: ExceptionItem) {
+    let identifier = crate::driver::local::sha1_hex(fal.unique_id("").as_bytes());
+    fal.state.borrow_mut().consistency_exceptions.push((identifier, item));
+}
+
+/// `ResourceConsistencyService::shallValidate()`: matching exception items are consumed.
+pub fn shall_validate(fal: &Fal, item: &ExceptionItem) -> bool {
+    let mut state = fal.state.borrow_mut();
+    let before = state.consistency_exceptions.len();
+    state.consistency_exceptions.retain(|(_, exception)| !exception.matches(item));
+    before == state.consistency_exceptions.len()
+}
+
 /// `ResourceConsistencyService::validate()`.
+pub fn validate(fal: &Fal, storage: &std::rc::Rc<crate::storage::ResourceStorage>, resource: Consistency<'_>, target_file_name: &str) -> Result<(), Error> {
+    let item = ExceptionItem {
+        storage: storage.clone(),
+        resource: match resource {
+            Consistency::Path(path) => ExceptionResource::Path(path.to_string()),
+            Consistency::File(file) => ExceptionResource::File(file.clone()),
+        },
+        target_file_name: target_file_name.to_string(),
+    };
+    if !shall_validate(fal, &item) {
+        return Ok(());
+    }
+    validate_consistency(fal, resource, target_file_name)
+}
+
+/// The checks of `ResourceConsistencyService::validate()`.
 pub fn validate_consistency(fal: &Fal, resource: Consistency<'_>, target_file_name: &str) -> Result<(), Error> {
     let mut extension = (!target_file_name.is_empty()).then(|| pathinfo(target_file_name).extension.unwrap_or_default());
     let (mime_type, size) = match resource {

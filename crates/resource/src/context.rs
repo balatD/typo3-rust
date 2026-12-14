@@ -91,6 +91,8 @@ pub(crate) struct State {
     pub hash_cache: HashMap<String, i64>,
     pub show_hidden_files_and_folders: bool,
     pub unique_id: u64,
+    /// `ResourceConsistencyService::$exceptionItems`.
+    pub consistency_exceptions: Vec<(String, crate::mime::ExceptionItem)>,
 }
 
 pub struct Fal<'a> {

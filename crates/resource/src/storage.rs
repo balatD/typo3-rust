@@ -793,7 +793,7 @@ impl ResourceStorage {
 
     /// `ResourceConsistencyService::validate()` for a local file or a file object.
     fn assure_resource_consistency(&self, fal: &Fal, resource: Consistency<'_>, file_name: &str) -> Result<(), Error> {
-        crate::mime::validate_consistency(fal, resource, file_name)
+        crate::mime::validate(fal, &self.rc(), resource, file_name)
     }
 
     /// `sanitizeFileName()`; `SanitizeFileNameEvent` has no core listeners.
