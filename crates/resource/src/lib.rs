@@ -9,6 +9,7 @@
 
 pub mod config;
 pub mod context;
+pub mod default_upload_folder;
 pub mod driver;
 pub mod error;
 pub mod events;

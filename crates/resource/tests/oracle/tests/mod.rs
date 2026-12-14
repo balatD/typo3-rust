@@ -10,6 +10,7 @@ mod misc;
 mod resource_storage;
 mod storage_repository;
 mod unit;
+mod upload_folder;
 
 /// Upstream test method → translation.
 pub fn translations(group: &str) -> Vec<(&'static str, TestFn)> {
@@ -31,6 +32,7 @@ pub fn translations(group: &str) -> Vec<(&'static str, TestFn)> {
         "Unit-FileExtensionFilter" => unit::file_extension_filter(),
         "Unit-AbstractHierarchicalFilesystemDriver" => unit::abstract_hierarchical_filesystem_driver(),
         "Unit-AbstractDriver" => unit::abstract_driver(),
+        "DefaultUploadFolderResolver" => upload_folder::tests(),
         "ProcessedFile" | "Unit-ProcessedFile" | "OnlineMedia-PreviewProcessing" | "Unit-GraphicalFunctions" | "Unit-ImageProcessingInstructions"
         | "Unit-Dimension" | "Unit-ImageDimension" | "Unit-CropVariantCollection" | "Unit-CropVariant" | "Unit-Area" => imaging::tests(group),
         _ => Vec::new(),

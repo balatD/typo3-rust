@@ -354,6 +354,33 @@ impl Instance {
         });
     }
 
+    /// What `setUpBackendUser($uid)` writes for any user; the FAL user is up to the caller.
+    pub fn set_up_backend_user_any(&self, fal: &mut Fal<'_>, uid: i64) {
+        let rows = self
+            .connection
+            .fetch_all("SELECT * FROM be_users WHERE uid = :uid", &[(":uid".into(), uid.into())])
+            .expect("be_users");
+        let row = rows.first().unwrap_or_else(|| panic!("no backend user {uid}"));
+        self.write_login(row, uid);
+        fal.user = None;
+    }
+
+    fn write_login(&self, row: &typo3_database::Row, uid: i64) {
+        let empty_uc = row.get("uc").is_none_or(|uc| uc.as_string().is_empty());
+        let mut data = typo3_database::Row::new();
+        if empty_uc {
+            data.insert(
+                "uc".into(),
+                "a:4:{s:10:\"moduleData\";a:0:{}s:14:\"emailMeAtLogin\";i:0;s:8:\"titleLen\";i:50;s:20:\"edit_docModuleUpload\";s:1:\"1\";}".into(),
+            );
+            data.insert("user_settings".into(), "{\"emailMeAtLogin\":0,\"titleLen\":50,\"edit_docModuleUpload\":\"1\"}".into());
+        }
+        data.insert("lastlogin".into(), self.start.into());
+        let mut identifiers = typo3_database::Row::new();
+        identifiers.insert("uid".into(), uid.into());
+        self.connection.update("be_users", &data, &identifiers).expect("be_users");
+    }
+
     /// `setUpBackendUser($uid)` as far as FAL sees the user.
     pub fn set_up_backend_user(&self, fal: &mut Fal<'_>, uid: i64) {
         let rows = self
