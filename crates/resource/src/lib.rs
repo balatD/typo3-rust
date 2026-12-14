@@ -15,6 +15,7 @@ pub mod events;
 pub mod factory;
 pub mod file;
 pub mod file_reference;
+pub mod file_utility;
 pub mod filter;
 pub mod flexform;
 pub mod folder;
@@ -29,6 +30,7 @@ pub mod processing;
 pub mod search;
 pub mod storage;
 pub mod storage_repository;
+pub mod user;
 pub mod values;
 
 pub use config::Configuration;
