@@ -1,6 +1,6 @@
 //! `cObjGet()`, `cObjGetSingle()`, `render()` and the content objects that need neither
 //! the database nor Fluid: TEXT, COA, COA_INT, CASE, LOAD_REGISTER, RESTORE_REGISTER,
-//! USER and USER_INT.
+//! USER and USER_INT. The others live in their own modules.
 
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
@@ -26,6 +26,11 @@ enum ContentObject {
     UserInt,
     LoadRegister,
     RestoreRegister,
+    Content,
+    Records,
+    FluidTemplate,
+    PageView,
+    Hmenu,
 }
 
 impl ContentObject {
@@ -40,8 +45,12 @@ impl ContentObject {
             "USER_INT" => ContentObject::UserInt,
             "LOAD_REGISTER" => ContentObject::LoadRegister,
             "RESTORE_REGISTER" => ContentObject::RestoreRegister,
-            "FILES" | "IMAGE" | "IMG_RESOURCE" | "CONTENT" | "RECORDS" | "HMENU"
-            | "FLUIDTEMPLATE" | "PAGEVIEW" | "SVG" | "EXTBASEPLUGIN" => {
+            "CONTENT" => ContentObject::Content,
+            "RECORDS" => ContentObject::Records,
+            "FLUIDTEMPLATE" => ContentObject::FluidTemplate,
+            "PAGEVIEW" => ContentObject::PageView,
+            "HMENU" => ContentObject::Hmenu,
+            "FILES" | "IMAGE" | "IMG_RESOURCE" | "SVG" | "EXTBASEPLUGIN" => {
                 return Err(Error::unsupported(format!("content object {name}")));
             }
             _ => return Ok(None),
@@ -214,6 +223,11 @@ impl<'r> ContentObjectRenderer<'r> {
                 self.request.register_stack.pop();
                 Ok(String::new())
             }
+            ContentObject::Content => self.render_content(conf),
+            ContentObject::Records => self.render_records(conf),
+            ContentObject::FluidTemplate => self.render_fluid_template(conf),
+            ContentObject::PageView => self.render_page_view(conf),
+            ContentObject::Hmenu => self.render_hmenu(conf),
         }
     }
 

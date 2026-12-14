@@ -1,0 +1,134 @@
+config {
+    spamProtectEmailAddresses = 2
+    spamProtectEmailAddresses_atSubst = (at)
+    spamProtectEmailAddresses_lastDotSubst = (dot)
+}
+
+page = PAGE
+page {
+    10 = PAGEVIEW
+    10 {
+        paths {
+            10 = EXT:rust_oracle_content/Resources/Private/PageView/
+        }
+        variables {
+            hmenu = HMENU
+            hmenu {
+                entryLevel = 0
+                1 = TMENU
+                1 {
+                    wrap = <ul class="hmenu">|</ul>
+                    expAll = 1
+                    NO = 1
+                    NO.wrapItemAndSub = <li>|</li>
+                    NO.stdWrap.htmlSpecialChars = 1
+                    ACT = 1
+                    ACT.wrapItemAndSub = <li class="active">|</li>
+                    ACT.ATagParams = class="act"
+                    CUR = 1
+                    CUR.wrapItemAndSub = <li class="current">|</li>
+                    CUR.doNotLinkIt = 1
+                }
+                2 = TMENU
+                2 {
+                    wrap = <ul class="sub">|</ul>
+                    NO = 1
+                    NO.wrapItemAndSub = <li>|</li>
+                    NO.linkWrap = <span>|</span>
+                }
+            }
+            links = COA
+            links {
+                wrap = <ul class="links">|</ul>
+                10 = TEXT
+                10.value = Home
+                10.typolink.parameter = 1
+                10.wrap = <li>|</li>
+                20 = TEXT
+                20.value = Content in German
+                20.typolink.parameter = 2
+                20.typolink.language = 1
+                20.wrap = <li>|</li>
+                30 = TEXT
+                30.value = Section
+                30.typolink.parameter = 2#c21
+                30.typolink.ATagParams = class="section" data-x="1"
+                30.wrap = <li>|</li>
+                40 = TEXT
+                40.value = External
+                40.typolink.parameter = https://typo3.org/ _blank external-link "TYPO3 website"
+                40.wrap = <li>|</li>
+                50 = TEXT
+                50.typolink.parameter = mailto:info@example.com
+                50.wrap = <li>|</li>
+                60 = TEXT
+                60.value = Call us
+                60.typolink.parameter = tel:+49123456
+                60.wrap = <li>|</li>
+                70 = TEXT
+                70.typolink.parameter = 3
+                70.typolink.additionalParams = &foo=bar
+                70.wrap = <li>|</li>
+                80 = TEXT
+                80.value = Absolute
+                80.typolink.parameter = t3://page?uid=4
+                80.typolink.forceAbsoluteUrl = 1
+                80.wrap = <li>|</li>
+                90 = TEXT
+                90.value = Not linked
+                90.typolink.parameter = 999
+                90.wrap = <li>|</li>
+                100 = TEXT
+                100.value = Url only
+                100.typolink.parameter = 4
+                100.typolink.returnLast = url
+                100.wrap = <li>|</li>
+                110 = TEXT
+                110.value = Shortcut
+                110.typolink.parameter = 8
+                110.wrap = <li>|</li>
+                120 = TEXT
+                120.typolink.parameter = 9
+                120.wrap = <li>|</li>
+                130 = TEXT
+                130.value = Popup
+                130.typolink.parameter = 4 400x300
+                130.wrap = <li>|</li>
+                140 = TEXT
+                140.value = Restricted
+                140.typolink.parameter = 13
+                140.wrap = <li>|</li>
+                150 = TEXT
+                150.value = Restricted linked
+                150.typolink.parameter = 13
+                150.typolink.linkAccessRestrictedPages = 1
+                150.wrap = <li>|</li>
+            }
+        }
+        dataProcessing {
+            10 = menu
+            10 {
+                levels = 2
+                expandAll = 1
+                as = mainMenu
+            }
+            20 = language-menu
+            20 {
+                languages = auto
+                as = languageMenu
+            }
+            30 = menu
+            30 {
+                special = rootline
+                special.range = 0|-1
+                as = breadcrumb
+            }
+        }
+    }
+}
+
+lib.footer = TEXT
+lib.footer {
+    data = date:Y
+    noTrimWrap = |<p class="footer">&copy; | Oracle</p>|
+}

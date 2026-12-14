@@ -192,6 +192,8 @@ pub struct Request {
     pub page: PageInformation,
     /// The setup of `frontend.typoscript`, `None` if it has none.
     pub setup: Option<TypoScriptArray>,
+    /// The settings (constants) tree of `frontend.typoscript` as array.
+    pub settings: Option<TypoScriptArray>,
     /// `getConfigArray()` of `frontend.typoscript`.
     pub config: TypoScriptArray,
     pub site: Option<Site>,
@@ -222,6 +224,8 @@ pub struct Request {
     pub cache_tags: Vec<String>,
     pub user_functions: UserFunctions,
     pub labels: Option<LabelResolver>,
+    /// Database, sites, routing and Fluid; `None` renders without an instance.
+    pub services: Option<Rc<crate::services::Services>>,
 }
 
 impl std::fmt::Debug for Request {

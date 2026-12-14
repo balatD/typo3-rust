@@ -1,0 +1,4 @@
+name: rust-oracle/content
+label: 'Rust oracle: content rendering'
+dependencies:
+  - typo3/fluid-styled-content

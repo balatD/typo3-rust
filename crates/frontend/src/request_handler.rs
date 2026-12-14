@@ -56,7 +56,7 @@ struct Handler<'s, 'a> {
     information: &'s PageInformation,
     render: Request,
     parts: PageParts,
-    titles: PageTitleProviderManager,
+    titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
     /// `PageParts::getPageRendererSubstitutionHash()`.
     substitution_hash: String,
 }
@@ -75,17 +75,20 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
             "EXT:seo (meta tag generator, hreflang tags)",
         ));
     }
+    let titles = std::rc::Rc::new(std::cell::RefCell::new(PageTitleProviderManager::new(
+        false,
+    )));
     let mut handler = Handler {
         scope,
         request: &request,
         typoscript: &typoscript,
         information: &information,
-        render: content_object_request(scope, &request, &typoscript, &information),
+        render: content_object_request(scope, &request, &typoscript, &information, titles.clone()),
         parts: PageParts {
             http_content_type: "text/html; charset=utf-8".to_string(),
             page_title_cache: IndexMap::new(),
         },
-        titles: PageTitleProviderManager::new(false),
+        titles,
         substitution_hash: format!(
             "{:x}",
             Md5::digest(
@@ -796,25 +799,7 @@ impl Handler<'_, '_> {
     /// `GeneralUtility::writeStyleSheetContentToTemporaryFile()` and
     /// `writeJavaScriptContentToTemporaryFile()`: the file below the public path.
     fn write_temporary_file(&self, extension: &str, content: &str) -> Result<String, Error> {
-        let hash = format!("{:x}", Md5::digest(content.as_bytes()));
-        let file = format!("typo3temp/assets/{extension}/{hash}.{extension}");
-        let environment = &self.scope.instance.environment;
-        let path = format!("{}/{file}", environment.public_path);
-        if !environment.is_file(&path) {
-            let real = environment.real_path(&path);
-            let written = real
-                .parent()
-                .map(std::fs::create_dir_all)
-                .unwrap_or(Ok(()))
-                .and_then(|()| std::fs::write(&real, content));
-            if let Err(error) = written {
-                return Err(Error::exception(
-                    0,
-                    format!("Could not write {path}: {error}"),
-                ));
-            }
-        }
-        Ok(file)
+        write_temporary_file(&self.scope.instance.environment, extension, content)
     }
 
     /// `generateHtmlTag()`.
@@ -989,13 +974,15 @@ impl Handler<'_, '_> {
             separator.push(' ');
         }
         self.titles
+            .borrow_mut()
             .set_page_title_cache(self.parts.page_title_cache.clone());
         let page_record = php_array(&self.page_record_array());
         let mut page_title = self
             .titles
+            .borrow_mut()
             .title(&typoscript_to_php(&config), &page_record)
             .map_err(page_renderer_error)?;
-        self.parts.page_title_cache = self.titles.page_title_cache().clone();
+        self.parts.page_title_cache = self.titles.borrow().page_title_cache().clone();
         let show_page_title_first = ts_truthy(&config, "pageTitleFirst");
         let show_website_title = match config.get("showWebsiteTitle") {
             None => true,
@@ -1205,6 +1192,7 @@ fn content_object_request(
     request: &FrontendRequest<'_>,
     typoscript: &FrontendTypoScript,
     information: &PageInformation,
+    titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
 ) -> Request {
     let instance = scope.instance;
     let root_line: crate::Array = information
@@ -1264,6 +1252,7 @@ fn content_object_request(
             local_root_line,
         },
         setup: Some(typoscript.setup_array.clone()),
+        settings: Some(typoscript.settings.to_array()),
         config: typoscript.config_array.clone(),
         site,
         language: request.language.as_ref().map(site_language),
@@ -1286,7 +1275,64 @@ fn content_object_request(
         locale_dependencies: dependencies,
         request_id: scope.globals.request_id.short.clone(),
         nonce: scope.globals.request_id.nonce.clone(),
+        services: Some(std::rc::Rc::new(services(
+            scope,
+            request,
+            information,
+            titles,
+        ))),
         ..Request::default()
+    }
+}
+
+/// The services content rendering uses, from the instance and the request.
+fn services(
+    scope: &Scope<'_>,
+    request: &FrontendRequest<'_>,
+    information: &PageInformation,
+    titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
+) -> crate::services::Services {
+    let instance = scope.instance;
+    let context = scope.context.borrow().clone();
+    crate::services::Services {
+        environment: instance.environment.clone(),
+        packages: instance.packages.clone(),
+        connection: instance.connection.clone(),
+        tca: instance.shared_tca.clone(),
+        sites: instance.sites.clone(),
+        routing: instance.routing.clone(),
+        conditions: conditions::request_environment(
+            instance,
+            &context,
+            scope.backend_user.borrow().as_ref(),
+        ),
+        context,
+        globals: scope.page_globals(),
+        frontend: instance.frontend.clone(),
+        system: instance.system.clone(),
+        resources: instance.resources.clone(),
+        page_renderer: scope.page_renderer.clone(),
+        page_titles: titles,
+        site: request.site.map(|site| std::rc::Rc::new(site.clone())),
+        language: request.language.clone(),
+        page_arguments: request.page_arguments.clone(),
+        page: crate::services::PageDetails {
+            mount_point: information.mount_point.clone(),
+            root_line: information.root_line.clone(),
+            page_record: information.page_record.clone(),
+        },
+        files: instance.file_resources(),
+        lock_root_paths: match crate::bridge::php_path(&instance.backend, &["lockRootPath"]) {
+            Some(typo3_php::Value::Array(paths)) => paths.values().map(php_string).collect(),
+            Some(typo3_php::Value::String(path)) if !path.is_empty() => {
+                vec![String::from_utf8_lossy(path).into_owned()]
+            }
+            _ => Vec::new(),
+        },
+        menu_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
+        schemata: crate::record::Schemata::default(),
+        fluid_instance: instance.fluid().ok(),
+        fluid: std::cell::OnceCell::new(),
     }
 }
 
@@ -1421,4 +1467,31 @@ fn context_aspects(scope: &Scope<'_>) -> crate::Context {
         Value::String(conditions::overlay_type(language.overlay_type).to_string()),
     );
     crate::Context { aspects }
+}
+
+/// `GeneralUtility::writeStyleSheetContentToTemporaryFile()` and
+/// `writeJavaScriptContentToTemporaryFile()`: the file below `typo3temp/assets/`.
+pub(crate) fn write_temporary_file(
+    environment: &typo3_core::Environment,
+    extension: &str,
+    content: &str,
+) -> Result<String, Error> {
+    let hash = format!("{:x}", Md5::digest(content.as_bytes()));
+    let file = format!("typo3temp/assets/{extension}/{hash}.{extension}");
+    let path = format!("{}/{file}", environment.public_path);
+    if !environment.is_file(&path) {
+        let real = environment.real_path(&path);
+        let written = real
+            .parent()
+            .map(std::fs::create_dir_all)
+            .unwrap_or(Ok(()))
+            .and_then(|()| std::fs::write(&real, content));
+        if let Err(error) = written {
+            return Err(Error::exception(
+                0,
+                format!("Could not write {path}: {error}"),
+            ));
+        }
+    }
+    Ok(file)
 }

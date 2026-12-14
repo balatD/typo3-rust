@@ -1,0 +1,16 @@
+{
+	"name": "typo3tests/rust-oracle-content",
+	"type": "typo3-cms-extension",
+	"description": "A small PAGEVIEW sitepackage with fluid_styled_content for the Rust port oracle.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13",
+		"typo3/cms-fluid-styled-content": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_oracle_content"
+		}
+	}
+}

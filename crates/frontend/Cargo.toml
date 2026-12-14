@@ -9,14 +9,18 @@ version.workspace = true
 indexmap = "2"
 md-5 = "0.10"
 pcre2-sys = "0.2"
+serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
 sha2 = "0.10"
 sha3 = "0.10"
 typo3-authentication = { path = "../authentication" }
+typo3-backend-utility = { path = "../backend-utility" }
 typo3-condition = { path = "../condition" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-fluid = { path = "../fluid" }
+typo3-fluid-typo3 = { path = "../fluid-typo3" }
+typo3-html = { path = "../html" }
 typo3-localization = { path = "../localization" }
 typo3-page = { path = "../page" }
 typo3-page-renderer = { path = "../page-renderer" }

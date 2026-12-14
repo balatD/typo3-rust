@@ -1485,6 +1485,11 @@ impl<'a> PageRepository<'a> {
             .any(|id| groups.contains(&id.to_string().as_str()))
     }
 
+    /// `RecordAccessVoter::accessGrantedForPageInRootLine()` with the context's visibility.
+    pub fn access_granted_for_page_in_root_line(&self, page: &Record) -> bool {
+        self.access_granted_for_page_in_rootline(page)
+    }
+
     /// `RecordAccessVoter::accessGrantedForPageInRootLine()`.
     fn access_granted_for_page_in_rootline(&self, page: &Record) -> bool {
         !truthy(page, "extendToSubpages")

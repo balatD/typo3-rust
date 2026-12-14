@@ -241,6 +241,11 @@ impl Regex {
     }
 
     /// `preg_match_all()`: the number of matches.
+    /// `preg_match() === 1`; a failing match counts as no match.
+    pub fn is_match(&self, subject: &str) -> bool {
+        matches!(self.captures(subject.as_bytes()), Ok(Some(_)))
+    }
+
     pub fn count(&self, subject: &[u8]) -> Result<usize, MatchError> {
         Ok(self.find_all(subject, None)?.len())
     }

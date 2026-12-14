@@ -107,7 +107,7 @@ impl<'i> Application<'i> {
             context: RefCell::new(context),
             caching_allowed: Cell::new(true),
             maximum_lifetime: Cell::new(None),
-            page_renderer: RefCell::new(page_renderer),
+            page_renderer: Rc::new(RefCell::new(page_renderer)),
             backend_user: RefCell::new(None),
             security: RefCell::new(Default::default()),
             form_protection_token: RefCell::new(None),

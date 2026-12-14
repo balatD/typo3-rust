@@ -1,0 +1,16 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Page" />
+<f:section name="Main">
+    <main class="two-columns">
+        <f:render.contentArea contentArea="{content.main}" />
+    </main>
+    <aside>
+        <f:for each="{content.aside.records}" as="record">
+            <div class="aside-{record.uid}"><f:render.record record="{record}" /></div>
+        </f:for>
+        <f:render.contentArea contentArea="{content.aside}" recordAs="element">
+            <p class="type">{element.CType} {element.header}</p>
+        </f:render.contentArea>
+    </aside>
+</f:section>
+</html>

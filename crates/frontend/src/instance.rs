@@ -57,8 +57,13 @@ pub struct Instance {
     /// `$GLOBALS['TYPO3_CONF_VARS']['BE']`.
     pub backend: typo3_php::Array,
     pub env: HashMap<String, String>,
+    /// `tca`, shared with the services of content rendering.
+    pub(crate) shared_tca: Rc<Tca>,
+    /// Translations, icons and ViewHelper namespaces of Fluid views, created on first use.
+    fluid: std::cell::OnceCell<Rc<crate::fluid::FluidInstance>>,
+    files: std::cell::RefCell<Option<Rc<dyn crate::resources::FileResources>>>,
     /// The sites and invalid sites, as `SiteFinder` knows them.
-    pub sites: Sites,
+    pub sites: Rc<Sites>,
     pub set_registry: SetRegistry,
     pub(crate) typoscript_context: TypoScriptContext,
     pub(crate) resources: Rc<SystemResources>,
@@ -182,6 +187,7 @@ impl Instance {
                 .map(php_string)
                 .unwrap_or_default(),
         };
+        let shared_tca = Rc::new(tca.clone());
         Ok(Self {
             environment,
             application_context,
@@ -192,7 +198,10 @@ impl Instance {
             system,
             backend,
             env,
-            sites,
+            shared_tca,
+            fluid: std::cell::OnceCell::new(),
+            files: std::cell::RefCell::new(None),
+            sites: Rc::new(sites),
             set_registry,
             typoscript_context,
             resources,
@@ -200,6 +209,29 @@ impl Instance {
             locales,
             hash,
         })
+    }
+
+    /// FAL for the frontend, provided by the host (see [`Instance::set_file_resources`]).
+    pub(crate) fn file_resources(&self) -> Rc<dyn crate::resources::FileResources> {
+        self.files
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| Rc::new(crate::resources::NoFileResources))
+    }
+
+    /// Plugs FAL into content rendering (files, images and file links).
+    pub fn set_file_resources(&self, files: Rc<dyn crate::resources::FileResources>) {
+        *self.files.borrow_mut() = Some(files);
+    }
+
+    /// The Fluid services all requests share.
+    pub(crate) fn fluid(&self) -> Result<Rc<crate::fluid::FluidInstance>, Error> {
+        if let Some(fluid) = self.fluid.get() {
+            return Ok(fluid.clone());
+        }
+        let fluid = Rc::new(crate::fluid::FluidInstance::new(self)?);
+        let _ = self.fluid.set(fluid.clone());
+        Ok(fluid)
     }
 
     /// `$GLOBALS['TYPO3_CONF_VARS']['FE'][...]`.
