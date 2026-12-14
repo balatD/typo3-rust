@@ -275,7 +275,7 @@ impl ViewHelper for Text {
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
         match kind {
-            "input" => Ok(Value::String(crate::php::hsc_bytes(text.as_bytes()))),
+            "input" => Ok(unsafe_html(crate::php::hsc_bytes(text.as_bytes()))),
             "text" => {
                 let rich = configuration
                     .as_ref()
@@ -283,7 +283,7 @@ impl ViewHelper for Text {
                     .is_some_and(typo3_core::tca::php_bool);
                 if !rich {
                     let escaped = crate::php::hsc_bytes(text.as_bytes());
-                    return Ok(Value::String(typo3_php::string::nl2br(&escaped)));
+                    return Ok(unsafe_html(typo3_php::string::nl2br(&escaped)));
                 }
                 let request = request(this);
                 if request.as_ref().is_some_and(|r| r.is_backend()) {
@@ -296,14 +296,18 @@ impl ViewHelper for Text {
                         "f:render.text of rich text without content object renderer",
                     ));
                 };
-                Ok(Value::from(renderer.parse_func(
-                    request.as_deref(),
-                    &Array::new(),
-                    "",
-                    None,
-                    &text,
-                    "< lib.parseFunc_RTE",
-                )?))
+                Ok(unsafe_html(
+                    renderer
+                        .parse_func(
+                            request.as_deref(),
+                            &Array::new(),
+                            "",
+                            None,
+                            &text,
+                            "< lib.parseFunc_RTE",
+                        )?
+                        .into_bytes(),
+                ))
             }
             _ => Err(Exception::invalid_argument_value(
                 format!(
@@ -416,4 +420,28 @@ fn type_or_class(value: &Value) -> String {
         Value::Array(_) => "array".into(),
         Value::Object(o) => o.class_name().into(),
     }
+}
+
+/// `UnsafeHTMLString`: HTML Fluid outputs without escaping.
+#[derive(Debug)]
+struct UnsafeHtmlString(Vec<u8>);
+
+impl typo3_php::Object for UnsafeHtmlString {
+    fn class_name(&self) -> &str {
+        "TYPO3Fluid\\Fluid\\Core\\Parser\\UnsafeHTMLString"
+    }
+
+    fn instance_of(&self, class: &str) -> bool {
+        class.eq_ignore_ascii_case(self.class_name())
+            || class.eq_ignore_ascii_case(typo3_fluid::node::UNSAFE_HTML)
+            || class.eq_ignore_ascii_case("Stringable")
+    }
+
+    fn to_php_string(&self) -> Option<Vec<u8>> {
+        Some(self.0.clone())
+    }
+}
+
+fn unsafe_html(html: Vec<u8>) -> Value {
+    Value::object(UnsafeHtmlString(html))
 }

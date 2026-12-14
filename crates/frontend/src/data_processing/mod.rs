@@ -1,6 +1,7 @@
 //! The data processors of `typo3/sysext/frontend/Classes/DataProcessing`, looked up like
 //! `DataProcessorRegistry` (by identifier) and the container (by class name).
 
+mod gallery;
 mod language_menu;
 mod menu;
 
@@ -62,7 +63,7 @@ pub(crate) fn process(
         "menu" => menu::process(renderer, configuration, data),
         "language-menu" => language_menu::process(renderer, configuration, data),
         "files" => files(renderer, configuration, data),
-        "gallery" => Err(Error::unsupported("the gallery data processor (FAL)")),
+        "gallery" => gallery::process(renderer, configuration, data),
         _ => Err(Error::unsupported("the flex-form data processor")),
     }
 }
