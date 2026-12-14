@@ -1275,6 +1275,7 @@ fn content_object_request(
         locale_dependencies: dependencies,
         request_id: scope.globals.request_id.short.clone(),
         nonce: scope.globals.request_id.nonce.clone(),
+        global_request: true,
         services: Some(std::rc::Rc::new(services(
             scope,
             request,
@@ -1292,48 +1293,29 @@ fn services(
     information: &PageInformation,
     titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
 ) -> crate::services::Services {
-    let instance = scope.instance;
     let context = scope.context.borrow().clone();
-    crate::services::Services {
-        environment: instance.environment.clone(),
-        packages: instance.packages.clone(),
-        connection: instance.connection.clone(),
-        tca: instance.shared_tca.clone(),
-        sites: instance.sites.clone(),
-        routing: instance.routing.clone(),
-        conditions: conditions::request_environment(
-            instance,
-            &context,
-            scope.backend_user.borrow().as_ref(),
-        ),
-        context,
-        globals: scope.page_globals(),
-        frontend: instance.frontend.clone(),
-        system: instance.system.clone(),
-        resources: instance.resources.clone(),
-        page_renderer: scope.page_renderer.clone(),
-        page_titles: titles,
-        site: request.site.map(|site| std::rc::Rc::new(site.clone())),
-        language: request.language.clone(),
-        page_arguments: request.page_arguments.clone(),
-        page: crate::services::PageDetails {
-            mount_point: information.mount_point.clone(),
-            root_line: information.root_line.clone(),
-            page_record: information.page_record.clone(),
+    crate::services::Services::new(
+        scope.instance,
+        crate::services::RequestServices {
+            conditions: conditions::request_environment(
+                scope.instance,
+                &context,
+                scope.backend_user.borrow().as_ref(),
+            ),
+            context,
+            globals: scope.page_globals(),
+            page_renderer: scope.page_renderer.clone(),
+            page_titles: titles,
+            site: request.site.map(|site| std::rc::Rc::new(site.clone())),
+            language: request.language.clone(),
+            page_arguments: request.page_arguments.clone(),
+            page: crate::services::PageDetails {
+                mount_point: information.mount_point.clone(),
+                root_line: information.root_line.clone(),
+                page_record: information.page_record.clone(),
+            },
         },
-        files: instance.file_resources(),
-        lock_root_paths: match crate::bridge::php_path(&instance.backend, &["lockRootPath"]) {
-            Some(typo3_php::Value::Array(paths)) => paths.values().map(php_string).collect(),
-            Some(typo3_php::Value::String(path)) if !path.is_empty() => {
-                vec![String::from_utf8_lossy(path).into_owned()]
-            }
-            _ => Vec::new(),
-        },
-        menu_cache: std::cell::RefCell::new(std::collections::HashMap::new()),
-        schemata: crate::record::Schemata::default(),
-        fluid_instance: instance.fluid().ok(),
-        fluid: std::cell::OnceCell::new(),
-    }
+    )
 }
 
 fn site_language(language: &typo3_site::SiteLanguage) -> crate::SiteLanguage {

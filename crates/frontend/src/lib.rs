@@ -70,7 +70,7 @@ pub use request::{
 };
 pub(crate) use request_handler::page_renderer_error;
 pub use resources::{FileResources, NoFileResources};
-pub use services::Services;
+pub use services::{PageDetails, RequestServices, Services};
 pub use typo3_typoscript::{ArrayValue, TypoScriptArray};
 pub use typolink::LinkResult;
 pub use value::{Array, Value};

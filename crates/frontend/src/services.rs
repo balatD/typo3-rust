@@ -67,7 +67,92 @@ pub struct Services {
     pub(crate) fluid: OnceCell<Rc<crate::fluid::FluidServices>>,
 }
 
+/// What a request adds to the services of the instance.
+pub struct RequestServices {
+    pub context: Context,
+    pub globals: Globals,
+    pub conditions: typo3_condition::Environment,
+    pub page_renderer: Rc<RefCell<PageRenderer>>,
+    pub page_titles: Rc<RefCell<PageTitleProviderManager>>,
+    pub site: Option<Rc<Site>>,
+    pub language: Option<SiteLanguage>,
+    pub page_arguments: Option<PageArguments>,
+    pub page: PageDetails,
+}
+
 impl Services {
+    /// The services of a request on an instance.
+    pub fn new(instance: &crate::Instance, request: RequestServices) -> Self {
+        Services {
+            environment: instance.environment.clone(),
+            packages: instance.packages.clone(),
+            connection: instance.connection.clone(),
+            tca: instance.shared_tca.clone(),
+            sites: instance.sites.clone(),
+            routing: instance.routing.clone(),
+            conditions: request.conditions,
+            context: request.context,
+            globals: request.globals,
+            frontend: instance.frontend.clone(),
+            system: instance.system.clone(),
+            resources: instance.resources.clone(),
+            page_renderer: request.page_renderer,
+            page_titles: request.page_titles,
+            site: request.site,
+            language: request.language,
+            page_arguments: request.page_arguments,
+            page: request.page,
+            files: instance.file_resources(),
+            lock_root_paths: match crate::bridge::php_path(&instance.backend, &["lockRootPath"]) {
+                Some(typo3_php::Value::Array(paths)) => {
+                    paths.values().map(crate::bridge::php_string).collect()
+                }
+                Some(typo3_php::Value::String(path)) if !path.is_empty() => {
+                    vec![String::from_utf8_lossy(path).into_owned()]
+                }
+                _ => Vec::new(),
+            },
+            menu_cache: RefCell::new(std::collections::HashMap::new()),
+            schemata: crate::record::Schemata::default(),
+            fluid_instance: instance.fluid().ok(),
+            fluid: OnceCell::new(),
+        }
+    }
+
+    /// The services of content rendered outside of the request pipeline (tests): a new page
+    /// renderer, the given context, no site and no page.
+    pub fn standalone(instance: &crate::Instance, context: Context) -> Result<Self, Error> {
+        let page_renderer = PageRenderer::new(
+            instance.resources.clone(),
+            Rc::new(Vec::new()),
+            typo3_page_renderer::MetaTagManagerRegistry::with_default_managers(
+                instance.packages.is_active("seo"),
+            ),
+        )
+        .map_err(crate::page_renderer_error)?;
+        let globals = Globals {
+            sim_exec_time: context.date.timestamp,
+            sim_access_time: context.date.access_time(),
+            enable_mount_pids: instance.fe_flag("enable_mount_pids"),
+            hide_pages_if_not_translated_by_default: instance
+                .fe_flag("hidePagesIfNotTranslatedByDefault"),
+        };
+        Ok(Self::new(
+            instance,
+            RequestServices {
+                conditions: crate::conditions::request_environment(instance, &context, None),
+                context,
+                globals,
+                page_renderer: Rc::new(RefCell::new(page_renderer)),
+                page_titles: Rc::new(RefCell::new(PageTitleProviderManager::new(false))),
+                site: None,
+                language: None,
+                page_arguments: None,
+                page: PageDetails::default(),
+            },
+        ))
+    }
+
     /// `GeneralUtility::makeInstance(PageRepository::class)` with the request's context.
     pub fn page_repository(&self) -> PageRepository<'_> {
         PageRepository::new(

@@ -665,7 +665,10 @@ impl ContentObjectRenderer<'_> {
         let services = self.services()?;
         let params = &self.request.normalized_params;
         let context = typo3_html::RequestContext {
-            request_host: Some(params.request_host.clone().into_bytes()),
+            request_host: self
+                .request
+                .global_request
+                .then(|| params.request_host.clone().into_bytes()),
             project_path: services.environment.project_path.clone().into_bytes(),
             lock_root_paths: services
                 .lock_root_paths

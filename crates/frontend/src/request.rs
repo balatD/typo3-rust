@@ -226,6 +226,9 @@ pub struct Request {
     pub labels: Option<LabelResolver>,
     /// Database, sites, routing and Fluid; `None` renders without an instance.
     pub services: Option<Rc<crate::services::Services>>,
+    /// Whether `$GLOBALS['TYPO3_REQUEST']` holds the request, as in the request pipeline; the
+    /// HTML sanitizer reads it.
+    pub global_request: bool,
 }
 
 impl std::fmt::Debug for Request {

@@ -780,7 +780,8 @@ impl<'r> ContentObjectRenderer<'r> {
                     }
                     other => other.to_php_string(),
                 };
-                Value::String(self.html_sanitize(&content, props)?)
+                // stdWrap hands over its single configuration, which has no "build" key.
+                Value::String(self.html_sanitize(&content, &TypoScriptArray::new())?)
             }
             "cacheStore" => {
                 if let Some(cache) = cache {
