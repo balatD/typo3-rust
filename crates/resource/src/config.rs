@@ -77,7 +77,10 @@ impl Graphics {
     pub fn from_gfx(gfx: &typo3_php::Array) -> Graphics {
         use typo3_php::Value;
         let mut graphics = Graphics::default();
-        let get = |name: &str| gfx.get(&typo3_php::Key::from(name)).filter(|value| !value.is_null());
+        let get = |name: &str| {
+            gfx.get(&typo3_php::Key::from(name))
+                .filter(|value| !value.is_null())
+        };
         let string = |name: &str| get(name).map(crate::values::string);
         let flag = |name: &str| get(name).map(Value::to_bool);
         let int = |name: &str| get(name).map(crate::values::int);
@@ -92,7 +95,9 @@ impl Graphics {
                 Value::Array(formats) => formats
                     .iter()
                     .filter_map(|(key, value)| match value {
-                        Value::String(_) => Some((crate::values::key_string(key), crate::values::string(value))),
+                        Value::String(_) => {
+                            Some((crate::values::key_string(key), crate::values::string(value)))
+                        }
                         _ => None,
                     })
                     .collect(),
@@ -121,9 +126,11 @@ impl Graphics {
             graphics.processor_strip_color_profile_by_default = value;
         }
         if let Some(Value::Array(parameters)) = get("processor_stripColorProfileParameters") {
-            graphics.processor_strip_color_profile_parameters = parameters.values().map(crate::values::string).collect();
+            graphics.processor_strip_color_profile_parameters =
+                parameters.values().map(crate::values::string).collect();
         }
-        graphics.processor_strip_color_profile_command = string("processor_stripColorProfileCommand");
+        graphics.processor_strip_color_profile_command =
+            string("processor_stripColorProfileCommand");
         if let Some(value) = string("processor_colorspace") {
             graphics.processor_colorspace = value;
         }

@@ -15,7 +15,8 @@ pub fn find_by_file(fal: &Fal, file: &std::rc::Rc<File>) -> Result<Array, Error>
         if file.file_type(fal)? == FileType::Image && file.storage().driver_type() == "Local" {
             let path = file.for_local_processing(fal, false)?;
             let (width, height) = crate::image_info::dimensions(fal, &path)?;
-            let update_data = values::array([("width", Value::Int(width)), ("height", Value::Int(height))]);
+            let update_data =
+                values::array([("width", Value::Int(width)), ("height", Value::Int(height))]);
             update(fal, file.uid(), &update_data, Some(record))?;
         }
         return find_by_file_uid(fal, file.uid());
@@ -25,13 +26,21 @@ pub fn find_by_file(fal: &Fal, file: &std::rc::Rc<File>) -> Result<Array, Error>
 
 fn default_language_query(fal: &Fal, uid: i64, workspace: i64) -> Result<Option<Array>, Error> {
     let mut query = fal.query_default_with(&[
-        Restriction::RootLevel { table_names: Vec::new() },
-        Restriction::Workspace { workspace_id: workspace, include_all_versioned_records: false },
+        Restriction::RootLevel {
+            table_names: Vec::new(),
+        },
+        Restriction::Workspace {
+            workspace_id: workspace,
+            include_all_versioned_records: false,
+        },
     ]);
     let file = query.create_named_parameter(uid);
-    let languages = query.create_named_parameter_array([0i64, -1].into_iter());
+    let languages = query.create_named_parameter_array([0i64, -1]);
     let expr = query.expr();
-    let condition = expr.and(vec![expr.eq("file", &file), expr.in_list("sys_language_uid", &languages)]);
+    let condition = expr.and(vec![
+        expr.eq("file", &file),
+        expr.in_list("sys_language_uid", &languages),
+    ]);
     query
         .select(&["*"])
         .from("sys_file_metadata", None)
@@ -65,18 +74,26 @@ fn enrich(fal: &Fal, record: Array) -> Result<Array, Error> {
     }
     match &fal.metadata_overlay {
         Some(overlay) => Ok(overlay(&record)?.unwrap_or(record)),
-        None => Err(Error::unsupported("the language and workspace overlay of file metadata in the frontend")),
+        None => Err(Error::unsupported(
+            "the language and workspace overlay of file metadata in the frontend",
+        )),
     }
 }
 
 /// The columns of `sys_file_metadata` with the length of `VARCHAR` columns.
 fn table_columns(fal: &Fal) -> Result<Vec<(String, Option<usize>)>, Error> {
-    let rows = fal.connection.fetch_all("PRAGMA table_info(\"sys_file_metadata\")", &[])?;
+    let rows = fal
+        .connection
+        .fetch_all("PRAGMA table_info(\"sys_file_metadata\")", &[])?;
     Ok(rows
         .iter()
         .map(|row| {
             let name = row.get("name").map(|v| v.as_string()).unwrap_or_default();
-            let declared = row.get("type").map(|v| v.as_string()).unwrap_or_default().to_ascii_uppercase();
+            let declared = row
+                .get("type")
+                .map(|v| v.as_string())
+                .unwrap_or_default()
+                .to_ascii_uppercase();
             let length = declared
                 .strip_prefix("VARCHAR(")
                 .or_else(|| declared.strip_prefix("CHAR("))
@@ -97,7 +114,9 @@ fn filter_and_crop(fal: &Fal, data: &Array) -> Result<Array, Error> {
             continue;
         };
         let value = match (value, length) {
-            (Value::String(bytes), Some(length)) => Value::String(typo3_php::string::mb_substr(bytes, 0, Some(*length))),
+            (Value::String(bytes), Some(length)) => {
+                Value::String(typo3_php::string::mb_substr(bytes, 0, Some(*length)))
+            }
             _ => value.clone(),
         };
         row.insert(name.clone(), value);
@@ -106,7 +125,11 @@ fn filter_and_crop(fal: &Fal, data: &Array) -> Result<Array, Error> {
 }
 
 /// `createMetaDataRecord()`: the record with the uid as string, like `lastInsertId()`.
-pub fn create_metadata_record(fal: &Fal, file_uid: i64, additional: &Array) -> Result<Array, Error> {
+pub fn create_metadata_record(
+    fal: &Fal,
+    file_uid: i64,
+    additional: &Array,
+) -> Result<Array, Error> {
     let empty = values::array([
         ("file", Value::Int(file_uid)),
         ("pid", Value::Int(0)),
@@ -115,7 +138,8 @@ pub fn create_metadata_record(fal: &Fal, file_uid: i64, additional: &Array) -> R
         ("l10n_diffsource", Value::from("")),
     ]);
     let record = typo3_php::array::array_merge(&[&empty, &filter_and_crop(fal, additional)?]);
-    fal.connection.insert_typed("sys_file_metadata", &values::array_to_row(&record))?;
+    fal.connection
+        .insert_typed("sys_file_metadata", &values::array_to_row(&record))?;
     let mut record = record;
     record.insert("uid", fal.connection.last_insert_id().to_string());
     Ok(record)
@@ -124,16 +148,24 @@ pub fn create_metadata_record(fal: &Fal, file_uid: i64, additional: &Array) -> R
 /// `copyTranslations()`.
 pub fn copy_translations(fal: &Fal, source_uid: i64, target_uid: i64) -> Result<(), Error> {
     let workspace = fal.aspects.borrow().workspace;
-    let (Some(source), Some(target)) = (default_language_query(fal, source_uid, workspace)?, default_language_query(fal, target_uid, workspace)?) else {
+    let (Some(source), Some(target)) = (
+        default_language_query(fal, source_uid, workspace)?,
+        default_language_query(fal, target_uid, workspace)?,
+    ) else {
         return Ok(());
     };
     let source_default = int_at(&source, "uid");
     let target_default = int_at(&target, "uid");
     let mut query = fal.query_default_with(&[
-        Restriction::RootLevel { table_names: Vec::new() },
-        Restriction::Workspace { workspace_id: 0, include_all_versioned_records: false },
+        Restriction::RootLevel {
+            table_names: Vec::new(),
+        },
+        Restriction::Workspace {
+            workspace_id: 0,
+            include_all_versioned_records: false,
+        },
     ]);
-    let parents = query.create_named_parameter_array([source_default, target_default].into_iter());
+    let parents = query.create_named_parameter_array([source_default, target_default]);
     let condition = query.expr().in_list("l10n_parent", &parents);
     query
         .select(&["*"])
@@ -147,7 +179,9 @@ pub fn copy_translations(fal: &Fal, source_uid: i64, target_uid: i64) -> Result<
         .map(|translation| int_at(translation, "sys_language_uid"))
         .collect();
     for translation in translations {
-        if int_at(&translation, "l10n_parent") != source_default || existing.contains(&int_at(&translation, "sys_language_uid")) {
+        if int_at(&translation, "l10n_parent") != source_default
+            || existing.contains(&int_at(&translation, "sys_language_uid"))
+        {
             continue;
         }
         let mut translation = values::without(&translation, &["uid", "file", "crdate", "tstamp"]);
@@ -158,7 +192,12 @@ pub fn copy_translations(fal: &Fal, source_uid: i64, target_uid: i64) -> Result<
 }
 
 /// `update()`: writes the fields that differ from the record in the database.
-pub fn update(fal: &Fal, file_uid: i64, data: &Array, from_database: Option<Array>) -> Result<Array, Error> {
+pub fn update(
+    fal: &Fal,
+    file_uid: i64,
+    data: &Array,
+    from_database: Option<Array>,
+) -> Result<Array, Error> {
     let from_database = match from_database {
         Some(record) => record,
         None => find_by_file_uid(fal, file_uid)?,
@@ -184,7 +223,11 @@ pub fn update(fal: &Fal, file_uid: i64, data: &Array, from_database: Option<Arra
     changed.insert("tstamp", fal.now());
     let mut identifiers = Row::new();
     identifiers.insert("uid".into(), int_at(&from_database, "uid").into());
-    fal.connection.update("sys_file_metadata", &values::array_to_row(&changed), &identifiers)?;
+    fal.connection.update(
+        "sys_file_metadata",
+        &values::array_to_row(&changed),
+        &identifiers,
+    )?;
     let record = typo3_php::array::array_merge(&[&from_database, &changed]);
     after_updated(fal, file_uid, int_at(&from_database, "uid"), &record)?;
     Ok(record)
@@ -203,7 +246,8 @@ fn after_updated(fal: &Fal, file_uid: i64, metadata_uid: i64, record: &Array) ->
     let mut identifiers = Row::new();
     identifiers.insert("file".into(), file_uid.into());
     identifiers.insert("l10n_parent".into(), metadata_uid.into());
-    fal.connection.update("sys_file_metadata", &data, &identifiers)?;
+    fal.connection
+        .update("sys_file_metadata", &data, &identifiers)?;
     Ok(())
 }
 

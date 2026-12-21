@@ -12,9 +12,17 @@ use crate::values::{self, get, int_at, string_at};
 use crate::{Error, Fal, class, factory};
 
 /// `createIndexEntry()`.
-pub fn create_index_entry(fal: &Fal, storage: &Rc<ResourceStorage>, identifier: &str) -> Result<Rc<File>, Error> {
+pub fn create_index_entry(
+    fal: &Fal,
+    storage: &Rc<ResourceStorage>,
+    identifier: &str,
+) -> Result<Rc<File>, Error> {
     if identifier.is_empty() {
-        return Err(Error::exception(class::INVALID_ARGUMENT, 1401732565, "Invalid file identifier given. It must not empty."));
+        return Err(Error::exception(
+            class::INVALID_ARGUMENT,
+            1401732565,
+            "Invalid file identifier given. It must not empty.",
+        ));
     }
     let properties = gather_file_information_array(fal, storage, identifier)?;
     let record = file_index_repository::add_raw(fal, &properties)?;
@@ -22,7 +30,10 @@ pub fn create_index_entry(fal: &Fal, storage: &Rc<ResourceStorage>, identifier: 
     file_index_repository::update_indexing_time(fal, file.uid())?;
     let mut metadata = extract_required_metadata(fal, storage, &file)?;
     if storage.auto_extract_metadata_enabled() {
-        metadata = typo3_php::array::array_merge(&[&metadata, &extract_metadata_by_extractors(fal, &file)?]);
+        metadata = typo3_php::array::array_merge(&[
+            &metadata,
+            &extract_metadata_by_extractors(fal, &file)?,
+        ]);
     }
     file.metadata_add(metadata);
     file.metadata_save(fal)?;
@@ -30,7 +41,12 @@ pub fn create_index_entry(fal: &Fal, storage: &Rc<ResourceStorage>, identifier: 
 }
 
 /// `updateIndexEntry()`.
-pub fn update_index_entry(fal: &Fal, storage: &Rc<ResourceStorage>, file: &Rc<File>, preserve_creation_date: bool) -> Result<(), Error> {
+pub fn update_index_entry(
+    fal: &Fal,
+    storage: &Rc<ResourceStorage>,
+    file: &Rc<File>,
+    preserve_creation_date: bool,
+) -> Result<(), Error> {
     let mut information = gather_file_information_array(fal, storage, &file.identifier())?;
     if preserve_creation_date && file.creation_time(fal)? > 0 {
         information.remove(&values::key("creation_date"));
@@ -40,7 +56,10 @@ pub fn update_index_entry(fal: &Fal, storage: &Rc<ResourceStorage>, file: &Rc<Fi
     file_index_repository::update_indexing_time(fal, file.uid())?;
     let mut metadata = extract_required_metadata(fal, storage, file)?;
     if storage.auto_extract_metadata_enabled() {
-        metadata = typo3_php::array::array_merge(&[&metadata, &extract_metadata_by_extractors(fal, file)?]);
+        metadata = typo3_php::array::array_merge(&[
+            &metadata,
+            &extract_metadata_by_extractors(fal, file)?,
+        ]);
     }
     file.metadata_add(metadata);
     file.metadata_save(fal)
@@ -57,14 +76,16 @@ pub fn process_changes_in_storages(fal: &Fal, storage: &Rc<ResourceStorage>) -> 
             continue;
         }
         let info = storage.file_info_by_identifier(fal, &identifier, &["mtime"])?;
-        let record = file_index_repository::find_one_by_storage_and_identifier(fal, storage, &identifier)?;
+        let record =
+            file_index_repository::find_one_by_storage_and_identifier(fal, storage, &identifier)?;
         match record {
             Some(record) => {
                 let uid = int_at(&record, "uid");
                 if !identified.contains(&uid) {
                     identified.push(uid);
                 }
-                let changed = int_at(&record, "modification_date") != int_at(&info, "mtime") || values::truthy_at(&record, "missing");
+                let changed = int_at(&record, "modification_date") != int_at(&info, "mtime")
+                    || values::truthy_at(&record, "missing");
                 if changed {
                     set_entry(&mut to_update, identifier, Some(record));
                 }
@@ -80,8 +101,15 @@ pub fn process_changes_in_storages(fal: &Fal, storage: &Rc<ResourceStorage>) -> 
                     let mut file: Option<Rc<File>> = None;
                     for entry in file_index_repository::find_by_content_hash(fal, &hash)? {
                         if !storage.has_file(fal, &string_at(&entry, "identifier"))? {
-                            let found = factory::get_file_object(fal, int_at(&entry, "uid"), Some(entry.clone()))?;
-                            found.update_properties(fal, &values::array([("identifier", Value::from(identifier.as_str()))]))?;
+                            let found = factory::get_file_object(
+                                fal,
+                                int_at(&entry, "uid"),
+                                Some(entry.clone()),
+                            )?;
+                            found.update_properties(
+                                fal,
+                                &values::array([("identifier", Value::from(identifier.as_str()))]),
+                            )?;
                             update_index_entry(fal, storage, &found, false)?;
                             identified.push(found.uid());
                             file = Some(found);
@@ -117,19 +145,30 @@ pub fn process_changes_in_storages(fal: &Fal, storage: &Rc<ResourceStorage>) -> 
 }
 
 fn set_entry(entries: &mut Vec<(String, Option<Array>)>, identifier: String, data: Option<Array>) {
-    match entries.iter_mut().find(|(existing, _)| *existing == identifier) {
+    match entries
+        .iter_mut()
+        .find(|(existing, _)| *existing == identifier)
+    {
         Some(entry) => entry.1 = data,
         None => entries.push((identifier, data)),
     }
 }
 
 /// `runMetaDataExtraction()`.
-pub fn run_metadata_extraction(fal: &Fal, storage: &Rc<ResourceStorage>, maximum: i64) -> Result<(), Error> {
-    for record in file_index_repository::find_in_storage_with_index_outstanding(fal, storage, maximum)? {
+pub fn run_metadata_extraction(
+    fal: &Fal,
+    storage: &Rc<ResourceStorage>,
+    maximum: i64,
+) -> Result<(), Error> {
+    for record in
+        file_index_repository::find_in_storage_with_index_outstanding(fal, storage, maximum)?
+    {
         let file = factory::get_file_object(fal, int_at(&record, "uid"), Some(record.clone()))?;
         if file.exists(fal)? {
             match extract_metadata(fal, &file) {
-                Err(error) if error.is(class::INSUFFICIENT_FILE_ACCESS_PERMISSIONS) || error.is(class::ILLEGAL_FILE_EXTENSION) => {}
+                Err(error)
+                    if error.is(class::INSUFFICIENT_FILE_ACCESS_PERMISSIONS)
+                        || error.is(class::ILLEGAL_FILE_EXTENSION) => {}
                 other => other?,
             }
         } else {
@@ -143,7 +182,8 @@ pub fn run_metadata_extraction(fal: &Fal, storage: &Rc<ResourceStorage>, maximum
 pub fn extract_metadata(fal: &Fal, file: &Rc<File>) -> Result<(), Error> {
     let mut metadata = Array::new();
     metadata.push(file.metadata(fal)?);
-    let metadata = typo3_php::array::array_merge(&[&metadata, &extract_metadata_by_extractors(fal, file)?]);
+    let metadata =
+        typo3_php::array::array_merge(&[&metadata, &extract_metadata_by_extractors(fal, file)?]);
     file.metadata_add(metadata);
     file.metadata_save(fal)?;
     file_index_repository::update_indexing_time(fal, file.uid())
@@ -152,23 +192,36 @@ pub fn extract_metadata(fal: &Fal, file: &Rc<File>) -> Result<(), Error> {
 /// `ExtractorService::extractMetaData()`: no extractor of the core handles local files.
 fn extract_metadata_by_extractors(fal: &Fal, file: &Rc<File>) -> Result<Array, Error> {
     if crate::online_media::is_online_media(fal, file) {
-        return Err(Error::unsupported("extracting metadata of online media (YouTube, Vimeo)"));
+        return Err(Error::unsupported(
+            "extracting metadata of online media (YouTube, Vimeo)",
+        ));
     }
     Ok(Array::new())
 }
 
 /// `extractRequiredMetaData()`: the dimensions of images.
-fn extract_required_metadata(fal: &Fal, storage: &Rc<ResourceStorage>, file: &Rc<File>) -> Result<Array, Error> {
+fn extract_required_metadata(
+    fal: &Fal,
+    storage: &Rc<ResourceStorage>,
+    file: &Rc<File>,
+) -> Result<Array, Error> {
     if file.is_image(fal)? && storage.driver_type() == "Local" {
         let path = file.for_local_processing(fal, false)?;
         let (width, height) = crate::image_info::dimensions(fal, &path)?;
-        return Ok(values::array([("width", Value::Int(width)), ("height", Value::Int(height))]));
+        return Ok(values::array([
+            ("width", Value::Int(width)),
+            ("height", Value::Int(height)),
+        ]));
     }
     Ok(Array::new())
 }
 
 /// `gatherFileInformationArray()`.
-fn gather_file_information_array(fal: &Fal, storage: &Rc<ResourceStorage>, identifier: &str) -> Result<Array, Error> {
+fn gather_file_information_array(
+    fal: &Fal,
+    storage: &Rc<ResourceStorage>,
+    identifier: &str,
+) -> Result<Array, Error> {
     let info = storage.file_info_by_identifier(fal, identifier, &[])?;
     let mut mapped = Array::new();
     for (name, value) in info.iter() {
@@ -181,9 +234,16 @@ fn gather_file_information_array(fal: &Fal, storage: &Rc<ResourceStorage>, ident
             _ => mapped.insert(name.clone(), value.clone()),
         }
     }
-    let mime_type = get(&mapped, "mime_type").map(values::string).unwrap_or_default();
+    let mime_type = get(&mapped, "mime_type")
+        .map(values::string)
+        .unwrap_or_default();
     mapped.insert("type", FileType::from_mime_type(&mime_type) as i64);
-    mapped.insert("sha1", storage.hash_file_by_identifier(fal, identifier, "sha1")?.as_str());
+    mapped.insert(
+        "sha1",
+        storage
+            .hash_file_by_identifier(fal, identifier, "sha1")?
+            .as_str(),
+    );
     mapped.insert("missing", 0);
     Ok(mapped)
 }

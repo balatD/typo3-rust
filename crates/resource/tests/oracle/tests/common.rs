@@ -12,7 +12,10 @@ use typo3_resource::storage::ResourceStorage;
 
 /// A PHP array of string keys.
 pub fn arr(entries: &[(&str, Value)]) -> Array {
-    entries.iter().map(|(key, value)| (*key, value.clone())).collect()
+    entries
+        .iter()
+        .map(|(key, value)| (*key, value.clone()))
+        .collect()
 }
 
 pub fn s(value: &str) -> Value {
@@ -24,7 +27,11 @@ pub fn local_driver(base_path: &str) -> Rc<LocalDriver> {
 }
 
 /// `new ResourceStorage($driver, $record, new NoopEventDispatcher())`.
-pub fn storage(fal: &Fal, driver: Rc<dyn Driver>, record: Array) -> Result<Rc<ResourceStorage>, Error> {
+pub fn storage(
+    fal: &Fal,
+    driver: Rc<dyn Driver>,
+    record: Array,
+) -> Result<Rc<ResourceStorage>, Error> {
     let storage = ResourceStorage::new(fal, driver, record)?;
     storage.without_event_listeners();
     Ok(storage)
@@ -79,15 +86,27 @@ impl Driver for MockDriver {
         self.inner.default_folder(fal)
     }
     fn parent_folder_identifier_of_identifier(&self, identifier: &str) -> Result<String, Error> {
-        self.inner.parent_folder_identifier_of_identifier(identifier)
+        self.inner
+            .parent_folder_identifier_of_identifier(identifier)
     }
     fn public_url(&self, identifier: &str) -> Option<String> {
         self.inner.public_url(identifier)
     }
-    fn create_folder(&self, fal: &Fal, name: &str, parent: &str, recursive: bool) -> Result<String, Error> {
+    fn create_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        parent: &str,
+        recursive: bool,
+    ) -> Result<String, Error> {
         self.inner.create_folder(fal, name, parent, recursive)
     }
-    fn rename_folder(&self, fal: &Fal, identifier: &str, new_name: &str) -> Result<Vec<(String, String)>, Error> {
+    fn rename_folder(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        new_name: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
         self.inner.rename_folder(fal, identifier, new_name)
     }
     fn delete_folder(&self, fal: &Fal, identifier: &str, recursively: bool) -> Result<bool, Error> {
@@ -97,7 +116,9 @@ impl Driver for MockDriver {
         self.inner.file_exists(fal, identifier)
     }
     fn folder_exists(&self, fal: &Fal, identifier: &str) -> Result<bool, Error> {
-        if self.processing_folder_missing_once.get() && identifier.trim_matches('/') == "_processed_" {
+        if self.processing_folder_missing_once.get()
+            && identifier.trim_matches('/') == "_processed_"
+        {
             self.processing_folder_missing_once.set(false);
             return Ok(false);
         }
@@ -109,14 +130,29 @@ impl Driver for MockDriver {
             None => self.inner.is_folder_empty(fal, identifier),
         }
     }
-    fn add_file(&self, fal: &Fal, local_path: &str, target_folder: &str, new_name: &str, remove_original: bool) -> Result<String, Error> {
-        self.inner.add_file(fal, local_path, target_folder, new_name, remove_original)
+    fn add_file(
+        &self,
+        fal: &Fal,
+        local_path: &str,
+        target_folder: &str,
+        new_name: &str,
+        remove_original: bool,
+    ) -> Result<String, Error> {
+        self.inner
+            .add_file(fal, local_path, target_folder, new_name, remove_original)
     }
     fn create_file(&self, fal: &Fal, name: &str, parent: &str) -> Result<String, Error> {
         self.inner.create_file(fal, name, parent)
     }
-    fn copy_file_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, name: &str) -> Result<String, Error> {
-        self.inner.copy_file_within_storage(fal, identifier, target_folder, name)
+    fn copy_file_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        name: &str,
+    ) -> Result<String, Error> {
+        self.inner
+            .copy_file_within_storage(fal, identifier, target_folder, name)
     }
     fn rename_file(&self, fal: &Fal, identifier: &str, new_name: &str) -> Result<String, Error> {
         self.inner.rename_file(fal, identifier, new_name)
@@ -130,19 +166,45 @@ impl Driver for MockDriver {
     fn hash(&self, fal: &Fal, identifier: &str, algorithm: &str) -> Result<String, Error> {
         self.inner.hash(fal, identifier, algorithm)
     }
-    fn move_file_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<String, Error> {
-        self.inner.move_file_within_storage(fal, identifier, target_folder, new_name)
+    fn move_file_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<String, Error> {
+        self.inner
+            .move_file_within_storage(fal, identifier, target_folder, new_name)
     }
-    fn move_folder_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<Vec<(String, String)>, Error> {
-        self.inner.move_folder_within_storage(fal, identifier, target_folder, new_name)
+    fn move_folder_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        self.inner
+            .move_folder_within_storage(fal, identifier, target_folder, new_name)
     }
-    fn copy_folder_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<bool, Error> {
-        self.inner.copy_folder_within_storage(fal, identifier, target_folder, new_name)
+    fn copy_folder_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<bool, Error> {
+        self.inner
+            .copy_folder_within_storage(fal, identifier, target_folder, new_name)
     }
     fn file_contents(&self, fal: &Fal, identifier: &str) -> Result<Vec<u8>, Error> {
         self.inner.file_contents(fal, identifier)
     }
-    fn set_file_contents(&self, fal: &Fal, identifier: &str, contents: &[u8]) -> Result<i64, Error> {
+    fn set_file_contents(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        contents: &[u8],
+    ) -> Result<i64, Error> {
         self.inner.set_file_contents(fal, identifier, contents)
     }
     fn file_exists_in_folder(&self, fal: &Fal, name: &str, folder: &str) -> Result<bool, Error> {
@@ -151,8 +213,14 @@ impl Driver for MockDriver {
     fn folder_exists_in_folder(&self, fal: &Fal, name: &str, folder: &str) -> Result<bool, Error> {
         self.inner.folder_exists_in_folder(fal, name, folder)
     }
-    fn file_for_local_processing(&self, fal: &Fal, identifier: &str, writable: bool) -> Result<String, Error> {
-        self.inner.file_for_local_processing(fal, identifier, writable)
+    fn file_for_local_processing(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        writable: bool,
+    ) -> Result<String, Error> {
+        self.inner
+            .file_for_local_processing(fal, identifier, writable)
     }
     fn permissions(&self, fal: &Fal, identifier: &str) -> Result<(bool, bool), Error> {
         match self.permissions {
@@ -163,8 +231,14 @@ impl Driver for MockDriver {
     fn is_within(&self, folder: &str, identifier: &str) -> Result<bool, Error> {
         self.inner.is_within(folder, identifier)
     }
-    fn file_info_by_identifier(&self, fal: &Fal, identifier: &str, properties: &[&str]) -> Result<Array, Error> {
-        self.inner.file_info_by_identifier(fal, identifier, properties)
+    fn file_info_by_identifier(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        properties: &[&str],
+    ) -> Result<Array, Error> {
+        self.inner
+            .file_info_by_identifier(fal, identifier, properties)
     }
     fn folder_info_by_identifier(&self, fal: &Fal, identifier: &str) -> Result<Array, Error> {
         self.inner.folder_info_by_identifier(fal, identifier)
@@ -172,14 +246,38 @@ impl Driver for MockDriver {
     fn file_in_folder(&self, name: &str, folder: &str) -> Result<String, Error> {
         self.inner.file_in_folder(name, folder)
     }
-    fn files_in_folder(&self, fal: &Fal, folder: &str, start: i64, count: i64, recursive: bool, filters: &[NameFilter], sort: &str, sort_rev: bool) -> Result<Vec<String>, Error> {
-        self.inner.files_in_folder(fal, folder, start, count, recursive, filters, sort, sort_rev)
+    fn files_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        start: i64,
+        count: i64,
+        recursive: bool,
+        filters: &[NameFilter],
+        sort: &str,
+        sort_rev: bool,
+    ) -> Result<Vec<String>, Error> {
+        self.inner.files_in_folder(
+            fal, folder, start, count, recursive, filters, sort, sort_rev,
+        )
     }
     fn folder_in_folder(&self, name: &str, folder: &str) -> Result<String, Error> {
         self.inner.folder_in_folder(name, folder)
     }
-    fn folders_in_folder(&self, fal: &Fal, folder: &str, start: i64, count: i64, recursive: bool, filters: &[NameFilter], sort: &str, sort_rev: bool) -> Result<Vec<String>, Error> {
-        self.inner.folders_in_folder(fal, folder, start, count, recursive, filters, sort, sort_rev)
+    fn folders_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        start: i64,
+        count: i64,
+        recursive: bool,
+        filters: &[NameFilter],
+        sort: &str,
+        sort_rev: bool,
+    ) -> Result<Vec<String>, Error> {
+        self.inner.folders_in_folder(
+            fal, folder, start, count, recursive, filters, sort, sort_rev,
+        )
     }
     fn role(&self, identifier: &str) -> Option<String> {
         self.inner.role(identifier)

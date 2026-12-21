@@ -15,7 +15,8 @@ pub enum FilterResult {
     False,
 }
 
-pub type FilterCallback = dyn Fn(&Fal, &str, &str, &str, &dyn Driver) -> Result<FilterResult, Error>;
+pub type FilterCallback =
+    dyn Fn(&Fal, &str, &str, &str, &dyn Driver) -> Result<FilterResult, Error>;
 
 /// A callable of the filter lists of storages and folders.
 #[derive(Clone)]
@@ -70,7 +71,14 @@ impl NameFilter {
         }
     }
 
-    pub fn apply(&self, fal: &Fal, name: &str, identifier: &str, parent: &str, driver: &dyn Driver) -> Result<FilterResult, Error> {
+    pub fn apply(
+        &self,
+        fal: &Fal,
+        name: &str,
+        identifier: &str,
+        parent: &str,
+        driver: &dyn Driver,
+    ) -> Result<FilterResult, Error> {
         match self {
             NameFilter::HiddenFilesAndFolders => {
                 if !fal.show_hidden_files_and_folders() && identifier.contains("/.") {
@@ -102,7 +110,12 @@ pub struct FileExtensionFilter {
 
 impl FileExtensionFilter {
     /// `filterFileList()`.
-    pub fn filter_file_list(&self, fal: &Fal, identifier: &str, driver: &dyn Driver) -> Result<FilterResult, Error> {
+    pub fn filter_file_list(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        driver: &dyn Driver,
+    ) -> Result<FilterResult, Error> {
         if self.allowed_file_extensions.is_none() && self.disallowed_file_extensions.is_none() {
             return Ok(FilterResult::Keep);
         }
@@ -121,7 +134,13 @@ impl FileExtensionFilter {
 
     /// `filter()`: the references (`<uid>` or `<table>_<uid>`) to files with an allowed extension;
     /// empty values and references to missing records are left out.
-    pub fn filter(&self, fal: &Fal, references: &[typo3_php::Value], allowed: &str, disallowed: &str) -> Result<Vec<typo3_php::Value>, Error> {
+    pub fn filter(
+        &self,
+        fal: &Fal,
+        references: &[typo3_php::Value],
+        allowed: &str,
+        disallowed: &str,
+    ) -> Result<Vec<typo3_php::Value>, Error> {
         let mut filter = self.clone();
         if !allowed.is_empty() {
             filter.set_allowed_file_extensions(allowed);
@@ -135,7 +154,11 @@ impl FileExtensionFilter {
                 continue;
             }
             let text = crate::values::string(reference);
-            let uid = text.rsplit('_').next().map(|part| crate::values::int(&typo3_php::Value::from(part))).unwrap_or(0);
+            let uid = text
+                .rsplit('_')
+                .next()
+                .map(|part| crate::values::int(&typo3_php::Value::from(part)))
+                .unwrap_or(0);
             match crate::factory::get_file_reference_object(fal, uid, None, false) {
                 Ok(reference_object) => {
                     if filter.is_allowed(&reference_object.original_file().extension()) {
@@ -153,12 +176,18 @@ impl FileExtensionFilter {
     pub fn is_allowed(&self, extension: &str) -> bool {
         let extension = extension.to_ascii_lowercase();
         let mut result = true;
-        if let Some(allowed) = self.allowed_file_extensions.as_ref().filter(|list| !list.is_empty())
+        if let Some(allowed) = self
+            .allowed_file_extensions
+            .as_ref()
+            .filter(|list| !list.is_empty())
             && !allowed.contains(&extension)
         {
             result = false;
         }
-        if let Some(disallowed) = self.disallowed_file_extensions.as_ref().filter(|list| !list.is_empty())
+        if let Some(disallowed) = self
+            .disallowed_file_extensions
+            .as_ref()
+            .filter(|list| !list.is_empty())
             && disallowed.contains(&extension)
         {
             result = false;
@@ -178,12 +207,22 @@ impl FileExtensionFilter {
 
     /// `getFilteredFileExtensions()`: `allowedFileExtensions` or `disallowedFileExtensions`.
     pub fn filtered_file_extensions(&self) -> (&'static str, Vec<String>) {
-        match (&self.allowed_file_extensions, &self.disallowed_file_extensions) {
-            (allowed, None) => ("allowedFileExtensions", allowed.clone().unwrap_or_else(|| vec!["*".into()])),
+        match (
+            &self.allowed_file_extensions,
+            &self.disallowed_file_extensions,
+        ) {
+            (allowed, None) => (
+                "allowedFileExtensions",
+                allowed.clone().unwrap_or_else(|| vec!["*".into()]),
+            ),
             (None, Some(disallowed)) => ("disallowedFileExtensions", disallowed.clone()),
             (Some(allowed), Some(disallowed)) => (
                 "allowedFileExtensions",
-                allowed.iter().filter(|extension| !disallowed.contains(extension)).cloned().collect(),
+                allowed
+                    .iter()
+                    .filter(|extension| !disallowed.contains(extension))
+                    .cloned()
+                    .collect(),
             ),
         }
     }

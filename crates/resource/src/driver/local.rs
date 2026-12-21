@@ -13,7 +13,13 @@ use crate::filter::{FilterResult, NameFilter};
 use crate::values::{get, string, truthy_at};
 use crate::{Error, Fal, class, folder_role};
 
-const UNSAFE_CHARACTERS: &[(u32, u32)] = &[(0x00, 0x2C), (0x2F, 0x2F), (0x3A, 0x3F), (0x5B, 0x60), (0x7B, 0xBF)];
+const UNSAFE_CHARACTERS: &[(u32, u32)] = &[
+    (0x00, 0x2C),
+    (0x2F, 0x2F),
+    (0x3A, 0x3F),
+    (0x5B, 0x60),
+    (0x7B, 0xBF),
+];
 
 /// An entry of `retrieveFileAndFoldersInPath()`.
 #[derive(Debug, Clone)]
@@ -85,26 +91,36 @@ impl LocalDriver {
     }
 
     /// `canonicalizeAndCheckFileIdentifier()`.
-    pub fn canonicalize_and_check_file_identifier(&self, identifier: &str) -> Result<String, Error> {
+    pub fn canonicalize_and_check_file_identifier(
+        &self,
+        identifier: &str,
+    ) -> Result<String, Error> {
         if identifier.is_empty() {
             return Ok(String::new());
         }
         let identifier = self.canonicalize_and_check_file_path(identifier)?;
         let identifier = format!("/{}", identifier.trim_start_matches('/'));
         if !self.is_case_sensitive_file_system() {
-            return Ok(String::from_utf8_lossy(&typo3_php::string::mb_strtolower(identifier.as_bytes())).into_owned());
+            return Ok(String::from_utf8_lossy(&typo3_php::string::mb_strtolower(
+                identifier.as_bytes(),
+            ))
+            .into_owned());
         }
         Ok(identifier)
     }
 
     /// `canonicalizeAndCheckFolderIdentifier()`.
-    pub fn canonicalize_and_check_folder_identifier(&self, identifier: &str) -> Result<String, Error> {
+    pub fn canonicalize_and_check_folder_identifier(
+        &self,
+        identifier: &str,
+    ) -> Result<String, Error> {
         if identifier == "/" {
             return Ok("/".into());
         }
         Ok(format!(
             "{}/",
-            self.canonicalize_and_check_file_identifier(identifier)?.trim_end_matches('/')
+            self.canonicalize_and_check_file_identifier(identifier)?
+                .trim_end_matches('/')
         ))
     }
 
@@ -132,7 +148,9 @@ impl LocalDriver {
             return Err(Error::exception(
                 class::INVALID_CONFIGURATION,
                 1704807715,
-                format!("Base path \"{absolute}\" is not within the allowed project root path or allowed lockRootPath."),
+                format!(
+                    "Base path \"{absolute}\" is not within the allowed project root path or allowed lockRootPath."
+                ),
             ));
         }
         if !fal.fs().is_dir(&absolute) {
@@ -152,7 +170,8 @@ impl LocalDriver {
         }
         let configured = get(&self.configuration, "baseUri").filter(|value| value.to_bool());
         if let Some(base_uri) = configured {
-            *self.base_uri.borrow_mut() = Some(format!("{}/", string(base_uri).trim_end_matches('/')));
+            *self.base_uri.borrow_mut() =
+                Some(format!("{}/", string(base_uri).trim_end_matches('/')));
             return;
         }
         let absolute = self.absolute_base_path.borrow().clone();
@@ -183,7 +202,13 @@ impl LocalDriver {
     }
 
     /// `getSpecificFileInformation()`.
-    pub fn specific_file_information(&self, fal: &Fal, path: &str, container: &str, property: &str) -> Result<Value, Error> {
+    pub fn specific_file_information(
+        &self,
+        fal: &Fal,
+        path: &str,
+        container: &str,
+        property: &str,
+    ) -> Result<Value, Error> {
         let fs = fal.fs();
         let stat_failed = |function: &str| {
             Error::exception(
@@ -199,15 +224,26 @@ impl LocalDriver {
             "ctime" => Value::Int(fs.ctime(path).ok_or_else(|| stat_failed("getCTime"))?),
             "name" => Value::from(basename(path)),
             "extension" => Value::from(pathinfo(path).extension.unwrap_or_default()),
-            "mimetype" => Value::from(crate::mime::file_info_mime_type(fal, path, "")?.unwrap_or_default()),
-            "identifier" => Value::from(self.canonicalize_and_check_file_identifier(&format!("{container}{}", basename(path)))?),
+            "mimetype" => {
+                Value::from(crate::mime::file_info_mime_type(fal, path, "")?.unwrap_or_default())
+            }
+            "identifier" => Value::from(self.canonicalize_and_check_file_identifier(&format!(
+                "{container}{}",
+                basename(path)
+            ))?),
             "storage" => self.storage_uid.get().map_or(Value::Null, Value::Int),
             "identifier_hash" => {
-                let identifier = self.canonicalize_and_check_file_identifier(&format!("{container}{}", basename(path)))?;
+                let identifier = self.canonicalize_and_check_file_identifier(&format!(
+                    "{container}{}",
+                    basename(path)
+                ))?;
                 Value::from(self.hash_identifier(&identifier)?)
             }
             "folder_hash" => {
-                let identifier = self.canonicalize_and_check_file_identifier(&format!("{container}{}", basename(path)))?;
+                let identifier = self.canonicalize_and_check_file_identifier(&format!(
+                    "{container}{}",
+                    basename(path)
+                ))?;
                 let parent = self.parent_folder_identifier_of_identifier(&identifier)?;
                 Value::from(self.hash_identifier(&parent)?)
             }
@@ -222,7 +258,13 @@ impl LocalDriver {
     }
 
     /// `extractFileInformation()`.
-    fn extract_file_information(&self, fal: &Fal, path: &str, container: &str, properties: &[&str]) -> Result<Array, Error> {
+    fn extract_file_information(
+        &self,
+        fal: &Fal,
+        path: &str,
+        container: &str,
+        properties: &[&str],
+    ) -> Result<Array, Error> {
         let all = [
             "size",
             "atime",
@@ -236,15 +278,23 @@ impl LocalDriver {
             "storage",
             "folder_hash",
         ];
-        let properties = if properties.is_empty() { &all[..] } else { properties };
+        let properties = if properties.is_empty() {
+            &all[..]
+        } else {
+            properties
+        };
         let mut information = Array::new();
         for property in properties {
-            information.insert(*property, self.specific_file_information(fal, path, container, property)?);
+            information.insert(
+                *property,
+                self.specific_file_information(fal, path, container, property)?,
+            );
         }
         Ok(information)
     }
 
     /// `retrieveFileAndFoldersInPath()`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn retrieve_file_and_folders_in_path(
         &self,
         fal: &Fal,
@@ -267,7 +317,11 @@ impl LocalDriver {
             base_length: usize,
             entries: &mut Vec<DirectoryEntry>,
         ) {
-            let directory = if directory.len() > 1 { directory.strip_suffix('/').unwrap_or(directory) } else { directory };
+            let directory = if directory.len() > 1 {
+                directory.strip_suffix('/').unwrap_or(directory)
+            } else {
+                directory
+            };
             for entry in fs.read_dir(directory).unwrap_or_default() {
                 let pathname = format!("{directory}/{}", entry.name);
                 let is_file = entry.is_file;
@@ -278,23 +332,47 @@ impl LocalDriver {
                     || entry.name.is_empty()
                     || !fs.is_readable(&pathname);
                 if !skip {
-                    let mut identifier = format!("/{}", pathname.get(base_length..).unwrap_or_default());
+                    let mut identifier =
+                        format!("/{}", pathname.get(base_length..).unwrap_or_default());
                     let name = basename(&identifier).to_string();
                     if is_dir {
                         identifier.push('/');
                     }
-                    entries.push(DirectoryEntry { identifier, name, is_dir });
+                    entries.push(DirectoryEntry {
+                        identifier,
+                        name,
+                        is_dir,
+                    });
                 }
                 if recursive && is_dir && fs.is_readable(&pathname) {
-                    walk(fs, &pathname, recursive, include_files, include_dirs, base_length, entries);
+                    walk(
+                        fs,
+                        &pathname,
+                        recursive,
+                        include_files,
+                        include_dirs,
+                        base_length,
+                        entries,
+                    );
                 }
             }
         }
-        walk(&fs, path, recursive, include_files, include_dirs, base_length, &mut entries);
+        walk(
+            &fs,
+            path,
+            recursive,
+            include_files,
+            include_dirs,
+            base_length,
+            &mut entries,
+        );
         // Later entries with the same identifier replace earlier ones in PHP's keyed array.
         let mut unique: Vec<DirectoryEntry> = Vec::with_capacity(entries.len());
         for entry in entries {
-            match unique.iter_mut().find(|existing| existing.identifier == entry.identifier) {
+            match unique
+                .iter_mut()
+                .find(|existing| existing.identifier == entry.identifier)
+            {
                 Some(existing) => *existing = entry,
                 None => unique.push(entry),
             }
@@ -303,7 +381,13 @@ impl LocalDriver {
     }
 
     /// `sortDirectoryEntries()`.
-    fn sort_directory_entries(&self, fal: &Fal, entries: Vec<DirectoryEntry>, sort: &str, sort_rev: bool) -> Result<Vec<DirectoryEntry>, Error> {
+    fn sort_directory_entries(
+        &self,
+        fal: &Fal,
+        entries: Vec<DirectoryEntry>,
+        sort: &str,
+        sort_rev: bool,
+    ) -> Result<Vec<DirectoryEntry>, Error> {
         if entries.len() < 2 {
             return Ok(entries);
         }
@@ -315,27 +399,44 @@ impl LocalDriver {
                 "size" => {
                     let mut key = "0".to_string();
                     if !entry.is_dir {
-                        key = string(&self.specific_file_information(fal, &full_path, &directory, "size")?);
+                        key = string(
+                            &self.specific_file_information(fal, &full_path, &directory, "size")?,
+                        );
                     }
                     key + "s"
                 }
                 "rw" => {
                     let (read, write) = self.permissions(fal, &entry.identifier)?;
-                    format!("{}{}", if read { "R" } else { "" }, if write { "W" } else { "" })
+                    format!(
+                        "{}{}",
+                        if read { "R" } else { "" },
+                        if write { "W" } else { "" }
+                    )
                 }
                 "fileext" => pathinfo(&entry.name).extension.unwrap_or_default(),
-                "tstamp" => string(&self.specific_file_information(fal, &full_path, &directory, "mtime")?) + "t",
-                "crdate" => string(&self.specific_file_information(fal, &full_path, &directory, "ctime")?) + "c",
+                "tstamp" => {
+                    string(&self.specific_file_information(fal, &full_path, &directory, "mtime")?)
+                        + "t"
+                }
+                "crdate" => {
+                    string(&self.specific_file_information(fal, &full_path, &directory, "ctime")?)
+                        + "c"
+                }
                 _ => entry.name.clone(),
             };
             let mut index = 0;
-            while keyed.iter().any(|(existing, _)| *existing == format!("{key}{index}")) {
+            while keyed
+                .iter()
+                .any(|(existing, _)| *existing == format!("{key}{index}"))
+            {
                 index += 1;
             }
             keyed.push((format!("{key}{index}"), entry));
         }
         let multiplier = if sort_rev { -1 } else { 1 };
-        keyed.sort_by(|(a, _), (b, _)| (strnatcasecmp(a.as_bytes(), b.as_bytes()) * multiplier).cmp(&0));
+        keyed.sort_by(|(a, _), (b, _)| {
+            (strnatcasecmp(a.as_bytes(), b.as_bytes()) * multiplier).cmp(&0)
+        });
         Ok(keyed.into_iter().map(|(_, entry)| entry).collect())
     }
 
@@ -360,10 +461,20 @@ impl LocalDriver {
             return Err(Error::exception(
                 class::INVALID_ARGUMENT,
                 1314349666,
-                format!("Cannot list items in directory {folder} - does not exist or is no directory"),
+                format!(
+                    "Cannot list items in directory {folder} - does not exist or is no directory"
+                ),
             ));
         }
-        let entries = self.retrieve_file_and_folders_in_path(fal, &real_path, recursive, include_files, include_dirs, sort, sort_rev)?;
+        let entries = self.retrieve_file_and_folders_in_path(
+            fal,
+            &real_path,
+            recursive,
+            include_files,
+            include_dirs,
+            sort,
+            sort_rev,
+        )?;
         let mut remaining = if count > 0 { count } else { -1 };
         let mut items: Vec<String> = Vec::new();
         for entry in entries {
@@ -375,7 +486,13 @@ impl LocalDriver {
                 Err(error) if error.is(class::INVALID_PATH) => continue,
                 Err(error) => return Err(error),
             };
-            match self.apply_filter_methods_to_directory_item(fal, filters, &entry.name, &entry.identifier, &parent) {
+            match self.apply_filter_methods_to_directory_item(
+                fal,
+                filters,
+                &entry.name,
+                &entry.identifier,
+                &parent,
+            ) {
                 Ok(false) => continue,
                 Ok(true) => {}
                 Err(error) if error.is(class::INVALID_PATH) => continue,
@@ -409,7 +526,10 @@ impl LocalDriver {
                     return Err(Error::exception(
                         class::RUNTIME,
                         1476046425,
-                        format!("Could not apply file/folder name filter {}", filter.callable_name()),
+                        format!(
+                            "Could not apply file/folder name filter {}",
+                            filter.callable_name()
+                        ),
                     ));
                 }
                 FilterResult::Keep => {}
@@ -419,10 +539,19 @@ impl LocalDriver {
     }
 
     /// `copyFileToTemporaryPath()`.
-    pub fn copy_file_to_temporary_path(&self, fal: &Fal, identifier: &str) -> Result<String, Error> {
+    pub fn copy_file_to_temporary_path(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+    ) -> Result<String, Error> {
         let source = self.absolute_path(identifier)?;
         let extension = pathinfo(identifier).extension.unwrap_or_default();
-        let temporary = fal.fs().tempnam(&fal.configuration, &fal.var_path(), "fal-tempfile-", &format!(".{extension}"))?;
+        let temporary = fal.fs().tempnam(
+            &fal.configuration,
+            &fal.var_path(),
+            "fal-tempfile-",
+            &format!(".{extension}"),
+        )?;
         if !fal.fs().copy(&source, &temporary) {
             return Err(Error::exception(
                 class::RUNTIME,
@@ -430,7 +559,8 @@ impl LocalDriver {
                 format!("Copying file \"{identifier}\" to temporary path \"{temporary}\" failed."),
             ));
         }
-        fal.fs().touch(&temporary, Some(fal.fs().mtime(&source).unwrap_or(0)));
+        fal.fs()
+            .touch(&temporary, Some(fal.fs().mtime(&source).unwrap_or(0)));
         Ok(temporary)
     }
 
@@ -472,7 +602,9 @@ impl LocalDriver {
 /// `implode('/', array_map(rawurlencode(...), explode('/', $path)))`.
 fn rawurlencode_parts(path: &str) -> String {
     path.split('/')
-        .map(|part| String::from_utf8_lossy(&typo3_php::string::rawurlencode(part.as_bytes())).into_owned())
+        .map(|part| {
+            String::from_utf8_lossy(&typo3_php::string::rawurlencode(part.as_bytes())).into_owned()
+        })
         .collect::<Vec<_>>()
         .join("/")
 }
@@ -482,7 +614,10 @@ fn replace_unsafe(name: &str, utf8: bool) -> String {
     if utf8 {
         name.chars()
             .map(|c| {
-                if UNSAFE_CHARACTERS.iter().any(|(from, to)| (*from..=*to).contains(&u32::from(c))) {
+                if UNSAFE_CHARACTERS
+                    .iter()
+                    .any(|(from, to)| (*from..=*to).contains(&u32::from(c)))
+                {
                     '_'
                 } else {
                     c
@@ -494,7 +629,11 @@ fn replace_unsafe(name: &str, utf8: bool) -> String {
             .bytes()
             .map(|b| {
                 let code = u32::from(b);
-                if code >= 0xC0 || UNSAFE_CHARACTERS.iter().any(|(from, to)| (*from..=*to).contains(&code)) {
+                if code >= 0xC0
+                    || UNSAFE_CHARACTERS
+                        .iter()
+                        .any(|(from, to)| (*from..=*to).contains(&code))
+                {
                     b'_'
                 } else {
                     b
@@ -522,7 +661,9 @@ impl Driver for LocalDriver {
         }
         self.determine_base_url(fal);
         if self.base_uri.borrow().is_none() {
-            self.capabilities.borrow().remove_capability(Capabilities::PUBLIC);
+            self.capabilities
+                .borrow()
+                .remove_capability(Capabilities::PUBLIC);
         }
         Ok(())
     }
@@ -550,16 +691,24 @@ impl Driver for LocalDriver {
 
     fn sanitize_file_name(&self, fal: &Fal, file_name: &str) -> Result<String, Error> {
         let normalized = typo3_php::normalizer::normalize(file_name);
-        let mut file_name = if normalized.is_empty() { file_name.to_string() } else { normalized };
+        let mut file_name = if normalized.is_empty() {
+            file_name.to_string()
+        } else {
+            normalized
+        };
         let mut clean = if fal.configuration.utf8_filesystem {
             let clean = replace_unsafe(php_trim(&file_name), true);
             if self.is_case_sensitive_file_system() {
                 clean
             } else {
-                String::from_utf8_lossy(&typo3_php::string::mb_strtolower(clean.as_bytes())).into_owned()
+                String::from_utf8_lossy(&typo3_php::string::mb_strtolower(clean.as_bytes()))
+                    .into_owned()
             }
         } else {
-            file_name = String::from_utf8_lossy(&typo3_core::charset::utf8_char_mapping(file_name.as_bytes())).into_owned();
+            file_name = String::from_utf8_lossy(&typo3_core::charset::utf8_char_mapping(
+                file_name.as_bytes(),
+            ))
+            .into_owned();
             let clean = replace_unsafe(php_trim(&file_name), false);
             if self.is_case_sensitive_file_system() {
                 clean
@@ -602,38 +751,62 @@ impl Driver for LocalDriver {
 
     fn public_url(&self, identifier: &str) -> Option<String> {
         let base_uri = self.base_uri.borrow();
-        base_uri
-            .as_ref()
-            .map(|base_uri| format!("{base_uri}{}", rawurlencode_parts(identifier.trim_start_matches('/'))))
+        base_uri.as_ref().map(|base_uri| {
+            format!(
+                "{base_uri}{}",
+                rawurlencode_parts(identifier.trim_start_matches('/'))
+            )
+        })
     }
 
-    fn create_folder(&self, fal: &Fal, name: &str, parent: &str, recursive: bool) -> Result<String, Error> {
+    fn create_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        parent: &str,
+        recursive: bool,
+    ) -> Result<String, Error> {
         let parent = self.canonicalize_and_check_folder_identifier(parent)?;
         let name = name.trim_matches('/');
         let new_identifier = if !recursive {
             let name = self.sanitize_file_name(fal, name)?;
-            let identifier = self.canonicalize_and_check_folder_identifier(&format!("{parent}{name}/"))?;
-            fal.fs().general_mkdir(&fal.configuration, &self.absolute_path(&identifier)?);
+            let identifier =
+                self.canonicalize_and_check_folder_identifier(&format!("{parent}{name}/"))?;
+            fal.fs()
+                .general_mkdir(&fal.configuration, &self.absolute_path(&identifier)?);
             identifier
         } else {
             let parts: Vec<String> = name
                 .split('/')
                 .map(|part| self.sanitize_file_name(fal, php_trim(part)))
                 .collect::<Result<_, _>>()?;
-            let identifier = self.canonicalize_and_check_folder_identifier(&format!("{parent}{}/", parts.join("/")))?;
-            fal.fs().mkdir_deep(&fal.configuration, &self.absolute_path(&identifier)?)?;
+            let identifier = self.canonicalize_and_check_folder_identifier(&format!(
+                "{parent}{}/",
+                parts.join("/")
+            ))?;
+            fal.fs()
+                .mkdir_deep(&fal.configuration, &self.absolute_path(&identifier)?)?;
             identifier
         };
         Ok(new_identifier)
     }
 
-    fn rename_folder(&self, fal: &Fal, identifier: &str, new_name: &str) -> Result<Vec<(String, String)>, Error> {
+    fn rename_folder(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        new_name: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
         let identifier = self.canonicalize_and_check_folder_identifier(identifier)?;
         let new_name = self.sanitize_file_name(fal, new_name)?;
-        let new_identifier = self.canonicalize_and_check_folder_identifier(&format!("{}/{new_name}", dirname(&identifier)))?;
+        let new_identifier = self.canonicalize_and_check_folder_identifier(&format!(
+            "{}/{new_name}",
+            dirname(&identifier)
+        ))?;
         let source = self.absolute_path(&identifier)?;
         let target = self.absolute_path(&new_identifier)?;
-        let entries = self.retrieve_file_and_folders_in_path(fal, &source, true, true, true, "", false)?;
+        let entries =
+            self.retrieve_file_and_folders_in_path(fal, &source, true, true, true, "", false)?;
         if !fal.fs().rename(&source, &target) {
             return Err(Error::exception(
                 class::RUNTIME,
@@ -679,23 +852,49 @@ impl Driver for LocalDriver {
 
     fn is_folder_empty(&self, fal: &Fal, identifier: &str) -> Result<bool, Error> {
         let path = self.absolute_path(identifier)?;
-        Ok(fal.fs().read_dir(&path).is_none_or(|entries| entries.is_empty()))
+        Ok(fal
+            .fs()
+            .read_dir(&path)
+            .is_none_or(|entries| entries.is_empty()))
     }
 
-    fn add_file(&self, fal: &Fal, local_path: &str, target_folder: &str, new_name: &str, remove_original: bool) -> Result<String, Error> {
+    fn add_file(
+        &self,
+        fal: &Fal,
+        local_path: &str,
+        target_folder: &str,
+        new_name: &str,
+        remove_original: bool,
+    ) -> Result<String, Error> {
         let local_path = self.canonicalize_and_check_file_path(local_path)?;
-        if local_path.starts_with(self.absolute_base_path.borrow().as_str()) && self.storage_uid.get().unwrap_or(0) > 0 {
+        if local_path.starts_with(self.absolute_base_path.borrow().as_str())
+            && self.storage_uid.get().unwrap_or(0) > 0
+        {
             return Err(Error::exception(
                 class::INVALID_ARGUMENT,
                 1314778269,
                 "Cannot add a file that is already part of this storage.",
             ));
         }
-        let new_name = self.sanitize_file_name(fal, if new_name.is_empty() { basename(&local_path) } else { new_name })?;
-        let new_identifier = format!("{}{new_name}", self.canonicalize_and_check_folder_identifier(target_folder)?);
+        let new_name = self.sanitize_file_name(
+            fal,
+            if new_name.is_empty() {
+                basename(&local_path)
+            } else {
+                new_name
+            },
+        )?;
+        let new_identifier = format!(
+            "{}{new_name}",
+            self.canonicalize_and_check_folder_identifier(target_folder)?
+        );
         let target = self.absolute_path(&new_identifier)?;
         let fs = fal.fs();
-        let result = if remove_original { fs.rename(&local_path, &target) } else { fs.copy(&local_path, &target) };
+        let result = if remove_original {
+            fs.rename(&local_path, &target)
+        } else {
+            fs.copy(&local_path, &target)
+        };
         if !result || !fs.file_exists(&target) {
             return Err(Error::exception(
                 class::RUNTIME,
@@ -723,9 +922,16 @@ impl Driver for LocalDriver {
         Ok(identifier)
     }
 
-    fn copy_file_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, name: &str) -> Result<String, Error> {
+    fn copy_file_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        name: &str,
+    ) -> Result<String, Error> {
         let source = self.absolute_path(identifier)?;
-        let new_identifier = self.canonicalize_and_check_file_identifier(&format!("{target_folder}/{name}"))?;
+        let new_identifier =
+            self.canonicalize_and_check_file_identifier(&format!("{target_folder}/{name}"))?;
         let target = self.absolute_path(&new_identifier)?;
         fal.fs().copy(&source, &target);
         fal.fs().fix_permissions(&fal.configuration, &target, false);
@@ -782,7 +988,10 @@ impl Driver for LocalDriver {
     }
 
     fn hash(&self, fal: &Fal, identifier: &str, algorithm: &str) -> Result<String, Error> {
-        let contents = fal.fs().read(&self.absolute_path(identifier)?).unwrap_or_default();
+        let contents = fal
+            .fs()
+            .read(&self.absolute_path(identifier)?)
+            .unwrap_or_default();
         match algorithm {
             "sha1" => Ok(sha1_hex(&contents)),
             "md5" => Ok(md5_hex(&contents)),
@@ -791,10 +1000,20 @@ impl Driver for LocalDriver {
         }
     }
 
-    fn move_file_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<String, Error> {
+    fn move_file_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<String, Error> {
         let source = self.absolute_path(identifier)?;
-        let target_identifier = self.canonicalize_and_check_file_identifier(&format!("{target_folder}/{new_name}"))?;
-        if !fal.fs().rename(&source, &self.absolute_path(&target_identifier)?) {
+        let target_identifier =
+            self.canonicalize_and_check_file_identifier(&format!("{target_folder}/{new_name}"))?;
+        if !fal
+            .fs()
+            .rename(&source, &self.absolute_path(&target_identifier)?)
+        {
             return Err(Error::exception(
                 class::RUNTIME,
                 1315314712,
@@ -804,11 +1023,19 @@ impl Driver for LocalDriver {
         Ok(target_identifier)
     }
 
-    fn move_folder_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<Vec<(String, String)>, Error> {
+    fn move_folder_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
         let source = self.absolute_path(identifier)?;
-        let relative_target = self.canonicalize_and_check_folder_identifier(&format!("{target_folder}/{new_name}"))?;
+        let relative_target =
+            self.canonicalize_and_check_folder_identifier(&format!("{target_folder}/{new_name}"))?;
         let target = self.absolute_path(&relative_target)?;
-        let entries = self.retrieve_file_and_folders_in_path(fal, &source, true, true, true, "", false)?;
+        let entries =
+            self.retrieve_file_and_folders_in_path(fal, &source, true, true, true, "", false)?;
         if !fal.fs().rename(&source, &target) {
             return Err(Error::exception(
                 class::RUNTIME,
@@ -819,17 +1046,38 @@ impl Driver for LocalDriver {
         self.create_identifier_map(fal, &entries, identifier, &relative_target)
     }
 
-    fn copy_folder_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<bool, Error> {
-        let new_identifier = self.canonicalize_and_check_folder_identifier(&format!("{target_folder}/{new_name}"))?;
+    fn copy_folder_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<bool, Error> {
+        let new_identifier =
+            self.canonicalize_and_check_folder_identifier(&format!("{target_folder}/{new_name}"))?;
         let source = self.absolute_path(identifier)?;
         let target = self.absolute_path(&new_identifier)?;
         let fs = fal.fs();
         fs.general_mkdir(&fal.configuration, &target);
-        fn copy(fal: &Fal, source_root: &str, target_root: &str, sub_path: &str, target_folder: &str) -> Result<(), Error> {
+        fn copy(
+            fal: &Fal,
+            source_root: &str,
+            target_root: &str,
+            sub_path: &str,
+            target_folder: &str,
+        ) -> Result<(), Error> {
             let fs = fal.fs();
-            let directory = if sub_path.is_empty() { source_root.to_string() } else { format!("{source_root}/{sub_path}") };
+            let directory = if sub_path.is_empty() {
+                source_root.to_string()
+            } else {
+                format!("{source_root}/{sub_path}")
+            };
             for entry in fs.read_dir(&directory).unwrap_or_default() {
-                let item = if sub_path.is_empty() { entry.name.clone() } else { format!("{sub_path}/{}", entry.name) };
+                let item = if sub_path.is_empty() {
+                    entry.name.clone()
+                } else {
+                    format!("{sub_path}/{}", entry.name)
+                };
                 if entry.is_dir {
                     fs.general_mkdir(&fal.configuration, &format!("{target_root}/{item}"));
                     copy(fal, source_root, target_root, &item, target_folder)?;
@@ -861,7 +1109,12 @@ impl Driver for LocalDriver {
         Ok(Vec::new())
     }
 
-    fn set_file_contents(&self, fal: &Fal, identifier: &str, contents: &[u8]) -> Result<i64, Error> {
+    fn set_file_contents(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        contents: &[u8],
+    ) -> Result<i64, Error> {
         let path = self.absolute_path(identifier)?;
         match fal.fs().write(&path, contents) {
             Ok(written) => Ok(written as i64),
@@ -874,16 +1127,23 @@ impl Driver for LocalDriver {
     }
 
     fn file_exists_in_folder(&self, fal: &Fal, name: &str, folder: &str) -> Result<bool, Error> {
-        let identifier = self.canonicalize_and_check_file_identifier(&format!("{folder}/{name}"))?;
+        let identifier =
+            self.canonicalize_and_check_file_identifier(&format!("{folder}/{name}"))?;
         self.file_exists(fal, &identifier)
     }
 
     fn folder_exists_in_folder(&self, fal: &Fal, name: &str, folder: &str) -> Result<bool, Error> {
-        let identifier = self.canonicalize_and_check_folder_identifier(&format!("{folder}/{name}"))?;
+        let identifier =
+            self.canonicalize_and_check_folder_identifier(&format!("{folder}/{name}"))?;
         self.folder_exists(fal, &identifier)
     }
 
-    fn file_for_local_processing(&self, fal: &Fal, identifier: &str, writable: bool) -> Result<String, Error> {
+    fn file_for_local_processing(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        writable: bool,
+    ) -> Result<String, Error> {
         if !writable {
             return self.absolute_path(identifier);
         }
@@ -914,7 +1174,12 @@ impl Driver for LocalDriver {
         Ok(entry.starts_with(&folder))
     }
 
-    fn file_info_by_identifier(&self, fal: &Fal, identifier: &str, properties: &[&str]) -> Result<Array, Error> {
+    fn file_info_by_identifier(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        properties: &[&str],
+    ) -> Result<Array, Error> {
         let path = self.absolute_path(identifier)?;
         if !fal.fs().file_exists(&path) || !fal.fs().is_file(&path) {
             return Err(Error::exception(
@@ -940,9 +1205,18 @@ impl Driver for LocalDriver {
         let mut info = Array::new();
         info.insert("identifier", Value::from(identifier.as_str()));
         info.insert("name", Value::from(basename(&identifier)));
-        info.insert("mtime", fal.fs().mtime(&path).map_or(Value::Bool(false), Value::Int));
-        info.insert("ctime", fal.fs().ctime(&path).map_or(Value::Bool(false), Value::Int));
-        info.insert("storage", self.storage_uid.get().map_or(Value::Null, Value::Int));
+        info.insert(
+            "mtime",
+            fal.fs().mtime(&path).map_or(Value::Bool(false), Value::Int),
+        );
+        info.insert(
+            "ctime",
+            fal.fs().ctime(&path).map_or(Value::Bool(false), Value::Int),
+        );
+        info.insert(
+            "storage",
+            self.storage_uid.get().map_or(Value::Null, Value::Int),
+        );
         Ok(info)
     }
 
@@ -950,16 +1224,40 @@ impl Driver for LocalDriver {
         self.canonicalize_and_check_file_identifier(&format!("{folder}/{name}"))
     }
 
-    fn files_in_folder(&self, fal: &Fal, folder: &str, start: i64, count: i64, recursive: bool, filters: &[NameFilter], sort: &str, sort_rev: bool) -> Result<Vec<String>, Error> {
-        self.directory_item_list(fal, folder, start, count, filters, true, false, recursive, sort, sort_rev)
+    fn files_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        start: i64,
+        count: i64,
+        recursive: bool,
+        filters: &[NameFilter],
+        sort: &str,
+        sort_rev: bool,
+    ) -> Result<Vec<String>, Error> {
+        self.directory_item_list(
+            fal, folder, start, count, filters, true, false, recursive, sort, sort_rev,
+        )
     }
 
     fn folder_in_folder(&self, name: &str, folder: &str) -> Result<String, Error> {
         self.canonicalize_and_check_folder_identifier(&format!("{folder}/{name}"))
     }
 
-    fn folders_in_folder(&self, fal: &Fal, folder: &str, start: i64, count: i64, recursive: bool, filters: &[NameFilter], sort: &str, sort_rev: bool) -> Result<Vec<String>, Error> {
-        self.directory_item_list(fal, folder, start, count, filters, false, true, recursive, sort, sort_rev)
+    fn folders_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        start: i64,
+        count: i64,
+        recursive: bool,
+        filters: &[NameFilter],
+        sort: &str,
+        sort_rev: bool,
+    ) -> Result<Vec<String>, Error> {
+        self.directory_item_list(
+            fal, folder, start, count, filters, false, true, recursive, sort, sort_rev,
+        )
     }
 
     fn role(&self, identifier: &str) -> Option<String> {

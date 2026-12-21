@@ -104,7 +104,8 @@ fn cleanup_category_references(fal: &Fal, file: &Rc<File>) -> Result<(), Error> 
     let mut identifiers = Row::new();
     identifiers.insert("uid_foreign".into(), uid.into());
     identifiers.insert("tablenames".into(), "sys_file_metadata".into());
-    fal.connection.delete("sys_category_record_mm", &identifiers)?;
+    fal.connection
+        .delete("sys_category_record_mm", &identifiers)?;
     Ok(())
 }
 
@@ -142,7 +143,11 @@ pub fn after_folder_renamed(fal: &Fal, folder: &Folder, source: &Folder) -> Resu
 }
 
 /// `SynchronizeFolderRelations::synchronizeFileCollectionsAfterRename()`.
-pub fn synchronize_file_collections_after_rename(fal: &Fal, folder: &Folder, source: &Folder) -> Result<(), Error> {
+pub fn synchronize_file_collections_after_rename(
+    fal: &Fal,
+    folder: &Folder,
+    source: &Folder,
+) -> Result<(), Error> {
     synchronize(
         fal,
         "sys_file_collection",
@@ -154,7 +159,11 @@ pub fn synchronize_file_collections_after_rename(fal: &Fal, folder: &Folder, sou
 }
 
 /// `SynchronizeFolderRelations::synchronizeFilemountsAfterRename()`.
-pub fn synchronize_filemounts_after_rename(fal: &Fal, folder: &Folder, source: &Folder) -> Result<(), Error> {
+pub fn synchronize_filemounts_after_rename(
+    fal: &Fal,
+    folder: &Folder,
+    source: &Folder,
+) -> Result<(), Error> {
     let storage = source.storage().uid();
     synchronize(
         fal,
@@ -166,7 +175,14 @@ pub fn synchronize_filemounts_after_rename(fal: &Fal, folder: &Folder, source: &
     )
 }
 
-fn synchronize(fal: &Fal, table: &str, field: &str, source: &str, target: &str, collections: bool) -> Result<(), Error> {
+fn synchronize(
+    fal: &Fal,
+    table: &str,
+    field: &str,
+    source: &str,
+    target: &str,
+    collections: bool,
+) -> Result<(), Error> {
     let mut query = fal.query_with(&[Restriction::Deleted]);
     let like = fal.connection.quote(&format!("{source}%"));
     let mut conditions = vec![query.expr().like(field, &like)];
@@ -175,7 +191,10 @@ fn synchronize(fal: &Fal, table: &str, field: &str, source: &str, target: &str, 
         conditions.push(query.expr().eq("type", &parameter));
     }
     let condition = query.expr().and(conditions);
-    query.select(&["uid", field]).from(table, None).and_where(condition);
+    query
+        .select(&["uid", field])
+        .from(table, None)
+        .and_where(condition);
     let rows: Vec<_> = query.fetch_all()?.iter().map(|row| fal.row(row)).collect();
     let mut synchronized = 0;
     for row in rows {
@@ -186,7 +205,11 @@ fn synchronize(fal: &Fal, table: &str, field: &str, source: &str, target: &str, 
             let Some((base, path)) = value.split_once(':') else {
                 continue;
             };
-            let path = replace_prefix(path.trim(), source.split_once(':').map_or(source, |(_, path)| path), target);
+            let path = replace_prefix(
+                path.trim(),
+                source.split_once(':').map_or(source, |(_, path)| path),
+                target,
+            );
             if path.is_empty() {
                 continue;
             }
@@ -198,24 +221,32 @@ fn synchronize(fal: &Fal, table: &str, field: &str, source: &str, target: &str, 
         let mut update = fal.query_with(&[Restriction::Deleted]);
         let parameter = update.create_named_parameter(int_at(&row, "uid"));
         let condition = update.expr().eq("uid", &parameter);
-        update.update(table).set(field, new_value.as_str()).and_where(condition);
+        update
+            .update(table)
+            .set(field, new_value.as_str())
+            .and_where(condition);
         synchronized += update.execute_statement()?;
     }
     if synchronized > 0 {
         let label = "LLL:EXT:core/Resources/Private/Language/locallang_misc.xlf:synchronizeFolderRelations.afterFolderRenamed";
         let Some(translate) = &fal.translate else {
-            return Err(Error::unsupported("the flash message of synchronized folder relations (LanguageService)"));
+            return Err(Error::unsupported(
+                "the flash message of synchronized folder relations (LanguageService)",
+            ));
         };
         let title = fal
             .tca
             .ctrl(table)
             .and_then(|ctrl| ctrl.get("title"))
             .and_then(|title| title.as_str())
-            .map(|title| translate(title))
+            .map(translate)
             .unwrap_or_default();
         let message = typo3_php::format::sprintf(
             translate(label).as_bytes(),
-            &[typo3_php::Value::Int(synchronized as i64), typo3_php::Value::from(title.as_str())],
+            &[
+                typo3_php::Value::Int(synchronized as i64),
+                typo3_php::Value::from(title.as_str()),
+            ],
             typo3_php::format::FormatArguments::Variadic,
             &mut typo3_php::Warnings(&mut Vec::new()),
         )

@@ -68,44 +68,133 @@ pub trait Driver {
     fn default_folder(&self, fal: &Fal) -> Result<String, Error>;
     fn parent_folder_identifier_of_identifier(&self, identifier: &str) -> Result<String, Error>;
     fn public_url(&self, identifier: &str) -> Option<String>;
-    fn create_folder(&self, fal: &Fal, name: &str, parent: &str, recursive: bool) -> Result<String, Error>;
+    fn create_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        parent: &str,
+        recursive: bool,
+    ) -> Result<String, Error>;
     /// Old identifiers of the folder and everything in it → new identifiers.
-    fn rename_folder(&self, fal: &Fal, identifier: &str, new_name: &str) -> Result<Vec<(String, String)>, Error>;
+    fn rename_folder(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        new_name: &str,
+    ) -> Result<Vec<(String, String)>, Error>;
     fn delete_folder(&self, fal: &Fal, identifier: &str, recursively: bool) -> Result<bool, Error>;
     fn file_exists(&self, fal: &Fal, identifier: &str) -> Result<bool, Error>;
     fn folder_exists(&self, fal: &Fal, identifier: &str) -> Result<bool, Error>;
     fn is_folder_empty(&self, fal: &Fal, identifier: &str) -> Result<bool, Error>;
-    fn add_file(&self, fal: &Fal, local_path: &str, target_folder: &str, new_name: &str, remove_original: bool) -> Result<String, Error>;
+    fn add_file(
+        &self,
+        fal: &Fal,
+        local_path: &str,
+        target_folder: &str,
+        new_name: &str,
+        remove_original: bool,
+    ) -> Result<String, Error>;
     fn create_file(&self, fal: &Fal, name: &str, parent: &str) -> Result<String, Error>;
-    fn copy_file_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, name: &str) -> Result<String, Error>;
+    fn copy_file_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        name: &str,
+    ) -> Result<String, Error>;
     fn rename_file(&self, fal: &Fal, identifier: &str, new_name: &str) -> Result<String, Error>;
     fn replace_file(&self, fal: &Fal, identifier: &str, local_path: &str) -> Result<bool, Error>;
     fn delete_file(&self, fal: &Fal, identifier: &str) -> Result<bool, Error>;
     fn hash(&self, fal: &Fal, identifier: &str, algorithm: &str) -> Result<String, Error>;
-    fn move_file_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<String, Error>;
-    fn move_folder_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<Vec<(String, String)>, Error>;
-    fn copy_folder_within_storage(&self, fal: &Fal, identifier: &str, target_folder: &str, new_name: &str) -> Result<bool, Error>;
+    fn move_file_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<String, Error>;
+    fn move_folder_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<Vec<(String, String)>, Error>;
+    fn copy_folder_within_storage(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        target_folder: &str,
+        new_name: &str,
+    ) -> Result<bool, Error>;
     fn file_contents(&self, fal: &Fal, identifier: &str) -> Result<Vec<u8>, Error>;
-    fn set_file_contents(&self, fal: &Fal, identifier: &str, contents: &[u8]) -> Result<i64, Error>;
+    fn set_file_contents(&self, fal: &Fal, identifier: &str, contents: &[u8])
+    -> Result<i64, Error>;
     fn file_exists_in_folder(&self, fal: &Fal, name: &str, folder: &str) -> Result<bool, Error>;
     fn folder_exists_in_folder(&self, fal: &Fal, name: &str, folder: &str) -> Result<bool, Error>;
-    fn file_for_local_processing(&self, fal: &Fal, identifier: &str, writable: bool) -> Result<String, Error>;
+    fn file_for_local_processing(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        writable: bool,
+    ) -> Result<String, Error>;
     /// `['r' => bool, 'w' => bool]`.
     fn permissions(&self, fal: &Fal, identifier: &str) -> Result<(bool, bool), Error>;
     fn is_within(&self, folder: &str, identifier: &str) -> Result<bool, Error>;
-    fn file_info_by_identifier(&self, fal: &Fal, identifier: &str, properties: &[&str]) -> Result<Array, Error>;
+    fn file_info_by_identifier(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        properties: &[&str],
+    ) -> Result<Array, Error>;
     fn folder_info_by_identifier(&self, fal: &Fal, identifier: &str) -> Result<Array, Error>;
     fn file_in_folder(&self, name: &str, folder: &str) -> Result<String, Error>;
     #[allow(clippy::too_many_arguments)]
-    fn files_in_folder(&self, fal: &Fal, folder: &str, start: i64, count: i64, recursive: bool, filters: &[NameFilter], sort: &str, sort_rev: bool) -> Result<Vec<String>, Error>;
+    fn files_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        start: i64,
+        count: i64,
+        recursive: bool,
+        filters: &[NameFilter],
+        sort: &str,
+        sort_rev: bool,
+    ) -> Result<Vec<String>, Error>;
     fn folder_in_folder(&self, name: &str, folder: &str) -> Result<String, Error>;
     #[allow(clippy::too_many_arguments)]
-    fn folders_in_folder(&self, fal: &Fal, folder: &str, start: i64, count: i64, recursive: bool, filters: &[NameFilter], sort: &str, sort_rev: bool) -> Result<Vec<String>, Error>;
-    fn count_files_in_folder(&self, fal: &Fal, folder: &str, recursive: bool, filters: &[NameFilter]) -> Result<i64, Error> {
-        Ok(self.files_in_folder(fal, folder, 0, 0, recursive, filters, "", false)?.len() as i64)
+    fn folders_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        start: i64,
+        count: i64,
+        recursive: bool,
+        filters: &[NameFilter],
+        sort: &str,
+        sort_rev: bool,
+    ) -> Result<Vec<String>, Error>;
+    fn count_files_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        recursive: bool,
+        filters: &[NameFilter],
+    ) -> Result<i64, Error> {
+        Ok(self
+            .files_in_folder(fal, folder, 0, 0, recursive, filters, "", false)?
+            .len() as i64)
     }
-    fn count_folders_in_folder(&self, fal: &Fal, folder: &str, recursive: bool, filters: &[NameFilter]) -> Result<i64, Error> {
-        Ok(self.folders_in_folder(fal, folder, 0, 0, recursive, filters, "", false)?.len() as i64)
+    fn count_folders_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &str,
+        recursive: bool,
+        filters: &[NameFilter],
+    ) -> Result<i64, Error> {
+        Ok(self
+            .folders_in_folder(fal, folder, 0, 0, recursive, filters, "", false)?
+            .len() as i64)
     }
     /// `getRole()` of drivers that have it (`method_exists($driver, 'getRole')`).
     fn role(&self, _identifier: &str) -> Option<String> {

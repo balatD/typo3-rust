@@ -139,7 +139,13 @@ pub struct Fal<'a> {
 
 impl Drop for Fal<'_> {
     fn drop(&mut self) {
-        let storages: Vec<_> = self.state.borrow_mut().storage_instances.drain().map(|(_, storage)| storage).collect();
+        let storages: Vec<_> = self
+            .state
+            .borrow_mut()
+            .storage_instances
+            .drain()
+            .map(|(_, storage)| storage)
+            .collect();
         for storage in storages {
             storage.release();
         }
@@ -264,7 +270,10 @@ impl<'a> Fal<'a> {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |duration| duration.subsec_nanos());
-        let hex = (self.now() as u64).wrapping_mul(1_000_000_000).wrapping_add(u64::from(nanos)) & 0xF_FFFF_FFFF_FFFF;
+        let hex = (self.now() as u64)
+            .wrapping_mul(1_000_000_000)
+            .wrapping_add(u64::from(nanos))
+            & 0xF_FFFF_FFFF_FFFF;
         format!("{prefix}{hex:013x}{:09}", state.unique_id % 1_000_000_000)
     }
 

@@ -133,7 +133,9 @@ impl ResourceStorage {
         }
         let configuration = match get(&record, "configuration") {
             Some(Value::Array(configuration)) => configuration.clone(),
-            Some(value) if value.to_bool() => crate::flexform::convert_flex_form_content_to_array(&values::string(value))?,
+            Some(value) if value.to_bool() => {
+                crate::flexform::convert_flex_form_content_to_array(&values::string(value))?
+            }
             _ => Array::new(),
         };
         let mut bits = 0;
@@ -168,14 +170,18 @@ impl ResourceStorage {
         driver.merge_configuration_capabilities(&capabilities);
         match driver.process_configuration(fal) {
             Ok(()) => {}
-            Err(error) if error.is(class::INVALID_CONFIGURATION) => storage.is_online.set(Some(false)),
+            Err(error) if error.is(class::INVALID_CONFIGURATION) => {
+                storage.is_online.set(Some(false))
+            }
             Err(error) => return Err(error),
         }
         driver.initialize();
         *storage.capabilities.borrow_mut() = driver.capabilities();
         storage
             .is_default
-            .set(get(&record, "is_default").is_some_and(|value| values::int(value) == 1 && !matches!(value, Value::String(s) if s.is_empty())));
+            .set(get(&record, "is_default").is_some_and(|value| {
+                values::int(value) == 1 && !matches!(value, Value::String(s) if s.is_empty())
+            }));
         Ok(storage)
     }
 
@@ -257,15 +263,23 @@ impl ResourceStorage {
             if self.uid() == 0 {
                 self.is_online.set(Some(true));
             }
-            let is_online_field = get(&self.record.borrow(), "is_online").cloned().unwrap_or(Value::Null);
-            if typo3_php::compare::equals(&is_online_field, &Value::Int(0), &mut typo3_php::Warnings(&mut Vec::new())) {
+            let is_online_field = get(&self.record.borrow(), "is_online")
+                .cloned()
+                .unwrap_or(Value::Null);
+            if typo3_php::compare::equals(
+                &is_online_field,
+                &Value::Int(0),
+                &mut typo3_php::Warnings(&mut Vec::new()),
+            ) {
                 self.is_online.set(Some(false));
             }
             if self.is_online.get() != Some(false) {
                 if fal.is_frontend_request() {
                     self.is_online.set(Some(true));
                 } else {
-                    self.is_online.set(Some(!fal.hash_cache_has(&self.offline_state_cache_identifier())));
+                    self.is_online.set(Some(
+                        !fal.hash_cache_has(&self.offline_state_cache_identifier()),
+                    ));
                 }
             }
         }
@@ -282,7 +296,8 @@ impl ResourceStorage {
             data.insert("is_online".into(), 0i64.into());
             let mut identifiers = typo3_database::Row::new();
             identifiers.insert("uid".into(), self.uid().into());
-            fal.connection.update("sys_file_storage", &data, &identifiers)?;
+            fal.connection
+                .update("sys_file_storage", &data, &identifiers)?;
         }
         self.record.borrow_mut().insert("is_online", 0);
         self.is_online.set(Some(false));
@@ -290,7 +305,10 @@ impl ResourceStorage {
     }
 
     pub fn mark_as_temporary_offline(&self, fal: &Fal) {
-        fal.hash_cache_set(&self.offline_state_cache_identifier(), TEMPORARY_OFFLINE_LIFETIME);
+        fal.hash_cache_set(
+            &self.offline_state_cache_identifier(),
+            TEMPORARY_OFFLINE_LIFETIME,
+        );
         self.record.borrow_mut().insert("is_online", 0);
         self.is_online.set(Some(false));
     }
@@ -300,7 +318,12 @@ impl ResourceStorage {
     }
 
     /// `addFileMount()`; `additional_data` empty or `None` for a mount without row.
-    pub fn add_file_mount(&self, fal: &Fal, identifier: &str, additional_data: Option<Array>) -> Result<(), Error> {
+    pub fn add_file_mount(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        additional_data: Option<Array>,
+    ) -> Result<(), Error> {
         let driver = self.driver();
         if !driver.folder_exists(fal, identifier)? {
             return Err(Error::exception(
@@ -310,7 +333,8 @@ impl ResourceStorage {
             ));
         }
         let data = driver.folder_info_by_identifier(fal, identifier)?;
-        let folder = self.create_folder_object(&string_at(&data, "identifier"), &string_at(&data, "name"));
+        let folder =
+            self.create_folder_object(&string_at(&data, "identifier"), &string_at(&data, "name"));
         let identifier = folder.identifier().to_string();
         let additional_data = additional_data.unwrap_or_default();
         if let Some(existing) = self.file_mounts.borrow().get(&identifier)
@@ -327,7 +351,9 @@ impl ResourceStorage {
         } else if get(&data, "title").is_none_or(Value::is_null) {
             data.insert("title", identifier.as_str());
         }
-        self.file_mounts.borrow_mut().insert(identifier, FileMount { data, folder });
+        self.file_mounts
+            .borrow_mut()
+            .insert(identifier, FileMount { data, folder });
         Ok(())
     }
 
@@ -343,7 +369,12 @@ impl ResourceStorage {
     }
 
     /// `isWithinFileMountBoundaries()` for a resource identifier.
-    pub fn is_within_file_mount_boundaries(&self, fal: &Fal, identifier: &str, check_write_access: bool) -> Result<bool, Error> {
+    pub fn is_within_file_mount_boundaries(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        check_write_access: bool,
+    ) -> Result<bool, Error> {
         if !self.evaluate_permissions.get() {
             return Ok(true);
         }
@@ -366,7 +397,11 @@ impl ResourceStorage {
                 }
             }
         }
-        Ok(if check_write_access { writable } else { is_within })
+        Ok(if check_write_access {
+            writable
+        } else {
+            is_within
+        })
     }
 
     pub fn set_evaluate_permissions(&self, evaluate: bool) {
@@ -395,10 +430,16 @@ impl ResourceStorage {
         values::truthy_at(&self.user_permissions.borrow(), &key)
     }
 
-    pub fn check_file_action_permission(&self, fal: &Fal, action: &str, file: &AnyFile) -> Result<bool, Error> {
+    pub fn check_file_action_permission(
+        &self,
+        fal: &Fal,
+        action: &str,
+        file: &AnyFile,
+    ) -> Result<bool, Error> {
         let is_processed = matches!(file, AnyFile::Processed(_));
         if action == "editMeta" {
-            return Ok(!is_processed && self.is_within_file_mount_boundaries(fal, &file.identifier(), true)?);
+            return Ok(!is_processed
+                && self.is_within_file_mount_boundaries(fal, &file.identifier(), true)?);
         }
         if !is_processed && !self.check_user_action_permission(action, "File") {
             return Ok(false);
@@ -407,8 +448,11 @@ impl ResourceStorage {
             return Ok(false);
         }
         let is_read_check = ["read", "copy", "move", "replace"].contains(&action);
-        let is_write_check = ["add", "write", "move", "rename", "replace", "delete"].contains(&action);
-        if !is_processed && !self.is_within_file_mount_boundaries(fal, &file.identifier(), is_write_check)? {
+        let is_write_check =
+            ["add", "write", "move", "rename", "replace", "delete"].contains(&action);
+        if !is_processed
+            && !self.is_within_file_mount_boundaries(fal, &file.identifier(), is_write_check)?
+        {
             return Ok(false);
         }
         let mut is_missing = false;
@@ -437,7 +481,12 @@ impl ResourceStorage {
         Ok(true)
     }
 
-    pub fn check_folder_action_permission(&self, fal: &Fal, action: &str, folder: Option<&Folder>) -> Result<bool, Error> {
+    pub fn check_folder_action_permission(
+        &self,
+        fal: &Fal,
+        action: &str,
+        folder: Option<&Folder>,
+    ) -> Result<bool, Error> {
         if !self.check_user_action_permission(action, "Folder") {
             return Ok(false);
         }
@@ -485,7 +534,11 @@ impl ResourceStorage {
         validator.is_valid(&file.name()) && validator.is_valid(basename(&file.identifier()))
     }
 
-    fn assure_folder_read_permission(&self, fal: &Fal, folder: Option<&Folder>) -> Result<(), Error> {
+    fn assure_folder_read_permission(
+        &self,
+        fal: &Fal,
+        folder: Option<&Folder>,
+    ) -> Result<(), Error> {
         if !self.check_folder_action_permission(fal, "read", folder)? {
             return Err(match folder {
                 None => Error::exception(
@@ -496,14 +549,22 @@ impl ResourceStorage {
                 Some(folder) => Error::exception(
                     class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS,
                     1375955684,
-                    format!("You are not allowed to access the given folder: \"{}\"", folder.name()),
+                    format!(
+                        "You are not allowed to access the given folder: \"{}\"",
+                        folder.name()
+                    ),
                 ),
             });
         }
         Ok(())
     }
 
-    fn assure_folder_delete_permission(&self, fal: &Fal, folder: &Folder, check_recursively: bool) -> Result<(), Error> {
+    fn assure_folder_delete_permission(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        check_recursively: bool,
+    ) -> Result<(), Error> {
         if check_recursively && !self.check_user_action_permission("recursivedelete", "Folder") {
             return Err(Error::exception(
                 class::INSUFFICIENT_USER_PERMISSIONS,
@@ -515,7 +576,10 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS,
                 1377779039,
-                format!("You are not allowed to delete the given folder: \"{}\"", folder.name()),
+                format!(
+                    "You are not allowed to delete the given folder: \"{}\"",
+                    folder.name()
+                ),
             ));
         }
         if !self.check_user_action_permission("write", "Folder") {
@@ -533,14 +597,20 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::INSUFFICIENT_FILE_ACCESS_PERMISSIONS,
                 1375955429,
-                format!("You are not allowed to access that file: \"{}\"", file.name()),
+                format!(
+                    "You are not allowed to access that file: \"{}\"",
+                    file.name()
+                ),
             ));
         }
         if !self.check_valid_file_extension(fal, file) {
             return Err(Error::exception(
                 class::ILLEGAL_FILE_EXTENSION,
                 1375955430,
-                format!("You are not allowed to use that file extension. File: \"{}\"", file.name()),
+                format!(
+                    "You are not allowed to use that file extension. File: \"{}\"",
+                    file.name()
+                ),
             ));
         }
         Ok(())
@@ -558,7 +628,10 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::ILLEGAL_FILE_EXTENSION,
                 1366711933,
-                format!("You are not allowed to edit a file with extension \"{}\"", file.extension()),
+                format!(
+                    "You are not allowed to edit a file with extension \"{}\"",
+                    file.extension()
+                ),
             ));
         }
         Ok(())
@@ -577,7 +650,10 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS,
                 1436899572,
-                format!("You are not allowed to write to the target folder \"{}\"", file.identifier()),
+                format!(
+                    "You are not allowed to write to the target folder \"{}\"",
+                    file.identifier()
+                ),
             ));
         }
         Ok(())
@@ -588,7 +664,10 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::ILLEGAL_FILE_EXTENSION,
                 1377778916,
-                format!("You are not allowed to delete a file with extension \"{}\"", file.extension()),
+                format!(
+                    "You are not allowed to delete a file with extension \"{}\"",
+                    file.extension()
+                ),
             ));
         }
         if let AnyFile::File(original) = file {
@@ -599,7 +678,10 @@ impl ResourceStorage {
                 return Err(Error::exception(
                     class::INSUFFICIENT_FILE_WRITE_PERMISSIONS,
                     1319550425,
-                    format!("You are not allowed to delete the file \"{}\"", file.identifier()),
+                    format!(
+                        "You are not allowed to delete the file \"{}\"",
+                        file.identifier()
+                    ),
                 ));
             }
             if !self.check_user_action_permission("write", "Folder") {
@@ -613,7 +695,12 @@ impl ResourceStorage {
         Ok(())
     }
 
-    fn assure_file_add_permissions(&self, fal: &Fal, target_folder: &Folder, target_file_name: &str) -> Result<(), Error> {
+    fn assure_file_add_permissions(
+        &self,
+        fal: &Fal,
+        target_folder: &Folder,
+        target_file_name: &str,
+    ) -> Result<(), Error> {
         if !self.check_file_extension_permission(fal, target_file_name)? {
             return Err(Error::exception(
                 class::ILLEGAL_FILE_EXTENSION,
@@ -625,20 +712,33 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::INSUFFICIENT_USER_PERMISSIONS,
                 1376992145,
-                format!("You are not allowed to add files to this storage \"{}\"", self.uid()),
+                format!(
+                    "You are not allowed to add files to this storage \"{}\"",
+                    self.uid()
+                ),
             ));
         }
         if !self.check_folder_action_permission(fal, "write", Some(target_folder))? {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS,
                 1322120356,
-                format!("You are not allowed to write to the target folder \"{}\"", target_folder.identifier()),
+                format!(
+                    "You are not allowed to write to the target folder \"{}\"",
+                    target_folder.identifier()
+                ),
             ));
         }
         Ok(())
     }
 
-    fn assure_file_upload_permissions(&self, fal: &Fal, upload: &UploadedFile, target_folder: &Folder, target_file_name: &str, size: i64) -> Result<(), Error> {
+    fn assure_file_upload_permissions(
+        &self,
+        fal: &Fal,
+        upload: &UploadedFile,
+        target_folder: &Folder,
+        target_file_name: &str,
+        size: i64,
+    ) -> Result<(), Error> {
         let local_path = upload.temporary_path.clone();
         let max = fal.configuration.max_upload_file_size * 1024;
         if max > 0 && size >= max {
@@ -652,12 +752,21 @@ impl ResourceStorage {
         self.assure_file_add_permissions(fal, target_folder, target_file_name)
     }
 
-    fn assure_file_move_permissions(&self, fal: &Fal, file: &AnyFile, target_folder: &Folder, target_file_name: &str) -> Result<(), Error> {
+    fn assure_file_move_permissions(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        target_folder: &Folder,
+        target_file_name: &str,
+    ) -> Result<(), Error> {
         if self.uid() != target_folder.storage().uid() {
             return Err(Error::exception(
                 class::RUNTIME,
                 1422553107,
-                format!("The target folder is not in the same storage. Target folder given: \"{}\"", target_folder.identifier()),
+                format!(
+                    "The target folder is not in the same storage. Target folder given: \"{}\"",
+                    target_folder.identifier()
+                ),
             ));
         }
         if !self.check_file_extension_permission(fal, target_file_name)? {
@@ -667,36 +776,58 @@ impl ResourceStorage {
                 format!("Extension of file name is not allowed in \"{target_file_name}\"!"),
             ));
         }
-        if !file.storage().check_file_action_permission(fal, "move", file)? {
+        if !file
+            .storage()
+            .check_file_action_permission(fal, "move", file)?
+        {
             return Err(Error::exception(
                 class::INSUFFICIENT_USER_PERMISSIONS,
                 1319219349,
-                format!("You are not allowed to move files to storage \"{}\"", self.uid()),
+                format!(
+                    "You are not allowed to move files to storage \"{}\"",
+                    self.uid()
+                ),
             ));
         }
         if !self.check_folder_action_permission(fal, "write", Some(target_folder))? {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS,
                 1319219350,
-                format!("You are not allowed to write to the target folder \"{}\"", target_folder.identifier()),
+                format!(
+                    "You are not allowed to write to the target folder \"{}\"",
+                    target_folder.identifier()
+                ),
             ));
         }
         Ok(())
     }
 
-    fn assure_file_rename_permissions(&self, fal: &Fal, file: &AnyFile, target_file_name: &str) -> Result<(), Error> {
-        if !self.check_file_extension_permission(fal, target_file_name)? || !self.check_valid_file_extension(fal, file) {
+    fn assure_file_rename_permissions(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        target_file_name: &str,
+    ) -> Result<(), Error> {
+        if !self.check_file_extension_permission(fal, target_file_name)?
+            || !self.check_valid_file_extension(fal, file)
+        {
             return Err(Error::exception(
                 class::ILLEGAL_FILE_EXTENSION,
                 1371466663,
-                format!("You are not allowed to rename a file with this extension. File given: \"{}\"", file.name()),
+                format!(
+                    "You are not allowed to rename a file with this extension. File given: \"{}\"",
+                    file.name()
+                ),
             ));
         }
         if !self.check_file_action_permission(fal, "rename", file)? {
             return Err(Error::exception(
                 class::INSUFFICIENT_USER_PERMISSIONS,
                 1319219351,
-                format!("You are not allowed to rename files. File given: \"{}\"", file.name()),
+                format!(
+                    "You are not allowed to rename files. File given: \"{}\"",
+                    file.name()
+                ),
             ));
         }
         if !self.check_folder_action_permission(fal, "write", None)? {
@@ -709,29 +840,49 @@ impl ResourceStorage {
         Ok(())
     }
 
-    fn assure_file_copy_permissions(&self, fal: &Fal, file: &AnyFile, target_folder: &Folder, target_file_name: &str) -> Result<(), Error> {
+    fn assure_file_copy_permissions(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        target_folder: &Folder,
+        target_file_name: &str,
+    ) -> Result<(), Error> {
         if self.uid() != target_folder.storage().uid() {
             return Err(Error::exception(
                 class::RESOURCE,
                 1319550405,
-                format!("The operation of the folder cannot be called by this storage \"{}\"", self.uid()),
+                format!(
+                    "The operation of the folder cannot be called by this storage \"{}\"",
+                    self.uid()
+                ),
             ));
         }
-        if !file.storage().check_file_action_permission(fal, "copy", file)? {
+        if !file
+            .storage()
+            .check_file_action_permission(fal, "copy", file)?
+        {
             return Err(Error::exception(
                 class::INSUFFICIENT_FILE_READ_PERMISSIONS,
                 1319550426,
-                format!("You are not allowed to copy the file \"{}\"", file.identifier()),
+                format!(
+                    "You are not allowed to copy the file \"{}\"",
+                    file.identifier()
+                ),
             ));
         }
         if !self.check_folder_action_permission(fal, "write", Some(target_folder))? {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS,
                 1319550435,
-                format!("You are not allowed to write to the target folder \"{}\"", target_folder.identifier()),
+                format!(
+                    "You are not allowed to write to the target folder \"{}\"",
+                    target_folder.identifier()
+                ),
             ));
         }
-        if !self.check_file_extension_permission(fal, target_file_name)? || !self.check_valid_file_extension(fal, file) {
+        if !self.check_file_extension_permission(fal, target_file_name)?
+            || !self.check_valid_file_extension(fal, file)
+        {
             return Err(Error::exception(
                 class::ILLEGAL_FILE_EXTENSION,
                 1319553317,
@@ -741,32 +892,54 @@ impl ResourceStorage {
         Ok(())
     }
 
-    fn assure_folder_copy_permissions(&self, fal: &Fal, folder: &Folder, target_parent: &Folder) -> Result<(), Error> {
+    fn assure_folder_copy_permissions(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        target_parent: &Folder,
+    ) -> Result<(), Error> {
         if self.uid() != target_parent.storage().uid() {
             return Err(Error::exception(
                 class::RESOURCE,
                 1377777624,
-                format!("The operation of the folder cannot be called by this storage \"{}\"", self.uid()),
+                format!(
+                    "The operation of the folder cannot be called by this storage \"{}\"",
+                    self.uid()
+                ),
             ));
         }
-        if !folder.storage().check_folder_action_permission(fal, "copy", Some(folder))? {
+        if !folder
+            .storage()
+            .check_folder_action_permission(fal, "copy", Some(folder))?
+        {
             return Err(Error::exception(
                 class::INSUFFICIENT_FILE_READ_PERMISSIONS,
                 1377777629,
-                format!("You are not allowed to copy the folder \"{}\"", folder.identifier()),
+                format!(
+                    "You are not allowed to copy the folder \"{}\"",
+                    folder.identifier()
+                ),
             ));
         }
         if !self.check_folder_action_permission(fal, "write", Some(target_parent))? {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS,
                 1377777635,
-                format!("You are not allowed to write to the target folder \"{}\"", target_parent.identifier()),
+                format!(
+                    "You are not allowed to write to the target folder \"{}\"",
+                    target_parent.identifier()
+                ),
             ));
         }
         Ok(())
     }
 
-    fn assure_folder_move_permissions(&self, fal: &Fal, folder: &Folder, target_parent: &Folder) -> Result<(), Error> {
+    fn assure_folder_move_permissions(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        target_parent: &Folder,
+    ) -> Result<(), Error> {
         if self.uid() != target_parent.storage().uid() {
             return Err(Error::exception(
                 class::INVALID_ARGUMENT,
@@ -774,30 +947,49 @@ impl ResourceStorage {
                 "Cannot move a folder into a folder that does not belong to this storage.",
             ));
         }
-        if !folder.storage().check_folder_action_permission(fal, "move", Some(folder))? {
+        if !folder
+            .storage()
+            .check_folder_action_permission(fal, "move", Some(folder))?
+        {
             return Err(Error::exception(
                 class::INSUFFICIENT_FILE_READ_PERMISSIONS,
                 1377778045,
-                format!("You are not allowed to copy the folder \"{}\"", folder.identifier()),
+                format!(
+                    "You are not allowed to copy the folder \"{}\"",
+                    folder.identifier()
+                ),
             ));
         }
         if !self.check_folder_action_permission(fal, "write", Some(target_parent))? {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS,
                 1377778049,
-                format!("You are not allowed to write to the target folder \"{}\"", target_parent.identifier()),
+                format!(
+                    "You are not allowed to write to the target folder \"{}\"",
+                    target_parent.identifier()
+                ),
             ));
         }
         Ok(())
     }
 
     /// `ResourceConsistencyService::validate()` for a local file or a file object.
-    fn assure_resource_consistency(&self, fal: &Fal, resource: Consistency<'_>, file_name: &str) -> Result<(), Error> {
+    fn assure_resource_consistency(
+        &self,
+        fal: &Fal,
+        resource: Consistency<'_>,
+        file_name: &str,
+    ) -> Result<(), Error> {
         crate::mime::validate(fal, &self.rc(), resource, file_name)
     }
 
     /// `sanitizeFileName()`; `SanitizeFileNameEvent` has no core listeners.
-    pub fn sanitize_file_name(&self, fal: &Fal, file_name: &str, target_folder: Option<&Folder>) -> Result<String, Error> {
+    pub fn sanitize_file_name(
+        &self,
+        fal: &Fal,
+        file_name: &str,
+        target_folder: Option<&Folder>,
+    ) -> Result<String, Error> {
         if target_folder.is_none() {
             self.default_folder(fal)?;
         }
@@ -821,31 +1013,59 @@ impl ResourceStorage {
                 format!("File \"{local_file_path}\" does not exist."),
             ));
         }
-        let name = if target_file_name.is_empty() { basename(&local_file_path) } else { target_file_name };
+        let name = if target_file_name.is_empty() {
+            basename(&local_file_path)
+        } else {
+            target_file_name
+        };
         let mut target_file_name = self.sanitize_file_name(fal, name, Some(target_folder))?;
         if self.listeners.get() {
             events::before_file_added(fal, &local_file_path)?;
         }
         self.assure_file_add_permissions(fal, target_folder, &target_file_name)?;
-        self.assure_resource_consistency(fal, Consistency::Path(&local_file_path), &target_file_name)?;
+        self.assure_resource_consistency(
+            fal,
+            Consistency::Path(&local_file_path),
+            &target_file_name,
+        )?;
         let driver = self.driver();
         let mut replace_existing = false;
-        if conflict_mode == DuplicationBehavior::Cancel && driver.file_exists_in_folder(fal, &target_file_name, target_folder.identifier())? {
+        if conflict_mode == DuplicationBehavior::Cancel
+            && driver.file_exists_in_folder(fal, &target_file_name, target_folder.identifier())?
+        {
             return Err(Error::exception(
                 class::EXISTING_TARGET_FILE_NAME,
                 1322121068,
-                format!("File \"{target_file_name}\" already exists in folder {}", target_folder.identifier()),
+                format!(
+                    "File \"{target_file_name}\" already exists in folder {}",
+                    target_folder.identifier()
+                ),
             ));
         }
         if conflict_mode == DuplicationBehavior::Rename {
             target_file_name = self.unique_name(fal, target_folder, &target_file_name, false)?;
-        } else if conflict_mode == DuplicationBehavior::Replace && driver.file_exists_in_folder(fal, &target_file_name, target_folder.identifier())? {
+        } else if conflict_mode == DuplicationBehavior::Replace
+            && driver.file_exists_in_folder(fal, &target_file_name, target_folder.identifier())?
+        {
             replace_existing = true;
         }
-        let identifier = driver.add_file(fal, &local_file_path, target_folder.identifier(), &target_file_name, remove_original)?;
-        let file = self.file_by_identifier(fal, &identifier)?.and_then(AnyFile::into_file).ok_or_else(|| {
-            Error::exception(class::RUNTIME, 0, format!("No file object for {identifier}"))
-        })?;
+        let identifier = driver.add_file(
+            fal,
+            &local_file_path,
+            target_folder.identifier(),
+            &target_file_name,
+            remove_original,
+        )?;
+        let file = self
+            .file_by_identifier(fal, &identifier)?
+            .and_then(AnyFile::into_file)
+            .ok_or_else(|| {
+                Error::exception(
+                    class::RUNTIME,
+                    0,
+                    format!("No file object for {identifier}"),
+                )
+            })?;
         if replace_existing {
             index::indexer::update_index_entry(fal, &self.rc(), &file, false)?;
         }
@@ -856,7 +1076,13 @@ impl ResourceStorage {
     }
 
     /// `updateProcessedFile()`.
-    pub fn update_processed_file(&self, fal: &Fal, local_file_path: &str, processed_file: &Rc<ProcessedFile>, processing_folder: Option<Folder>) -> Result<(), Error> {
+    pub fn update_processed_file(
+        &self,
+        fal: &Fal,
+        local_file_path: &str,
+        processed_file: &Rc<ProcessedFile>,
+        processing_folder: Option<Folder>,
+    ) -> Result<(), Error> {
         if !fal.fs().file_exists(local_file_path) {
             return Err(Error::exception(
                 class::INVALID_ARGUMENT,
@@ -868,7 +1094,13 @@ impl ResourceStorage {
             Some(folder) => folder,
             None => self.processing_folder(fal, Some(&processed_file.original_file()))?,
         };
-        let identifier = self.driver().add_file(fal, local_file_path, processing_folder.identifier(), &processed_file.name(), true)?;
+        let identifier = self.driver().add_file(
+            fal,
+            local_file_path,
+            processing_folder.identifier(),
+            &processed_file.name(),
+            true,
+        )?;
         processed_file.set_identifier(&identifier);
         Ok(())
     }
@@ -877,10 +1109,19 @@ impl ResourceStorage {
         self.hash_file_by_identifier(fal, &file.identifier(), algorithm)
     }
 
-    pub fn hash_file_by_identifier(&self, fal: &Fal, identifier: &str, algorithm: &str) -> Result<String, Error> {
+    pub fn hash_file_by_identifier(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        algorithm: &str,
+    ) -> Result<String, Error> {
         let hash = self.driver().hash(fal, identifier, algorithm)?;
         if hash.is_empty() {
-            return Err(Error::exception(class::INVALID_HASH, 1551950301, "Hash has to be non-empty string."));
+            return Err(Error::exception(
+                class::INVALID_HASH,
+                1551950301,
+                "Hash has to be non-empty string.",
+            ));
         }
         Ok(hash)
     }
@@ -890,7 +1131,11 @@ impl ResourceStorage {
     }
 
     /// `getPublicUrl()`.
-    pub fn public_url(&self, fal: &Fal, resource: UrlResource<'_>) -> Result<Option<String>, Error> {
+    pub fn public_url(
+        &self,
+        fal: &Fal,
+        resource: UrlResource<'_>,
+    ) -> Result<Option<String>, Error> {
         if !self.is_online(fal) {
             return Ok(None);
         }
@@ -904,7 +1149,8 @@ impl ResourceStorage {
             fal.url_prefix_active.set(false);
             if let Some(original) = original?
                 && !original.is_empty()
-                && !(original.starts_with("//") || original.find("://").is_some_and(|position| position > 0))
+                && !(original.starts_with("//")
+                    || original.find("://").is_some_and(|position| position > 0))
             {
                 public_url = Some(format!("{prefix}{original}"));
             }
@@ -914,7 +1160,9 @@ impl ResourceStorage {
             && let UrlResource::File(file) = resource
             && crate::online_media::is_online_media(fal, file)
         {
-            return Err(Error::unsupported("public URLs of online media (YouTube, Vimeo)"));
+            return Err(Error::unsupported(
+                "public URLs of online media (YouTube, Vimeo)",
+            ));
         }
         if public_url.is_none() {
             if self.has_capability(Capabilities::PUBLIC) {
@@ -929,12 +1177,29 @@ impl ResourceStorage {
                     UrlResource::Processed(file) => ("p", "p", file.uid()),
                     UrlResource::Folder(_) => unreachable!(),
                 };
-                let parameters = [("eID", "dumpFile".to_string()), ("t", kind.to_string()), (key, uid.to_string())];
+                let parameters = [
+                    ("eID", "dumpFile".to_string()),
+                    ("t", kind.to_string()),
+                    (key, uid.to_string()),
+                ];
                 let data = format!("dumpFile|{kind}|{uid}");
-                let token = crate::hash::hmac_sha3_256(&format!("{}resourceStorageDumpFile", fal.configuration.encryption_key), &data);
+                let token = crate::hash::hmac_sha3_256(
+                    &format!(
+                        "{}resourceStorageDumpFile",
+                        fal.configuration.encryption_key
+                    ),
+                    &data,
+                );
                 let mut query: Vec<String> = parameters
                     .iter()
-                    .map(|(name, value)| format!("{name}={}", String::from_utf8_lossy(&typo3_php::string::rawurlencode(value.as_bytes()))))
+                    .map(|(name, value)| {
+                        format!(
+                            "{name}={}",
+                            String::from_utf8_lossy(&typo3_php::string::rawurlencode(
+                                value.as_bytes()
+                            ))
+                        )
+                    })
                     .collect();
                 query.push(format!("token={token}"));
                 public_url = Some(format!("{}?{}", request.entry_script_url, query.join("&")));
@@ -946,15 +1211,31 @@ impl ResourceStorage {
     }
 
     /// `processFile()`.
-    pub fn process_file(&self, fal: &Fal, file: &Rc<File>, task_type: &str, configuration: &Array) -> Result<Rc<ProcessedFile>, Error> {
+    pub fn process_file(
+        &self,
+        fal: &Fal,
+        file: &Rc<File>,
+        task_type: &str,
+        configuration: &Array,
+    ) -> Result<Rc<ProcessedFile>, Error> {
         if !Rc::ptr_eq(&file.storage(), &self.rc()) {
-            return Err(Error::exception(class::INVALID_ARGUMENT, 1353401835, "Cannot process files of foreign storage"));
+            return Err(Error::exception(
+                class::INVALID_ARGUMENT,
+                1353401835,
+                "Cannot process files of foreign storage",
+            ));
         }
         crate::processing::process_file(fal, file, task_type, configuration)
     }
 
-    pub fn file_for_local_processing(&self, fal: &Fal, file: &AnyFile, writable: bool) -> Result<String, Error> {
-        self.driver().file_for_local_processing(fal, &file.identifier(), writable)
+    pub fn file_for_local_processing(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        writable: bool,
+    ) -> Result<String, Error> {
+        self.driver()
+            .file_for_local_processing(fal, &file.identifier(), writable)
     }
 
     /// `getFile()`: the file, marked as missing if the driver does not find it.
@@ -969,23 +1250,50 @@ impl ResourceStorage {
     }
 
     /// `getFileByIdentifier()`: indexes unknown files.
-    pub fn file_by_identifier(&self, fal: &Fal, identifier: &str) -> Result<Option<AnyFile>, Error> {
+    pub fn file_by_identifier(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+    ) -> Result<Option<AnyFile>, Error> {
         if !self.is_within_processing_folder(fal, identifier)? {
-            let row = index::file_index_repository::find_one_by_storage_and_identifier(fal, self, identifier)?;
+            let row = index::file_index_repository::find_one_by_storage_and_identifier(
+                fal, self, identifier,
+            )?;
             return match row {
-                None => Ok(Some(AnyFile::File(index::indexer::create_index_entry(fal, &self.rc(), identifier)?))),
-                Some(row) => Ok(Some(AnyFile::File(factory::get_file_object(fal, int_at(&row, "uid"), Some(row))?))),
+                None => Ok(Some(AnyFile::File(index::indexer::create_index_entry(
+                    fal,
+                    &self.rc(),
+                    identifier,
+                )?))),
+                Some(row) => Ok(Some(AnyFile::File(factory::get_file_object(
+                    fal,
+                    int_at(&row, "uid"),
+                    Some(row),
+                )?))),
             };
         }
-        Ok(crate::processing::repository::find_by_storage_and_identifier(fal, &self.rc(), identifier)?.map(AnyFile::Processed))
+        Ok(
+            crate::processing::repository::find_by_storage_and_identifier(
+                fal,
+                &self.rc(),
+                identifier,
+            )?
+            .map(AnyFile::Processed),
+        )
     }
 
     pub fn file_info(&self, fal: &Fal, file: &AnyFile) -> Result<Array, Error> {
         self.file_info_by_identifier(fal, &file.identifier(), &[])
     }
 
-    pub fn file_info_by_identifier(&self, fal: &Fal, identifier: &str, properties: &[&str]) -> Result<Array, Error> {
-        self.driver().file_info_by_identifier(fal, identifier, properties)
+    pub fn file_info_by_identifier(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        properties: &[&str],
+    ) -> Result<Array, Error> {
+        self.driver()
+            .file_info_by_identifier(fal, identifier, properties)
     }
 
     pub fn unset_file_and_folder_name_filters(&self) {
@@ -1011,11 +1319,20 @@ impl ResourceStorage {
         self.filters.borrow_mut().push(filter);
     }
 
-    pub fn folder_identifier_from_file_identifier(&self, identifier: &str) -> Result<String, Error> {
-        self.driver().parent_folder_identifier_of_identifier(identifier)
+    pub fn folder_identifier_from_file_identifier(
+        &self,
+        identifier: &str,
+    ) -> Result<String, Error> {
+        self.driver()
+            .parent_folder_identifier_of_identifier(identifier)
     }
 
-    pub fn file_in_folder(&self, fal: &Fal, name: &str, folder: &Folder) -> Result<Option<AnyFile>, Error> {
+    pub fn file_in_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        folder: &Folder,
+    ) -> Result<Option<AnyFile>, Error> {
         let identifier = self.driver().file_in_folder(name, folder.identifier())?;
         self.file_by_identifier(fal, &identifier)
     }
@@ -1035,12 +1352,32 @@ impl ResourceStorage {
     ) -> Result<IndexMap<String, Rc<File>>, Error> {
         self.assure_folder_read_permission(fal, Some(folder))?;
         let rows = index::file_index_repository::find_by_folder(fal, folder)?;
-        let filters = if use_filters { self.file_and_folder_name_filters() } else { Vec::new() };
-        let identifiers = self.driver().files_in_folder(fal, folder.identifier(), start, count, recursive, &filters, sort, sort_rev)?;
+        let filters = if use_filters {
+            self.file_and_folder_name_filters()
+        } else {
+            Vec::new()
+        };
+        let identifiers = self.driver().files_in_folder(
+            fal,
+            folder.identifier(),
+            start,
+            count,
+            recursive,
+            &filters,
+            sort,
+            sort_rev,
+        )?;
         let mut items: IndexMap<String, Rc<File>> = IndexMap::new();
         for identifier in identifiers {
-            let file = match rows.iter().find(|(row_identifier, _)| *row_identifier == identifier) {
-                Some((_, row)) => Some(AnyFile::File(factory::get_file_object(fal, int_at(row, "uid"), Some(row.clone()))?)),
+            let file = match rows
+                .iter()
+                .find(|(row_identifier, _)| *row_identifier == identifier)
+            {
+                Some((_, row)) => Some(AnyFile::File(factory::get_file_object(
+                    fal,
+                    int_at(row, "uid"),
+                    Some(row.clone()),
+                )?)),
                 None => self.file_by_identifier(fal, &identifier)?,
             };
             let Some(AnyFile::File(file)) = file else {
@@ -1055,20 +1392,61 @@ impl ResourceStorage {
         Ok(items)
     }
 
-    pub fn file_identifiers_in_folder(&self, fal: &Fal, folder_identifier: &str, use_filters: bool, recursive: bool) -> Result<Vec<String>, Error> {
-        let filters = if use_filters { self.file_and_folder_name_filters() } else { Vec::new() };
-        self.driver().files_in_folder(fal, folder_identifier, 0, 0, recursive, &filters, "", false)
+    pub fn file_identifiers_in_folder(
+        &self,
+        fal: &Fal,
+        folder_identifier: &str,
+        use_filters: bool,
+        recursive: bool,
+    ) -> Result<Vec<String>, Error> {
+        let filters = if use_filters {
+            self.file_and_folder_name_filters()
+        } else {
+            Vec::new()
+        };
+        self.driver()
+            .files_in_folder(fal, folder_identifier, 0, 0, recursive, &filters, "", false)
     }
 
-    pub fn count_files_in_folder(&self, fal: &Fal, folder: &Folder, use_filters: bool, recursive: bool) -> Result<i64, Error> {
+    pub fn count_files_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        use_filters: bool,
+        recursive: bool,
+    ) -> Result<i64, Error> {
         self.assure_folder_read_permission(fal, Some(folder))?;
-        let filters = if use_filters { self.file_and_folder_name_filters() } else { Vec::new() };
-        self.driver().count_files_in_folder(fal, folder.identifier(), recursive, &filters)
+        let filters = if use_filters {
+            self.file_and_folder_name_filters()
+        } else {
+            Vec::new()
+        };
+        self.driver()
+            .count_files_in_folder(fal, folder.identifier(), recursive, &filters)
     }
 
-    pub fn folder_identifiers_in_folder(&self, fal: &Fal, folder_identifier: &str, use_filters: bool, recursive: bool) -> Result<Vec<String>, Error> {
-        let filters = if use_filters { self.file_and_folder_name_filters() } else { Vec::new() };
-        self.driver().folders_in_folder(fal, folder_identifier, 0, 0, recursive, &filters, "", false)
+    pub fn folder_identifiers_in_folder(
+        &self,
+        fal: &Fal,
+        folder_identifier: &str,
+        use_filters: bool,
+        recursive: bool,
+    ) -> Result<Vec<String>, Error> {
+        let filters = if use_filters {
+            self.file_and_folder_name_filters()
+        } else {
+            Vec::new()
+        };
+        self.driver().folders_in_folder(
+            fal,
+            folder_identifier,
+            0,
+            0,
+            recursive,
+            &filters,
+            "",
+            false,
+        )
     }
 
     pub fn has_file(&self, fal: &Fal, identifier: &str) -> Result<bool, Error> {
@@ -1096,8 +1474,11 @@ impl ResourceStorage {
         for storage in storage_repository::find_all(fal)? {
             let processing = string_at(&storage.storage_record(), "processingfolder");
             let parts = typo3_core::php::trim_explode(":", &processing, false);
-            let (storage_uid, folder_identifier) = (parts.first().copied().unwrap_or(""), parts.get(1).copied());
-            let Some(folder_identifier) = folder_identifier.filter(|identifier| !identifier.is_empty() && *identifier != "0") else {
+            let (storage_uid, folder_identifier) =
+                (parts.first().copied().unwrap_or(""), parts.get(1).copied());
+            let Some(folder_identifier) =
+                folder_identifier.filter(|identifier| !identifier.is_empty() && *identifier != "0")
+            else {
                 continue;
             };
             if values::int(&Value::from(storage_uid)) != self.uid() {
@@ -1119,9 +1500,15 @@ impl ResourceStorage {
             .any(|processing| processing.combined_identifier() == folder.combined_identifier()))
     }
 
-    pub fn has_file_in_folder(&self, fal: &Fal, name: &str, folder: &Folder) -> Result<bool, Error> {
+    pub fn has_file_in_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        folder: &Folder,
+    ) -> Result<bool, Error> {
         self.assure_folder_read_permission(fal, Some(folder))?;
-        self.driver().file_exists_in_folder(fal, name, folder.identifier())
+        self.driver()
+            .file_exists_in_folder(fal, name, folder.identifier())
     }
 
     pub fn file_contents(&self, fal: &Fal, file: &AnyFile) -> Result<Vec<u8>, Error> {
@@ -1141,25 +1528,44 @@ impl ResourceStorage {
     ) -> Result<(Vec<(String, String)>, String), Error> {
         self.assure_file_read_permission(fal, file)?;
         let driver = self.driver();
-        let info = driver.file_info_by_identifier(fal, &file.identifier(), &["name", "mimetype", "mtime", "size"])?;
-        let download_name = alternative_filename.map_or_else(|| string_at(&info, "name"), str::to_string);
-        let mime_type = override_mime_type.map_or_else(|| string_at(&info, "mimetype"), str::to_string);
+        let info = driver.file_info_by_identifier(
+            fal,
+            &file.identifier(),
+            &["name", "mimetype", "mtime", "size"],
+        )?;
+        let download_name =
+            alternative_filename.map_or_else(|| string_at(&info, "name"), str::to_string);
+        let mime_type =
+            override_mime_type.map_or_else(|| string_at(&info, "mimetype"), str::to_string);
         let disposition = if as_download { "attachment" } else { "inline" };
         let path = driver.file_for_local_processing(fal, &file.identifier(), false)?;
         Ok((
             vec![
-                ("Content-Disposition".into(), format!("{disposition}; filename=\"{download_name}\"")),
+                (
+                    "Content-Disposition".into(),
+                    format!("{disposition}; filename=\"{download_name}\""),
+                ),
                 ("Content-Type".into(), mime_type),
                 ("Content-Length".into(), string_at(&info, "size")),
-                ("Last-Modified".into(), format!("{} GMT", crate::hash::gmdate_rfc(int_at(&info, "mtime")))),
+                (
+                    "Last-Modified".into(),
+                    format!("{} GMT", crate::hash::gmdate_rfc(int_at(&info, "mtime"))),
+                ),
             ],
             path,
         ))
     }
 
-    pub fn set_file_contents(&self, fal: &Fal, file: &AnyFile, contents: &[u8]) -> Result<i64, Error> {
+    pub fn set_file_contents(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        contents: &[u8],
+    ) -> Result<i64, Error> {
         self.assure_file_write_permissions(fal, file)?;
-        let result = self.driver().set_file_contents(fal, &file.identifier(), contents)?;
+        let result = self
+            .driver()
+            .set_file_contents(fal, &file.identifier(), contents)?;
         if let AnyFile::File(file) = file {
             index::indexer::update_index_entry(fal, &self.rc(), file, false)?;
         }
@@ -1169,9 +1575,16 @@ impl ResourceStorage {
         Ok(result)
     }
 
-    pub fn create_file(&self, fal: &Fal, file_name: &str, target_folder: &Folder) -> Result<Option<AnyFile>, Error> {
+    pub fn create_file(
+        &self,
+        fal: &Fal,
+        file_name: &str,
+        target_folder: &Folder,
+    ) -> Result<Option<AnyFile>, Error> {
         self.assure_file_add_permissions(fal, target_folder, file_name)?;
-        let identifier = self.driver().create_file(fal, file_name, target_folder.identifier())?;
+        let identifier = self
+            .driver()
+            .create_file(fal, file_name, target_folder.identifier())?;
         self.file_by_identifier(fal, &identifier)
     }
 
@@ -1222,27 +1635,59 @@ impl ResourceStorage {
         let driver = self.driver();
         let mut sanitized = driver.sanitize_file_name(fal, &target_file_name)?;
         self.assure_file_copy_permissions(fal, file, target_folder, &sanitized)?;
-        if conflict_mode == DuplicationBehavior::Cancel && target_folder.has_file(fal, &sanitized)? {
-            return Err(Error::exception(class::EXISTING_TARGET_FILE_NAME, 1320291064, "The target file already exists."));
+        if conflict_mode == DuplicationBehavior::Cancel
+            && target_folder.has_file(fal, &sanitized)?
+        {
+            return Err(Error::exception(
+                class::EXISTING_TARGET_FILE_NAME,
+                1320291064,
+                "The target file already exists.",
+            ));
         }
-        if conflict_mode == DuplicationBehavior::Rename && target_folder.has_file(fal, &sanitized)? {
+        if conflict_mode == DuplicationBehavior::Rename
+            && target_folder.has_file(fal, &sanitized)?
+        {
             sanitized = self.unique_name(fal, target_folder, &sanitized, false)?;
         }
         let source_storage = file.storage();
         let new_identifier = if Rc::ptr_eq(&source_storage, &self.rc()) {
-            driver.copy_file_within_storage(fal, &file.identifier(), target_folder.identifier(), &sanitized)?
+            driver.copy_file_within_storage(
+                fal,
+                &file.identifier(),
+                target_folder.identifier(),
+                &sanitized,
+            )?
         } else {
             let temporary = file.for_local_processing(fal, true)?;
-            driver.add_file(fal, &temporary, target_folder.identifier(), &sanitized, true)?
+            driver.add_file(
+                fal,
+                &temporary,
+                target_folder.identifier(),
+                &sanitized,
+                true,
+            )?
         };
         let new_file = self
             .file_by_identifier(fal, &new_identifier)?
             .and_then(AnyFile::into_file)
-            .ok_or_else(|| Error::exception(class::RUNTIME, 0, format!("No file object for {new_identifier}")))?;
+            .ok_or_else(|| {
+                Error::exception(
+                    class::RUNTIME,
+                    0,
+                    format!("No file object for {new_identifier}"),
+                )
+            })?;
         if let AnyFile::File(source) = file {
             let metadata = values::without(
                 &source.metadata(fal)?,
-                &["sys_language_uid", "l10n_parent", "t3ver_oid", "t3ver_wsid", "t3ver_state", "t3ver_stage"],
+                &[
+                    "sys_language_uid",
+                    "l10n_parent",
+                    "t3ver_oid",
+                    "t3ver_wsid",
+                    "t3ver_state",
+                    "t3ver_stage",
+                ],
             );
             let target_metadata = new_file.metadata(fal)?;
             let mut replaced = metadata;
@@ -1273,26 +1718,52 @@ impl ResourceStorage {
             if conflict_mode == DuplicationBehavior::Rename {
                 sanitized = self.unique_name(fal, target_folder, &sanitized, false)?;
             } else if conflict_mode == DuplicationBehavior::Cancel {
-                return Err(Error::exception(class::EXISTING_TARGET_FILE_NAME, 1329850997, "The target file already exists"));
+                return Err(Error::exception(
+                    class::EXISTING_TARGET_FILE_NAME,
+                    1329850997,
+                    "The target file already exists",
+                ));
             }
         }
         let source_storage = file.storage();
         let outcome = (|| -> Result<(), Error> {
             if Rc::ptr_eq(&source_storage, &self.rc()) {
-                let new_identifier = driver.move_file_within_storage(fal, &file.identifier(), target_folder.identifier(), &sanitized)?;
-                file.update_properties(fal, &values::array([("identifier", Value::from(new_identifier.as_str()))]))?;
+                let new_identifier = driver.move_file_within_storage(
+                    fal,
+                    &file.identifier(),
+                    target_folder.identifier(),
+                    &sanitized,
+                )?;
+                file.update_properties(
+                    fal,
+                    &values::array([("identifier", Value::from(new_identifier.as_str()))]),
+                )?;
             } else {
                 let temporary = file.for_local_processing(fal, true)?;
-                let new_identifier = driver.add_file(fal, &temporary, target_folder.identifier(), &sanitized, true)?;
+                let new_identifier = driver.add_file(
+                    fal,
+                    &temporary,
+                    target_folder.identifier(),
+                    &sanitized,
+                    true,
+                )?;
                 let current = source_storage.evaluate_permissions.get();
                 source_storage.evaluate_permissions.set(false);
                 let recycled = (|| -> Result<(), Error> {
                     match source_storage.nearest_recycler_folder(fal, Recyclable::File(file))? {
                         None => {
-                            source_storage.driver().delete_file(fal, &file.identifier())?;
+                            source_storage
+                                .driver()
+                                .delete_file(fal, &file.identifier())?;
                         }
                         Some(recycler) => {
-                            source_storage.move_file(fal, file, &recycler, None, DuplicationBehavior::Rename)?;
+                            source_storage.move_file(
+                                fal,
+                                file,
+                                &recycler,
+                                None,
+                                DuplicationBehavior::Rename,
+                            )?;
                         }
                     }
                     Ok(())
@@ -1318,7 +1789,10 @@ impl ResourceStorage {
             Ok(()) => {}
             // `catch (\TYPO3\CMS\Core\Exception $e) { echo $e->getMessage(); }`
             Err(error) if error.is(class::CORE) => {
-                return Err(Error::unsupported(format!("moving a file after the error \"{}\" (upstream echoes it)", error.message())));
+                return Err(Error::unsupported(format!(
+                    "moving a file after the error \"{}\" (upstream echoes it)",
+                    error.message()
+                )));
             }
             Err(error) => return Err(error),
         }
@@ -1328,12 +1802,22 @@ impl ResourceStorage {
         Ok(file.clone())
     }
 
-    pub fn rename_file(&self, fal: &Fal, file: &AnyFile, target_file_name: &str, conflict_mode: DuplicationBehavior) -> Result<AnyFile, Error> {
+    pub fn rename_file(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        target_file_name: &str,
+        conflict_mode: DuplicationBehavior,
+    ) -> Result<AnyFile, Error> {
         let mut sanitized = self.driver().sanitize_file_name(fal, target_file_name)?;
         if file.name() == sanitized {
             return Ok(file.clone());
         }
-        if pathinfo(&sanitized).extension.unwrap_or_default().is_empty() {
+        if pathinfo(&sanitized)
+            .extension
+            .unwrap_or_default()
+            .is_empty()
+        {
             sanitized = format!("{sanitized}.{}", file.extension());
         }
         self.assure_file_rename_permissions(fal, file, &sanitized)?;
@@ -1341,15 +1825,26 @@ impl ResourceStorage {
         self.handle_rename_file(fal, file, &sanitized, conflict_mode)
     }
 
-    fn handle_rename_file(&self, fal: &Fal, file: &AnyFile, target_file_name: &str, conflict_mode: DuplicationBehavior) -> Result<AnyFile, Error> {
+    fn handle_rename_file(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        target_file_name: &str,
+        conflict_mode: DuplicationBehavior,
+    ) -> Result<AnyFile, Error> {
         if file.name() == target_file_name {
             return Ok(file.clone());
         }
         let mut file = file.clone();
         let renamed = (|| -> Result<(), Error> {
-            let new_identifier = self.driver().rename_file(fal, &file.identifier(), target_file_name)?;
+            let new_identifier =
+                self.driver()
+                    .rename_file(fal, &file.identifier(), target_file_name)?;
             if let AnyFile::File(original) = &file {
-                file.update_properties(fal, &values::array([("identifier", Value::from(new_identifier.as_str()))]))?;
+                file.update_properties(
+                    fal,
+                    &values::array([("identifier", Value::from(new_identifier.as_str()))]),
+                )?;
                 index::indexer::update_index_entry(fal, &self.rc(), original, true)?;
             }
             Ok(())
@@ -1365,11 +1860,21 @@ impl ResourceStorage {
                 DuplicationBehavior::Cancel => return Err(error),
                 DuplicationBehavior::Replace => {
                     let combined = file.combined_identifier();
-                    let source_identifier = format!("{}{target_file_name}", &combined[..combined.rfind('/').map_or(0, |p| p + 1)]);
-                    let source = factory::get_file_object_from_combined_identifier(fal, &source_identifier)?
-                        .ok_or_else(|| Error::exception(class::RUNTIME, 0, "No file to replace"))?;
+                    let source_identifier = format!(
+                        "{}{target_file_name}",
+                        &combined[..combined.rfind('/').map_or(0, |p| p + 1)]
+                    );
+                    let source =
+                        factory::get_file_object_from_combined_identifier(fal, &source_identifier)?
+                            .ok_or_else(|| {
+                                Error::exception(class::RUNTIME, 0, "No file to replace")
+                            })?;
                     let public_url = file.public_url(fal)?.unwrap_or_default();
-                    file = self.replace_file(fal, &source, &format!("{}/{public_url}", fal.public_path()))?;
+                    file = self.replace_file(
+                        fal,
+                        &source,
+                        &format!("{}/{public_url}", fal.public_path()),
+                    )?;
                 }
             },
             Err(error) if error.is(class::RUNTIME) => {}
@@ -1378,13 +1883,23 @@ impl ResourceStorage {
         Ok(file)
     }
 
-    pub fn replace_file(&self, fal: &Fal, file: &AnyFile, local_file_path: &str) -> Result<AnyFile, Error> {
+    pub fn replace_file(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        local_file_path: &str,
+    ) -> Result<AnyFile, Error> {
         self.assure_file_replace_permissions(fal, file)?;
         self.assure_resource_consistency(fal, Consistency::Path(local_file_path), &file.name())?;
         self.handle_replace_file(fal, file, local_file_path)
     }
 
-    fn handle_replace_file(&self, fal: &Fal, file: &AnyFile, local_file_path: &str) -> Result<AnyFile, Error> {
+    fn handle_replace_file(
+        &self,
+        fal: &Fal,
+        file: &AnyFile,
+        local_file_path: &str,
+    ) -> Result<AnyFile, Error> {
         if !fal.fs().file_exists(local_file_path) {
             return Err(Error::exception(
                 class::INVALID_ARGUMENT,
@@ -1395,7 +1910,8 @@ impl ResourceStorage {
         if self.listeners.get() {
             events::before_file_replaced(fal, local_file_path)?;
         }
-        self.driver().replace_file(fal, &file.identifier(), local_file_path)?;
+        self.driver()
+            .replace_file(fal, &file.identifier(), local_file_path)?;
         if let AnyFile::File(original) = file {
             index::indexer::update_index_entry(fal, &self.rc(), original, false)?;
         }
@@ -1422,30 +1938,60 @@ impl ResourceStorage {
             None => self.default_folder(fal)?,
         };
         self.assure_file_upload_permissions(fal, upload, &target_folder, &target_file_name, size)?;
-        if self.has_file_in_folder(fal, &target_file_name, &target_folder)? && conflict_mode == DuplicationBehavior::Replace {
+        if self.has_file_in_folder(fal, &target_file_name, &target_folder)?
+            && conflict_mode == DuplicationBehavior::Replace
+        {
             let file = self
                 .file_in_folder(fal, &target_file_name, &target_folder)?
                 .ok_or_else(|| Error::exception(class::RUNTIME, 0, "No file to replace"))?;
             return self.replace_file(fal, &file, &local_file_path);
         }
-        Ok(AnyFile::File(self.add_file(fal, &local_file_path, &target_folder, &target_file_name, conflict_mode, true)?))
+        Ok(AnyFile::File(self.add_file(
+            fal,
+            &local_file_path,
+            &target_folder,
+            &target_file_name,
+            conflict_mode,
+            true,
+        )?))
     }
 
     /// `replaceAndRenameUploadedFile()`.
-    pub fn replace_and_rename_uploaded_file(&self, fal: &Fal, upload: &UploadedFile, target_file: &AnyFile, target_file_name: Option<&str>) -> Result<AnyFile, Error> {
+    pub fn replace_and_rename_uploaded_file(
+        &self,
+        fal: &Fal,
+        upload: &UploadedFile,
+        target_file: &AnyFile,
+        target_file_name: Option<&str>,
+    ) -> Result<AnyFile, Error> {
         let local_file_path = upload.temporary_path.clone();
         let target_file_name = self.uploaded_target_file_name(fal, upload, target_file_name)?;
         let target_folder = target_file.parent_folder(fal)?;
-        self.assure_file_upload_permissions(fal, upload, &target_folder, &target_file_name, upload.size)?;
+        self.assure_file_upload_permissions(
+            fal,
+            upload,
+            &target_folder,
+            &target_file_name,
+            upload.size,
+        )?;
         self.assure_file_replace_permissions(fal, target_file)?;
         self.assure_file_rename_permissions(fal, target_file, &target_file_name)?;
-        self.assure_resource_consistency(fal, Consistency::Path(&local_file_path), &target_file_name)?;
+        self.assure_resource_consistency(
+            fal,
+            Consistency::Path(&local_file_path),
+            &target_file_name,
+        )?;
         let result = self.handle_replace_file(fal, target_file, &local_file_path)?;
         self.handle_rename_file(fal, &result, &target_file_name, DuplicationBehavior::Rename)
     }
 
     /// `getUploadedTargetFileName()`.
-    pub fn uploaded_target_file_name(&self, fal: &Fal, upload: &UploadedFile, target_file_name: Option<&str>) -> Result<String, Error> {
+    pub fn uploaded_target_file_name(
+        &self,
+        fal: &Fal,
+        upload: &UploadedFile,
+        target_file_name: Option<&str>,
+    ) -> Result<String, Error> {
         let name = match target_file_name {
             Some(name) => name.to_string(),
             None if upload.is_array => typo3_php::normalizer::normalize(&upload.client_filename),
@@ -1455,15 +2001,39 @@ impl ResourceStorage {
     }
 
     /// `getAllFileObjectsInFolder()`: all files below the folder by identifier.
-    fn all_file_objects_in_folder(&self, fal: &Fal, folder: &Folder) -> Result<IndexMap<String, Rc<File>>, Error> {
+    fn all_file_objects_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+    ) -> Result<IndexMap<String, Rc<File>>, Error> {
         let mut files = IndexMap::new();
         let mut queue = vec![folder.clone()];
         while !queue.is_empty() {
             let folder = queue.remove(0);
-            for subfolder in folder.subfolders(fal, 0, 0, crate::folder::FilterMode::UseOwnAndStorageFilters, false)?.into_values() {
+            for subfolder in folder
+                .subfolders(
+                    fal,
+                    0,
+                    0,
+                    crate::folder::FilterMode::UseOwnAndStorageFilters,
+                    false,
+                )?
+                .into_values()
+            {
                 queue.push(subfolder);
             }
-            for file in folder.files(fal, 0, 0, crate::folder::FilterMode::UseOwnAndStorageFilters, false, "", false)?.into_values() {
+            for file in folder
+                .files(
+                    fal,
+                    0,
+                    0,
+                    crate::folder::FilterMode::UseOwnAndStorageFilters,
+                    false,
+                    "",
+                    false,
+                )?
+                .into_values()
+            {
                 files.insert(file.identifier(), file);
             }
         }
@@ -1481,11 +2051,18 @@ impl ResourceStorage {
         self.assure_folder_move_permissions(fal, folder, target_parent)?;
         let source_storage = folder.storage();
         let driver = self.driver();
-        let name = new_name.filter(|name| !name.is_empty()).map_or_else(|| folder.name().to_string(), str::to_string);
+        let name = new_name
+            .filter(|name| !name.is_empty())
+            .map_or_else(|| folder.name().to_string(), str::to_string);
         let sanitized = driver.sanitize_file_name(fal, &name)?;
         let files = self.all_file_objects_in_folder(fal, folder)?;
         let mappings = if Rc::ptr_eq(&source_storage, &self.rc()) {
-            if self.is_within_folder(fal, folder, &target_parent.identifier().to_string(), &target_parent.storage())? {
+            if self.is_within_folder(
+                fal,
+                folder,
+                target_parent.identifier(),
+                &target_parent.storage(),
+            )? {
                 return Err(Error::exception(
                     class::INVALID_TARGET_FOLDER,
                     1422723050,
@@ -1496,20 +2073,38 @@ impl ResourceStorage {
                     ),
                 ));
             }
-            driver.move_folder_within_storage(fal, folder.identifier(), target_parent.identifier(), &sanitized)?
+            driver.move_folder_within_storage(
+                fal,
+                folder.identifier(),
+                target_parent.identifier(),
+                &sanitized,
+            )?
         } else {
-            return Err(Error::exception(class::NOT_IMPLEMENTED_METHOD, 1476046361, "Not yet implemented"));
+            return Err(Error::exception(
+                class::NOT_IMPLEMENTED_METHOD,
+                1476046361,
+                "Not yet implemented",
+            ));
         };
-        let lookup = |identifier: &str| mappings.iter().find(|(old, _)| old == identifier).map(|(_, new)| new.clone());
+        let lookup = |identifier: &str| {
+            mappings
+                .iter()
+                .find(|(old, _)| old == identifier)
+                .map(|(_, new)| new.clone())
+        };
         for (old_identifier, file) in &files {
             let new_identifier = lookup(old_identifier).unwrap_or_default();
             AnyFile::File(file.clone()).update_properties(
                 fal,
-                &values::array([("storage", Value::Int(self.uid())), ("identifier", Value::from(new_identifier.as_str()))]),
+                &values::array([
+                    ("storage", Value::Int(self.uid())),
+                    ("identifier", Value::from(new_identifier.as_str())),
+                ]),
             )?;
             index::indexer::update_index_entry(fal, &self.rc(), file, false)?;
         }
-        let moved = self.get_folder(fal, &lookup(folder.identifier()).unwrap_or_default(), false)?;
+        let moved =
+            self.get_folder(fal, &lookup(folder.identifier()).unwrap_or_default(), false)?;
         if self.listeners.get() {
             events::after_folder_moved(fal, folder, &moved)?;
         }
@@ -1526,7 +2121,12 @@ impl ResourceStorage {
     ) -> Result<Folder, Error> {
         self.assure_folder_copy_permissions(fal, folder, target_parent)?;
         if Rc::ptr_eq(&folder.storage(), &self.rc())
-            && self.is_within_folder(fal, folder, &target_parent.identifier().to_string(), &target_parent.storage())?
+            && self.is_within_folder(
+                fal,
+                folder,
+                target_parent.identifier(),
+                &target_parent.storage(),
+            )?
         {
             return Err(Error::exception(
                 class::INVALID_TARGET_FOLDER,
@@ -1539,9 +2139,13 @@ impl ResourceStorage {
             ));
         }
         let driver = self.driver();
-        let name = new_name.filter(|name| !name.is_empty()).map_or_else(|| folder.name().to_string(), str::to_string);
+        let name = new_name
+            .filter(|name| !name.is_empty())
+            .map_or_else(|| folder.name().to_string(), str::to_string);
         let mut sanitized = driver.sanitize_file_name(fal, &name)?;
-        let exists = |name: &str| -> Result<bool, Error> { Ok(target_parent.has_folder(fal, name)? || target_parent.has_file(fal, name)?) };
+        let exists = |name: &str| -> Result<bool, Error> {
+            Ok(target_parent.has_folder(fal, name)? || target_parent.has_file(fal, name)?)
+        };
         if conflict_mode == DuplicationBehavior::Cancel && exists(&sanitized)? {
             return Err(Error::exception(
                 class::INVALID_TARGET_FOLDER,
@@ -1556,19 +2160,36 @@ impl ResourceStorage {
             sanitized = self.unique_name(fal, target_parent, &sanitized, false)?;
         }
         if !Rc::ptr_eq(&folder.storage(), &self.rc()) {
-            return Err(Error::exception(class::NOT_IMPLEMENTED_METHOD, 1476046386, "Not yet implemented."));
+            return Err(Error::exception(
+                class::NOT_IMPLEMENTED_METHOD,
+                1476046386,
+                "Not yet implemented.",
+            ));
         }
-        driver.copy_folder_within_storage(fal, folder.identifier(), target_parent.identifier(), &sanitized)?;
+        driver.copy_folder_within_storage(
+            fal,
+            folder.identifier(),
+            target_parent.identifier(),
+            &sanitized,
+        )?;
         let subfolder = target_parent.subfolder(fal, &sanitized)?;
         self.get_folder(fal, subfolder.identifier(), false)
     }
 
-    pub fn rename_folder(&self, fal: &Fal, folder: &Folder, new_name: &str) -> Result<Folder, Error> {
+    pub fn rename_folder(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        new_name: &str,
+    ) -> Result<Folder, Error> {
         if !self.check_folder_action_permission(fal, "rename", Some(folder))? {
             return Err(Error::exception(
                 class::INSUFFICIENT_USER_PERMISSIONS,
                 1357811441,
-                format!("You are not allowed to rename the folder \"{}'", folder.identifier()),
+                format!(
+                    "You are not allowed to rename the folder \"{}'",
+                    folder.identifier()
+                ),
             ));
         }
         let driver = self.driver();
@@ -1577,25 +2198,42 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::INVALID_ARGUMENT,
                 1325418870,
-                format!("The folder {sanitized} already exists in folder {}", folder.identifier()),
+                format!(
+                    "The folder {sanitized} already exists in folder {}",
+                    folder.identifier()
+                ),
             ));
         }
         let files = self.all_file_objects_in_folder(fal, folder)?;
         let mappings = driver.rename_folder(fal, folder.identifier(), &sanitized)?;
-        let lookup = |identifier: &str| mappings.iter().find(|(old, _)| old == identifier).map(|(_, new)| new.clone());
+        let lookup = |identifier: &str| {
+            mappings
+                .iter()
+                .find(|(old, _)| old == identifier)
+                .map(|(_, new)| new.clone())
+        };
         for (old_identifier, file) in &files {
             let new_identifier = lookup(old_identifier).unwrap_or_default();
-            AnyFile::File(file.clone()).update_properties(fal, &values::array([("identifier", Value::from(new_identifier.as_str()))]))?;
+            AnyFile::File(file.clone()).update_properties(
+                fal,
+                &values::array([("identifier", Value::from(new_identifier.as_str()))]),
+            )?;
             index::indexer::update_index_entry(fal, &self.rc(), file, false)?;
         }
-        let renamed = self.get_folder(fal, &lookup(folder.identifier()).unwrap_or_default(), false)?;
+        let renamed =
+            self.get_folder(fal, &lookup(folder.identifier()).unwrap_or_default(), false)?;
         if self.listeners.get() {
             events::after_folder_renamed(fal, &renamed, folder)?;
         }
         Ok(renamed)
     }
 
-    pub fn delete_folder(&self, fal: &Fal, folder: &Folder, delete_recursively: bool) -> Result<bool, Error> {
+    pub fn delete_folder(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        delete_recursively: bool,
+    ) -> Result<bool, Error> {
         let driver = self.driver();
         let is_empty = driver.is_folder_empty(fal, folder.identifier())?;
         self.assure_folder_delete_permission(fal, folder, delete_recursively && !is_empty)?;
@@ -1603,7 +2241,10 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::RUNTIME,
                 1325952534,
-                format!("Could not delete folder \"{}\" because it is not empty.", folder.identifier()),
+                format!(
+                    "Could not delete folder \"{}\" because it is not empty.",
+                    folder.identifier()
+                ),
             ));
         }
         let current = self.evaluate_permissions.get();
@@ -1625,7 +2266,10 @@ impl ResourceStorage {
             }
             None => {
                 self.evaluate_permissions.set(current);
-                for file in self.files_in_folder(fal, folder, 0, 0, false, delete_recursively, "", false)?.into_values() {
+                for file in self
+                    .files_in_folder(fal, folder, 0, 0, false, delete_recursively, "", false)?
+                    .into_values()
+                {
                     self.delete_file(fal, &AnyFile::File(file))?;
                 }
                 driver.delete_folder(fal, folder.identifier(), delete_recursively)
@@ -1633,12 +2277,19 @@ impl ResourceStorage {
         }
     }
 
-    pub fn folder_in_folder(&self, fal: &Fal, name: &str, parent: &Folder, return_inaccessible: bool) -> Result<Folder, Error> {
+    pub fn folder_in_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        parent: &Folder,
+        return_inaccessible: bool,
+    ) -> Result<Folder, Error> {
         let identifier = self.driver().folder_in_folder(name, parent.identifier())?;
         self.get_folder(fal, &identifier, return_inaccessible)
     }
 
     /// `getFoldersInFolder()`: subfolders (inaccessible ones as such) without processing folders.
+    #[allow(clippy::too_many_arguments)]
     pub fn folders_in_folder(
         &self,
         fal: &Fal,
@@ -1653,8 +2304,21 @@ impl ResourceStorage {
         if !self.is_online(fal) {
             return Ok(IndexMap::new());
         }
-        let filters = if use_filters { self.file_and_folder_name_filters() } else { Vec::new() };
-        let mut identifiers = self.driver().folders_in_folder(fal, folder.identifier(), start, count, recursive, &filters, sort, sort_rev)?;
+        let filters = if use_filters {
+            self.file_and_folder_name_filters()
+        } else {
+            Vec::new()
+        };
+        let mut identifiers = self.driver().folders_in_folder(
+            fal,
+            folder.identifier(),
+            start,
+            count,
+            recursive,
+            &filters,
+            sort,
+            sort_rev,
+        )?;
         for processing in self.processing_folders(fal)? {
             identifiers.retain(|identifier| identifier != processing.identifier());
         }
@@ -1666,10 +2330,21 @@ impl ResourceStorage {
         Ok(folders)
     }
 
-    pub fn count_folders_in_folder(&self, fal: &Fal, folder: &Folder, use_filters: bool, recursive: bool) -> Result<i64, Error> {
+    pub fn count_folders_in_folder(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        use_filters: bool,
+        recursive: bool,
+    ) -> Result<i64, Error> {
         self.assure_folder_read_permission(fal, Some(folder))?;
-        let filters = if use_filters { self.file_and_folder_name_filters() } else { Vec::new() };
-        self.driver().count_folders_in_folder(fal, folder.identifier(), recursive, &filters)
+        let filters = if use_filters {
+            self.file_and_folder_name_filters()
+        } else {
+            Vec::new()
+        };
+        self.driver()
+            .count_folders_in_folder(fal, folder.identifier(), recursive, &filters)
     }
 
     pub fn has_folder(&self, fal: &Fal, identifier: &str) -> Result<bool, Error> {
@@ -1677,12 +2352,23 @@ impl ResourceStorage {
         self.driver().folder_exists(fal, identifier)
     }
 
-    pub fn has_folder_in_folder(&self, fal: &Fal, name: &str, folder: &Folder) -> Result<bool, Error> {
+    pub fn has_folder_in_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        folder: &Folder,
+    ) -> Result<bool, Error> {
         self.assure_folder_read_permission(fal, Some(folder))?;
-        self.driver().folder_exists_in_folder(fal, name, folder.identifier())
+        self.driver()
+            .folder_exists_in_folder(fal, name, folder.identifier())
     }
 
-    pub fn create_folder(&self, fal: &Fal, name: &str, parent: Option<&Folder>) -> Result<Folder, Error> {
+    pub fn create_folder(
+        &self,
+        fal: &Fal,
+        name: &str,
+        parent: Option<&Folder>,
+    ) -> Result<Folder, Error> {
         let driver = self.driver();
         let parent = match parent {
             None => self.root_level_folder(true),
@@ -1701,7 +2387,10 @@ impl ResourceStorage {
             return Err(Error::exception(
                 class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS,
                 1323059807,
-                format!("You are not allowed to create directories in the folder \"{}\"", parent.identifier()),
+                format!(
+                    "You are not allowed to create directories in the folder \"{}\"",
+                    parent.identifier()
+                ),
             ));
         }
         if driver.folder_exists_in_folder(fal, name, parent.identifier())? {
@@ -1716,7 +2405,8 @@ impl ResourceStorage {
     }
 
     pub fn folder_info(&self, fal: &Fal, folder: &Folder) -> Result<Array, Error> {
-        self.driver().folder_info_by_identifier(fal, folder.identifier())
+        self.driver()
+            .folder_info_by_identifier(fal, folder.identifier())
     }
 
     pub fn default_folder(&self, fal: &Fal) -> Result<Folder, Error> {
@@ -1726,10 +2416,16 @@ impl ResourceStorage {
 
     /// `getFolder()`: an inaccessible folder object instead of an exception if asked and the
     /// parent is readable.
-    pub fn get_folder(&self, fal: &Fal, identifier: &str, return_inaccessible: bool) -> Result<Folder, Error> {
+    pub fn get_folder(
+        &self,
+        fal: &Fal,
+        identifier: &str,
+        return_inaccessible: bool,
+    ) -> Result<Folder, Error> {
         let driver = self.driver();
         let data = driver.folder_info_by_identifier(fal, identifier)?;
-        let folder = self.create_folder_object(&string_at(&data, "identifier"), &string_at(&data, "name"));
+        let folder =
+            self.create_folder_object(&string_at(&data, "identifier"), &string_at(&data, "name"));
         match self.assure_folder_read_permission(fal, Some(&folder)) {
             Ok(()) => Ok(folder),
             Err(error) if error.is(class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS) => {
@@ -1752,7 +2448,11 @@ impl ResourceStorage {
 
     pub fn is_within_processing_folder(&self, fal: &Fal, identifier: &str) -> Result<bool, Error> {
         for processing in self.processing_folders(fal)? {
-            if processing.storage().driver().is_within(processing.identifier(), identifier)? {
+            if processing
+                .storage()
+                .driver()
+                .is_within(processing.identifier(), identifier)?
+            {
                 return Ok(true);
             }
         }
@@ -1760,12 +2460,21 @@ impl ResourceStorage {
     }
 
     /// `isWithinFolder()` for a resource of the given storage.
-    pub fn is_within_folder(&self, _fal: &Fal, folder: &Folder, identifier: &str, resource_storage: &Rc<ResourceStorage>) -> Result<bool, Error> {
+    pub fn is_within_folder(
+        &self,
+        _fal: &Fal,
+        folder: &Folder,
+        identifier: &str,
+        resource_storage: &Rc<ResourceStorage>,
+    ) -> Result<bool, Error> {
         if !Rc::ptr_eq(&folder.storage(), &self.rc()) {
             return Err(Error::exception(
                 class::INVALID_ARGUMENT,
                 1422709241,
-                format!("Given folder \"{}\" is not part of this storage!", folder.identifier()),
+                format!(
+                    "Given folder \"{}\" is not part of this storage!",
+                    folder.identifier()
+                ),
             ));
         }
         if !Rc::ptr_eq(&folder.storage(), resource_storage) {
@@ -1782,17 +2491,29 @@ impl ResourceStorage {
     }
 
     /// `getUniqueName()`.
-    pub fn unique_name(&self, fal: &Fal, folder: &Folder, file_name: &str, dont_check_for_unique: bool) -> Result<String, Error> {
+    pub fn unique_name(
+        &self,
+        fal: &Fal,
+        folder: &Folder,
+        file_name: &str,
+        dont_check_for_unique: bool,
+    ) -> Result<String, Error> {
         let driver = self.driver();
         let info = pathinfo(file_name);
         let taken = |name: &str| -> Result<bool, Error> {
-            Ok(driver.file_exists_in_folder(fal, name, folder.identifier())? || driver.folder_exists_in_folder(fal, name, folder.identifier())?)
+            Ok(
+                driver.file_exists_in_folder(fal, name, folder.identifier())?
+                    || driver.folder_exists_in_folder(fal, name, folder.identifier())?,
+            )
         };
         if dont_check_for_unique || !taken(&info.basename)? {
             return Ok(info.basename);
         }
         let body = strip_number_suffix(&info.filename);
-        let extension = info.extension.filter(|extension| !extension.is_empty()).map_or_else(String::new, |extension| format!(".{extension}"));
+        let extension = info
+            .extension
+            .filter(|extension| !extension.is_empty())
+            .map_or_else(String::new, |extension| format!(".{extension}"));
         for number in 1..=99 {
             let candidate = format!("{body}_{number:02}{extension}");
             if !taken(&candidate)? {
@@ -1801,7 +2522,10 @@ impl ResourceStorage {
         }
         let mut candidate = String::new();
         for _ in 0..=99 {
-            candidate = format!("{body}_{}{extension}", &crate::driver::local::md5_hex(fal.unique_id("").as_bytes())[..6]);
+            candidate = format!(
+                "{body}_{}{extension}",
+                &crate::driver::local::md5_hex(fal.unique_id("").as_bytes())[..6]
+            );
             if folder.has_file(fal, &candidate)? || folder.has_folder(fal, &candidate)? {
                 continue;
             }
@@ -1817,7 +2541,10 @@ impl ResourceStorage {
     /// `getRole()`.
     pub fn role(&self, fal: &Fal, folder: &Folder) -> Result<String, Error> {
         let identifier = folder.identifier();
-        let mut role = self.driver().role(identifier).unwrap_or_else(|| folder_role::DEFAULT.into());
+        let mut role = self
+            .driver()
+            .role(identifier)
+            .unwrap_or_else(|| folder_role::DEFAULT.into());
         if let Some(mount) = self.file_mounts.borrow().get(identifier) {
             role = folder_role::MOUNT.into();
             if mount.read_only() {
@@ -1844,7 +2571,11 @@ impl ResourceStorage {
             let folder = self.resolve_processing_folder(fal)?;
             *self.processing_folder.borrow_mut() = Some(folder);
         }
-        let processing = self.processing_folder.borrow().clone().expect("processing folder");
+        let processing = self
+            .processing_folder
+            .borrow()
+            .clone()
+            .expect("processing folder");
         match file {
             Some(file) => self.nested_processing_folder(fal, file, processing),
             None => Ok(processing),
@@ -1856,20 +2587,27 @@ impl ResourceStorage {
         if values::truthy_at(&self.record.borrow(), "processingfolder") {
             processing = string_at(&self.record.borrow(), "processingfolder");
         }
-        let inaccessible = |storage: Rc<ResourceStorage>| Folder::inaccessible(storage, &processing, &processing);
+        let inaccessible =
+            |storage: Rc<ResourceStorage>| Folder::inaccessible(storage, &processing, &processing);
         let result = (|| -> Result<Folder, Error> {
             if let Some((storage_uid, identifier)) = processing.split_once(':') {
-                let storage = storage_repository::find_by_uid(fal, values::int(&Value::from(storage_uid)))?
-                    .ok_or_else(|| Error::unsupported("a processing folder in a storage that does not exist"))?;
+                let storage =
+                    storage_repository::find_by_uid(fal, values::int(&Value::from(storage_uid)))?
+                        .ok_or_else(|| {
+                        Error::unsupported("a processing folder in a storage that does not exist")
+                    })?;
                 if storage.has_folder(fal, identifier)? {
                     return storage.get_folder(fal, identifier, false);
                 }
                 let root = storage.root_level_folder(false);
                 let current = storage.evaluate_permissions();
                 storage.set_evaluate_permissions(false);
-                let created = storage.create_folder(fal, identifier.trim_start_matches('/'), Some(&root));
+                let created =
+                    storage.create_folder(fal, identifier.trim_start_matches('/'), Some(&root));
                 let result = match created {
-                    Err(error) if error.is(class::EXISTING_TARGET_FOLDER) => storage.get_folder(fal, identifier, false),
+                    Err(error) if error.is(class::EXISTING_TARGET_FOLDER) => {
+                        storage.get_folder(fal, identifier, false)
+                    }
                     other => other,
                 };
                 storage.set_evaluate_permissions(current);
@@ -1885,7 +2623,12 @@ impl ResourceStorage {
                     Ok(folder) => Ok(folder),
                     Err(error) if error.is(class::EXISTING_TARGET_FOLDER) => {
                         let data = driver.folder_info_by_identifier(fal, &processing);
-                        data.map(|data| self.create_folder_object(&string_at(&data, "identifier"), &string_at(&data, "name")))
+                        data.map(|data| {
+                            self.create_folder_object(
+                                &string_at(&data, "identifier"),
+                                &string_at(&data, "name"),
+                            )
+                        })
                     }
                     Err(error) if error.is(class::INVALID_ARGUMENT) => Ok(inaccessible(self.rc())),
                     Err(error) => Err(error),
@@ -1894,10 +2637,14 @@ impl ResourceStorage {
                 return result;
             }
             let data = driver.folder_info_by_identifier(fal, &processing)?;
-            Ok(self.create_folder_object(&string_at(&data, "identifier"), &string_at(&data, "name")))
+            Ok(self
+                .create_folder_object(&string_at(&data, "identifier"), &string_at(&data, "name")))
         })();
         match result {
-            Err(error) if error.is(class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS) || error.is(class::RESOURCE_PERMISSIONS_UNAVAILABLE) => {
+            Err(error)
+                if error.is(class::INSUFFICIENT_FOLDER_WRITE_PERMISSIONS)
+                    || error.is(class::RESOURCE_PERMISSIONS_UNAVAILABLE) =>
+            {
                 Ok(inaccessible(self.rc()))
             }
             other => other,
@@ -1905,9 +2652,15 @@ impl ResourceStorage {
     }
 
     /// `getNestedProcessingFolder()`.
-    fn nested_processing_folder(&self, fal: &Fal, file: &Rc<File>, root: Folder) -> Result<Folder, Error> {
+    fn nested_processing_folder(
+        &self,
+        fal: &Fal,
+        file: &Rc<File>,
+        root: Folder,
+    ) -> Result<Folder, Error> {
         let mut folder = root;
-        for name in names_for_nested_processing_folder(&file.identifier(), PROCESSING_FOLDER_LEVELS) {
+        for name in names_for_nested_processing_folder(&file.identifier(), PROCESSING_FOLDER_LEVELS)
+        {
             match folder.subfolder(fal, &name) {
                 Ok(subfolder) => folder = subfolder,
                 Err(error) if error.is(class::FOLDER_DOES_NOT_EXIST) => {
@@ -1915,7 +2668,9 @@ impl ResourceStorage {
                     let current = storage.evaluate_permissions();
                     storage.set_evaluate_permissions(false);
                     let created = match folder.create_folder(fal, &name) {
-                        Err(error) if error.is(class::EXISTING_TARGET_FOLDER) => folder.subfolder(fal, &name),
+                        Err(error) if error.is(class::EXISTING_TARGET_FOLDER) => {
+                            folder.subfolder(fal, &name)
+                        }
                         other => other,
                     };
                     storage.set_evaluate_permissions(current);
@@ -1940,7 +2695,11 @@ impl ResourceStorage {
     }
 
     /// `getNearestRecyclerFolder()`.
-    fn nearest_recycler_folder(&self, fal: &Fal, resource: Recyclable<'_>) -> Result<Option<Folder>, Error> {
+    fn nearest_recycler_folder(
+        &self,
+        fal: &Fal,
+        resource: Recyclable<'_>,
+    ) -> Result<Option<Folder>, Error> {
         if matches!(resource, Recyclable::File(AnyFile::Processed(_))) {
             return Ok(None);
         }
@@ -1960,7 +2719,16 @@ impl ResourceStorage {
             if folder.role(fal)? == folder_role::RECYCLER {
                 break;
             }
-            for subfolder in folder.subfolders(fal, 0, 0, crate::folder::FilterMode::UseOwnAndStorageFilters, false)?.into_values() {
+            for subfolder in folder
+                .subfolders(
+                    fal,
+                    0,
+                    0,
+                    crate::folder::FilterMode::UseOwnAndStorageFilters,
+                    false,
+                )?
+                .into_values()
+            {
                 if subfolder.identifier() == identifier {
                     continue;
                 }

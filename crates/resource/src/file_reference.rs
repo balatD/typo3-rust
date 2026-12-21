@@ -21,7 +21,9 @@ pub struct FileReference {
 /// `ArrayUtility::mergeRecursiveWithOverrule($original, $overrule, true, true, false)`.
 fn merge_recursive_with_overrule(original: &mut Array, overrule: &Array) {
     for (key, value) in overrule.iter() {
-        if let Some(Value::Array(existing)) = original.get(key).filter(|value| !value.is_null()).cloned() {
+        if let Some(Value::Array(existing)) =
+            original.get(key).filter(|value| !value.is_null()).cloned()
+        {
             if let Value::Array(overrule) = value {
                 let mut merged = existing;
                 merge_recursive_with_overrule(&mut merged, overrule);
@@ -37,7 +39,11 @@ impl FileReference {
     /// `new FileReference($fileReferenceData)`.
     pub fn new(fal: &Fal, data: Array) -> Result<Self, Error> {
         if !values::truthy_at(&data, "uid_local") {
-            return Err(Error::exception(class::INVALID_ARGUMENT, 1300098528, "Incorrect reference to original file given for FileReference."));
+            return Err(Error::exception(
+                class::INVALID_ARGUMENT,
+                1300098528,
+                "Incorrect reference to original file given for FileReference.",
+            ));
         }
         let original = factory::get_file_object(fal, values::int_at(&data, "uid_local"), None)?;
         Ok(Self {
@@ -169,7 +175,9 @@ impl FileReference {
     /// `delete()`: soft deletes the reference row (with `delete` in the TCA) or removes it.
     pub fn delete(&self, fal: &Fal) -> Result<bool, Error> {
         if !self.reference.is_empty() {
-            return Err(Error::unsupported("deleting file references (the reference index of the referencing record)"));
+            return Err(Error::unsupported(
+                "deleting file references (the reference index of the referencing record)",
+            ));
         }
         let mut identifiers = Row::new();
         identifiers.insert("uid".into(), self.uid().into());
@@ -177,12 +185,15 @@ impl FileReference {
             Some(field) => {
                 let mut data = Row::new();
                 data.insert(field, 1.into());
-                fal.connection.update("sys_file_reference", &data, &identifiers)?
+                fal.connection
+                    .update("sys_file_reference", &data, &identifiers)?
             }
             None => fal.connection.delete("sys_file_reference", &identifiers)?,
         };
         if affected == 1 {
-            return Err(Error::unsupported("updating the reference index after deleting a file reference"));
+            return Err(Error::unsupported(
+                "updating the reference index after deleting a file reference",
+            ));
         }
         Ok(affected == 1)
     }

@@ -94,7 +94,9 @@ fn storage_rows(fal: &Fal) -> Result<Vec<(i64, Array)>, Error> {
 
 /// `getDefaultStorage()`.
 pub fn default_storage(fal: &Fal) -> Result<Option<Rc<ResourceStorage>>, Error> {
-    Ok(find_all(fal)?.into_iter().find(|storage| storage.is_default()))
+    Ok(find_all(fal)?
+        .into_iter()
+        .find(|storage| storage.is_default()))
 }
 
 /// `getDefaultStorageUid()`.
@@ -108,15 +110,26 @@ pub fn default_storage_uid(fal: &Fal) -> Result<Option<i64>, Error> {
 /// `findByUid()`.
 pub fn find_by_uid(fal: &Fal, uid: i64) -> Result<Option<Rc<ResourceStorage>>, Error> {
     let rows = storage_rows(fal)?;
-    let row = rows.iter().find(|(existing, _)| *existing == uid).map(|(_, row)| row.clone());
+    let row = rows
+        .iter()
+        .find(|(existing, _)| *existing == uid)
+        .map(|(_, row)| row.clone());
     if row.is_some() || uid == 0 {
-        return Ok(Some(get_storage_object(fal, uid, row.unwrap_or_default(), None)?));
+        return Ok(Some(get_storage_object(
+            fal,
+            uid,
+            row.unwrap_or_default(),
+            None,
+        )?));
     }
     Ok(None)
 }
 
 /// `findByCombinedIdentifier()`.
-pub fn find_by_combined_identifier(fal: &Fal, identifier: &str) -> Result<Option<Rc<ResourceStorage>>, Error> {
+pub fn find_by_combined_identifier(
+    fal: &Fal,
+    identifier: &str,
+) -> Result<Option<Rc<ResourceStorage>>, Error> {
     let parts = typo3_core::php::trim_explode(":", identifier, false);
     if parts.len() == 2 {
         return find_by_uid(fal, values::int(&Value::from(parts[0])));
@@ -129,7 +142,13 @@ fn fetch_record_data_by_uid(fal: &Fal, uid: i64) -> Result<Array, Error> {
         .into_iter()
         .find(|(existing, _)| *existing == uid)
         .map(|(_, row)| row)
-        .ok_or_else(|| Error::exception(class::INVALID_ARGUMENT, 1599235454, format!("No storage found with uid \"{uid}\".")))
+        .ok_or_else(|| {
+            Error::exception(
+                class::INVALID_ARGUMENT,
+                1599235454,
+                format!("No storage found with uid \"{uid}\"."),
+            )
+        })
 }
 
 /// `flush()`.
@@ -138,13 +157,20 @@ pub fn flush(fal: &Fal) {
         let mut state = fal.state.borrow_mut();
         state.storage_rows = None;
         state.local_storage_paths = None;
-        state.storage_instances.drain().map(|(_, storage)| storage).collect()
+        state
+            .storage_instances
+            .drain()
+            .map(|(_, storage)| storage)
+            .collect()
     };
     drop(instances);
 }
 
 /// `findByStorageType()`.
-pub fn find_by_storage_type(fal: &Fal, storage_type: &str) -> Result<Vec<Rc<ResourceStorage>>, Error> {
+pub fn find_by_storage_type(
+    fal: &Fal,
+    storage_type: &str,
+) -> Result<Vec<Rc<ResourceStorage>>, Error> {
     let mut storages = Vec::new();
     for (uid, row) in storage_rows(fal)? {
         if string_at(&row, "driver") != storage_type {
@@ -174,12 +200,27 @@ pub fn driver_exists(driver: &str) -> bool {
 }
 
 /// `createLocalStorage()`.
-pub fn create_local_storage(fal: &Fal, name: &str, base_path: &str, path_type: &str, description: &str, default: bool) -> Result<i64, Error> {
+pub fn create_local_storage(
+    fal: &Fal,
+    name: &str,
+    base_path: &str,
+    path_type: &str,
+    description: &str,
+    default: bool,
+) -> Result<i64, Error> {
     let case_sensitive = test_case_sensitivity(
         fal,
-        &if path_type == "relative" { format!("{}/{base_path}", fal.public_path()) } else { base_path.to_string() },
+        &if path_type == "relative" {
+            format!("{}/{base_path}", fal.public_path())
+        } else {
+            base_path.to_string()
+        },
     );
-    let xml = crate::flexform::local_driver_configuration_xml(&format!("{}/", base_path.trim_end_matches('/')), path_type, case_sensitive);
+    let xml = crate::flexform::local_driver_configuration_xml(
+        &format!("{}/", base_path.trim_end_matches('/')),
+        path_type,
+        case_sensitive,
+    );
     let mut row = typo3_database::Row::new();
     let mut set = |column: &str, value: typo3_database::Value| {
         row.insert(column.to_string(), value);
@@ -211,7 +252,8 @@ fn test_case_sensitivity(fal: &Fal, absolute_path: &str) -> bool {
     if !existed {
         fs.touch(&path, None);
     }
-    let case_sensitive = !(fs.file_exists(&path.to_uppercase()) && fs.file_exists(&path.to_lowercase()));
+    let case_sensitive =
+        !(fs.file_exists(&path.to_uppercase()) && fs.file_exists(&path.to_lowercase()));
     if !existed {
         fs.unlink(&path);
     }
@@ -220,7 +262,12 @@ fn test_case_sensitivity(fal: &Fal, absolute_path: &str) -> bool {
 
 /// `getStorageObject()`: the cached storage of the uid; uid 0 with a file identifier is resolved
 /// to the storage with the longest matching base path (the identifier becomes relative to it).
-pub fn get_storage_object(fal: &Fal, uid: i64, record: Array, file_identifier: Option<&mut String>) -> Result<Rc<ResourceStorage>, Error> {
+pub fn get_storage_object(
+    fal: &Fal,
+    uid: i64,
+    record: Array,
+    file_identifier: Option<&mut String>,
+) -> Result<Rc<ResourceStorage>, Error> {
     let mut uid = uid;
     if uid == 0
         && let Some(identifier) = file_identifier
@@ -237,9 +284,15 @@ pub fn get_storage_object(fal: &Fal, uid: i64, record: Array, file_identifier: O
             ("uid", Value::Int(0)),
             ("pid", Value::Int(0)),
             ("name", Value::from("Fallback Storage")),
-            ("description", Value::from("Internal storage, mounting the main TYPO3_site directory.")),
+            (
+                "description",
+                Value::from("Internal storage, mounting the main TYPO3_site directory."),
+            ),
             ("driver", Value::from("Local")),
-            ("processingfolder", Value::from("typo3temp/assets/_processed_/")),
+            (
+                "processingfolder",
+                Value::from("typo3temp/assets/_processed_/"),
+            ),
             ("configuration", Value::from("")),
             ("is_online", Value::Bool(true)),
             ("is_browsable", Value::Bool(true)),
@@ -250,21 +303,30 @@ pub fn get_storage_object(fal: &Fal, uid: i64, record: Array, file_identifier: O
         .into_iter()
         .collect();
         configuration = Some(
-            [("basePath", Value::from(fal.public_path())), ("pathType", Value::from("absolute"))]
-                .into_iter()
-                .collect(),
+            [
+                ("basePath", Value::from(fal.public_path())),
+                ("pathType", Value::from("absolute")),
+            ]
+            .into_iter()
+            .collect(),
         );
     } else if record.is_empty() || int_at(&record, "uid") != uid {
         record = fetch_record_data_by_uid(fal, uid)?;
     }
     let storage = create_storage_object(fal, record, configuration)?;
     apply_user_permissions(fal, &storage)?;
-    fal.state.borrow_mut().storage_instances.insert(uid, storage.clone());
+    fal.state
+        .borrow_mut()
+        .storage_instances
+        .insert(uid, storage.clone());
     Ok(storage)
 }
 
 /// `findBestMatchingStorageByLocalPath()`.
-pub fn find_best_matching_storage_by_local_path(fal: &Fal, local_path: &mut String) -> Result<i64, Error> {
+pub fn find_best_matching_storage_by_local_path(
+    fal: &Fal,
+    local_path: &mut String,
+) -> Result<i64, Error> {
     let paths = local_storage_paths(fal)?;
     let mut path = canonical_path(local_path);
     if !path.starts_with('/') {
@@ -304,7 +366,10 @@ fn local_storage_paths(fal: &Fal) -> Result<Vec<(i64, LocalPath)>, Error> {
     let mut paths = vec![(0, LocalPath::new(fal, fal.public_path(), true))];
     for storage in find_by_storage_type(fal, "Local")? {
         let configuration = storage.configuration();
-        let (Some(base_path), Some(path_type)) = (get(&configuration, "basePath"), get(&configuration, "pathType")) else {
+        let (Some(base_path), Some(path_type)) = (
+            get(&configuration, "basePath"),
+            get(&configuration, "pathType"),
+        ) else {
             continue;
         };
         if base_path.is_null() || path_type.is_null() {
@@ -326,13 +391,19 @@ fn local_storage_paths(fal: &Fal) -> Result<Vec<(i64, LocalPath)>, Error> {
 }
 
 /// `createStorageObject()`.
-fn create_storage_object(fal: &Fal, mut record: Array, configuration: Option<Array>) -> Result<Rc<ResourceStorage>, Error> {
+fn create_storage_object(
+    fal: &Fal,
+    mut record: Array,
+    configuration: Option<Array>,
+) -> Result<Rc<ResourceStorage>, Error> {
     let configuration = match configuration {
         Some(configuration) if !configuration.is_empty() => configuration,
         _ => match get(&record, "configuration") {
             Some(value) if value.to_bool() => match value {
                 Value::Array(array) => array.clone(),
-                other => crate::flexform::convert_flex_form_content_to_array(&values::string(other))?,
+                other => {
+                    crate::flexform::convert_flex_form_content_to_array(&values::string(other))?
+                }
             },
             _ => Array::new(),
         },
@@ -354,7 +425,12 @@ fn create_storage_object(fal: &Fal, mut record: Array, configuration: Option<Arr
 
 /// The uids of the storages instantiated so far (`$storageInstances`).
 pub fn instantiated_storages(fal: &Fal) -> Vec<i64> {
-    fal.state.borrow().storage_instances.keys().copied().collect()
+    fal.state
+        .borrow()
+        .storage_instances
+        .keys()
+        .copied()
+        .collect()
 }
 
 /// `createFromRecord()`.
@@ -376,7 +452,11 @@ fn apply_user_permissions(fal: &Fal, storage: &Rc<ResourceStorage>) -> Result<()
     for (permission, allowed) in &user.file_permissions {
         permissions.insert(permission.as_str(), *allowed);
     }
-    if let Some((_, storage_permissions)) = user.storage_permissions.iter().find(|(uid, _)| *uid == storage.uid()) {
+    if let Some((_, storage_permissions)) = user
+        .storage_permissions
+        .iter()
+        .find(|(uid, _)| *uid == storage.uid())
+    {
         for (permission, value) in storage_permissions {
             permissions.insert(permission.as_str(), Value::from(value.as_str()).to_bool());
         }

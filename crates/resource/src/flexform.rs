@@ -17,14 +17,29 @@ fn escape(value: &str) -> String {
 
 /// The XML `createLocalStorage()` writes (`flexArray2Xml()` with four spaces of indentation and
 /// no type attributes).
-pub fn local_driver_configuration_xml(base_path: &str, path_type: &str, case_sensitive: bool) -> String {
+pub fn local_driver_configuration_xml(
+    base_path: &str,
+    path_type: &str,
+    case_sensitive: bool,
+) -> String {
     let fields = [
         ("basePath", escape(base_path)),
         ("pathType", escape(path_type)),
-        ("caseSensitive", if case_sensitive { "1".into() } else { String::new() }),
+        (
+            "caseSensitive",
+            if case_sensitive {
+                "1".into()
+            } else {
+                String::new()
+            },
+        ),
     ];
-    let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>\n<T3FlexForms>\n");
-    xml.push_str("    <data>\n        <sheet index=\"sDEF\">\n            <language index=\"lDEF\">\n");
+    let mut xml = String::from(
+        "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?>\n<T3FlexForms>\n",
+    );
+    xml.push_str(
+        "    <data>\n        <sheet index=\"sDEF\">\n            <language index=\"lDEF\">\n",
+    );
     for (name, value) in fields {
         xml.push_str(&format!(
             "                <field index=\"{name}\">\n                    <value index=\"vDEF\">{value}</value>\n                </field>\n"
@@ -49,7 +64,9 @@ struct Parser<'s> {
 }
 
 fn unsupported() -> Error {
-    Error::unsupported("flex form XML beyond the driver configuration of storages (GeneralUtility::xml2array())")
+    Error::unsupported(
+        "flex form XML beyond the driver configuration of storages (GeneralUtility::xml2array())",
+    )
 }
 
 impl Parser<'_> {
@@ -82,7 +99,10 @@ impl Parser<'_> {
             return Err(unsupported());
         }
         self.position += 1;
-        let name_end = self.rest().find(|c: char| c.is_whitespace() || c == '>' || c == '/').ok_or_else(unsupported)?;
+        let name_end = self
+            .rest()
+            .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+            .ok_or_else(unsupported)?;
         let name = self.rest()[..name_end].to_string();
         self.position += name_end;
         let mut attributes = Vec::new();
@@ -90,7 +110,12 @@ impl Parser<'_> {
             self.skip_whitespace();
             if self.rest().starts_with("/>") {
                 self.position += 2;
-                return Ok(Element { name, attributes, children: Vec::new(), text: String::new() });
+                return Ok(Element {
+                    name,
+                    attributes,
+                    children: Vec::new(),
+                    text: String::new(),
+                });
             }
             if self.rest().starts_with('>') {
                 self.position += 1;
@@ -119,7 +144,12 @@ impl Parser<'_> {
                     return Err(unsupported());
                 }
                 self.position += end + 1;
-                return Ok(Element { name, attributes, children, text });
+                return Ok(Element {
+                    name,
+                    attributes,
+                    children,
+                    text,
+                });
             }
             if self.rest().starts_with("<![CDATA[") {
                 let end = self.rest().find("]]>").ok_or_else(unsupported)?;
@@ -152,8 +182,15 @@ fn decode(text: &str) -> Result<String, Error> {
             "gt" => '>',
             "quot" => '"',
             "apos" => '\'',
-            _ if entity.starts_with("#x") => u32::from_str_radix(&entity[2..], 16).ok().and_then(char::from_u32).ok_or_else(unsupported)?,
-            _ if entity.starts_with('#') => entity[1..].parse().ok().and_then(char::from_u32).ok_or_else(unsupported)?,
+            _ if entity.starts_with("#x") => u32::from_str_radix(&entity[2..], 16)
+                .ok()
+                .and_then(char::from_u32)
+                .ok_or_else(unsupported)?,
+            _ if entity.starts_with('#') => entity[1..]
+                .parse()
+                .ok()
+                .and_then(char::from_u32)
+                .ok_or_else(unsupported)?,
             _ => return Err(unsupported()),
         };
         out.push(decoded);
@@ -165,7 +202,11 @@ fn decode(text: &str) -> Result<String, Error> {
 
 /// `xml2array()` of an element: children by their `index` attribute (or tag name), text values.
 fn to_value(element: &Element) -> Result<Value, Error> {
-    if element.attributes.iter().any(|(name, _)| name == "base64" || name == "type") {
+    if element
+        .attributes
+        .iter()
+        .any(|(name, _)| name == "base64" || name == "type")
+    {
         return Err(unsupported());
     }
     if element.children.is_empty() {
@@ -186,7 +227,10 @@ fn to_value(element: &Element) -> Result<Value, Error> {
 /// `FlexFormTools::convertFlexFormContentToArray()` for flex forms without sections and dotted
 /// field names.
 pub fn convert_flex_form_content_to_array(xml: &str) -> Result<Array, Error> {
-    let mut parser = Parser { input: xml, position: 0 };
+    let mut parser = Parser {
+        input: xml,
+        position: 0,
+    };
     parser.skip_misc()?;
     let root = parser.element()?;
     let Value::Array(document) = to_value(&root)? else {
@@ -246,7 +290,13 @@ mod tests {
     fn round_trips_the_driver_configuration() {
         let xml = local_driver_configuration_xml("fileadmin/", "relative", true);
         let configuration = convert_flex_form_content_to_array(&xml).unwrap();
-        assert_eq!(crate::values::string_at(&configuration, "basePath"), "fileadmin/");
-        assert_eq!(crate::values::string_at(&configuration, "caseSensitive"), "1");
+        assert_eq!(
+            crate::values::string_at(&configuration, "basePath"),
+            "fileadmin/"
+        );
+        assert_eq!(
+            crate::values::string_at(&configuration, "caseSensitive"),
+            "1"
+        );
     }
 }

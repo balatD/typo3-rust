@@ -20,51 +20,106 @@ const INDEX_FIXTURES: &str = "typo3/sysext/core/Tests/Functional/Resource/Index/
 
 pub fn file_index_repository() -> Vec<(&'static str, TestFn)> {
     vec![
-        ("findInStorageWithIndexOutstandingExcludesMissingFiles", outstanding_excludes_missing),
-        ("findInStorageWithIndexOutstandingExcludesAlreadyIndexedFiles", outstanding_excludes_indexed),
+        (
+            "findInStorageWithIndexOutstandingExcludesMissingFiles",
+            outstanding_excludes_missing,
+        ),
+        (
+            "findInStorageWithIndexOutstandingExcludesAlreadyIndexedFiles",
+            outstanding_excludes_indexed,
+        ),
     ]
 }
 
 pub fn indexer() -> Vec<(&'static str, TestFn)> {
     vec![
         ("processChangesInStoragesIndexesNewFiles", indexes_new_files),
-        ("processChangesInStoragesUpdatesFilesWithChangedModificationTime", updates_changed_files),
-        ("processChangesInStoragesMarksDeletedFilesAsMissing", marks_deleted_files),
-        ("processChangesInStoragesUnmarksReappearingFilesAsMissing", unmarks_reappearing_files),
-        ("processChangesInStoragesKeepsRecordOfMovedFile", keeps_record_of_moved_file),
-        ("processChangesInStoragesDoesNotTouchRecordsOfOtherStorages", does_not_touch_other_storages),
+        (
+            "processChangesInStoragesUpdatesFilesWithChangedModificationTime",
+            updates_changed_files,
+        ),
+        (
+            "processChangesInStoragesMarksDeletedFilesAsMissing",
+            marks_deleted_files,
+        ),
+        (
+            "processChangesInStoragesUnmarksReappearingFilesAsMissing",
+            unmarks_reappearing_files,
+        ),
+        (
+            "processChangesInStoragesKeepsRecordOfMovedFile",
+            keeps_record_of_moved_file,
+        ),
+        (
+            "processChangesInStoragesDoesNotTouchRecordsOfOtherStorages",
+            does_not_touch_other_storages,
+        ),
     ]
 }
 
 pub fn metadata_repository() -> Vec<(&'static str, TestFn)> {
     vec![
-        ("canUpdateAnExistingFieldWithEmptyValue", update_with_empty_value),
-        ("canUpdateAnExistingFieldWithNewValue", update_with_new_value),
+        (
+            "canUpdateAnExistingFieldWithEmptyValue",
+            update_with_empty_value,
+        ),
+        (
+            "canUpdateAnExistingFieldWithNewValue",
+            update_with_new_value,
+        ),
         ("updateCropsValueToMaximumLengthOfField", update_crops_value),
-        ("updateCropsMultibyteValueByCharacters", update_crops_multibyte_value),
-        ("updateKeepsValueWithinMaximumLengthOfField", update_keeps_value),
-        ("updateCropsMultibyteValueOfTextFieldWithoutSplittingCharacters", update_crops_text_field),
-        ("createMetaDataRecordCropsValueToMaximumLengthOfField", create_crops_value),
-        ("copyTranslationsCopiesLiveTranslationsToTargetFile", copy_translations_live),
-        ("copyTranslationsKeepsExistingTranslationsOfTargetFile", copy_translations_keeps_existing),
+        (
+            "updateCropsMultibyteValueByCharacters",
+            update_crops_multibyte_value,
+        ),
+        (
+            "updateKeepsValueWithinMaximumLengthOfField",
+            update_keeps_value,
+        ),
+        (
+            "updateCropsMultibyteValueOfTextFieldWithoutSplittingCharacters",
+            update_crops_text_field,
+        ),
+        (
+            "createMetaDataRecordCropsValueToMaximumLengthOfField",
+            create_crops_value,
+        ),
+        (
+            "copyTranslationsCopiesLiveTranslationsToTargetFile",
+            copy_translations_live,
+        ),
+        (
+            "copyTranslationsKeepsExistingTranslationsOfTargetFile",
+            copy_translations_keeps_existing,
+        ),
     ]
 }
 
 pub fn file_search_query() -> Vec<(&'static str, TestFn)> {
-    vec![("countMatchesNumberOfFoundFilesWhenIdentifierExistsInMultipleStorages", count_matches_found_files)]
+    vec![(
+        "countMatchesNumberOfFoundFilesWhenIdentifierExistsInMultipleStorages",
+        count_matches_found_files,
+    )]
 }
 
 pub fn resource_consistency_service() -> Vec<(&'static str, TestFn)> {
     vec![
         ("validationSucceeds", validation_succeeds),
         ("validationFails", validation_fails),
-        ("shallValidateConsidersExceptionItems", shall_validate_considers_exception_items),
+        (
+            "shallValidateConsidersExceptionItems",
+            shall_validate_considers_exception_items,
+        ),
     ]
 }
 
 /// A storage of which only the uid counts (the mocks of the upstream tests).
 fn uid_storage(fal: &Fal, uid: i64) -> Result<Rc<ResourceStorage>, Failure> {
-    Ok(storage(fal, local_driver(""), arr(&[("uid", Value::Int(uid))]))?)
+    Ok(storage(
+        fal,
+        local_driver(""),
+        arr(&[("uid", Value::Int(uid))]),
+    )?)
 }
 
 fn outstanding(t: &Instance, uid: i64, expected: i64) -> Outcome {
@@ -88,9 +143,16 @@ fn outstanding_excludes_indexed(t: &Instance, _: &[Json]) -> Outcome {
 const INDEXER_BASE: &str = "/instance/indexer-test";
 
 fn indexer_storage(t: &Instance, fal: &Fal) -> Result<Rc<ResourceStorage>, Failure> {
-    let rows = t.connection.fetch_all("SELECT uid FROM sys_file_storage WHERE name = 'indexer-test'", &[]).expect("query");
+    let rows = t
+        .connection
+        .fetch_all(
+            "SELECT uid FROM sys_file_storage WHERE name = 'indexer-test'",
+            &[],
+        )
+        .expect("query");
     let uid = rows.first().map(|row| row["uid"].as_int()).unwrap_or(0);
-    let storage = storage_repository::find_by_uid(fal, uid)?.ok_or_else(|| Failure::Assertion("no storage".into()))?;
+    let storage = storage_repository::find_by_uid(fal, uid)?
+        .ok_or_else(|| Failure::Assertion("no storage".into()))?;
     storage.set_evaluate_permissions(false);
     Ok(storage)
 }
@@ -103,14 +165,20 @@ fn run_indexer(fal: &Fal, storage: &Rc<ResourceStorage>) -> Outcome {
 
 fn records(t: &Instance, storage: &ResourceStorage) -> Vec<(String, typo3_database::Row)> {
     t.connection
-        .fetch_all("SELECT * FROM sys_file WHERE storage = :storage ORDER BY identifier ASC", &[(":storage".into(), storage.uid().into())])
+        .fetch_all(
+            "SELECT * FROM sys_file WHERE storage = :storage ORDER BY identifier ASC",
+            &[(":storage".into(), storage.uid().into())],
+        )
         .expect("query")
         .into_iter()
         .map(|row| (row["identifier"].as_string(), row))
         .collect()
 }
 
-fn record<'r>(records: &'r [(String, typo3_database::Row)], identifier: &str) -> Result<&'r typo3_database::Row, Failure> {
+fn record<'r>(
+    records: &'r [(String, typo3_database::Row)],
+    identifier: &str,
+) -> Result<&'r typo3_database::Row, Failure> {
     records
         .iter()
         .find(|(existing, _)| existing == identifier)
@@ -126,7 +194,13 @@ fn indexes_new_files(t: &Instance, _: &[Json]) -> Outcome {
     t.file_put_contents(&format!("{INDEXER_BASE}/sub/b.txt"), "bb");
     run_indexer(&fal, &storage)?;
     let records = records(t, &storage);
-    check_eq!(records.iter().map(|(identifier, _)| identifier.as_str()).collect::<Vec<_>>(), vec!["/a.txt", "/sub/b.txt"]);
+    check_eq!(
+        records
+            .iter()
+            .map(|(identifier, _)| identifier.as_str())
+            .collect::<Vec<_>>(),
+        vec!["/a.txt", "/sub/b.txt"]
+    );
     check_eq!(record(&records, "/a.txt")?["size"].as_int(), 1);
     check_eq!(record(&records, "/sub/b.txt")?["size"].as_int(), 2);
     check_eq!(record(&records, "/a.txt")?["missing"].as_int(), 0);
@@ -154,7 +228,10 @@ fn updates_changed_files(t: &Instance, _: &[Json]) -> Outcome {
 
 fn sha1_hex(data: &[u8]) -> String {
     use sha1::Digest;
-    sha1::Sha1::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+    sha1::Sha1::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 fn marks_deleted_files(t: &Instance, _: &[Json]) -> Outcome {
@@ -181,7 +258,10 @@ fn unmarks_reappearing_files(t: &Instance, _: &[Json]) -> Outcome {
     run_indexer(&fal, &storage)?;
     t.file_put_contents(&path, "a");
     run_indexer(&fal, &storage)?;
-    check_eq!(record(&records(t, &storage), "/a.txt")?["missing"].as_int(), 0);
+    check_eq!(
+        record(&records(t, &storage), "/a.txt")?["missing"].as_int(),
+        0
+    );
     Ok(())
 }
 
@@ -192,10 +272,20 @@ fn keeps_record_of_moved_file(t: &Instance, _: &[Json]) -> Outcome {
     run_indexer(&fal, &storage)?;
     let uid = record(&records(t, &storage), "/a.txt")?["uid"].as_int();
     t.mkdir(&format!("{INDEXER_BASE}/sub"));
-    std::fs::rename(t.real(&format!("{INDEXER_BASE}/a.txt")), t.real(&format!("{INDEXER_BASE}/sub/a.txt"))).expect("rename");
+    std::fs::rename(
+        t.real(&format!("{INDEXER_BASE}/a.txt")),
+        t.real(&format!("{INDEXER_BASE}/sub/a.txt")),
+    )
+    .expect("rename");
     run_indexer(&fal, &storage)?;
     let records = records(t, &storage);
-    check_eq!(records.iter().map(|(identifier, _)| identifier.as_str()).collect::<Vec<_>>(), vec!["/sub/a.txt"]);
+    check_eq!(
+        records
+            .iter()
+            .map(|(identifier, _)| identifier.as_str())
+            .collect::<Vec<_>>(),
+        vec!["/sub/a.txt"]
+    );
     check_eq!(record(&records, "/sub/a.txt")?["uid"].as_int(), uid);
     check_eq!(record(&records, "/sub/a.txt")?["missing"].as_int(), 0);
     Ok(())
@@ -214,7 +304,10 @@ fn does_not_touch_other_storages(t: &Instance, _: &[Json]) -> Outcome {
     run_indexer(&fal, &storage)?;
     let rows = t
         .connection
-        .fetch_all("SELECT missing FROM sys_file WHERE storage = :storage", &[(":storage".into(), (storage.uid() + 1).into())])
+        .fetch_all(
+            "SELECT missing FROM sys_file WHERE storage = :storage",
+            &[(":storage".into(), (storage.uid() + 1).into())],
+        )
         .expect("query");
     check_eq!(rows[0]["missing"].as_int(), 0);
     Ok(())
@@ -242,9 +335,13 @@ fn update_with_new_value(t: &Instance, _: &[Json]) -> Outcome {
 
 fn update_crops_value(t: &Instance, _: &[Json]) -> Outcome {
     let fal = metadata(t);
-    let result = metadata_repository::update(&fal, 1, &arr(&[("creator", s(&"a".repeat(300)))]), None)?;
+    let result =
+        metadata_repository::update(&fal, 1, &arr(&[("creator", s(&"a".repeat(300)))]), None)?;
     check_eq!(string_at(&result, "creator"), "a".repeat(255));
-    check_eq!(string_at(&metadata_repository::find_by_file_uid(&fal, 1)?, "creator"), "a".repeat(255));
+    check_eq!(
+        string_at(&metadata_repository::find_by_file_uid(&fal, 1)?, "creator"),
+        "a".repeat(255)
+    );
     Ok(())
 }
 
@@ -260,14 +357,21 @@ fn update_crops_text_field(t: &Instance, _: &[Json]) -> Outcome {
     let fal = metadata(t);
     let value = "联".repeat(30000);
     metadata_repository::update(&fal, 1, &arr(&[("alternative", s(&value))]), None)?;
-    let stored = string_at(&metadata_repository::find_by_file_uid(&fal, 1)?, "alternative");
+    let stored = string_at(
+        &metadata_repository::find_by_file_uid(&fal, 1)?,
+        "alternative",
+    );
     check!(value.starts_with(&stored));
     Ok(())
 }
 
 fn create_crops_value(t: &Instance, _: &[Json]) -> Outcome {
     let fal = metadata(t);
-    let result = metadata_repository::create_metadata_record(&fal, 2, &arr(&[("creator", s(&"a".repeat(300)))]))?;
+    let result = metadata_repository::create_metadata_record(
+        &fal,
+        2,
+        &arr(&[("creator", s(&"a".repeat(300)))]),
+    )?;
     check_eq!(string_at(&result, "creator"), "a".repeat(255));
     Ok(())
 }
@@ -291,12 +395,19 @@ fn count_matches_found_files(t: &Instance, _: &[Json]) -> Outcome {
     let mut fal = t.fal();
     t.backend_user(&mut fal, 1);
     for (uid, storage) in [(1, 1), (2, 2), (3, 1)] {
-        let identifier = if uid == 3 { "/unique-needle.txt" } else { "/needle.txt" };
+        let identifier = if uid == 3 {
+            "/unique-needle.txt"
+        } else {
+            "/needle.txt"
+        };
         let mut row = typo3_database::Row::new();
         row.insert("uid".into(), uid.into());
         row.insert("storage".into(), storage.into());
         row.insert("identifier".into(), identifier.into());
-        row.insert("identifier_hash".into(), sha1_hex(identifier.as_bytes()).into());
+        row.insert(
+            "identifier_hash".into(),
+            sha1_hex(identifier.as_bytes()).into(),
+        );
         row.insert("folder_hash".into(), sha1_hex(b"/").into());
         row.insert("name".into(), identifier.trim_start_matches('/').into());
         row.insert("missing".into(), 0.into());
@@ -304,7 +415,9 @@ fn count_matches_found_files(t: &Instance, _: &[Json]) -> Outcome {
         let mut metadata = typo3_database::Row::new();
         metadata.insert("uid".into(), uid.into());
         metadata.insert("file".into(), uid.into());
-        t.connection.insert_typed("sys_file_metadata", &metadata).expect("insert");
+        t.connection
+            .insert_typed("sys_file_metadata", &metadata)
+            .expect("insert");
     }
     let demand = FileSearchDemand::for_search_term("needle");
     let count = search::count_files(&fal, &demand)?;
@@ -318,7 +431,12 @@ fn validation(t: &Instance, arguments: &[Json]) -> Outcome {
     let fal = t.fal();
     let storage = uid_storage(&fal, 1)?;
     let path = format!("/instance{}", arguments[0].as_str().unwrap_or_default());
-    mime::validate(&fal, &storage, Consistency::Path(&path), arguments[1].as_str().unwrap_or_default())?;
+    mime::validate(
+        &fal,
+        &storage,
+        Consistency::Path(&path),
+        arguments[1].as_str().unwrap_or_default(),
+    )?;
     Ok(())
 }
 

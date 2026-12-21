@@ -186,7 +186,10 @@ impl<'a> Fs<'a> {
             if fs::create_dir(directory).is_err() {
                 return false;
             }
-            let _ = fs::set_permissions(directory, fs::Permissions::from_mode(mode & !umask & 0o7777));
+            let _ = fs::set_permissions(
+                directory,
+                fs::Permissions::from_mode(mode & !umask & 0o7777),
+            );
         }
         true
     }
@@ -211,12 +214,24 @@ impl<'a> Fs<'a> {
         };
         let times = match mtime {
             Some(mtime) => [
-                libc::timespec { tv_sec: mtime as libc::time_t, tv_nsec: 0 },
-                libc::timespec { tv_sec: mtime as libc::time_t, tv_nsec: 0 },
+                libc::timespec {
+                    tv_sec: mtime as libc::time_t,
+                    tv_nsec: 0,
+                },
+                libc::timespec {
+                    tv_sec: mtime as libc::time_t,
+                    tv_nsec: 0,
+                },
             ],
             None => [
-                libc::timespec { tv_sec: 0, tv_nsec: libc::UTIME_NOW },
-                libc::timespec { tv_sec: 0, tv_nsec: libc::UTIME_NOW },
+                libc::timespec {
+                    tv_sec: 0,
+                    tv_nsec: libc::UTIME_NOW,
+                },
+                libc::timespec {
+                    tv_sec: 0,
+                    tv_nsec: libc::UTIME_NOW,
+                },
             ],
         };
         unsafe { libc::utimensat(libc::AT_FDCWD, c_path.as_ptr(), times.as_ptr(), 0) == 0 }
@@ -266,7 +281,11 @@ impl<'a> Fs<'a> {
         Ok(())
     }
 
-    fn create_directory_path(&self, configuration: &Configuration, full_path: &str) -> Result<String, Error> {
+    fn create_directory_path(
+        &self,
+        configuration: &Configuration,
+        full_path: &str,
+    ) -> Result<String, Error> {
         let mut current = full_path.to_string();
         let mut first_created = String::new();
         let mask = octal(&configuration.folder_create_mask);
@@ -319,7 +338,12 @@ impl<'a> Fs<'a> {
     }
 
     /// `GeneralUtility::fixPermissions()`.
-    pub fn fix_permissions(&self, configuration: &Configuration, path: &str, recursive: bool) -> bool {
+    pub fn fix_permissions(
+        &self,
+        configuration: &Configuration,
+        path: &str,
+        recursive: bool,
+    ) -> bool {
         let mut result = false;
         if !typo3_core::path::is_allowed_abs_path(self.environment, path) {
             return false;
@@ -356,7 +380,13 @@ impl<'a> Fs<'a> {
     }
 
     /// `GeneralUtility::tempnam($prefix, $suffix)` in `var/transient/`.
-    pub fn tempnam(&self, configuration: &Configuration, var_path: &str, prefix: &str, suffix: &str) -> Result<String, Error> {
+    pub fn tempnam(
+        &self,
+        configuration: &Configuration,
+        var_path: &str,
+        prefix: &str,
+        suffix: &str,
+    ) -> Result<String, Error> {
         let directory = format!("{var_path}/transient/");
         if !self.is_dir(&directory) {
             self.mkdir_deep(configuration, &directory)?;

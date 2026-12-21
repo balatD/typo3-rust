@@ -212,7 +212,10 @@ mod tests {
 
     #[test]
     fn hierarchy_follows_upstream() {
-        assert!(is_a(class::FILE_DOES_NOT_EXIST, class::RESOURCE_DOES_NOT_EXIST));
+        assert!(is_a(
+            class::FILE_DOES_NOT_EXIST,
+            class::RESOURCE_DOES_NOT_EXIST
+        ));
         assert!(is_a(class::FILE_DOES_NOT_EXIST, class::CORE));
         assert!(is_a(class::INVALID_ARGUMENT, class::EXCEPTION));
         assert!(!is_a(class::INVALID_ARGUMENT, class::RUNTIME));

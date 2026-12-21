@@ -12,44 +12,83 @@ use crate::{check, check_eq};
 
 pub fn file_name_validator() -> Vec<(&'static str, TestFn)> {
     vec![
-        ("verifyNulCharacterFilesAgainstPatternWithoutFileDenyPattern", nul_character_files),
+        (
+            "verifyNulCharacterFilesAgainstPatternWithoutFileDenyPattern",
+            nul_character_files,
+        ),
         ("isValidDetectsNotAllowedFiles", detects_not_allowed_files),
-        ("isValidAcceptsNotAllowedFilesDueToInsecureSetting", accepts_due_to_insecure_setting),
+        (
+            "isValidAcceptsNotAllowedFilesDueToInsecureSetting",
+            accepts_due_to_insecure_setting,
+        ),
         ("isValidAcceptAllowedFiles", accepts_allowed_files),
-        ("isCustomDenyPatternConfigured", custom_deny_pattern_configured),
-        ("customFileDenyPatternFindsMissingImportantParts", missing_important_parts),
-        ("defaultFileDenyPatternMatchesPhpExtension", default_pattern_matches_php),
+        (
+            "isCustomDenyPatternConfigured",
+            custom_deny_pattern_configured,
+        ),
+        (
+            "customFileDenyPatternFindsMissingImportantParts",
+            missing_important_parts,
+        ),
+        (
+            "defaultFileDenyPatternMatchesPhpExtension",
+            default_pattern_matches_php,
+        ),
         ("invalidPhpExtensionIsDetected", invalid_php_extension),
     ]
 }
 
 pub fn file_name_filter() -> Vec<(&'static str, TestFn)> {
     vec![
-        ("filterHiddenFilesAndFoldersFiltersHiddenFilesAndFolders", filters_hidden),
-        ("filterHiddenFilesAndFoldersAllowsHiddenFilesAndFolders", allows_hidden),
+        (
+            "filterHiddenFilesAndFoldersFiltersHiddenFilesAndFolders",
+            filters_hidden,
+        ),
+        (
+            "filterHiddenFilesAndFoldersAllowsHiddenFilesAndFolders",
+            allows_hidden,
+        ),
     ]
 }
 
 pub fn file_extension_filter() -> Vec<(&'static str, TestFn)> {
     vec![
-        ("areInlineChildrenFilteredWithInvalidParameters", inline_children_with_invalid_parameters),
-        ("extensionFilterIgnoresCaseInAllowedExtensionCheck", ignores_case),
+        (
+            "areInlineChildrenFilteredWithInvalidParameters",
+            inline_children_with_invalid_parameters,
+        ),
+        (
+            "extensionFilterIgnoresCaseInAllowedExtensionCheck",
+            ignores_case,
+        ),
     ]
 }
 
 pub fn abstract_hierarchical_filesystem_driver() -> Vec<(&'static str, TestFn)> {
     vec![
-        ("canonicalizeAndCheckFileIdentifierCanonicalizesPath", canonicalizes_file_identifier),
-        ("canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier", canonicalizes_folder_identifier),
+        (
+            "canonicalizeAndCheckFileIdentifierCanonicalizesPath",
+            canonicalizes_file_identifier,
+        ),
+        (
+            "canonicalizeAndCheckFolderIdentifierCanonicalizesFolderIdentifier",
+            canonicalizes_folder_identifier,
+        ),
     ]
 }
 
 pub fn abstract_driver() -> Vec<(&'static str, TestFn)> {
-    vec![("isCaseSensitiveFileSystemReturnsTrueIfNothingIsConfigured", case_sensitive_by_default)]
+    vec![(
+        "isCaseSensitiveFileSystemReturnsTrueIfNothingIsConfigured",
+        case_sensitive_by_default,
+    )]
 }
 
 fn argument(arguments: &[Json], index: usize) -> &str {
-    arguments.get(index).and_then(Json::as_str).unwrap_or_default()
+    arguments
+        .get(index)
+        .and_then(Json::as_str)
+        .unwrap_or_default()
 }
 
 fn nul_character_files(_: &Instance, arguments: &[Json]) -> Outcome {
@@ -77,7 +116,9 @@ fn accepts_allowed_files(_: &Instance, arguments: &[Json]) -> Outcome {
 fn custom_deny_pattern_configured(_: &Instance, _: &[Json]) -> Outcome {
     check!(!FileNameValidator::default().custom_file_deny_pattern_configured());
     check!(FileNameValidator::new("something-else").custom_file_deny_pattern_configured());
-    check!(!FileNameValidator::new(DEFAULT_FILE_DENY_PATTERN).custom_file_deny_pattern_configured());
+    check!(
+        !FileNameValidator::new(DEFAULT_FILE_DENY_PATTERN).custom_file_deny_pattern_configured()
+    );
     Ok(())
 }
 
@@ -103,11 +144,21 @@ fn hidden_filter(t: &Instance, arguments: &[Json], show: bool) -> Outcome {
     let fal = t.fal();
     fal.set_show_hidden_files_and_folders(show);
     let driver = LocalDriver::new(Default::default());
-    let result = NameFilter::HiddenFilesAndFolders.apply(&fal, argument(arguments, 0), argument(arguments, 1), "", &driver)?;
+    let result = NameFilter::HiddenFilesAndFolders.apply(
+        &fal,
+        argument(arguments, 0),
+        argument(arguments, 1),
+        "",
+        &driver,
+    )?;
     let expected = match &arguments[2] {
         Json::Bool(true) => FilterResult::Keep,
         Json::Number(n) if n.as_i64() == Some(-1) => FilterResult::Exclude,
-        other => return Err(crate::oracle::Failure::Assertion(format!("unexpected expectation {other}"))),
+        other => {
+            return Err(crate::oracle::Failure::Assertion(format!(
+                "unexpected expectation {other}"
+            )));
+        }
     };
     check_eq!(result, expected);
     Ok(())
@@ -123,8 +174,17 @@ fn allows_hidden(t: &Instance, arguments: &[Json]) -> Outcome {
 
 fn inline_children_with_invalid_parameters(t: &Instance, _: &[Json]) -> Outcome {
     let fal = t.fal();
-    let references = [Value::Int(0), Value::from(""), Value::Null, Value::Bool(false)];
-    check!(FileExtensionFilter::default().filter(&fal, &references, "", "")?.is_empty());
+    let references = [
+        Value::Int(0),
+        Value::from(""),
+        Value::Null,
+        Value::Bool(false),
+    ];
+    check!(
+        FileExtensionFilter::default()
+            .filter(&fal, &references, "", "")?
+            .is_empty()
+    );
     Ok(())
 }
 
@@ -132,19 +192,28 @@ fn ignores_case(_: &Instance, arguments: &[Json]) -> Outcome {
     let mut filter = FileExtensionFilter::default();
     filter.set_allowed_file_extensions(argument(arguments, 1));
     filter.set_disallowed_file_extensions(argument(arguments, 2));
-    check_eq!(filter.is_allowed(argument(arguments, 0)), arguments[3].as_bool().unwrap_or(false));
+    check_eq!(
+        filter.is_allowed(argument(arguments, 0)),
+        arguments[3].as_bool().unwrap_or(false)
+    );
     Ok(())
 }
 
 fn canonicalizes_file_identifier(_: &Instance, arguments: &[Json]) -> Outcome {
     let driver = LocalDriver::new(Default::default());
-    check_eq!(driver.canonicalize_and_check_file_identifier(argument(arguments, 1))?, argument(arguments, 0));
+    check_eq!(
+        driver.canonicalize_and_check_file_identifier(argument(arguments, 1))?,
+        argument(arguments, 0)
+    );
     Ok(())
 }
 
 fn canonicalizes_folder_identifier(_: &Instance, arguments: &[Json]) -> Outcome {
     let driver = LocalDriver::new(Default::default());
-    check_eq!(driver.canonicalize_and_check_folder_identifier(argument(arguments, 1))?, argument(arguments, 0));
+    check_eq!(
+        driver.canonicalize_and_check_folder_identifier(argument(arguments, 1))?,
+        argument(arguments, 0)
+    );
     Ok(())
 }
 

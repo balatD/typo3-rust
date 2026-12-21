@@ -18,7 +18,12 @@ fn resolve_folder(fal: &Fal, path: &str) -> Result<Option<Folder>, Error> {
     }
     match factory::get_folder_object_from_combined_identifier(fal, path) {
         Ok(folder) => Ok(Some(folder)),
-        Err(error) if error.is(class::FOLDER_DOES_NOT_EXIST) || error.is(class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS) => Ok(None),
+        Err(error)
+            if error.is(class::FOLDER_DOES_NOT_EXIST)
+                || error.is(class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS) =>
+        {
+            Ok(None)
+        }
         Err(error) => Err(error),
     }
 }
@@ -35,7 +40,10 @@ pub fn for_page(fal: &Fal, page_ts_config_folder: &str) -> Result<Option<Folder>
 
 /// `getDefaultUploadFolder()`: the default folder of the default storage, otherwise of the first
 /// writable storage of the user (`getFileStorages()`) whose default folder the user may write to.
-fn default_folder_of_storages(fal: &Fal, storages: &[Rc<ResourceStorage>]) -> Result<Option<Folder>, Error> {
+fn default_folder_of_storages(
+    fal: &Fal,
+    storages: &[Rc<ResourceStorage>],
+) -> Result<Option<Folder>, Error> {
     let mut folder = None;
     for storage in storages {
         if storage.is_default() && storage.is_writable() {

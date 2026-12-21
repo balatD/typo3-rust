@@ -27,7 +27,13 @@ pub enum FileType {
 impl FileType {
     /// `FileType::tryFromMimeType()`.
     pub fn from_mime_type(mime_type: &str) -> Self {
-        match mime_type.split('/').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        match mime_type
+            .split('/')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "text" => FileType::Text,
             "image" => FileType::Image,
             "audio" => FileType::Audio,
@@ -132,7 +138,9 @@ impl File {
         if let Some(value) = self.state.borrow().properties.get(&key(name)) {
             return Ok(value.clone());
         }
-        Ok(get(&self.metadata(fal)?, name).cloned().unwrap_or(Value::Null))
+        Ok(get(&self.metadata(fal)?, name)
+            .cloned()
+            .unwrap_or(Value::Null))
     }
 
     /// `hasProperty()`.
@@ -153,7 +161,10 @@ impl File {
                 merged.insert(name.clone(), value.clone());
             }
         }
-        merged.insert("metadata_uid", get(&metadata, "uid").cloned().unwrap_or(Value::Int(0)));
+        merged.insert(
+            "metadata_uid",
+            get(&metadata, "uid").cloned().unwrap_or(Value::Int(0)),
+        );
         Ok(merged)
     }
 
@@ -167,7 +178,11 @@ impl File {
 
     fn assert_not_deleted(&self, code: i64) -> Result<(), Error> {
         if self.state.borrow().deleted {
-            return Err(Error::exception(class::RUNTIME, code, "File has been deleted."));
+            return Err(Error::exception(
+                class::RUNTIME,
+                code,
+                "File has been deleted.",
+            ));
         }
         Ok(())
     }
@@ -175,25 +190,39 @@ impl File {
     /// `getSize()`.
     pub fn size(&self, fal: &Fal) -> Result<i64, Error> {
         self.assert_not_deleted(1329821480)?;
-        let size = match get(&self.state.borrow().properties, "size").filter(|size| size.to_bool()) {
+        let size = match get(&self.state.borrow().properties, "size").filter(|size| size.to_bool())
+        {
             Some(size) => size.clone(),
             None => Value::Null,
         };
         let size = if size.is_null() {
-            let info = self.storage().file_info_by_identifier(fal, &self.identifier(), &["size"])?;
-            info.last().map(|(_, value)| value.clone()).unwrap_or(Value::Null)
+            let info =
+                self.storage()
+                    .file_info_by_identifier(fal, &self.identifier(), &["size"])?;
+            info.last()
+                .map(|(_, value)| value.clone())
+                .unwrap_or(Value::Null)
         } else {
             size
         };
-        Ok(if values::can_be_interpreted_as_integer(&size) { values::int(&size) } else { 0 })
+        Ok(if values::can_be_interpreted_as_integer(&size) {
+            values::int(&size)
+        } else {
+            0
+        })
     }
 
     /// `getSha1()`: the stored hash, computed once if empty.
     pub fn sha1(&self, fal: &Fal) -> Result<String, Error> {
         if !values::truthy_at(&self.state.borrow().properties, "sha1") {
             self.assert_not_deleted(1329821481)?;
-            let hash = self.storage().hash_file_by_identifier(fal, &self.identifier(), "sha1")?;
-            self.state.borrow_mut().properties.insert("sha1", hash.as_str());
+            let hash = self
+                .storage()
+                .hash_file_by_identifier(fal, &self.identifier(), "sha1")?;
+            self.state
+                .borrow_mut()
+                .properties
+                .insert("sha1", hash.as_str());
         }
         Ok(values::string_at(&self.state.borrow().properties, "sha1"))
     }
@@ -210,23 +239,36 @@ impl File {
 
     /// `getExtension()`: lower case.
     pub fn extension(&self) -> String {
-        pathinfo(&self.name()).extension.unwrap_or_default().to_ascii_lowercase()
+        pathinfo(&self.name())
+            .extension
+            .unwrap_or_default()
+            .to_ascii_lowercase()
     }
 
     /// `getMimeType()`.
     pub fn mime_type(&self, fal: &Fal) -> Result<String, Error> {
-        if let Some(mime_type) = get(&self.state.borrow().properties, "mime_type").filter(|value| value.to_bool()) {
+        if let Some(mime_type) =
+            get(&self.state.borrow().properties, "mime_type").filter(|value| value.to_bool())
+        {
             return Ok(string(mime_type));
         }
-        let info = self.storage().file_info_by_identifier(fal, &self.identifier(), &["mimetype"])?;
-        Ok(info.last().map(|(_, value)| string(value)).unwrap_or_default())
+        let info =
+            self.storage()
+                .file_info_by_identifier(fal, &self.identifier(), &["mimetype"])?;
+        Ok(info
+            .last()
+            .map(|(_, value)| string(value))
+            .unwrap_or_default())
     }
 
     /// `getFileType()`: from the `type` property or the MIME type.
     pub fn file_type(&self, fal: &Fal) -> Result<FileType, Error> {
         if !values::truthy_at(&self.state.borrow().properties, "type") {
             let file_type = FileType::from_mime_type(&self.mime_type(fal)?);
-            self.state.borrow_mut().properties.insert("type", file_type as i64);
+            self.state
+                .borrow_mut()
+                .properties
+                .insert("type", file_type as i64);
         }
         let value = values::int_at(&self.state.borrow().properties, "type");
         FileType::from_value(value).ok_or_else(|| {
@@ -241,25 +283,39 @@ impl File {
 
     /// `isImage()`.
     pub fn is_image(&self, fal: &Fal) -> Result<bool, Error> {
-        Ok(in_list(&fal.configuration.graphics.imagefile_ext.to_ascii_lowercase(), &self.extension()) && self.size(fal)? > 0)
+        Ok(in_list(
+            &fal.configuration
+                .graphics
+                .imagefile_ext
+                .to_ascii_lowercase(),
+            &self.extension(),
+        ) && self.size(fal)? > 0)
     }
 
     /// `isMediaFile()`.
     pub fn is_media_file(&self, fal: &Fal) -> Result<bool, Error> {
-        Ok(in_list(&fal.configuration.mediafile_ext.to_ascii_lowercase(), &self.extension()) && self.size(fal)? > 0)
+        Ok(in_list(
+            &fal.configuration.mediafile_ext.to_ascii_lowercase(),
+            &self.extension(),
+        ) && self.size(fal)? > 0)
     }
 
     /// `isTextFile()`.
     pub fn is_text_file(&self, fal: &Fal) -> bool {
-        in_list(&fal.configuration.textfile_ext.to_ascii_lowercase(), &self.extension())
+        in_list(
+            &fal.configuration.textfile_ext.to_ascii_lowercase(),
+            &self.extension(),
+        )
     }
 
     pub fn contents(self: &Rc<Self>, fal: &Fal) -> Result<Vec<u8>, Error> {
-        self.storage().file_contents(fal, &AnyFile::File(self.clone()))
+        self.storage()
+            .file_contents(fal, &AnyFile::File(self.clone()))
     }
 
     pub fn set_contents(self: &Rc<Self>, fal: &Fal, contents: &[u8]) -> Result<(), Error> {
-        self.storage().set_file_contents(fal, &AnyFile::File(self.clone()), contents)?;
+        self.storage()
+            .set_file_contents(fal, &AnyFile::File(self.clone()), contents)?;
         Ok(())
     }
 
@@ -275,7 +331,9 @@ impl File {
     pub fn combined_identifier(&self) -> String {
         let state = self.state.borrow();
         match get(&state.properties, "storage") {
-            Some(storage) if storage.to_bool() && values::can_be_interpreted_as_integer(storage) => {
+            Some(storage)
+                if storage.to_bool() && values::can_be_interpreted_as_integer(storage) =>
+            {
                 format!("{}:{}", string(storage), state.identifier)
             }
             _ => format!("{}:{}", state.storage.uid(), state.identifier),
@@ -284,7 +342,9 @@ impl File {
 
     /// `delete()`.
     pub fn delete(self: &Rc<Self>, fal: &Fal) -> Result<bool, Error> {
-        let deleted = self.storage().delete_file(fal, &AnyFile::File(self.clone()))?;
+        let deleted = self
+            .storage()
+            .delete_file(fal, &AnyFile::File(self.clone()))?;
         self.state.borrow_mut().properties = Array::new();
         Ok(deleted)
     }
@@ -306,9 +366,14 @@ impl File {
     }
 
     /// `getForLocalProcessing()`.
-    pub fn for_local_processing(self: &Rc<Self>, fal: &Fal, writable: bool) -> Result<String, Error> {
+    pub fn for_local_processing(
+        self: &Rc<Self>,
+        fal: &Fal,
+        writable: bool,
+    ) -> Result<String, Error> {
         self.assert_not_deleted(1329821486)?;
-        self.storage().file_for_local_processing(fal, &AnyFile::File(self.clone()), writable)
+        self.storage()
+            .file_for_local_processing(fal, &AnyFile::File(self.clone()), writable)
     }
 
     /// `getParentFolder()`.
@@ -318,19 +383,49 @@ impl File {
         storage.get_folder(fal, &identifier, false)
     }
 
-    pub fn rename(self: &Rc<Self>, fal: &Fal, new_name: &str, conflict_mode: DuplicationBehavior) -> Result<AnyFile, Error> {
+    pub fn rename(
+        self: &Rc<Self>,
+        fal: &Fal,
+        new_name: &str,
+        conflict_mode: DuplicationBehavior,
+    ) -> Result<AnyFile, Error> {
         self.assert_not_deleted(1329821482)?;
-        self.storage().rename_file(fal, &AnyFile::File(self.clone()), new_name, conflict_mode)
+        self.storage()
+            .rename_file(fal, &AnyFile::File(self.clone()), new_name, conflict_mode)
     }
 
-    pub fn copy_to(self: &Rc<Self>, fal: &Fal, target: &Folder, name: Option<&str>, conflict_mode: DuplicationBehavior) -> Result<Rc<File>, Error> {
+    pub fn copy_to(
+        self: &Rc<Self>,
+        fal: &Fal,
+        target: &Folder,
+        name: Option<&str>,
+        conflict_mode: DuplicationBehavior,
+    ) -> Result<Rc<File>, Error> {
         self.assert_not_deleted(1329821483)?;
-        target.storage().copy_file(fal, &AnyFile::File(self.clone()), target, name, conflict_mode)
+        target.storage().copy_file(
+            fal,
+            &AnyFile::File(self.clone()),
+            target,
+            name,
+            conflict_mode,
+        )
     }
 
-    pub fn move_to(self: &Rc<Self>, fal: &Fal, target: &Folder, name: Option<&str>, conflict_mode: DuplicationBehavior) -> Result<AnyFile, Error> {
+    pub fn move_to(
+        self: &Rc<Self>,
+        fal: &Fal,
+        target: &Folder,
+        name: Option<&str>,
+        conflict_mode: DuplicationBehavior,
+    ) -> Result<AnyFile, Error> {
         self.assert_not_deleted(1329821484)?;
-        target.storage().move_file(fal, &AnyFile::File(self.clone()), target, name, conflict_mode)
+        target.storage().move_file(
+            fal,
+            &AnyFile::File(self.clone()),
+            target,
+            name,
+            conflict_mode,
+        )
     }
 
     /// `updateProperties()`.
@@ -338,21 +433,31 @@ impl File {
         let mut properties = properties.clone();
         {
             let mut state = self.state.borrow_mut();
-            if let Some(identifier) = get(&properties, "identifier").filter(|value| !value.is_null()) {
+            if let Some(identifier) =
+                get(&properties, "identifier").filter(|value| !value.is_null())
+            {
                 state.identifier = string(identifier);
             }
             if let Some(name) = get(&properties, "name").filter(|value| !value.is_null()) {
                 state.name = string(name);
             }
-            let current_uid = get(&state.properties, "uid").cloned().unwrap_or(Value::Null);
+            let current_uid = get(&state.properties, "uid")
+                .cloned()
+                .unwrap_or(Value::Null);
             if get(&properties, "uid").is_some_and(|value| !value.is_null())
-                && !typo3_php::compare::equals(&current_uid, &Value::Int(0), &mut typo3_php::Warnings(&mut Vec::new()))
+                && !typo3_php::compare::equals(
+                    &current_uid,
+                    &Value::Int(0),
+                    &mut typo3_php::Warnings(&mut Vec::new()),
+                )
             {
                 properties.remove(&key("uid"));
             }
             for (name, value) in properties.iter() {
                 let current = state.properties.get(name);
-                if current.is_none_or(|current| current.is_null() || !typo3_php::compare::identical(current, value)) {
+                if current.is_none_or(|current| {
+                    current.is_null() || !typo3_php::compare::identical(current, value)
+                }) {
                     let name_string = values::key_string(name);
                     if !state.updated_properties.contains(&name_string) {
                         state.updated_properties.push(name_string);
@@ -361,7 +466,14 @@ impl File {
                 }
             }
         }
-        if properties.contains_key(&key("mime_type")) && self.state.borrow().updated_properties.iter().any(|name| name == "mime_type") {
+        if properties.contains_key(&key("mime_type"))
+            && self
+                .state
+                .borrow()
+                .updated_properties
+                .iter()
+                .any(|name| name == "mime_type")
+        {
             {
                 let mut state = self.state.borrow_mut();
                 state.updated_properties.push("type".into());
@@ -369,12 +481,23 @@ impl File {
             }
             self.file_type(fal)?;
         }
-        if properties.contains_key(&key("storage")) && self.state.borrow().updated_properties.iter().any(|name| name == "storage") {
+        if properties.contains_key(&key("storage"))
+            && self
+                .state
+                .borrow()
+                .updated_properties
+                .iter()
+                .any(|name| name == "storage")
+        {
             let uid = values::int(get(&properties, "storage").unwrap_or(&Value::Null));
             if let Some(storage) = storage_repository::find_by_uid(fal, uid)? {
                 self.state.borrow_mut().storage = storage;
             } else {
-                return Err(Error::exception("TypeError", 0, "File::$storage must be ResourceStorage, null given"));
+                return Err(Error::exception(
+                    "TypeError",
+                    0,
+                    "File::$storage must be ResourceStorage, null given",
+                ));
             }
         }
         Ok(())
@@ -386,20 +509,37 @@ impl File {
     }
 
     /// `checkActionPermission()`.
-    pub fn check_action_permission(self: &Rc<Self>, fal: &Fal, action: &str) -> Result<bool, Error> {
-        self.storage().check_file_action_permission(fal, action, &AnyFile::File(self.clone()))
+    pub fn check_action_permission(
+        self: &Rc<Self>,
+        fal: &Fal,
+        action: &str,
+    ) -> Result<bool, Error> {
+        self.storage()
+            .check_file_action_permission(fal, action, &AnyFile::File(self.clone()))
     }
 
     /// `calculateChecksum()`.
     pub fn calculate_checksum(&self, fal: &Fal) -> Result<String, Error> {
         Ok(crate::driver::local::md5_hex(
-            format!("{}|{}|{}", self.combined_identifier(), self.mime_type(fal)?, fal.configuration.encryption_key).as_bytes(),
+            format!(
+                "{}|{}|{}",
+                self.combined_identifier(),
+                self.mime_type(fal)?,
+                fal.configuration.encryption_key
+            )
+            .as_bytes(),
         ))
     }
 
     /// `process()`.
-    pub fn process(self: &Rc<Self>, fal: &Fal, task_type: &str, configuration: &Array) -> Result<Rc<ProcessedFile>, Error> {
-        self.storage().process_file(fal, self, task_type, configuration)
+    pub fn process(
+        self: &Rc<Self>,
+        fal: &Fal,
+        task_type: &str,
+        configuration: &Array,
+    ) -> Result<Rc<ProcessedFile>, Error> {
+        self.storage()
+            .process_file(fal, self, task_type, configuration)
     }
 
     /// `isMissing()`.
@@ -409,7 +549,10 @@ impl File {
 
     /// `setMissing()`.
     pub fn set_missing(&self, fal: &Fal, missing: bool) -> Result<(), Error> {
-        self.update_properties(fal, &values::array([("missing", Value::Int(i64::from(missing)))]))
+        self.update_properties(
+            fal,
+            &values::array([("missing", Value::Int(i64::from(missing)))]),
+        )
     }
 
     /// `getMetaData()->get()`: loaded from the repository once per context.
@@ -417,7 +560,12 @@ impl File {
         let context = fal.context_identifier();
         let reload = {
             let state = self.state.borrow();
-            !state.metadata.loaded || state.metadata.resolved_for_context.as_ref().is_some_and(|resolved| *resolved != context)
+            !state.metadata.loaded
+                || state
+                    .metadata
+                    .resolved_for_context
+                    .as_ref()
+                    .is_some_and(|resolved| *resolved != context)
         };
         if reload {
             let data = index::metadata_repository::find_by_file_uid(fal, self.uid())?;
@@ -473,7 +621,10 @@ impl File {
         array.insert("type", self.file_type_value(fal)?);
         array.insert("mimetype", self.mime_type(fal)?.as_str());
         array.insert("size", self.size(fal)?);
-        array.insert("url", self.public_url(fal)?.map_or(Value::Null, Value::from));
+        array.insert(
+            "url",
+            self.public_url(fal)?.map_or(Value::Null, Value::from),
+        );
         array.insert("indexed", true);
         array.insert("uid", self.uid());
         let permissions: Array = [
@@ -488,7 +639,11 @@ impl File {
         for (name, value) in self.raw_properties().iter() {
             array.insert(name.clone(), value.clone());
         }
-        for (name, value) in self.storage().file_info(fal, &AnyFile::File(self.clone()))?.iter() {
+        for (name, value) in self
+            .storage()
+            .file_info(fal, &AnyFile::File(self.clone()))?
+            .iter()
+        {
             array.insert(name.clone(), value.clone());
         }
         Ok(array)
@@ -544,7 +699,10 @@ impl AnyFile {
     }
 
     pub fn extension(&self) -> String {
-        pathinfo(&self.name()).extension.unwrap_or_default().to_ascii_lowercase()
+        pathinfo(&self.name())
+            .extension
+            .unwrap_or_default()
+            .to_ascii_lowercase()
     }
 
     pub fn mime_type(&self, fal: &Fal) -> Result<String, Error> {
