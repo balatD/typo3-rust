@@ -2,6 +2,7 @@
 //! pluggable objects, `zend_compare()`, type conversions and `preg_match()`.
 
 pub mod array;
+pub mod base64;
 pub mod collator;
 pub mod compare;
 pub mod csv;

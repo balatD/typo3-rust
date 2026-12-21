@@ -61,7 +61,7 @@ pub struct Instance {
     pub(crate) shared_tca: Rc<Tca>,
     /// Translations, icons and ViewHelper namespaces of Fluid views, created on first use.
     fluid: std::cell::OnceCell<Rc<crate::fluid::FluidInstance>>,
-    files: std::cell::RefCell<Option<Rc<dyn crate::resources::FileResources>>>,
+    fal_settings: std::cell::RefCell<Option<Rc<crate::fal::FalSettings>>>,
     /// The sites and invalid sites, as `SiteFinder` knows them.
     pub sites: Rc<Sites>,
     pub set_registry: SetRegistry,
@@ -200,7 +200,7 @@ impl Instance {
             env,
             shared_tca,
             fluid: std::cell::OnceCell::new(),
-            files: std::cell::RefCell::new(None),
+            fal_settings: std::cell::RefCell::new(None),
             sites: Rc::new(sites),
             set_registry,
             typoscript_context,
@@ -211,17 +211,15 @@ impl Instance {
         })
     }
 
-    /// FAL for the frontend, provided by the host (see [`Instance::set_file_resources`]).
-    pub(crate) fn file_resources(&self) -> Rc<dyn crate::resources::FileResources> {
-        self.files
-            .borrow()
-            .clone()
-            .unwrap_or_else(|| Rc::new(crate::resources::NoFileResources))
+    /// The FAL settings (see [`Instance::set_fal`]).
+    pub(crate) fn fal_settings(&self) -> Option<Rc<crate::fal::FalSettings>> {
+        self.fal_settings.borrow().clone()
     }
 
-    /// Plugs FAL into content rendering (files, images and file links).
-    pub fn set_file_resources(&self, files: Rc<dyn crate::resources::FileResources>) {
-        *self.files.borrow_mut() = Some(files);
+    /// Enables FAL in content rendering (files, images and file links); without it, they
+    /// fail as unsupported.
+    pub fn set_fal(&self, settings: crate::fal::FalSettings) {
+        *self.fal_settings.borrow_mut() = Some(Rc::new(settings));
     }
 
     /// The Fluid services all requests share.

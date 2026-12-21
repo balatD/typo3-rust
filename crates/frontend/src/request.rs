@@ -131,6 +131,11 @@ impl RegisterStack {
     pub fn depth(&self) -> usize {
         self.stack.len()
     }
+
+    /// The register at a depth (0 is the bottom), as long as it is on the stack.
+    pub(crate) fn get_mut(&mut self, index: usize) -> Option<&mut Register> {
+        self.stack.get_mut(index)
+    }
 }
 
 /// An element `COA_INT`, `USER_INT` or `postUserFuncInt` hands over for uncached rendering.

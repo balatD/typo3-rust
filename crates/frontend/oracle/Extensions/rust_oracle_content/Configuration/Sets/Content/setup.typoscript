@@ -179,3 +179,127 @@ lib.footer {
     data = date:Y
     noTrimWrap = |<p class="footer">&copy; | Oracle</p>|
 }
+
+# The FAL ViewHelpers on the images of a content element.
+tt_content.rust_images =< lib.contentElement
+tt_content.rust_images {
+    templateName = RustImages
+    templateRootPaths.20 = EXT:rust_oracle_content/Resources/Private/Templates/
+    dataProcessing.10 = files
+    dataProcessing.10.references.fieldName = image
+}
+
+# The file content objects, on the page "View helpers" only.
+page.30 = COA
+page.30 {
+    if {
+        value = 33
+        equals.data = page:uid
+    }
+    wrap = <div class="cobjects">|</div>
+    10 = FILES
+    10 {
+        references {
+            table = pages
+            uid.data = page:uid
+            fieldName = media
+        }
+        renderObj = COA
+        renderObj {
+            wrap = <div class="file">|</div>
+            10 = IMAGE
+            10 {
+                file.import.data = file:current:uid
+                file.treatIdAsReference = 1
+                file.width = 120
+                altText.data = file:current:alternative
+                titleText.data = file:current:title
+                params = class="from-files"
+            }
+            20 = TEXT
+            20.data = file:current:name
+            20.wrap = <span class="name">|</span>
+            30 = TEXT
+            30.data = file:current:size
+            30.wrap = <span class="size">|</span>
+            40 = TEXT
+            40.data = register:FILE_NUM_CURRENT
+            40.wrap = <span class="num">|/{register:FILES_COUNT}</span>
+            40.insertData = 1
+            50 = TEXT
+            50.data = file:current:originalUid
+            50.wrap = <span class="original">|</span>
+            60 = TEXT
+            60.value = Open
+            60.typolink.parameter.data = file:current:publicUrl
+        }
+    }
+    20 = FILES
+    20 {
+        files = 4,5,3
+        begin = 1
+        maxItems = 1
+        renderObj = IMG_RESOURCE
+        renderObj.file.import.data = file:current:uid
+        renderObj.file.width = 50
+        renderObj.stdWrap.wrap = <span class="resource">|</span>
+    }
+    30 = FILES
+    30 {
+        folders = 1:/documents/
+        sorting = name
+        sorting.direction = desc
+        renderObj = TEXT
+        renderObj.data = file:current:name
+        renderObj.wrap = <span class="document">|</span>
+    }
+    40 = TEXT
+    40.data = file:3:alternative
+    40.wrap = <p class="alternative">|</p>
+    50 = IMAGE
+    50 {
+        file = fileadmin/images/logo.png
+        file.crop = 10,10,100,50
+        altText = Cropped logo
+    }
+    60 = IMAGE
+    60 {
+        file = 1
+        file.maxW = 100
+        imageLinkWrap = 1
+        imageLinkWrap {
+            enable = 1
+            file.override = 1
+            JSwindow = 1
+            JSwindow.newWindow = 1
+            width = 300m
+        }
+    }
+    70 = IMAGE
+    70 {
+        file = 2
+        file.width = 60
+        layoutKey = srcset
+        layout.srcset {
+            element = <img src="###SRC###" srcset="###SOURCECOLLECTION###" ###PARAMS### ###ALTPARAMS######SELFCLOSINGTAGSLASH###>
+            source = |*|###SRC### ###SRCSETCANDIDATE###,|*|###SRC### ###SRCSETCANDIDATE###
+        }
+        sourceCollection {
+            small.width = 40
+            small.srcsetCandidate = 40w
+            large.width = 80
+            large.srcsetCandidate = 80w
+        }
+    }
+    80 = TEXT
+    80.value = Report
+    80.typolink.parameter = t3://file?uid=10
+    90 = TEXT
+    90.value = Documents
+    90.typolink.parameter = t3://folder?storage=1&identifier=/documents/
+    100 = IMG_RESOURCE
+    100.file = fileadmin/images/team.jpg
+    100.file.width = 100c
+    100.file.height = 100c
+    100.stdWrap.wrap = <span class="square">|</span>
+}

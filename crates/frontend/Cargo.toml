@@ -25,6 +25,7 @@ typo3-localization = { path = "../localization" }
 typo3-page = { path = "../page" }
 typo3-page-renderer = { path = "../page-renderer" }
 typo3-php = { path = "../php" }
+typo3-resource = { path = "../resource", features = ["html"] }
 typo3-routing = { path = "../routing" }
 typo3-site = { path = "../site" }
 typo3-typoscript = { path = "../typoscript" }

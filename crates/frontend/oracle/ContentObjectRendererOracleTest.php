@@ -812,10 +812,10 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'external download name' => ['Text', 'typolink.parameter = https://typo3.org/file.pdf - - - - - name.pdf'],
             'domain without scheme' => ['Text', "typolink.parameter = www.typo3.org"],
             // Paths go through ResourceFactory::retrieveFileOrFolderObject(): FAL.
-            'relative path' => ['Text', "typolink.parameter = /some/path", [], true],
-            'relative path absolute' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1", [], true],
-            'relative path absolute scheme' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http", [], true],
-            'relative path global absolute' => ['Text', "typolink.parameter = /some/path", $absolute, true],
+            'relative path' => ['Text', "typolink.parameter = /some/path"],
+            'relative path absolute' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1"],
+            'relative path absolute scheme' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http"],
+            'relative path global absolute' => ['Text', "typolink.parameter = /some/path", $absolute],
             'external absolute' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http"],
             'mailto' => ['', "typolink.parameter = mailto:info@example.com"],
             'mailto text' => ['Write us', "typolink.parameter = mailto:info@example.com"],
@@ -1403,7 +1403,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'reference coa' => ['< lib.coa', "20.wrap = <b>|</b>"],
             'reference plugin value' => ['< plugin.tx_oracle', ''],
             'CONTENT without records' => ['CONTENT', "table = tt_content"],
-            'unsupported IMAGE' => ['IMAGE', "file = foo.jpg", true],
+            'unsupported IMAGE' => ['IMAGE', "file = foo.jpg"],
             'HMENU without pages' => ['HMENU', "1 = TMENU"],
             'FLUIDTEMPLATE missing file' => ['FLUIDTEMPLATE', "file = foo.html"],
             'unknown object' => ['NOPE', 'value = x'],
@@ -1548,7 +1548,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'bools' => [true, false, null], 'emptyArray' => [], 'one' => ['x'],
         ]];
         foreach (['file:current:uid', 'path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'asset:foo.css', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'tsfe:fe_user|uid'] as $key) {
-            yield ['name' => 'getData unsupported ' . $key, 'call' => 'getData', 'key' => $key, 'unsupported' => true];
+            yield ['name' => 'getData unsupported ' . $key, 'call' => 'getData', 'key' => $key, 'unsupported' => $key !== 'file:current:uid'];
         }
     }
 

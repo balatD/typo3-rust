@@ -217,6 +217,11 @@ impl TagBased {
         *self.additional_arguments.borrow_mut() = arguments;
     }
 
+    /// `$this->additionalArguments`.
+    pub fn additional_arguments(&self) -> Array {
+        self.additional_arguments.borrow().clone()
+    }
+
     /// `AbstractTagBasedViewHelper::initialize()`.
     pub fn initialize(&self, this: &Invocation) -> Result<()> {
         let mut tag = self.tag.borrow_mut();

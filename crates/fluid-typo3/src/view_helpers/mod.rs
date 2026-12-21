@@ -19,6 +19,7 @@ mod be;
 mod core;
 mod form;
 mod format;
+mod image;
 mod link;
 mod misc;
 mod render;
@@ -102,6 +103,11 @@ pub fn register(registry: &ViewHelperRegistry) {
         form::Textarea => "Form\\TextareaViewHelper",
         form::Textfield => "Form\\TextfieldViewHelper",
         form::Upload => "Form\\UploadViewHelper",
+        image::Image => "ImageViewHelper",
+        image::UriImage => "Uri\\ImageViewHelper",
+        image::Srcset => "Image\\SrcsetViewHelper",
+        image::Media => "MediaViewHelper",
+        image::LinkFile => "Link\\FileViewHelper",
         link::LinkEmail => "Link\\EmailViewHelper",
         link::LinkExternal => "Link\\ExternalViewHelper",
         link::LinkPage => "Link\\PageViewHelper",
@@ -141,6 +147,10 @@ pub fn register(registry: &ViewHelperRegistry) {
         backend::ToolbarIfHasDropdown => "Toolbar\\IfHasDropdownViewHelper",
         backend::IsArray => "Type\\IsArrayViewHelper",
     }
+    add::<image::ClickEnlarge>(
+        registry,
+        "TYPO3\\CMS\\FluidStyledContent\\ViewHelpers\\Link\\ClickEnlargeViewHelper",
+    );
     for severity in [
         Severity::Notice,
         Severity::Info,
@@ -207,26 +217,6 @@ pub const UNSUPPORTED: &[(&str, &str)] = &[
     (
         "TYPO3\\CMS\\Fluid\\ViewHelpers\\Form\\ValidationResultsViewHelper",
         "Extbase validation results",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\Image\\SrcsetViewHelper",
-        "FAL and image processing",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\ImageViewHelper",
-        "FAL and image processing",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\MediaViewHelper",
-        "FAL and file renderers",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\Uri\\ImageViewHelper",
-        "FAL and image processing",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\Link\\FileViewHelper",
-        "FAL",
     ),
     (
         "TYPO3\\CMS\\Fluid\\ViewHelpers\\Link\\ActionViewHelper",

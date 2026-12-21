@@ -31,6 +31,9 @@ enum ContentObject {
     FluidTemplate,
     PageView,
     Hmenu,
+    Files,
+    Image,
+    ImgResource,
 }
 
 impl ContentObject {
@@ -50,7 +53,10 @@ impl ContentObject {
             "FLUIDTEMPLATE" => ContentObject::FluidTemplate,
             "PAGEVIEW" => ContentObject::PageView,
             "HMENU" => ContentObject::Hmenu,
-            "FILES" | "IMAGE" | "IMG_RESOURCE" | "SVG" | "EXTBASEPLUGIN" => {
+            "FILES" => ContentObject::Files,
+            "IMAGE" => ContentObject::Image,
+            "IMG_RESOURCE" => ContentObject::ImgResource,
+            "SVG" | "EXTBASEPLUGIN" => {
                 return Err(Error::unsupported(format!("content object {name}")));
             }
             _ => return Ok(None),
@@ -228,6 +234,9 @@ impl<'r> ContentObjectRenderer<'r> {
             ContentObject::FluidTemplate => self.render_fluid_template(conf),
             ContentObject::PageView => self.render_page_view(conf),
             ContentObject::Hmenu => self.render_hmenu(conf),
+            ContentObject::Files => self.render_files(conf),
+            ContentObject::Image => self.render_image(conf),
+            ContentObject::ImgResource => self.render_img_resource(conf),
         }
     }
 
