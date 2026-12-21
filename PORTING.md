@@ -106,7 +106,9 @@ from the database rendered byte-identical to TYPO3 (reached: see
    images, the demo site uses it with a PAGEVIEW sitepackage)
 6. Then the backend (decided: only after the first frontend page renders identically),
    DataHandler, Extbase and the remaining system extensions. Reached so far: login,
-   shell, Page and List module, backend actions, DataHandler for the live workspace
-   and FormEngine: the backend can edit and save.
-7. Next: FAL (file list, file fields, images), workspaces and the remaining backend
-   modules
+   shell, Page and List module, backend actions, DataHandler for the live workspace,
+   FormEngine and the Media module on the ported FAL: the backend can edit and save
+   records and manage files.
+7. Next: FAL on top of `typo3-resource` (file fields and the file browser in FormEngine,
+   thumbnails, metadata editing, images in the frontend), workspaces and the remaining
+   backend modules
