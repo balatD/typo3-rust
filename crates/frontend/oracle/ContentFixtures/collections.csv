@@ -1,0 +1,7 @@
+"tt_content"
+,"uid","pid","sorting","CType","header","colPos","sys_language_uid","frame_class","uploads_description","uploads_type","filelink_size","file_collections","media","tstamp","crdate"
+,336,32,1536,"uploads","From collections",0,0,"default",1,0,1,"1,2",1,1733400000,1733300000
+"sys_file_collection"
+,"uid","pid","title","type","files","folder_identifier","recursive","category"
+,1,32,"Downloads","static",2,"",0,0
+,2,32,"Documents folder","folder",0,"1:/documents/",0,0

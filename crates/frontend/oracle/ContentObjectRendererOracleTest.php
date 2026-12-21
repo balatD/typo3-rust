@@ -890,7 +890,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         $connection = $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class)
             ->getConnectionByName(\TYPO3\CMS\Core\Database\ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];
-        foreach (['sys_file_storage', 'sys_file', 'sys_file_metadata', 'sys_file_reference', 'tt_content'] as $table) {
+        foreach (['sys_file_storage', 'sys_file', 'sys_file_metadata', 'sys_file_reference', 'tt_content', 'sys_file_collection', 'sys_category', 'sys_category_record_mm'] as $table) {
             $queryBuilder = $connection->createQueryBuilder();
             $queryBuilder->getRestrictions()->removeAll();
             $tables[$table] = $queryBuilder->select('*')->from($table)->executeQuery()->fetchAllAssociative();
@@ -982,6 +982,9 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'FILES sorting by size' => ['FILES', "files = 1,2,3,4\nsorting = size\n" . $name],
             'FILES sorting by title' => ['FILES', "references = 1,2,5\nsorting = title\n" . $name],
             'FILES begin and maxItems' => ['FILES', "files = 1,2,3,4\nbegin = 1\nmaxItems = 2\n" . $name],
+            'FILES collections' => ['FILES', "collections = 1,2,3,4,5,999\nrenderObj = TEXT\nrenderObj.data = file:current:title // file:current:name\nrenderObj.wrap = |,"],
+            'FILES collections sorted' => ['FILES', "collections.field = int\ncollections.wrap = 1,|\nsorting = name\n" . $name],
+            'FILES collection of an unknown type' => ['FILES', "collections = 6\n" . $name],
             'FILES begin beyond' => ['FILES', "files = 1,2\nbegin = 5\n" . $name],
             'FILES option split' => ['FILES', "files = 1,2,3,4\nrenderObj = TEXT\nrenderObj.data = file:current:name\nrenderObj.wrap = <first>|</first> |*| <mid>|</mid> |*| <last>|</last>"],
             'FILES registers' => ['FILES', "files = 1,2,3\nmaxItems = 2\nrenderObj = TEXT\nrenderObj.data = register:FILE_NUM_CURRENT\nrenderObj.wrap = |/{register:FILES_COUNT},\nrenderObj.insertData = 1"],

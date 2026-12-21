@@ -95,7 +95,9 @@ on two lines","Reference alt","","",0,0,0,0
 ,136,32,10,1332,"tt_content","media",1,\NULL,"Beschreibung des Verweises",\NULL,"","",0,1,36,0
 ,137,32,11,1332,"tt_content","media",2,\NULL,\NULL,\NULL,"","",0,1,37,0
 ,138,32,3,1332,"tt_content","media",3,"Logo DE",\NULL,\NULL,"","",0,1,38,0
+,50,32,2,336,"tt_content","media",1,"Own reference",\NULL,\NULL,"","",0,0,0,0
+,51,32,10,1,"sys_file_collection","files",1,"Collected report",\NULL,\NULL,"","",0,0,0,0
+,52,32,3,1,"sys_file_collection","files",2,\NULL,\NULL,\NULL,"","",0,0,0,0
 ,146,33,1,1341,"tt_content","image",1,\NULL,\NULL,\NULL,"","",0,1,46,0
 ,147,33,3,1341,"tt_content","image",2,"Das Logo",\NULL,"Logo-Alternative","","",0,1,47,0
 ,148,33,1,133,"pages","media",1,"Seitenbild",\NULL,\NULL,"","",0,1,49,0
-

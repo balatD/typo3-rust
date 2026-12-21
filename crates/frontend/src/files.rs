@@ -105,12 +105,28 @@ impl FileCollector {
         Ok(())
     }
 
-    /// `addFilesFromFileCollections()`: collections are not ported.
-    pub(crate) fn add_files_from_file_collections(&mut self, uids: &[i64]) -> FalResult<()> {
-        if uids.iter().any(|uid| *uid > 0) {
-            return Err(typo3_resource::Error::unsupported(
-                "file collections (FileCollectionRepository)",
-            ));
+    /// `addFilesFromFileCollections()`: collections that cannot be found or loaded are left out.
+    pub(crate) fn add_files_from_file_collections(
+        &mut self,
+        fal: &Fal,
+        uids: &[i64],
+    ) -> FalResult<()> {
+        for uid in uids {
+            if *uid <= 0 {
+                continue;
+            }
+            let items = typo3_resource::collection::find_by_uid(fal, *uid)
+                .and_then(|collection| collection.items(fal));
+            match items {
+                Ok(items) => self.files.extend(items.into_iter().map(|item| match item {
+                    typo3_resource::collection::CollectionItem::File(file) => Resource::File(file),
+                    typo3_resource::collection::CollectionItem::Reference(reference) => {
+                        Resource::Reference(reference)
+                    }
+                })),
+                Err(error) if error.is(class::RESOURCE) => {}
+                Err(error) => return Err(error),
+            }
         }
         Ok(())
     }
@@ -364,7 +380,7 @@ impl ContentObjectRenderer<'_> {
                 .std_wrap_value("collections", conf, Value::from(""))?
                 .to_php_string();
             collector
-                .add_files_from_file_collections(&int_explode_non_empty(&list))
+                .add_files_from_file_collections(&fal.get(), &int_explode_non_empty(&list))
                 .map_err(fal_error)?;
         }
         if conf_truthy(conf, "folders")
@@ -511,7 +527,10 @@ pub(crate) fn files_processor(
     let collections = wrapped(renderer, "collections", configuration, Value::Null)?;
     if collections.truthy() {
         collector
-            .add_files_from_file_collections(&int_explode_non_empty(&collections.to_php_string()))
+            .add_files_from_file_collections(
+                &fal.get(),
+                &int_explode_non_empty(&collections.to_php_string()),
+            )
             .map_err(fal_error)?;
     }
     let folders = wrapped(renderer, "folders", configuration, Value::Null)?;
