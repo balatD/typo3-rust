@@ -27,7 +27,13 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   `rust-demo/site` of the sitepackage: `typo3/fluid-styled-content` and a PAGEVIEW template with
   the main menu (two levels), the language menu, a breadcrumb and the content columns of the
   backend layout ("Our products" shows main, sidebar and footer). Content elements render like
-  upstream except images and file links, which need FAL and answer with status 501.
+  upstream, images and files included: the page "Gallery" (German "Galerie") shows text and
+  media, an image grid and a download list from `fileadmin/` with German metadata. Images are
+  processed with GraphicsMagick or ImageMagick as `GFX` of the snapshot configures them; if the
+  binary is not found on the host (as on macOS without them), the server starts with
+  `processor_enabled = false` like an upstream instance without a processor and the pages show
+  the original files. The click-enlarge popups (`eID=tx_cms_showpic`), file collections and
+  relations of the Record API answer with status 501.
 - Backend: <http://127.0.0.1:8080/typo3/>, users `admin` (administrator) and `editor` (group
   "Editors": Layout, Records, Preview, Media and the user modules, mount point "Home", English and
   German, some content types), both with the password `password`. The backend shell works: topbar
