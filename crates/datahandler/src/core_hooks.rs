@@ -181,6 +181,9 @@ impl<'c, 'a> Instance<'c, 'a> {
                 .to_string();
         }
         let file = self.file_object(php::int(&Value::from(file)))?;
+        if let Some(storages) = self.ctx.env.files.storages() {
+            return storages.check_file_action_permission(file.uid, "editMeta");
+        }
         self.may_edit_file_metadata(&file)
     }
 
@@ -355,6 +358,17 @@ impl<'c, 'a> Instance<'c, 'a> {
                             );
                             self.log_file_error(table, log_id, &message)?;
                         }
+                        Some(file) if !is_internal && self.ctx.env.files.storages().is_some() => {
+                            let storages = self.ctx.env.files.storages().expect("checked");
+                            if storages.uses_disallowed_file_mount(file.uid, "read")? {
+                                keep = false;
+                                let message = format!(
+                                    "Attempt to reference file \"{}\" without permission is disallowed",
+                                    file.uid
+                                );
+                                self.log_file_error(table, log_id, &message)?;
+                            }
+                        }
                         Some(file) if !is_internal && self.evaluates_file_permissions(&file)? => {
                             return Err(Error::unsupported(
                                 "file mount permissions of non-admin users",
@@ -378,7 +392,13 @@ impl<'c, 'a> Instance<'c, 'a> {
                         self.log_file_error(table, log_id, &message)?;
                         return Ok(false);
                     }
-                    if !is_internal && !self.may_edit_file_metadata(&file)? {
+                    let disallowed = match self.ctx.env.files.storages() {
+                        Some(storages) if !is_internal => {
+                            storages.uses_disallowed_file_mount(file.uid, "editMeta")?
+                        }
+                        _ => !is_internal && !self.may_edit_file_metadata(&file)?,
+                    };
+                    if disallowed {
                         let message = format!(
                             "Attempt to alter metadata of file \"{}\" without permission is disallowed",
                             file.uid
@@ -675,9 +695,12 @@ impl<'c, 'a> Instance<'c, 'a> {
                 Ok(())
             }
             Err(error) => Err(error),
-            Ok(_) => Err(Error::unsupported(
-                "indexing files of new metadata records (UpdateFileIndexEntry)",
-            )),
+            Ok(file) => match self.ctx.env.files.storages() {
+                Some(storages) => storages.update_index_entry(file.uid),
+                None => Err(Error::unsupported(
+                    "indexing files of new metadata records (UpdateFileIndexEntry)",
+                )),
+            },
         }
     }
 }

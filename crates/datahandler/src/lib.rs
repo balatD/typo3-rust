@@ -45,10 +45,10 @@ pub mod slug;
 pub mod softref;
 
 pub use context::{
-    ContentElementRestrictions, Environment, FileResolver, ItemsContext, ItemsProcessor,
-    LabelProvider, NoContentRestrictions, NoFiles, NoItemsProcessors, NoLabels,
+    ContentElementRestrictions, Environment, FileResolver, FileStorages, ItemsContext,
+    ItemsProcessor, LabelProvider, NoContentRestrictions, NoFiles, NoItemsProcessors, NoLabels,
     NoRichtextProcessor, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
-    SiteLanguage,
+    SiteLanguage, StoredFile,
 };
 pub use handler::{DataHandler, State};
 pub use typo3_php::{Array, Key, Value};

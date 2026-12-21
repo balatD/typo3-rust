@@ -62,6 +62,36 @@ impl LabelProvider for NoLabels {
 pub trait FileResolver {
     /// `GeneralUtility::getFileAbsFileName()`: the absolute path, `None` if not resolvable.
     fn resolve(&self, path: &str) -> Option<std::path::PathBuf>;
+
+    /// FAL of the instance; without it the DataHandler fails loudly where upstream needs a
+    /// storage.
+    fn storages(&self) -> Option<&dyn FileStorages> {
+        None
+    }
+}
+
+/// A file of FAL (`File`) as the soft reference parsers see it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredFile {
+    pub uid: i64,
+    pub storage: i64,
+    pub identifier: String,
+    pub name: String,
+}
+
+/// FAL as the core hooks and soft reference parsers use it, for the user of the DataHandler.
+pub trait FileStorages {
+    /// `ResourceFactory::retrieveFileOrFolderObject()`: the file, `None` for folders and
+    /// resources that do not exist.
+    fn retrieve_file_or_folder(&self, input: &str) -> Result<Option<StoredFile>, Error>;
+    /// `ResourceFactory::getFileObjectFromCombinedIdentifier()`.
+    fn file_by_combined_identifier(&self, identifier: &str) -> Result<Option<StoredFile>, Error>;
+    /// `FilePermissionAspect::usesDisallowedFileMount()`.
+    fn uses_disallowed_file_mount(&self, file_uid: i64, action: &str) -> Result<bool, Error>;
+    /// `ResourceFactory::getFileObject($uid)->checkActionPermission($action)`.
+    fn check_file_action_permission(&self, file_uid: i64, action: &str) -> Result<bool, Error>;
+    /// `Indexer::updateIndexEntry()` of a file (`UpdateFileIndexEntry`).
+    fn update_index_entry(&self, file_uid: i64) -> Result<(), Error>;
 }
 
 /// No files can be resolved.

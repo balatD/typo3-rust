@@ -5,6 +5,12 @@ edition.workspace = true
 license.workspace = true
 version.workspace = true
 
+[features]
+# FAL for the core hooks and soft reference parsers of typo3-datahandler.
+datahandler = ["dep:typo3-datahandler"]
+# FAL for the file and folder link handlers of typo3-html.
+html = ["dep:typo3-html"]
+
 [dependencies]
 hmac = "0.12"
 indexmap = "2"
@@ -16,6 +22,8 @@ sha2 = "0.10"
 sha3 = "0.10"
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
+typo3-datahandler = { path = "../datahandler", optional = true }
+typo3-html = { path = "../html", optional = true }
 typo3-php = { path = "../php" }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 

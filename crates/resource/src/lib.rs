@@ -9,6 +9,8 @@
 
 pub mod config;
 pub mod context;
+#[cfg(feature = "datahandler")]
+pub mod datahandler;
 pub mod default_upload_folder;
 pub mod driver;
 pub mod error;
@@ -26,6 +28,8 @@ pub mod hash;
 pub mod image_info;
 pub mod imaging;
 pub mod index;
+#[cfg(feature = "html")]
+pub mod link_service;
 pub mod mime;
 pub mod online_media;
 pub mod processing;

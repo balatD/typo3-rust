@@ -19,9 +19,16 @@ use typo3_core::{Environment, Tca};
 use typo3_database::{Connection, Value as DbValue};
 use typo3_resource::{Configuration, Error, Fal, User};
 
+pub mod bridges;
 pub mod tests;
 
-const EXCLUDED_TABLES: [&str; 5] = ["be_sessions", "fe_sessions", "sys_http_report", "sys_messenger_messages", "sys_lockedrecords"];
+const EXCLUDED_TABLES: [&str; 5] = [
+    "be_sessions",
+    "fe_sessions",
+    "sys_http_report",
+    "sys_messenger_messages",
+    "sys_lockedrecords",
+];
 const EXCLUDED_PATHS: [&str; 13] = [
     "typo3",
     "typo3conf",
@@ -61,7 +68,11 @@ fn shared(hash: &str) -> Rc<Json> {
         cache
             .borrow_mut()
             .entry(hash.to_string())
-            .or_insert_with(|| Rc::new(read_json(&fixtures().join("shared").join(format!("{hash}.json")))))
+            .or_insert_with(|| {
+                Rc::new(read_json(
+                    &fixtures().join("shared").join(format!("{hash}.json")),
+                ))
+            })
             .clone()
     })
 }
@@ -154,7 +165,9 @@ fn configuration(recorded: &Json) -> Configuration {
             _ => None,
         }
     };
-    let flag = |path: &[&str]| -> Option<bool> { string(path).map(|value| !value.is_empty() && value != "0") };
+    let flag = |path: &[&str]| -> Option<bool> {
+        string(path).map(|value| !value.is_empty() && value != "0")
+    };
     if let Some(value) = string(&["BE", "fileDenyPattern"]) {
         configuration.file_deny_pattern = value;
     }
@@ -184,7 +197,10 @@ fn configuration(recorded: &Json) -> Configuration {
         }
     }
     if let Some(Json::Object(map)) = recorded.pointer("/SYS/FileInfo/fileExtensionToMimeType") {
-        configuration.file_extension_to_mime_type = map.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string())).collect();
+        configuration.file_extension_to_mime_type = map
+            .iter()
+            .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+            .collect();
     }
     if let Some(Json::Object(map)) = recorded.pointer("/SYS/FileInfo/mimeTypeCompatibility") {
         configuration.mime_type_compatibility = map
@@ -192,13 +208,21 @@ fn configuration(recorded: &Json) -> Configuration {
             .map(|(mime, extensions)| {
                 let extensions = extensions
                     .as_object()
-                    .map(|map| map.iter().map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string())).collect())
+                    .map(|map| {
+                        map.iter()
+                            .map(|(k, v)| (k.clone(), v.as_str().unwrap_or_default().to_string()))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 (mime.clone(), extensions)
             })
             .collect();
     }
-    let feature = |name: &str| recorded.pointer(&format!("/SYS/features/{}", name.replace('/', "~1"))).and_then(Json::as_bool);
+    let feature = |name: &str| {
+        recorded
+            .pointer(&format!("/SYS/features/{}", name.replace('/', "~1")))
+            .and_then(Json::as_bool)
+    };
     if let Some(value) = feature("security.system.enforceFileExtensionMimeTypeConsistency") {
         configuration.enforce_file_extension_mime_type_consistency = value;
     }
@@ -217,10 +241,16 @@ fn configuration(recorded: &Json) -> Configuration {
             match json {
                 Json::Null => Value::Null,
                 Json::Bool(b) => Value::Bool(*b),
-                Json::Number(n) => n.as_i64().map_or_else(|| Value::Float(n.as_f64().unwrap_or(0.0)), Value::Int),
+                Json::Number(n) => n
+                    .as_i64()
+                    .map_or_else(|| Value::Float(n.as_f64().unwrap_or(0.0)), Value::Int),
                 Json::String(text) => Value::from(text.as_str()),
                 Json::Array(items) => Value::Array(items.iter().map(php).collect()),
-                Json::Object(map) => Value::Array(map.iter().map(|(key, value)| (key.as_str(), php(value))).collect()),
+                Json::Object(map) => Value::Array(
+                    map.iter()
+                        .map(|(key, value)| (key.as_str(), php(value)))
+                        .collect(),
+                ),
             }
         }
         if let typo3_php::Value::Array(gfx) = php(gfx) {
@@ -255,7 +285,9 @@ fn insert_rows(connection: &Connection, table: &str, rows: &[Json], now: i64) {
         for (column, value) in row {
             data.insert(column.clone(), db_value(value, now));
         }
-        connection.insert(table, &data).unwrap_or_else(|e| panic!("inserting into {table}: {e}"));
+        connection
+            .insert(table, &data)
+            .unwrap_or_else(|e| panic!("inserting into {table}: {e}"));
     }
 }
 
@@ -284,28 +316,42 @@ impl Instance {
                     std::fs::write(&real, content).expect("file");
                 }
                 Some("link") => {
-                    let _ = std::os::unix::fs::symlink(entry["target"].as_str().unwrap_or_default(), &real);
+                    let _ = std::os::unix::fs::symlink(
+                        entry["target"].as_str().unwrap_or_default(),
+                        &real,
+                    );
                 }
                 _ => {}
             }
         }
         // Modes after the content, deepest first, so that read-only directories do not block.
-        let mut entries: Vec<(&String, &Json)> = before["files"].as_object().into_iter().flatten().collect();
+        let mut entries: Vec<(&String, &Json)> =
+            before["files"].as_object().into_iter().flatten().collect();
         entries.reverse();
         for (path, entry) in entries {
             if let Some(mode) = entry["mode"].as_u64() {
-                let _ = std::fs::set_permissions(root.path().join(path), std::fs::Permissions::from_mode(mode as u32));
+                let _ = std::fs::set_permissions(
+                    root.path().join(path),
+                    std::fs::Permissions::from_mode(mode as u32),
+                );
             }
         }
         let connection = Connection::open_in_memory().expect("database");
         for sql in environment["schema"].as_array().into_iter().flatten() {
-            connection.execute_batch(sql.as_str().unwrap_or_default()).expect("schema");
+            connection
+                .execute_batch(sql.as_str().unwrap_or_default())
+                .expect("schema");
         }
         for (table, rows) in before["database"].as_object().into_iter().flatten() {
             if table == "sqlite_sequence" {
                 continue;
             }
-            insert_rows(&connection, table, rows.as_array().map(Vec::as_slice).unwrap_or_default(), start);
+            insert_rows(
+                &connection,
+                table,
+                rows.as_array().map(Vec::as_slice).unwrap_or_default(),
+                start,
+            );
         }
         // The recorded counters, also where imports reset them (`resetTableSequences()`)
         let _ = connection.execute_batch("DELETE FROM sqlite_sequence");
@@ -317,7 +363,10 @@ impl Instance {
         let environment = Environment {
             project_path: "/instance".into(),
             public_path: "/instance".into(),
-            mounts: vec![("/instance/".into(), root.path().to_path_buf()), ("/repository/".into(), repository())],
+            mounts: vec![
+                ("/instance/".into(), root.path().to_path_buf()),
+                ("/repository/".into(), repository()),
+            ],
         };
         Instance {
             root,
@@ -333,7 +382,13 @@ impl Instance {
 
     /// A `Fal` on the instance, with the case sensitive file system of the recording.
     pub fn fal(&self) -> Fal<'_> {
-        let mut fal = Fal::new(&self.connection, &self.tca, &self.environment, self.configuration.clone(), self.start);
+        let mut fal = Fal::new(
+            &self.connection,
+            &self.tca,
+            &self.environment,
+            self.configuration.clone(),
+            self.start,
+        );
         fal.case_sensitive_file_system = true;
         fal
     }
@@ -346,13 +401,26 @@ impl Instance {
     pub fn import_csv(&self, path: &str) {
         let key = format!("/repository/{path}");
         let datasets = datasets();
-        let dataset = datasets.get(&key).unwrap_or_else(|| panic!("no recorded data set {key}"));
+        let dataset = datasets
+            .get(&key)
+            .unwrap_or_else(|| panic!("no recorded data set {key}"));
         for insert in dataset["inserts"].as_array().into_iter().flatten() {
             let table = insert["table"].as_str().unwrap_or_default();
-            insert_rows(&self.connection, table, insert["rows"].as_array().map(Vec::as_slice).unwrap_or_default(), self.start);
+            insert_rows(
+                &self.connection,
+                table,
+                insert["rows"]
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+                self.start,
+            );
             // `Testbase::resetTableSequences()` on SQLite
             self.connection
-                .execute_statement("DELETE FROM sqlite_sequence WHERE name = :name", &[(":name".into(), table.into())])
+                .execute_statement(
+                    "DELETE FROM sqlite_sequence WHERE name = :name",
+                    &[(":name".into(), table.into())],
+                )
                 .expect("sequence");
         }
     }
@@ -371,9 +439,14 @@ impl Instance {
     pub fn set_up_backend_user_any(&self, fal: &mut Fal<'_>, uid: i64) {
         let rows = self
             .connection
-            .fetch_all("SELECT * FROM be_users WHERE uid = :uid", &[(":uid".into(), uid.into())])
+            .fetch_all(
+                "SELECT * FROM be_users WHERE uid = :uid",
+                &[(":uid".into(), uid.into())],
+            )
             .expect("be_users");
-        let row = rows.first().unwrap_or_else(|| panic!("no backend user {uid}"));
+        let row = rows
+            .first()
+            .unwrap_or_else(|| panic!("no backend user {uid}"));
         self.write_login(row, uid);
         fal.user = None;
     }
@@ -386,21 +459,31 @@ impl Instance {
                 "uc".into(),
                 "a:4:{s:10:\"moduleData\";a:0:{}s:14:\"emailMeAtLogin\";i:0;s:8:\"titleLen\";i:50;s:20:\"edit_docModuleUpload\";s:1:\"1\";}".into(),
             );
-            data.insert("user_settings".into(), "{\"emailMeAtLogin\":0,\"titleLen\":50,\"edit_docModuleUpload\":\"1\"}".into());
+            data.insert(
+                "user_settings".into(),
+                "{\"emailMeAtLogin\":0,\"titleLen\":50,\"edit_docModuleUpload\":\"1\"}".into(),
+            );
         }
         data.insert("lastlogin".into(), self.start.into());
         let mut identifiers = typo3_database::Row::new();
         identifiers.insert("uid".into(), uid.into());
-        self.connection.update("be_users", &data, &identifiers).expect("be_users");
+        self.connection
+            .update("be_users", &data, &identifiers)
+            .expect("be_users");
     }
 
     /// `setUpBackendUser($uid)` as far as FAL sees the user.
     pub fn set_up_backend_user(&self, fal: &mut Fal<'_>, uid: i64) {
         let rows = self
             .connection
-            .fetch_all("SELECT * FROM be_users WHERE uid = :uid", &[(":uid".into(), uid.into())])
+            .fetch_all(
+                "SELECT * FROM be_users WHERE uid = :uid",
+                &[(":uid".into(), uid.into())],
+            )
             .expect("be_users");
-        let row = rows.first().unwrap_or_else(|| panic!("no backend user {uid}"));
+        let row = rows
+            .first()
+            .unwrap_or_else(|| panic!("no backend user {uid}"));
         let admin = row.get("admin").is_some_and(|value| value.as_int() == 1);
         assert!(admin, "only administrators are set up by the oracle tests");
         // What the session login of the testing framework writes (`backendSetUC()`, `lastlogin`)
@@ -411,12 +494,17 @@ impl Instance {
                 "uc".into(),
                 "a:4:{s:10:\"moduleData\";a:0:{}s:14:\"emailMeAtLogin\";i:0;s:8:\"titleLen\";i:50;s:20:\"edit_docModuleUpload\";s:1:\"1\";}".into(),
             );
-            data.insert("user_settings".into(), "{\"emailMeAtLogin\":0,\"titleLen\":50,\"edit_docModuleUpload\":\"1\"}".into());
+            data.insert(
+                "user_settings".into(),
+                "{\"emailMeAtLogin\":0,\"titleLen\":50,\"edit_docModuleUpload\":\"1\"}".into(),
+            );
         }
         data.insert("lastlogin".into(), self.start.into());
         let mut identifiers = typo3_database::Row::new();
         identifiers.insert("uid".into(), uid.into());
-        self.connection.update("be_users", &data, &identifiers).expect("be_users");
+        self.connection
+            .update("be_users", &data, &identifiers)
+            .expect("be_users");
         fal.user = Some(User {
             uid,
             admin,
@@ -439,7 +527,8 @@ impl Instance {
     }
 
     pub fn file_put_contents(&self, path: &str, contents: &str) {
-        std::fs::write(self.real(path), contents).unwrap_or_else(|e| panic!("file_put_contents {path}: {e}"));
+        std::fs::write(self.real(path), contents)
+            .unwrap_or_else(|e| panic!("file_put_contents {path}: {e}"));
     }
 
     /// `copy()`: a new file with the content (not the times) of the source.
@@ -491,7 +580,15 @@ impl Instance {
             }
             let rows: Vec<Json> = rows
                 .iter()
-                .map(|row| Json::Object(row.iter().map(|(column, value)| (column.clone(), self.normalize_value(value, end))).collect()))
+                .map(|row| {
+                    Json::Object(
+                        row.iter()
+                            .map(|(column, value)| {
+                                (column.clone(), self.normalize_value(value, end))
+                            })
+                            .collect(),
+                    )
+                })
                 .collect();
             snapshot.insert(table, Json::Array(rows));
         }
@@ -501,7 +598,13 @@ impl Instance {
             .unwrap_or_default()
             .iter()
             .filter(|row| !row["name"].as_string().starts_with("cache_"))
-            .map(|row| Json::Object(row.iter().map(|(column, value)| (column.clone(), self.normalize_value(value, end))).collect()))
+            .map(|row| {
+                Json::Object(
+                    row.iter()
+                        .map(|(column, value)| (column.clone(), self.normalize_value(value, end)))
+                        .collect(),
+                )
+            })
             .collect();
         if !sequence.is_empty() {
             snapshot.insert("sqlite_sequence".into(), Json::Array(sequence));
@@ -517,7 +620,10 @@ impl Instance {
             DbValue::Int(i) => Json::from(*i),
             DbValue::Float(f) => Json::from(*f),
             DbValue::Text(s) => {
-                if s.len() == 10 && s.bytes().all(|b| b.is_ascii_digit()) && s.parse::<i64>().is_ok_and(window) {
+                if s.len() == 10
+                    && s.bytes().all(|b| b.is_ascii_digit())
+                    && s.parse::<i64>().is_ok_and(window)
+                {
                     Json::String("@time".into())
                 } else {
                     Json::String(normalize_string(s))
@@ -529,9 +635,17 @@ impl Instance {
 
     fn snapshot_files(&self) -> Map<String, Json> {
         let mut files = std::collections::BTreeMap::new();
-        fn walk(directory: &Path, prefix: &str, files: &mut std::collections::BTreeMap<String, Json>) {
-            let Ok(entries) = std::fs::read_dir(directory) else { return };
-            let mut names: Vec<String> = entries.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
+        fn walk(
+            directory: &Path,
+            prefix: &str,
+            files: &mut std::collections::BTreeMap<String, Json>,
+        ) {
+            let Ok(entries) = std::fs::read_dir(directory) else {
+                return;
+            };
+            let mut names: Vec<String> = entries
+                .filter_map(|e| e.ok()?.file_name().into_string().ok())
+                .collect();
             names.sort();
             for name in names {
                 let relative = format!("{prefix}{name}");
@@ -553,11 +667,20 @@ impl Instance {
                         "size": content.len(),
                     });
                     match std::str::from_utf8(&content) {
-                        Ok(text) if content.len() <= 262144 => entry["text"] = Json::String(normalize_string(text)),
+                        Ok(text) if content.len() <= 262144 => {
+                            entry["text"] = Json::String(normalize_string(text))
+                        }
                         _ => {
-                            entry["sha1"] = Json::String(sha1::Sha1::digest(&content).iter().map(|b| format!("{b:02x}")).collect());
+                            entry["sha1"] = Json::String(
+                                sha1::Sha1::digest(&content)
+                                    .iter()
+                                    .map(|b| format!("{b:02x}"))
+                                    .collect(),
+                            );
                             if content.len() <= 262144 {
-                                entry["content"] = Json::String(base64::engine::general_purpose::STANDARD.encode(&content));
+                                entry["content"] = Json::String(
+                                    base64::engine::general_purpose::STANDARD.encode(&content),
+                                );
                             }
                         }
                     }
@@ -624,7 +747,12 @@ fn describe_difference(expected: &Map<String, Json>, actual: &Map<String, Json>)
     for key in expected.keys().chain(actual.keys()) {
         let (a, b) = (expected.get(key), actual.get(key));
         if a != b && !text.contains(&format!("[{key}]")) {
-            let _ = writeln!(text, "[{key}]\n  expected: {}\n  actual:   {}", a.map(Json::to_string).unwrap_or_default(), b.map(Json::to_string).unwrap_or_default());
+            let _ = writeln!(
+                text,
+                "[{key}]\n  expected: {}\n  actual:   {}",
+                a.map(Json::to_string).unwrap_or_default(),
+                b.map(Json::to_string).unwrap_or_default()
+            );
         }
     }
     text.chars().take(4000).collect()
@@ -642,20 +770,36 @@ pub fn replay(test: &Json, function: TestFn) -> Result<(), String> {
         let instance = Instance::unit();
         return compare_outcome(test, outcome, function(&instance, &arguments));
     };
-    let instance = Instance::new(environment, test["before"].as_str().unwrap_or_default(), &test["configuration"]);
+    let instance = Instance::new(
+        environment,
+        test["before"].as_str().unwrap_or_default(),
+        &test["configuration"],
+    );
     let result = function(&instance, &arguments);
     compare_outcome(test, outcome, result)?;
     let end = now();
     let before = shared(test["before"].as_str().unwrap_or_default());
     let database = diff(&before["database"], &instance.snapshot_database(end));
-    let expected_database = test["after"]["database"].as_object().cloned().unwrap_or_default();
+    let expected_database = test["after"]["database"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
     if database != expected_database {
-        return Err(format!("database differs:\n{}", describe_difference(&expected_database, &database)));
+        return Err(format!(
+            "database differs:\n{}",
+            describe_difference(&expected_database, &database)
+        ));
     }
     let files = diff(&before["files"], &instance.snapshot_files());
-    let expected_files = test["after"]["files"].as_object().cloned().unwrap_or_default();
+    let expected_files = test["after"]["files"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
     if files != expected_files {
-        return Err(format!("files differ:\n{}", describe_difference(&expected_files, &files)));
+        return Err(format!(
+            "files differ:\n{}",
+            describe_difference(&expected_files, &files)
+        ));
     }
     Ok(())
 }
@@ -666,7 +810,10 @@ impl Instance {
         let environment = Environment {
             project_path: "/instance".into(),
             public_path: "/instance".into(),
-            mounts: vec![("/instance/".into(), root.path().to_path_buf()), ("/repository/".into(), repository())],
+            mounts: vec![
+                ("/instance/".into(), root.path().to_path_buf()),
+                ("/repository/".into(), repository()),
+            ],
         };
         Instance {
             root,
@@ -687,12 +834,25 @@ fn compare_outcome(test: &Json, outcome: &str, result: Outcome) -> Result<(), St
         ("exception", Err(Failure::Error(error))) => {
             let expected = &test["exception"];
             let (class, code, message) = match &error {
-                Error::Exception { class, code, message } => (class.clone(), *code, normalize_string(message)),
-                Error::Result { code, message, .. } => (typo3_resource::class::RESULT.to_string(), *code, message.clone()),
+                Error::Exception {
+                    class,
+                    code,
+                    message,
+                } => (class.clone(), *code, normalize_string(message)),
+                Error::Result { code, message, .. } => (
+                    typo3_resource::class::RESULT.to_string(),
+                    *code,
+                    message.clone(),
+                ),
                 other => return Err(format!("expected exception {expected}, got {other}")),
             };
-            if expected["class"].as_str() != Some(class.as_str()) || expected["code"].as_i64() != Some(code) || expected["message"].as_str() != Some(message.as_str()) {
-                return Err(format!("expected exception {expected}, got {class} ({code}): {message}"));
+            if expected["class"].as_str() != Some(class.as_str())
+                || expected["code"].as_i64() != Some(code)
+                || expected["message"].as_str() != Some(message.as_str())
+            {
+                return Err(format!(
+                    "expected exception {expected}, got {class} ({code}): {message}"
+                ));
             }
             Ok(())
         }
@@ -702,7 +862,9 @@ fn compare_outcome(test: &Json, outcome: &str, result: Outcome) -> Result<(), St
         }
         (outcome, Ok(())) => Err(format!("expected {outcome}, the port passed")),
         (outcome, Err(Failure::Error(error))) => Err(format!("expected {outcome}: {}", error)),
-        (outcome, Err(Failure::Assertion(message))) => Err(format!("expected {outcome}, assertion failed: {message}")),
+        (outcome, Err(Failure::Assertion(message))) => {
+            Err(format!("expected {outcome}, assertion failed: {message}"))
+        }
     }
 }
 
@@ -740,7 +902,10 @@ pub fn run_group(group: &str) -> Vec<(String, Result<(), String>)> {
         let name = test["name"].as_str().unwrap_or_default();
         let method = name.split(" with ").next().unwrap_or(name);
         let id = format!("{group}::{name}");
-        let result = match translations.iter().find(|(translated, _)| *translated == method) {
+        let result = match translations
+            .iter()
+            .find(|(translated, _)| *translated == method)
+        {
             Some((_, function)) => {
                 let function = *function;
                 let test = test.clone();
@@ -748,7 +913,11 @@ pub fn run_group(group: &str) -> Vec<(String, Result<(), String>)> {
                     Ok(result) => result,
                     Err(panic) => Err(format!(
                         "panic: {}",
-                        panic.downcast_ref::<String>().cloned().or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default()
+                        panic
+                            .downcast_ref::<String>()
+                            .cloned()
+                            .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                            .unwrap_or_default()
                     )),
                 }
             }
@@ -759,6 +928,62 @@ pub fn run_group(group: &str) -> Vec<(String, Result<(), String>)> {
     results
 }
 
+/// A database and TCA with the schema of the first recorded test of a group, for tests of the
+/// seams of the port that upstream has no counterpart of.
+pub fn schema_of(group: &str) -> (Connection, Tca) {
+    let recording = read_json(&fixtures().join(format!("{group}.json")));
+    let environment = shared(
+        recording["tests"][0]["environment"]
+            .as_str()
+            .unwrap_or_default(),
+    );
+    let connection = Connection::open_in_memory().expect("database");
+    for sql in environment["schema"].as_array().into_iter().flatten() {
+        connection
+            .execute_batch(sql.as_str().unwrap_or_default())
+            .expect("schema");
+    }
+    (
+        connection,
+        Tca::new(environment["tca"].as_object().cloned().unwrap_or_default()),
+    )
+}
+
+/// Replays the first test of a group that changes the database, with one recorded value of the
+/// result changed; `Some` is the difference the replay found.
+pub fn replay_with_tampered_result(group: &str) -> Option<String> {
+    fn tamper(value: &mut Json) -> bool {
+        match value {
+            Json::String(text) => {
+                text.push_str(" (tampered)");
+                true
+            }
+            Json::Array(items) => items.iter_mut().any(tamper),
+            Json::Object(map) => map.values_mut().any(tamper),
+            _ => false,
+        }
+    }
+    let recording = read_json(&fixtures().join(format!("{group}.json")));
+    let translations = tests::translations(group);
+    let mut test = recording["tests"]
+        .as_array()?
+        .iter()
+        .find(|test| {
+            test["after"]["database"]
+                .as_object()
+                .is_some_and(|database| !database.is_empty())
+        })?
+        .clone();
+    if !tamper(&mut test["after"]["database"]) {
+        return None;
+    }
+    let name = test["name"].as_str().unwrap_or_default().to_string();
+    let (_, function) = translations
+        .iter()
+        .find(|(translated, _)| *translated == name.split(" with ").next().unwrap_or(&name))?;
+    replay(&test, *function).err()
+}
+
 /// Replays a group and fails if a test outside `tests/known_failures.txt` fails or a listed one
 /// passes.
 pub fn check_group(group: &str) {
@@ -766,12 +991,19 @@ pub fn check_group(group: &str) {
     let mut problems = Vec::new();
     for (id, result) in run_group(group) {
         match (result, known.contains_key(&id)) {
-            (Ok(()), true) => problems.push(format!("{id}: passes, remove it from known_failures.txt")),
+            (Ok(()), true) => {
+                problems.push(format!("{id}: passes, remove it from known_failures.txt"))
+            }
             (Err(error), false) => problems.push(format!("{id}: {error}")),
             _ => {}
         }
     }
-    assert!(problems.is_empty(), "{} problems:\n{}", problems.len(), problems.join("\n\n"));
+    assert!(
+        problems.is_empty(),
+        "{} problems:\n{}",
+        problems.len(),
+        problems.join("\n\n")
+    );
 }
 
 /// Prints the pass rate per group; rewrites `tests/known_failures.txt` with `FAL_ORACLE_BLESS=1`.
@@ -796,7 +1028,13 @@ pub fn summary() {
                 println!("=== {id}\n{error}\n");
             }
             if let Err(error) = result {
-                let first = error.lines().next().unwrap_or_default().chars().take(160).collect::<String>();
+                let first = error
+                    .lines()
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(160)
+                    .collect::<String>();
                 failures.push(format!("{id} # {first}"));
             }
         }

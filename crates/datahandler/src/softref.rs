@@ -1274,6 +1274,17 @@ struct File {
     name: String,
 }
 
+impl From<crate::context::StoredFile> for File {
+    fn from(file: crate::context::StoredFile) -> Self {
+        File {
+            uid: file.uid,
+            storage: file.storage,
+            identifier: file.identifier,
+            name: file.name,
+        }
+    }
+}
+
 /// `ResourceFactory::retrieveFileOrFolderObject()` for what the database answers: files by
 /// uid. Combined identifiers and `EXT:` paths need the storages; paths of the web root are
 /// taken for ones that do not exist (`null`).
@@ -1289,6 +1300,11 @@ fn retrieve_file_or_folder(ctx: &Ctx<'_>, input: &str) -> Result<Option<File>, E
     {
         let prefix = &input[..position];
         if php::is_integer_string(prefix) || prefix == "EXT" {
+            if let Some(storages) = ctx.env.files.storages() {
+                return storages
+                    .retrieve_file_or_folder(input)
+                    .map(|file| file.map(File::from));
+            }
             return Err(Error::unsupported(format!(
                 "resolving the file or folder \"{input}\" in a file storage (soft references)"
             )));
@@ -1308,6 +1324,11 @@ fn resolve_file(ctx: &Ctx<'_>, data: &Array) -> Result<Option<File>, Error> {
     if let Some(Value::String(identifier)) = set(data, "identifier")
         && !identifier.is_empty()
     {
+        if let Some(storages) = ctx.env.files.storages() {
+            return storages
+                .file_by_combined_identifier(&lossy(identifier))
+                .map(|file| file.map(File::from));
+        }
         return Err(Error::unsupported(format!(
             "resolving the file \"{}\" in a file storage (soft references)",
             lossy(identifier)
