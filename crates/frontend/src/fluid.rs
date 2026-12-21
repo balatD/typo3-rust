@@ -14,7 +14,7 @@ use typo3_fluid_typo3::{
     Configuration, ContentObjectRenderer as ContentObjectService, LinkFactory, LinkResult,
     RenderingContextFactory, Services as ViewServices,
 };
-use typo3_php::{Array as PhpArray, Key, Value as PhpValue};
+use typo3_php::{Array as PhpArray, Value as PhpValue};
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::bridge::{php_array, php_value};
@@ -465,9 +465,4 @@ pub(crate) fn typoscript_to_plain_array(typoscript: &TypoScriptArray) -> PhpArra
     typo3_page_renderer::page_title::convert_typoscript_array_to_plain_array(
         &crate::bridge::typoscript_to_php(typoscript),
     )
-}
-
-/// `$array[$key]` of a PHP array.
-pub(crate) fn get<'a>(array: &'a PhpArray, key: &str) -> Option<&'a PhpValue> {
-    array.get(&Key::from(key))
 }

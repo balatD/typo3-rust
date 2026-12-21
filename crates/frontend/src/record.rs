@@ -138,12 +138,12 @@ impl RawRecord {
     fn get(&self, id: &str) -> Result<Value, PhpError> {
         match self.properties.get(&Key::from(id)) {
             Some(value) => Ok(value.clone()),
-            None => Err(property_not_found(id, 1725892140)),
+            None => Err(property_not_found(id)),
         }
     }
 }
 
-fn property_not_found(id: &str, code: i64) -> PhpError {
+fn property_not_found(id: &str) -> PhpError {
     PhpError::new(
         "TYPO3\\CMS\\Core\\Domain\\Exception\\RecordPropertyNotFoundException",
         format!("Record property \"{id}\" is not available."),
@@ -222,14 +222,6 @@ impl RecordObject {
         &self.raw
     }
 
-    pub(crate) fn main_type(&self) -> &str {
-        &self.raw.main_type
-    }
-
-    pub(crate) fn full_type(&self) -> &str {
-        &self.raw.full_type
-    }
-
     /// `has()`.
     pub(crate) fn has(&self, id: &str) -> bool {
         self.properties.borrow().contains_key(id)
@@ -264,7 +256,7 @@ impl RecordObject {
         if self.raw.record_type.is_none() && self.raw.has(id) {
             return self.raw.get(id);
         }
-        Err(property_not_found(id, 1725892138))
+        Err(property_not_found(id))
     }
 
     /// `toArray()` without system properties.

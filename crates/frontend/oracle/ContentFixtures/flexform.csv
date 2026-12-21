@@ -1,0 +1,3 @@
+"tt_content"
+,"uid","pid","sorting","CType","header","colPos","pi_flexform"
+,200,1,4096,"html","Flex form record",50,"<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""settings.title""><value index=""vDEF"">Flex title</value></field><field index=""settings.count""><value index=""vDEF"">3</value></field></language></sheet><sheet index=""extra""><language index=""lDEF""><field index=""note""><value index=""vDEF"">Note &amp; more</value></field></language></sheet></data></T3FlexForms>"

@@ -54,7 +54,7 @@ pub(crate) fn reference_uids(
 
 /// `FileCollector::getFileReferences()`: the references of the record, those of its
 /// translation for translated records.
-fn file_references(
+pub(crate) fn file_references(
     services: &Services,
     table: &str,
     field: &str,

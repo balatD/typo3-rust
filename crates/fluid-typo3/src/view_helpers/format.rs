@@ -741,16 +741,17 @@ fn multibyte_string_pad(string: &str, length: i64, pad: &str, pad_type: &str) ->
     })
 }
 
+/// Full and abbreviated month names, full and abbreviated day names.
+type IntlNames = (
+    [&'static str; 12],
+    [&'static str; 12],
+    [&'static str; 7],
+    [&'static str; 7],
+);
+
 /// The month and day names ICU formats with `MMMM`, `MMM`, `EEEE` and `EEE`, for the locales
 /// the port knows.
-fn intl_names(
-    locale: &str,
-) -> Option<(
-    [&'static str; 12],
-    [&'static str; 12],
-    [&'static str; 7],
-    [&'static str; 7],
-)> {
+fn intl_names(locale: &str) -> Option<IntlNames> {
     let language = locale.split(['-', '_']).next().unwrap_or("");
     match language {
         "en" | "" => Some((

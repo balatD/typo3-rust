@@ -391,7 +391,7 @@ impl<'r> ContentObjectRenderer<'r> {
                 };
                 Value::String(self.cobj_get_single_internal(&name, properties)?)
             }
-            "numRows" => return Err(Error::unsupported("stdWrap.numRows needs the database")),
+            "numRows" => Value::Int(self.num_rows(props)?),
             "preUserFunc" | "postUserFunc" => {
                 let name = typed_string(value, "callUserFunction")?;
                 self.call_user_function(&name, props, content)?

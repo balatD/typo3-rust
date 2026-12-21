@@ -127,6 +127,53 @@ page {
     }
 }
 
+page.20 = COA
+page.20 {
+    wrap = <div class="data">|</div>
+    10 = TEXT
+    10.data = DB:pages:2:title
+    10.wrap = <p class="db">|</p>
+    20 = TEXT
+    20.data = DB:pages:999:title // DB:tt_content:200:header
+    20.wrap = <p class="db-fallback">|</p>
+    30 = TEXT
+    30.data = DB:pages:5:missing
+    30.wrap = <p class="db-missing">[|]</p>
+    40 = TEXT
+    40.numRows {
+        table = tt_content
+        select.pidInList = 2
+    }
+    40.wrap = <p class="rows">|</p>
+    50 = TEXT
+    50.numRows {
+        table = tt_content
+        select {
+            pidInList = 2
+            where = {#CType} = 'header'
+        }
+    }
+    50.wrap = <p class="header-rows">|</p>
+    60 = RECORDS
+    60 {
+        source = 200
+        tables = tt_content
+        dontCheckPid = 1
+        conf.tt_content = FLUIDTEMPLATE
+        conf.tt_content {
+            template = TEXT
+            template.value = <p class="flex">{flex.settings.title}|{flex.settings.count}|{flex.note}|{flex.site.identifier}|{f:count(subject: flex)}</p>
+            dataProcessing.10 = flex-form
+            dataProcessing.10 {
+                as = flex
+                dataProcessing.10 = site
+            }
+            dataProcessing.20 = flex-form
+            dataProcessing.20.fieldName = bodytext
+        }
+    }
+}
+
 lib.footer = TEXT
 lib.footer {
     data = date:Y

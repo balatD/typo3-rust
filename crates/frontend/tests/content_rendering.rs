@@ -59,7 +59,7 @@ fn renders_recorded_content() {
     }
     assert!(
         failures.is_empty(),
-        "{} of {count} scenarios differ:\n{}",
+        "{} differences in {count} scenarios:\n{}",
         failures.len(),
         failures.join("\n")
     );

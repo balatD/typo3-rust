@@ -1126,7 +1126,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             }
         }
         $unsupported = [
-            'strtotime = 1', 'formattedDate = LONG', "numRows {\n table = tt_content\n}",
+            'strtotime = 1', 'formattedDate = LONG',
         ];
         foreach ($unsupported as $function) {
             yield self::stdWrap('unsupported ' . $function, 'content', self::ts($function), ['unsupported' => true]);
@@ -1304,6 +1304,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'setContentToCurrent nested' => ['x', "setContentToCurrent.wrap = 1\nwrap = |{current}\ninsertData = 1"],
             'event conversion of int' => ['', "data = level\npreUserFunc = " . self::USER . "describe"],
             'numRows stdWrap disabled' => ['x', 'numRows = 1'],
+            'numRows without records' => ['x', "numRows {\n table = tt_content\n select.pidInList = 1\n}"],
             'unknown property' => ['x', 'notAStdWrapFunction = 1'],
             'stdWrap of stdWrap' => ['x', "stdWrap.stdWrap.wrap = (|)\nstdWrap.wrap = [|]"],
             'stdWrap disabled for cObject' => ['x', "cObject = TEXT\ncObject.value = v\ncObject.wrap = never_nested|"],
@@ -1440,7 +1441,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'fullrootline:0,title', 'fullrootline:-1,title', 'fullrootline:-1,media,slide', 'fullrootline:-2,uid', 'fullrootline:-4,title', 'fullrootline:2,abstract,slide',
             'date', 'date:Y-m-d H:i:s', 'date:0', 'date:U', 'page:title', 'page:uid', 'page:missing', 'page:nav_title', 'pagelayout',
             'tsfe:id', 'TSFE:contentPid', 'tsfe:page|title', 'tsfe:page|missing', 'tsfe:rootLine|1|title', 'tsfe:config|rootLine|0|uid', 'tsfe:unknown', 'tsfe:',
-            'cobj:parentRecordNumber', 'cobj:other', 'db:', 'db:pages', 'debug:other',
+            'cobj:parentRecordNumber', 'cobj:other', 'db:', 'db:pages', 'db:pages:1:title', 'debug:other',
             'context:workspace:id', 'context:workspace:isLive', 'context:frontend.user:groupIds', 'context:frontend.user:isLoggedIn', 'context:frontend.user:foozball',
             'context:date:timestamp', 'context:date:iso', 'context:date:full', 'context:language:id', 'context:language:fallbackChain', 'context:visibility:includeHiddenContent',
             'context:missing:property', 'context:workspace',
@@ -1546,7 +1547,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'long' => str_repeat('äbc&<x> ', 300), 'empty' => '', 'nested' => ['a' => ['b' => ['c' => ['d' => ['e' => ['f' => ['g' => ['h' => 'deep']]]]]]], 'list' => [1, 2.5, -0.0, 1e20]],
             'bools' => [true, false, null], 'emptyArray' => [], 'one' => ['x'],
         ]];
-        foreach (['file:current:uid', 'path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'asset:foo.css', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'db:pages:1:title', 'tsfe:fe_user|uid'] as $key) {
+        foreach (['file:current:uid', 'path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'asset:foo.css', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'tsfe:fe_user|uid'] as $key) {
             yield ['name' => 'getData unsupported ' . $key, 'call' => 'getData', 'key' => $key, 'unsupported' => true];
         }
     }

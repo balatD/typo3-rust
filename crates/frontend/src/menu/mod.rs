@@ -244,12 +244,13 @@ impl Menu {
         match local_root_line.get(current_level as usize) {
             Some(page) => {
                 let mut next = self.mp_array.clone();
-                if next.is_empty() && !field(page, "_MOUNT_OL").truthy() && current_level > 0 {
-                    if let Some(parent) = local_root_line.get(current_level as usize - 1)
-                        && parent.contains_key("_MP_PARAM")
-                    {
-                        next.push(field(parent, "_MP_PARAM").to_php_string());
-                    }
+                if next.is_empty()
+                    && !field(page, "_MOUNT_OL").truthy()
+                    && current_level > 0
+                    && let Some(parent) = local_root_line.get(current_level as usize - 1)
+                    && parent.contains_key("_MP_PARAM")
+                {
+                    next.push(field(parent, "_MP_PARAM").to_php_string());
                 }
                 if field(page, "_MOUNT_OL").truthy() {
                     next.push(field(page, "_MP_PARAM").to_php_string());
@@ -2049,9 +2050,8 @@ impl Menu {
             ArrayValue::Value(expand_all.to_php_string()),
         );
         let mp_var = self.mp_var(services, key);
-        if !((expand_all.truthy() || self.is_next(uid, &mp_var) || !alternative.is_empty())
-            && !conf_truthy(&self.mconf, "sectionIndex"))
-        {
+        let expands = expand_all.truthy() || self.is_next(uid, &mp_var) || !alternative.is_empty();
+        if !expands || conf_truthy(&self.mconf, "sectionIndex") {
             return Ok(String::new());
         }
         if menu_type != "TMENU" {

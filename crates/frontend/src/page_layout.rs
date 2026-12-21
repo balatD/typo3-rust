@@ -87,7 +87,7 @@ fn parse_configuration(source: &str) -> Result<Array, Error> {
         ));
     }
     let ast = typo3_typoscript::parse(source, &std::collections::HashMap::new())
-        .map_err(|error| Error::exception(error.code as u64, error.message))?;
+        .map_err(|error| Error::exception(error.code, error.message))?;
     Ok(crate::bridge::typoscript_to_php(&ast.to_array()))
 }
 

@@ -444,20 +444,15 @@ impl ContentObjectRenderer<'_> {
             parameters.insert("no_cache", typo3_site::Value::Int(1));
         }
         for name in ["_language", "L"] {
-            if let Some(value) = parameters.remove(name) {
-                if !conf.contains_key("language") {
-                    match value {
-                        typo3_site::Value::Array(_) => {
-                            return Err(Error::unsupported(
-                                "an array as language argument of links",
-                            ));
-                        }
-                        value => {
-                            conf.insert(
-                                "language".into(),
-                                ArrayValue::Value(value.to_php_string()),
-                            );
-                        }
+            if let Some(value) = parameters.remove(name)
+                && !conf.contains_key("language")
+            {
+                match value {
+                    typo3_site::Value::Array(_) => {
+                        return Err(Error::unsupported("an array as language argument of links"));
+                    }
+                    value => {
+                        conf.insert("language".into(), ArrayValue::Value(value.to_php_string()));
                     }
                 }
             }

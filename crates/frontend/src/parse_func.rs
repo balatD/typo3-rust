@@ -121,28 +121,27 @@ impl ContentObjectRenderer<'_> {
                 }
             }
         }
-        for k in 0..parts.len() {
+        for (k, part) in parts.iter_mut().enumerate() {
             if k % 2 == 1 {
-                let mut tag = bytes_to_string(parser.get_first_tag(parts[k].as_bytes()))?;
+                let mut tag = bytes_to_string(parser.get_first_tag(part.as_bytes()))?;
                 let mut tag_name = crate::php::strtolower(&bytes_to_string(
-                    parser.get_first_tag_name(parts[k].as_bytes(), false),
+                    parser.get_first_tag_name(part.as_bytes(), false),
                 )?);
-                let cfg = block_conf(&parts[k])?;
+                let cfg = block_conf(part)?;
                 if cfg.is_empty() {
                     continue;
                 }
                 if conf_truthy(&cfg, "callRecursive") {
-                    let inner =
-                        bytes_to_string(parser.remove_first_and_last_tag(parts[k].as_bytes()))?;
-                    parts[k] = self.parse_func(&inner, Some(&conf), None)?;
+                    let inner = bytes_to_string(parser.remove_first_and_last_tag(part.as_bytes()))?;
+                    *part = self.parse_func(&inner, Some(&conf), None)?;
                     let recursive = conf_array(&cfg, "callRecursive.")
                         .cloned()
                         .unwrap_or_default();
                     if !conf_truthy(&recursive, "dontWrapSelf") {
                         if conf_truthy(&recursive, "alternativeWrap") {
-                            parts[k] = self
+                            *part = self
                                 .wrap(
-                                    Value::from(parts[k].as_str()),
+                                    Value::from(part.as_str()),
                                     &crate::renderer::conf_value(&recursive, "alternativeWrap"),
                                     "|",
                                 )?
@@ -156,19 +155,19 @@ impl ContentObjectRenderer<'_> {
                                     parser.get_first_tag_name(tag.as_bytes(), false),
                                 )?);
                             }
-                            parts[k] = format!("{tag}{}</{tag_name}>", parts[k]);
+                            *part = format!("{tag}{}</{tag_name}>", part);
                         }
                     }
                 } else if conf_truthy(&cfg, "HTMLtableCells") {
-                    parts[k] = self.html_table_cells(&parser, &parts[k], &cfg, &conf)?;
+                    *part = self.html_table_cells(&parser, part, &cfg, &conf)?;
                 }
                 if let Some(std_wrap) = conf_array(&cfg, "stdWrap.") {
-                    parts[k] = self
-                        .std_wrap_internal(parts[k].clone(), Some(std_wrap))?
+                    *part = self
+                        .std_wrap_internal(part.clone(), Some(std_wrap))?
                         .unwrap_or_default();
                 }
             } else {
-                parts[k] = self.parse_func_internal(&parts[k], &conf)?;
+                *part = self.parse_func_internal(part, &conf)?;
             }
         }
         let result = parts.concat();

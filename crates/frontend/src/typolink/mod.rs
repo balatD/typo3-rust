@@ -406,13 +406,10 @@ impl ContentObjectRenderer<'_> {
             .get(&Key::from("type"))
             .map(crate::bridge::php_string);
         let builder = match kind.as_deref() {
-            Some(kind) => match crate::bridge::php_path(
-                &self.services()?.frontend,
-                &["typolinkBuilder", kind],
-            ) {
-                Some(builder) => Some(crate::bridge::php_string(builder)),
-                None => None,
-            },
+            Some(kind) => {
+                crate::bridge::php_path(&self.services()?.frontend, &["typolinkBuilder", kind])
+                    .map(crate::bridge::php_string)
+            }
             None => None,
         };
         if let Some(builder) = builder {
@@ -688,7 +685,7 @@ impl ContentObjectRenderer<'_> {
         name: &str,
     ) -> Result<String, Error> {
         let mut target = String::new();
-        if conf.contains_key(name) && conf_string(conf, name) != "" {
+        if conf.contains_key(name) && !conf_string(conf, name).is_empty() {
             target = conf_string(conf, name);
         } else if !conf_truthy(conf, "directImageLink") {
             let config = &self.request.config;

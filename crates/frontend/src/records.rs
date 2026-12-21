@@ -118,10 +118,7 @@ fn split_outside_parentheses(subject: &str, delimiter: char) -> Vec<String> {
 /// Removes leading keywords like "ORDER BY" (`preg_replace('/^(?:ORDER[[:space:]]*BY[[:space:]]*)+/i', ...)`).
 fn strip_keyword_prefix(input: &str, first: &str, second: &str) -> String {
     let mut rest = trim(input);
-    loop {
-        let Some(head) = rest.get(..first.len()) else {
-            break;
-        };
+    while let Some(head) = rest.get(..first.len()) {
         if !head.eq_ignore_ascii_case(first) {
             break;
         }
@@ -570,6 +567,19 @@ impl ContentObjectRenderer<'_> {
             .page_repository()
             .filter_accessible_page_ids(&page_ids, None)
             .map_err(page_error)
+    }
+
+    /// `numRows()`: the number of records the `select` of the configuration finds.
+    pub fn num_rows(&mut self, conf: &TypoScriptArray) -> Result<i64, Error> {
+        let services = self.services()?;
+        let mut select = conf_array(conf, "select.").cloned().unwrap_or_default();
+        select.insert("selectFields".into(), ArrayValue::Value("count(*)".into()));
+        let table = conf_string(conf, "table");
+        let rows = self.exec_get_query(&services, &table, &select)?;
+        Ok(rows
+            .first()
+            .and_then(|row| row.values().next())
+            .map_or(0, Field::as_int))
     }
 
     /// `getRecords()`: the rows of the query with workspace and language overlay.
@@ -1031,7 +1041,7 @@ impl ContentObjectRenderer<'_> {
                 Some(definition),
             )?;
             let numeric = |value: &str| -> Option<String> {
-                php::numeric_string(value).map(|number| {
+                php::numeric_string(value).map(|_| {
                     let float = php::string_to_float(value);
                     let int = php::string_to_int(value);
                     if (int as f64) == float {
@@ -1125,7 +1135,7 @@ fn sanitize_select_part(services: &Services, select: &str, table: &str) -> Strin
     };
     let mut select = select.to_string();
     if !matches(r"\*", &select) && !aggregate_regex().is_match(&select) {
-        let mut add = |field: &str, select: &mut String| {
+        let add = |field: &str, select: &mut String| {
             if !matches(field, select) {
                 select.push_str(&format!(
                     ", {} AS {}",

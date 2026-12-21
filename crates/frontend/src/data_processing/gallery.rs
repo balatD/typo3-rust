@@ -7,7 +7,10 @@ use super::{applies, wrapped};
 use crate::renderer::ContentObjectRenderer;
 use crate::{Error, Value};
 
-const POSITIONS: [(&str, &[(&str, &[i64])]); 2] = [
+/// The positions of an orientation with their `imageorient` values.
+type Positions = &'static [(&'static str, &'static [i64])];
+
+const POSITIONS: [(&str, Positions); 2] = [
     (
         "horizontal",
         &[
@@ -56,7 +59,7 @@ pub(crate) fn process(
             "the gallery data processor with files (media dimensions need FAL)",
         ));
     }
-    let mut value = |renderer: &mut ContentObjectRenderer<'_>, key: &str, field: Option<&str>| {
+    let value = |renderer: &mut ContentObjectRenderer<'_>, key: &str, field: Option<&str>| {
         let default = field
             .and_then(|field| renderer.data.get(field).cloned())
             .unwrap_or(Value::from(""));

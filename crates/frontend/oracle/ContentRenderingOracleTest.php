@@ -65,6 +65,7 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
     public function record(string $url): void
     {
         $this->importCSVDataSet(__DIR__ . '/ContentFixtures/content.csv');
+        $this->importCSVDataSet(__DIR__ . '/ContentFixtures/flexform.csv');
         $this->writeSiteConfiguration(
             'oracle',
             $this->buildSiteConfiguration(1, 'https://website.local/'),

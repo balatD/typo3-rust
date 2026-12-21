@@ -13,7 +13,7 @@ pub(crate) fn record_to_array(record: &Record) -> Array {
         .collect()
 }
 
-fn field_to_value(field: &Field) -> Value {
+pub(crate) fn field_to_value(field: &Field) -> Value {
     match field {
         Field::Null => Value::Null,
         Field::Bool(b) => Value::Bool(*b),
