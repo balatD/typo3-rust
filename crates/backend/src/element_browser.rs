@@ -15,6 +15,7 @@ use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::fal::{BackendFal, fal_error};
 use crate::file_list::{FileList, Matcher, Resource};
+use crate::record_list::list::DatabaseRecordList;
 use crate::php::{htmlspecialchars, to_int, to_string};
 use crate::shell::Shell;
 use crate::template::{
@@ -117,6 +118,22 @@ impl Parameters {
             .map(|(name, value)| format!("{name}=\"{}\"", htmlspecialchars(value)))
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// `getFieldReferenceParts()`: table and field of "data[table][uid][field]".
+    fn field_reference_parts(&self) -> (String, String) {
+        if self.field_reference.is_empty() {
+            return (String::new(), String::new());
+        }
+        let parts: Vec<&str> = self.field_reference.split('[').collect();
+        if parts.len() >= 4 {
+            (
+                parts[1].trim_end_matches(']').to_string(),
+                parts[3].trim_end_matches(']').to_string(),
+            )
+        } else {
+            (String::new(), String::new())
+        }
     }
 
     /// `getFileExtensions()`: the allowed and disallowed extensions.
@@ -851,11 +868,11 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
         .map(to_string)
         .unwrap_or_default();
     let browser = match mode.as_str() {
-        "file" => Browser::File,
-        "folder" => Browser::Folder,
-        "create_folder" => Browser::CreateFolder,
-        "db" => return Err(Error::unsupported("the record browser of the element browser")),
-        "create_file" => Browser::CreateFile,
+        "file" => Some(Browser::File),
+        "folder" => Some(Browser::Folder),
+        "create_folder" => Some(Browser::CreateFolder),
+        "db" => None,
+        "create_file" => Some(Browser::CreateFile),
         _ => {
             return Err(Error::exception(
                 "UnexpectedValueException",
@@ -865,7 +882,6 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
         }
     };
     let shell = Shell::new(scope, request)?;
-    let fal = crate::fal::fal(&shell)?;
     // initialize(): setUpBasicPageRendererForBackend() and the modules of the browser
     {
         let mut renderer = shell.renderer.borrow_mut();
@@ -886,6 +902,10 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
             "",
         );
     }
+    let Some(browser) = browser else {
+        return database_browser(&shell);
+    };
+    let fal = crate::fal::fal(&shell)?;
     let mut browser = init_variables(&shell, &fal, browser)?;
     {
         let mut renderer = shell.renderer.borrow_mut();
@@ -1156,7 +1176,20 @@ fn render(
     if let Some(drag_uploader) = drag_uploader {
         variables.insert("dragUploader", drag_uploader);
     }
-    view.assign_multiple(&variables).map_err(fluid_error)?;
+    respond(shell, &browser.parameters, &view, template, &variables, content_only)
+}
+
+/// Renders the template of a browser (flushing the flash messages its `f:flashMessages` shows)
+/// and, unless only the content is requested, the page around it.
+fn respond(
+    shell: &Shell<'_, '_>,
+    parameters: &Parameters,
+    view: &typo3_fluid::TemplateView,
+    template: &str,
+    variables: &Array,
+    content_only: bool,
+) -> Result<Response, Error> {
+    view.assign_multiple(variables).map_err(fluid_error)?;
     let queue = crate::data_handler::FLASH_MESSAGES;
     for message in crate::data_handler::session_flash_messages(shell, queue)
         .into_iter()
@@ -1178,10 +1211,7 @@ fn render(
     let scope = shell.scope;
     let request = shell.request;
     let mut renderer = shell.renderer.borrow_mut();
-    renderer.set_body_content(&format!(
-        "<body {}>{content}",
-        browser.parameters.body_attributes()
-    ));
+    renderer.set_body_content(&format!("<body {}>{content}", parameters.body_attributes()));
     renderer.set_backend(crate::page::backend_settings(scope, request, shell.locale.name())?);
     let html = renderer
         .render(&crate::page::resource_request(request))
@@ -1211,4 +1241,267 @@ fn search_box(shell: &Shell<'_, '_>, form_url: &str, search_word: &str) -> Resul
     Ok(value_string(
         &view.render(Some("RecordSearchBox")).map_err(fluid_error)?,
     ))
+}
+
+/// `DatabaseBrowser` (mode `db`): the page tree and the records of the allowed tables of a page.
+fn database_browser(shell: &Shell<'_, '_>) -> Result<Response, Error> {
+    let scope = shell.scope;
+    let request = shell.request;
+    let parameters = Parameters::from_request(request)?;
+    {
+        let mut renderer = shell.renderer.borrow_mut();
+        for module in [
+            "@typo3/backend/browse-database.js",
+            "@typo3/backend/tree/page-browser.js",
+            "@typo3/backend/column-selector-button.js",
+            "@typo3/backend/recordlist.js",
+            "@typo3/backend/record-search.js",
+        ] {
+            renderer
+                .load_java_script_module(module)
+                .map_err(crate::page::page_renderer_error)?;
+        }
+    }
+    // processSessionData(): the page last browsed
+    let mut expand_page = parameter(request, "expandPage");
+    {
+        let ctx = scope.auth();
+        let mut user = scope.user.borrow_mut();
+        let user = user.as_mut().expect("logged-in user");
+        let mut data = user
+            .module_data(&ctx, "browse_links.php", "ses")
+            .unwrap_or(Value::Null);
+        match &expand_page {
+            Some(page) => {
+                let mut array = match data {
+                    Value::Array(array) => array,
+                    Value::Null => Array::new(),
+                    _ => return Err(Error::engine("module data that is no array")),
+                };
+                array.insert("expandPage", page.clone());
+                data = Value::Array(array);
+            }
+            None => {
+                expand_page = Some(Value::Int(match &data {
+                    Value::Array(array) => array.get(&Key::from("expandPage")).map_or(0, to_int),
+                    _ => 0,
+                }));
+            }
+        }
+        user.push_module_data(&ctx, "browse_links.php", data, false)?;
+    }
+    let mut expand_page = expand_page.expect("expandPage");
+    // initializeWebmountsForElementBrowser()
+    let ts_config = shell.ts_config()?;
+    let temporary_mount_point = scope
+        .user
+        .borrow()
+        .as_ref()
+        .expect("logged-in user")
+        .session_data("pageTree_temporaryMountPoint");
+    if temporary_mount_point.is_some_and(|value| to_int(&value) != 0)
+        || crate::php::path(&ts_config, &["options.", "pageTree.", "altElementBrowserMountPoints"])
+            .is_some_and(|value| !to_string(value).trim().is_empty())
+    {
+        return Err(Error::unsupported(
+            "alternative web mounts of the element browser",
+        ));
+    }
+    let allowed_tables = parameters.allowed_types.clone();
+    let utility = shell.utility();
+    let mut with_tree = true;
+    if !allowed_tables.is_empty() && allowed_tables != "*" {
+        let only_root_level = !typo3_backend_utility::php::trim_explode(",", &allowed_tables, true)
+            .iter()
+            .any(|table| utility.schema(table).is_some_and(|schema| schema.root_level() != 1));
+        if only_root_level {
+            with_tree = false;
+            expand_page = Value::Int(0);
+        }
+    }
+    let content_only = request
+        .query
+        .get(&Key::from("contentOnly"))
+        .is_some_and(Value::to_bool);
+    let content = render_table_records(shell, &parameters, &expand_page, &allowed_tables)?;
+    shell.renderer.borrow_mut().set_title(
+        &shell.sl(&format!("{BROWSE_LINKS}recordSelector"))?,
+    );
+    let view = crate::view::create_backend_view_keeping_icons(
+        shell,
+        shell.renderer.clone(),
+        &["typo3/cms-backend".to_string()],
+    )?;
+    let navigation_width = shell
+        .uc()
+        .get(&Key::from("selector"))
+        .and_then(|selector| match selector {
+            Value::Array(selector) => crate::php::path(selector, &["navigation", "width"]).cloned(),
+            _ => None,
+        })
+        .unwrap_or(Value::Int(250));
+    let tree_actions: Array = if allowed_tables == "pages" {
+        [(Key::Int(0), Value::from("select"))].into_iter().collect()
+    } else {
+        Array::new()
+    };
+    let variables: Array = [
+        ("treeEnabled", Value::Bool(with_tree)),
+        ("treeActions", Value::Array(tree_actions)),
+        ("activePage", expand_page),
+        ("initialNavigationWidth", navigation_width),
+        ("content", Value::from(content)),
+        ("contentOnly", Value::Bool(content_only)),
+    ]
+    .into_iter()
+    .collect();
+    respond(
+        shell,
+        &parameters,
+        &view,
+        "ElementBrowser/Page",
+        &variables,
+        content_only,
+    )
+}
+
+/// `DatabaseBrowser::renderTableRecords()` with `ElementBrowserRecordList`.
+fn render_table_records(
+    shell: &Shell<'_, '_>,
+    parameters: &Parameters,
+    expand_page: &Value,
+    tables: &str,
+) -> Result<String, Error> {
+    let scope = shell.scope;
+    let request = shell.request;
+    let utility = shell.utility();
+    let page_id = to_int(expand_page);
+    let in_web_mount = {
+        let user = scope.user.borrow();
+        user.as_ref().expect("logged-in user").is_in_web_mount(
+            &scope.auth(),
+            typo3_authentication::user::PageReference::Id(page_id),
+        )?
+    };
+    if page_id < 0 || in_web_mount.is_none() {
+        return Ok(String::new());
+    }
+    if tables.trim() == "*" {
+        return Err(Error::unsupported("all tables in the record browser"));
+    }
+    let tables = typo3_backend_utility::php::trim_explode(",", tables, true);
+    let mut out = String::new();
+    if let Some(page) = typo3_backend_utility::record::get_record_wsol(&utility, "pages", page_id, "*")? {
+        let title = crate::php::to_string(page.get(&Key::from("title")).unwrap_or(&Value::Null));
+        let cropped = htmlspecialchars(&typo3_backend_utility::record::crop_to_title_length(
+            &utility, &title, 0,
+        ));
+        let icon = scope
+            .backend
+            .icon_factory
+            .get_icon_for_record("pages", &page, IconSize::Small)
+            .map_err(fluid_error)?
+            .render(None)
+            .map_err(fluid_error)?;
+        out.push_str(&format!("<p>{icon}&nbsp;"));
+        if tables.iter().any(|table| table == "pages") {
+            return Err(Error::unsupported(
+                "selecting the browsed page in the record browser",
+            ));
+        }
+        out.push_str(&cropped);
+        out.push_str("</p>");
+    }
+    let page_context = {
+        let base = crate::page_context::create_with_languages(shell, page_id, &[0])?;
+        let languages: Vec<i64> = base
+            .site
+            .available_languages(shell, false, page_id)?
+            .keys()
+            .copied()
+            .collect();
+        Rc::new(crate::page_context::create_with_languages(
+            shell, page_id, &languages,
+        )?)
+    };
+    let mod_ts_config = page_context.module_ts_config("web_list");
+    let module_data = {
+        let ctx = scope.auth();
+        let user = scope.user.borrow();
+        match user.as_ref().expect("logged-in user").module_data(&ctx, "records", "") {
+            Some(Value::Array(data)) => data,
+            _ => Array::new(),
+        }
+    };
+    if parameter(request, "curUrl").is_some_and(|value| match value {
+        Value::Array(current) => current.get(&Key::from("url")).is_some(),
+        _ => false,
+    }) {
+        return Err(Error::unsupported("the current link of the record browser"));
+    }
+    let mut list = DatabaseRecordList::new(shell, page_context.clone());
+    list.module_data = module_data;
+    list.route = "wizard_element_browser".into();
+    let mut override_parameters = Array::new();
+    override_parameters.insert("mode", "db");
+    override_parameters.insert("expandPage", expand_page.clone());
+    for (name, value) in parameters.query_parameters() {
+        override_parameters.insert(name, value);
+    }
+    list.override_url_parameters = override_parameters;
+    list.set_is_editable(false);
+    list.calc_perms = page_context.page_permissions;
+    list.no_control_panels = true;
+    list.click_menu_enabled = false;
+    list.display_record_download = false;
+    list.table_list = tables.join(",");
+    let reference = parameters.field_reference_parts();
+    if !reference.0.is_empty() && !reference.1.is_empty() {
+        list.set_relating_table_and_field(&reference.0, &reference.1);
+    } else {
+        list.element_browser = Some((String::new(), String::new()));
+    }
+    let text = |name: &str| parameter(request, name).map(|value| to_string(&value)).unwrap_or_default();
+    let selected_table = text("table");
+    let search_word = text("searchTerm");
+    let search_levels = parameter(request, "search_levels")
+        .or_else(|| crate::php::path(&mod_ts_config, &["searchLevel", "default"]).cloned())
+        .map_or(0, |value| to_int(&value));
+    let pointer = parameter(request, "pointer").map_or(0, |value| to_int(&value));
+    list.start(
+        page_id,
+        &selected_table,
+        pointer.clamp(0, 100_000),
+        &search_word,
+        search_levels,
+        0,
+    )?;
+    let table_list = list.generate_list()?;
+    let levels = match crate::php::path(&mod_ts_config, &["searchLevel", "items"]) {
+        Some(Value::Array(items)) => items.clone(),
+        Some(other) if !other.is_null() => [(Key::Int(0), other.clone())].into_iter().collect(),
+        _ => Array::new(),
+    };
+    let view = crate::view::create_backend_view(
+        shell,
+        shell.renderer.clone(),
+        &["typo3/cms-backend".to_string()],
+    )?;
+    let variables: Array = [
+        (
+            "formUrl",
+            Value::from(list.list_url(Some(""), None, &["pointer", "searchTerm"])?),
+        ),
+        ("availableSearchLevels", Value::Array(levels)),
+        ("selectedSearchLevel", Value::Int(search_levels)),
+        ("searchString", Value::from(search_word.as_str())),
+    ]
+    .into_iter()
+    .collect();
+    view.assign_multiple(&variables).map_err(fluid_error)?;
+    out.push_str(&value_string(
+        &view.render(Some("RecordSearchBox")).map_err(fluid_error)?,
+    ));
+    out.push_str(&table_list);
+    Ok(out)
 }
