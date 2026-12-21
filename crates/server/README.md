@@ -9,8 +9,8 @@ module) and the public resources of its packages (`/typo3/sysext/*/Resources/Pub
 
 Write the snapshot of the demo instance (core extensions with the backend, a page tree in English
 with German translations, content elements of several types incl. hidden, scheduled and translated
-ones, a backend layout, categories, an administrator and an editor with a group) to
-`var/demo-instance/`:
+ones, a backend layout, categories, an administrator and an editor with a group, the sitepackage
+`crates/server/demo/Extensions/rust_demo`) to `var/demo-instance/`:
 
 ```bash
 Build/Scripts/rustFunctionalOracle.sh crates/server/demo/DemoInstanceTest.php
@@ -22,7 +22,11 @@ Then start the server:
 cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127.0.0.1:8080
 ```
 
-- Frontend: <http://127.0.0.1:8080/> and <http://127.0.0.1:8080/de/>
+- Frontend: <http://127.0.0.1:8080/> and <http://127.0.0.1:8080/de/>. The site uses the set
+  `rust-demo/site` of the sitepackage: `typo3/fluid-styled-content` and a PAGEVIEW template with
+  the main menu (two levels), the language menu, a breadcrumb and the content columns of the
+  backend layout ("Our products" shows main, sidebar and footer). Content elements render like
+  upstream except images and file links, which need FAL and answer with status 501.
 - Backend: <http://127.0.0.1:8080/typo3/>, users `admin` (administrator) and `editor` (group
   "Editors": Layout, Records, Preview, Media and the user modules, mount point "Home", English and
   German, some content types), both with the password `password`. The backend shell works: topbar
