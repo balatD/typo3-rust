@@ -1,18 +1,19 @@
 //! The bridge from a backend request to `typo3-datahandler`: the DataHandler's environment
 //! with the services of the request (page TSconfig, labels of the user's language, `EXT:` files,
 //! the content element restrictions of backend layouts, the rich text transformation of
-//! `typo3-html`), `printLogErrorMessages()` into the flash
+//! `typo3-html`, FAL of `typo3-resource`), `printLogErrorMessages()` into the flash
 //! message queue of the session, the session part of `FlashMessageQueue` and
 //! `BackendUtility::setUpdateSignal()`.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use typo3_datahandler::records::Db;
 
 use typo3_datahandler::{
-    ContentElementRestrictions, DataHandler, Environment, FileResolver, LabelProvider,
-    NoItemsProcessors, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
-    SiteLanguage,
+    ContentElementRestrictions, DataHandler, Environment, FileResolver, FileStorages,
+    LabelProvider, NoItemsProcessors, PageTsConfigProvider, RichtextContext, RichtextProcessor,
+    Site, SiteLanguage, StoredFile,
 };
+use typo3_resource::datahandler::DataHandlerStorages;
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_html::rte_html_parser::{RteEnvironment, RteHtmlParser};
 use typo3_php::{Array, Key, Value};
@@ -31,6 +32,69 @@ pub(crate) const FLASH_MESSAGES: &str = "core.template.flashMessages";
 struct Services<'s, 'a> {
     shell: &'s Shell<'s, 'a>,
     layouts: BackendLayoutCache,
+    storages: Storages<'s, 'a>,
+}
+
+/// FAL of the request for the core hooks, created on first use.
+struct Storages<'s, 'a> {
+    shell: &'s Shell<'s, 'a>,
+    fal: OnceCell<crate::fal::BackendFal<'s>>,
+}
+
+impl<'s> Storages<'s, '_> {
+    fn with<T>(
+        &self,
+        action: impl FnOnce(&DataHandlerStorages<'_, 's>) -> Result<T, typo3_datahandler::Error>,
+    ) -> Result<T, typo3_datahandler::Error> {
+        if self.fal.get().is_none() {
+            let fal = crate::fal::fal(self.shell).map_err(to_data_handler_error)?;
+            let _ = self.fal.set(fal);
+        }
+        let fal = self.fal.get().expect("set");
+        let user = fal.user.as_ref().ok_or_else(|| {
+            typo3_datahandler::Error::Unsupported("FAL without backend user".into())
+        })?;
+        action(&DataHandlerStorages {
+            fal: &fal.fal,
+            user,
+        })
+    }
+}
+
+impl FileStorages for Storages<'_, '_> {
+    fn retrieve_file_or_folder(
+        &self,
+        input: &str,
+    ) -> Result<Option<StoredFile>, typo3_datahandler::Error> {
+        self.with(|storages| storages.retrieve_file_or_folder(input))
+    }
+
+    fn file_by_combined_identifier(
+        &self,
+        identifier: &str,
+    ) -> Result<Option<StoredFile>, typo3_datahandler::Error> {
+        self.with(|storages| storages.file_by_combined_identifier(identifier))
+    }
+
+    fn uses_disallowed_file_mount(
+        &self,
+        file_uid: i64,
+        action: &str,
+    ) -> Result<bool, typo3_datahandler::Error> {
+        self.with(|storages| storages.uses_disallowed_file_mount(file_uid, action))
+    }
+
+    fn check_file_action_permission(
+        &self,
+        file_uid: i64,
+        action: &str,
+    ) -> Result<bool, typo3_datahandler::Error> {
+        self.with(|storages| storages.check_file_action_permission(file_uid, action))
+    }
+
+    fn update_index_entry(&self, file_uid: i64) -> Result<(), typo3_datahandler::Error> {
+        self.with(|storages| storages.update_index_entry(file_uid))
+    }
 }
 
 impl PageTsConfigProvider for Services<'_, '_> {
@@ -65,6 +129,10 @@ impl FileResolver for Services<'_, '_> {
         }
         Some(instance.environment.real_path(&file))
     }
+
+    fn storages(&self) -> Option<&dyn FileStorages> {
+        Some(&self.storages)
+    }
 }
 
 impl ContentElementRestrictions for Services<'_, '_> {
@@ -88,9 +156,9 @@ struct Richtext<'s, 'a> {
 }
 
 /// The environment of the `RteHtmlParser` of a backend request: the sanitizer presets of
-/// `SYS/htmlSanitizer`, the link handlers of `SYS/linkHandler`; files and folders of links need
-/// FAL, which is not ported.
-pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> RteEnvironment {
+/// `SYS/htmlSanitizer`, the link handlers of `SYS/linkHandler` with the files and folders of FAL
+/// as the user of the request sees them.
+pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> Result<RteEnvironment, Error> {
     let scope = shell.scope;
     let system = |name: &str| scope.sys(&[name]).cloned();
     let pairs = |value: Option<Value>| -> Option<Vec<(String, String)>> {
@@ -128,9 +196,23 @@ pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> RteEnvironment {
     if let Some(presets) = pairs(system("htmlSanitizer")) {
         sanitizers.presets = presets;
     }
-    let mut link_service = typo3_html::link_service::LinkService::new(std::rc::Rc::new(
-        typo3_html::link_service::NoResources,
-    ));
+    let instance = scope.instance;
+    let mut resources = typo3_resource::link_service::LinkResources::new(
+        instance.connection.clone(),
+        &instance.tca,
+        instance.environment.clone(),
+        crate::fal::configuration(shell),
+        scope.globals.exec_time,
+    );
+    resources.user = crate::fal::user_data(shell)?;
+    resources.clock = crate::fal::clock;
+    resources.case_sensitive_file_system = scope.backend.configuration.case_sensitive_file_system;
+    resources.request = Some(typo3_resource::Request {
+        application: typo3_resource::ApplicationType::Backend,
+        entry_script_url: format!("{}index.php", shell.request.normalized_params.site_url),
+        eid: false,
+    });
+    let mut link_service = typo3_html::link_service::LinkService::new(std::rc::Rc::new(resources));
     if let Some(handlers) = pairs(system("linkHandler")) {
         link_service.handlers = handlers;
     }
@@ -145,20 +227,20 @@ pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> RteEnvironment {
         } else {
             None
         };
-    RteEnvironment {
+    Ok(RteEnvironment {
         html_sanitize_rte: scope.feature("security.backend.htmlSanitizeRte"),
         sanitizers,
         link_service,
         broken_link_analysis,
-    }
+    })
 }
 
 impl<'s, 'a> Richtext<'s, 'a> {
-    fn new(shell: &'s Shell<'s, 'a>) -> Self {
-        Self {
+    fn new(shell: &'s Shell<'s, 'a>) -> Result<Self, Error> {
+        Ok(Self {
             shell,
-            parser: RefCell::new(RteHtmlParser::new(rte_environment(shell))),
-        }
+            parser: RefCell::new(RteHtmlParser::new(rte_environment(shell)?)),
+        })
     }
 
     /// `RteRichtextProcessor::transform()`.
@@ -292,8 +374,12 @@ pub(crate) fn with_environment<R>(
     let services = Services {
         shell,
         layouts: BackendLayoutCache::default(),
+        storages: Storages {
+            shell,
+            fal: OnceCell::new(),
+        },
     };
-    let richtext = Richtext::new(shell);
+    let richtext = Richtext::new(shell)?;
     let configuration = |mode: &str| -> Value {
         let source = if mode == "BE" {
             &scope.instance.backend

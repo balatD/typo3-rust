@@ -277,15 +277,16 @@ fn observed_tables(connection: &Connection) -> Json {
 }
 
 /// Responses whose content the port does not provide yet: pages of the page and list modules
-/// (placeholder inside the module layout) and the file storage tree (FAL storages are not
-/// ported, the tree is empty). Only their status is compared.
+/// (placeholder inside the module layout). Only their status is compared.
 fn is_pending(url: &str) -> bool {
-    (url.contains("/typo3/module/") && url.contains("&id=")) || url.contains("/ajax/filestorage/")
+    url.contains("/typo3/module/") && url.contains("&id=")
 }
 
 /// Runs a scenario; the differences found.
 fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -> Vec<String> {
     let directory = TempDir::new().unwrap();
+    // The testing framework creates the folder of the default storage in every instance
+    std::fs::create_dir(directory.path().join("fileadmin")).unwrap();
     let (instance, backend) = boot(environment, scenario, directory.path());
     let mut failures = Vec::new();
     let mut jar: IndexMap<String, String> = IndexMap::new();
@@ -339,6 +340,7 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
                 nonce: globals["requestId"]["nonce"].as_str().unwrap().to_string(),
             },
             collect_garbage: false,
+            uploaded_files: Vec::new(),
         };
         let frontend_globals = typo3_frontend::RequestGlobals::at(
             request_globals.exec_time,

@@ -146,6 +146,8 @@ pub fn configurations(
     });
     let backend = BackendConfiguration {
         cli: false,
+        graphics: object_array(&conf["GFX"]),
+        case_sensitive_file_system: false,
         backend: object_array(&conf["BE"]),
         extensions: object_array(&conf["EXTENSIONS"]),
         extconf: object_array(&conf["EXTCONF"]),

@@ -1160,9 +1160,6 @@ pub(crate) fn show_columns_selector_action(
             "No table was given for selecting columns",
         ));
     }
-    if table == "_FILE" {
-        return Err(Error::unsupported("the column selector of files"));
-    }
     let page_id = request.query.get(&Key::from("id")).map(to_int).unwrap_or(0);
     let shell = Shell::new(scope, request)?;
     let columns = selector_columns(&shell, &table, page_id)?;
@@ -1199,11 +1196,18 @@ fn selector_columns(shell: &Shell<'_, '_>, table: &str, page_id: i64) -> Result<
         }
     };
     let list = DatabaseRecordList::new(shell, Rc::new(empty_page_context()));
-    let mut fields = list.allowed_fields_for_table(table)?;
-    fields.extend(PSEUDO_FIELDS.iter().map(|field| field.to_string()));
+    let fields = if table == "_FILE" {
+        file_fields(&list)?
+    } else {
+        let mut fields = list.allowed_fields_for_table(table)?;
+        fields.extend(PSEUDO_FIELDS.iter().map(|field| field.to_string()));
+        fields
+    };
     let schema = utility.schema(table);
     let mut excluded: Vec<String> = Vec::new();
-    if let Some(schema) = &schema {
+    if let Some(schema) = &schema
+        && table != "_FILE"
+    {
         if let Some(delete) = schema.soft_delete_field() {
             excluded.push(delete);
         }
@@ -1221,12 +1225,23 @@ fn selector_columns(shell: &Shell<'_, '_>, table: &str, page_id: i64) -> Result<
     let mut special: Vec<Array> = Vec::new();
     let mut disabled: Vec<Array> = Vec::new();
     for field in fields {
+        // _FILE: the field names have the table of the field as prefix
+        let (concrete_table, field) = match field.split_once('|') {
+            Some((concrete_table, field)) if table == "_FILE" => {
+                (concrete_table.to_string(), field.to_string())
+            }
+            _ => (table.to_string(), field),
+        };
         if excluded.contains(&field) {
             continue;
         }
         let field_config = match crate::php::path(
             &ts_config,
-            &["TCEFORM.", &format!("{table}."), &format!("{field}.")],
+            &[
+                "TCEFORM.",
+                &format!("{concrete_table}."),
+                &format!("{field}."),
+            ],
         ) {
             Some(Value::Array(config)) => config.clone(),
             _ => Array::new(),
@@ -1237,11 +1252,11 @@ fn selector_columns(shell: &Shell<'_, '_>, table: &str, page_id: i64) -> Result<
         {
             continue;
         }
-        let Some(schema) = &schema else {
+        let Some(schema) = &utility.schema(&concrete_table) else {
             return Err(Error::exception(
                 "TYPO3\\CMS\\Core\\Schema\\Exception\\UndefinedSchemaException",
                 1661540376,
-                format!("No TCA schema exists for the name \"{table}\"."),
+                format!("No TCA schema exists for the name \"{concrete_table}\"."),
             ));
         };
         let label_field = schema.label_field();
@@ -1297,6 +1312,55 @@ fn selector_columns(shell: &Shell<'_, '_>, table: &str, page_id: i64) -> Result<
         .chain(special)
         .map(Value::Array)
         .collect())
+}
+
+/// `ColumnSelectorController::getFileFields()`: the fields of `sys_file` and of
+/// `sys_file_metadata` with their table as prefix.
+fn file_fields(list: &DatabaseRecordList<'_, '_, '_>) -> Result<Vec<String>, Error> {
+    const EXCLUDE: [&str; 10] = [
+        "pid",
+        "identifier",
+        "name",
+        "metadata",
+        "file",
+        "sys_language_uid",
+        "l10n_parent",
+        "t3ver_state",
+        "t3ver_wsid",
+        "t3ver_oid",
+    ];
+    let mut file_fields: Vec<String> = list
+        .allowed_fields_for_table("sys_file")?
+        .into_iter()
+        .filter(|field| !EXCLUDE.contains(&field.as_str()))
+        .collect();
+    for field in ["crdate", "tstamp"] {
+        if !file_fields.iter().any(|existing| existing == field) {
+            file_fields.push(field.to_string());
+        }
+    }
+    let metadata_fields: Vec<String> = list
+        .allowed_fields_for_table("sys_file_metadata")?
+        .into_iter()
+        .filter(|field| !EXCLUDE.contains(&field.as_str()) && !file_fields.contains(field))
+        .collect();
+    Ok(file_fields
+        .into_iter()
+        .map(|field| format!("sys_file|{field}"))
+        .chain(
+            metadata_fields
+                .into_iter()
+                .map(|field| format!("sys_file_metadata|{field}")),
+        )
+        .collect())
+}
+
+/// `BackendUtility::getAllowedFieldsForTable($table)` with the user's access.
+pub(crate) fn allowed_fields_for_table(
+    shell: &Shell<'_, '_>,
+    table: &str,
+) -> Result<Vec<String>, Error> {
+    DatabaseRecordList::new(shell, Rc::new(empty_page_context())).allowed_fields_for_table(table)
 }
 
 /// A page context without page, for helpers that need none.

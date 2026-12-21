@@ -9,6 +9,7 @@ version.workspace = true
 base64 = "0.22"
 getrandom = "0.3"
 indexmap = "2"
+md-5 = "0.10"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
 sha2 = "0.10"
@@ -25,6 +26,7 @@ typo3-localization = { path = "../localization" }
 typo3-page = { path = "../page" }
 typo3-page-renderer = { path = "../page-renderer" }
 typo3-php = { path = "../php" }
+typo3-resource = { path = "../resource", features = ["datahandler", "html"] }
 typo3-routing = { path = "../routing" }
 typo3-site = { path = "../site" }
 typo3-typoscript = { path = "../typoscript" }

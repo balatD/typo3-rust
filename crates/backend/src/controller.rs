@@ -97,10 +97,31 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ClearCacheController::flushCachePageAction" => {
             crate::ajax::clear_page_cache_action(scope, request)
         }
-        "TYPO3\\CMS\\Backend\\Controller\\FileStorage\\TreeController::fetchDataAction"
-        | "TYPO3\\CMS\\Backend\\Controller\\FileStorage\\TreeController::filterDataAction" => {
-            // FAL storages are not ported: the file storage tree is empty
-            Ok(crate::tree::json_response(&Value::Array(Array::new())))
+        "TYPO3\\CMS\\Backend\\Controller\\FileStorage\\TreeController::fetchDataAction" => {
+            crate::file_tree::fetch_data(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FileStorage\\TreeController::filterDataAction" => {
+            crate::file_tree::filter_data(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FileStorage\\TreeController::fetchRootlineAction" => {
+            crate::file_tree::fetch_rootline(scope, request)
+        }
+        "TYPO3\\CMS\\Filelist\\Controller\\FileListController::handleRequest"
+            if request.module.as_deref() == Some("media_management") =>
+        {
+            crate::file_list::handle_request(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::mainAction" => {
+            crate::file_controller::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::processAjaxRequest" => {
+            crate::file_controller::process_ajax_request(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::fileExistsInFolderAction" => {
+            crate::file_controller::file_exists_in_folder_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::renameResourceAction" => {
+            crate::file_controller::rename_resource_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\StateTrackerController::mainAction" => {
             Ok(Response::html("", 200, &[]))

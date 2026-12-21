@@ -147,9 +147,12 @@ impl FormEngine<'_, '_, '_> {
         proc: &Array,
     ) -> Result<String, Error> {
         let mut parser = self.rte_parser.borrow_mut();
-        let parser = parser.get_or_insert_with(|| {
-            RteHtmlParser::new(crate::data_handler::rte_environment(self.shell))
-        });
+        if parser.is_none() {
+            *parser = Some(RteHtmlParser::new(crate::data_handler::rte_environment(
+                self.shell,
+            )?));
+        }
+        let parser = parser.as_mut().expect("set");
         let transformed = parser
             .transform_text_for_rich_text_editor(value.as_bytes(), proc)
             .map_err(html_error)?;

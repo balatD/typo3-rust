@@ -40,6 +40,8 @@ pub(crate) enum Validation {
         persist: bool,
     },
     Respond(Response),
+    /// A route without module (one that inherits the access of a module).
+    Pass,
 }
 
 /// `BackendModuleValidator::process()` up to the request handler.
@@ -58,9 +60,7 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
         }
     }
     let Some(identifier) = route.module.clone() else {
-        return Err(Error::unsupported(
-            "module validation of a route without module",
-        ));
+        return Ok(Validation::Pass);
     };
     let registry = &scope.backend.modules;
     let module = registry
@@ -341,6 +341,37 @@ pub(crate) fn breadcrumb(
             None,
             Some(shell.uri(identifier, &parameters)?),
             true,
+        ));
+    }
+    if page.is_none()
+        && !without_module
+        && registry.navigation_component(module)
+            == "@typo3/backend/tree/file-storage-tree-container"
+    {
+        let id = shell.request.query.get(&Key::from("id")).cloned();
+        let mut label = shell.sl(&registry.module(module).expect("registered module").title)?;
+        let mut icon = "apps-filetree-folder";
+        if let Some(id) = &id {
+            let fal = crate::fal::fal(shell)?;
+            if let Some(storage) = typo3_resource::storage_repository::find_by_combined_identifier(
+                &fal.fal,
+                &to_string(id),
+            )
+            .map_err(crate::fal::fal_error)?
+            {
+                label = storage.name();
+                if !storage.is_online(&fal.fal) || !storage.is_browsable(&fal.fal) {
+                    icon = "apps-filetree-folder-locked";
+                }
+            }
+        }
+        nodes.push(node(
+            &id.as_ref().map(to_string).unwrap_or_default(),
+            &label,
+            icon,
+            None,
+            None,
+            false,
         ));
     }
     match page {

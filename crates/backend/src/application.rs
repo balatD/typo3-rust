@@ -28,6 +28,8 @@ pub struct RequestGlobals {
     pub request_id: RequestId,
     /// Whether `UserSessionManager::collectGarbage()` runs (PHP: `rand(0, 99) < 1`).
     pub collect_garbage: bool,
+    /// The uploaded files of the request by form field (`getUploadedFiles()`).
+    pub uploaded_files: Vec<(String, typo3_resource::UploadedFile)>,
 }
 
 impl RequestGlobals {
@@ -45,6 +47,7 @@ impl RequestGlobals {
             now: time,
             request_id,
             collect_garbage: crate::php::random_bytes(1)[0].is_multiple_of(100),
+            uploaded_files: Vec::new(),
         }
     }
 

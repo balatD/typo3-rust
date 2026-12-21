@@ -54,6 +54,11 @@ pub struct BackendConfiguration {
     /// `Environment::isCli()`: the functional oracles run on the command line, where flash
     /// messages are rendered as plain text.
     pub cli: bool,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['GFX']`.
+    pub graphics: Array,
+    /// Whether FAL treats the file system as case sensitive although the host's is not (the
+    /// recordings come from Linux).
+    pub case_sensitive_file_system: bool,
 }
 
 /// The runtime the system information toolbar item describes: PHP upstream, recorded by the

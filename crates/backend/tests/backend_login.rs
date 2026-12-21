@@ -341,6 +341,7 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json) -> Vec<String> 
                 nonce: globals["requestId"]["nonce"].as_str().unwrap().to_string(),
             },
             collect_garbage: false,
+            uploaded_files: Vec::new(),
         };
         let application = CoreApplication::new(&instance, &backend);
         let actual = match application.handle(server_request, request_globals, |_| {

@@ -1,8 +1,8 @@
 //! `Clipboard` of the backend user: the pads in the module data (`clipboard`), the current pad,
 //! the commands (`setCmd()`), the elements of a table, the access check of the current pad, the
 //! selection and paste URLs, the confirmation messages and the data of the clipboard panel
-//! (`getClipboardData()`); `ClipboardController` and `ContextMenuController::clipboardAction()`.
-//! Files on the clipboard (`_FILE`) need FAL, which is not ported.
+//! (`getClipboardData()`) for records and files (`_FILE`); `ClipboardController` and
+//! `ContextMenuController::clipboardAction()`.
 
 use std::collections::HashSet;
 
@@ -307,7 +307,29 @@ impl Clipboard {
             let unset = if !value.to_bool() {
                 true
             } else if table == "_FILE" {
-                return Err(Error::unsupported("files on the clipboard"));
+                let fal = crate::fal::fal(shell)?;
+                match typo3_resource::factory::retrieve_file_or_folder_object(
+                    &fal.fal,
+                    &to_string(value),
+                ) {
+                    Ok(Some(typo3_resource::factory::FileOrFolder::File(
+                        typo3_resource::AnyFile::File(file),
+                    ))) => !file
+                        .check_action_permission(&fal.fal, "read")
+                        .map_err(crate::fal::fal_error)?,
+                    Ok(Some(typo3_resource::factory::FileOrFolder::Folder(folder))) => !folder
+                        .check_action_permission(&fal.fal, "read")
+                        .map_err(crate::fal::fal_error)?,
+                    Ok(_) => false,
+                    Err(error)
+                        if error
+                            .is(typo3_resource::class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS)
+                            || error.is(typo3_resource::class::RESOURCE_DOES_NOT_EXIST) =>
+                    {
+                        true
+                    }
+                    Err(error) => return Err(crate::fal::fal_error(error)),
+                }
             } else {
                 !is_record_access_allowed(shell, &table, to_int(&Value::from(uid)))?
             };
@@ -426,8 +448,30 @@ impl Clipboard {
         self.build_url(shell, [("CB", Value::Array(command))].into_iter().collect())
     }
 
-    /// `pasteUrl()`: `tce_db` pasting the elements of the current pad into (positive) or after
-    /// (negative) the target.
+    /// `selUrlFile()`: the URL of the current route selecting (or deselecting) a file or folder.
+    pub fn sel_url_file(
+        &self,
+        shell: &Shell<'_, '_>,
+        path: &str,
+        copy: bool,
+        deselect: bool,
+    ) -> Result<String, Error> {
+        let mut elements = Array::new();
+        elements.insert(
+            format!("_FILE|{}", crate::file_list::md5(path)).as_str(),
+            if deselect { "" } else { path },
+        );
+        let command: Array = [
+            ("el", Value::Array(elements)),
+            ("setCopyMode", Value::Int(i64::from(copy))),
+        ]
+        .into_iter()
+        .collect();
+        self.build_url(shell, [("CB", Value::Array(command))].into_iter().collect())
+    }
+
+    /// `pasteUrl()`: `tce_db` (`tce_file` for files) pasting the elements of the current pad into
+    /// (positive) or after (negative) the target.
     pub fn paste_url(
         &self,
         shell: &Shell<'_, '_>,
@@ -436,9 +480,6 @@ impl Clipboard {
         set_redirect: bool,
         update: Option<Array>,
     ) -> Result<String, Error> {
-        if table == "_FILE" {
-            return Err(Error::unsupported("pasting files"));
-        }
         let mut command: Array = [
             ("paste", Value::from(format!("{table}|{identifier}"))),
             ("pad", Value::from(self.current.as_str())),
@@ -460,7 +501,59 @@ impl Clipboard {
         for (key, value) in parameters.iter() {
             url_parameters.insert(key.clone(), value.clone());
         }
-        shell.uri("tce_db", &url_parameters)
+        shell.uri(
+            if table == "_FILE" {
+                "tce_file"
+            } else {
+                "tce_db"
+            },
+            &url_parameters,
+        )
+    }
+
+    /// `confirmMsgText('_FILE', $path, $type)`: the confirmation message of pasting files.
+    pub fn confirm_msg_text_file(
+        &self,
+        shell: &Shell<'_, '_>,
+        reference: &str,
+        kind: &str,
+    ) -> Result<String, Error> {
+        let confirm = {
+            let scope = shell.scope;
+            let mut user = scope.user.borrow_mut();
+            let user = user.as_mut().expect("backend user");
+            user.js_confirmation(&scope.auth(), COPY_MOVE_PASTE)?
+        };
+        if !confirm {
+            return Ok(String::new());
+        }
+        let selected = self.el_from_table("_FILE");
+        let label = format!(
+            "{CORE}mess.{}{}_{kind}",
+            if self.current_mode() == "copy" {
+                "copy"
+            } else {
+                "move"
+            },
+            if self.current == "normal" { "" } else { "cb" }
+        );
+        let message = shell.sl(&label)?;
+        let record_title = typo3_php::standard::basename(reference).to_string();
+        let selected_title = if self.current == "normal" {
+            selected
+                .first()
+                .map(|(_, value)| typo3_php::standard::basename(&to_string(value)).to_string())
+                .unwrap_or_default()
+        } else {
+            selected.len().to_string()
+        };
+        Ok(typo3_backend_utility::php::sprintf(
+            &message,
+            &[
+                &typo3_backend_utility::php::fixed_lgd_cs(&selected_title, 30),
+                &typo3_backend_utility::php::fixed_lgd_cs(&record_title, 30),
+            ],
+        ))
     }
 
     /// `confirmMsgText()`: the confirmation message of pasting into or after a record.
@@ -496,7 +589,9 @@ impl Clipboard {
         );
         let message = shell.sl(&label)?;
         if table == "_FILE" {
-            return Err(Error::unsupported("pasting files"));
+            return Err(Error::unsupported(
+                "confirming the paste of files into records",
+            ));
         }
         let utility = shell.utility();
         let record_title = match reference {
@@ -572,7 +667,17 @@ impl Clipboard {
             let reference_key = reference.clone();
             let (table, uid) = split_reference(&key_string(reference));
             if table == "_FILE" {
-                return Err(Error::unsupported("files on the clipboard"));
+                match self.file_item(shell, &to_string(value), current_table == "_FILE")? {
+                    Some(item) => records.push(item),
+                    None => {
+                        if let Some(mut list) = self.elements(pad).cloned() {
+                            list.remove(&reference_key);
+                            self.set_pad_entry(pad, "el", Value::Array(list));
+                        }
+                        self.changed = true;
+                    }
+                }
+                continue;
             }
             let uid = to_int(&Value::from(uid));
             let utility = shell.utility();
@@ -613,6 +718,99 @@ impl Clipboard {
         }
         self.end_clipboard(shell)?;
         Ok(records)
+    }
+
+    /// The item of a file or folder of `getTabItems()`, `None` when it does not exist.
+    fn file_item(
+        &self,
+        shell: &Shell<'_, '_>,
+        path: &str,
+        requested: bool,
+    ) -> Result<Option<Value>, Error> {
+        let fal = crate::fal::fal(shell)?;
+        let fal_error = crate::fal::fal_error;
+        let resource = typo3_resource::factory::retrieve_file_or_folder_object(&fal.fal, path)
+            .map_err(fal_error)?;
+        let (identifiers, name, size, parent) = match resource {
+            Some(typo3_resource::factory::FileOrFolder::Folder(folder)) => (
+                crate::fal::folder_icon_identifiers(&fal.fal, &folder, false, false)?,
+                folder.name().to_string(),
+                String::new(),
+                folder.parent_folder(&fal.fal).map_err(fal_error)?,
+            ),
+            Some(typo3_resource::factory::FileOrFolder::File(typo3_resource::AnyFile::File(
+                file,
+            ))) => {
+                if file.is_image(&fal.fal).map_err(fal_error)?
+                    || file.is_media_file(&fal.fal).map_err(fal_error)?
+                {
+                    return Err(Error::unsupported("thumbnails of images on the clipboard"));
+                }
+                (
+                    crate::fal::file_icon_identifiers(shell, &fal.fal, &file)?,
+                    file.name(),
+                    format!(
+                        "({}bytes)",
+                        crate::file_list::format_size(file.size(&fal.fal).map_err(fal_error)?, "")
+                    ),
+                    file.parent_folder(&fal.fal).map_err(fal_error)?,
+                )
+            }
+            _ => return Ok(None),
+        };
+        let icon = crate::fal::icon(shell, &identifiers, IconSize::Small)?;
+        icon.set_title(Some(&format!("{name} {size}")));
+        let text = htmlspecialchars(&typo3_backend_utility::record::crop_to_title_length(
+            &shell.utility(),
+            &name,
+            0,
+        ));
+        let title = if requested {
+            let parameters: Array = [("id", Value::from(parent.combined_identifier()))]
+                .into_iter()
+                .collect();
+            format!(
+                "<a href=\"{}\">{text}</a>",
+                htmlspecialchars(&shell.uri("media_management", &parameters)?)
+            )
+        } else {
+            format!("<span class=\"text-variant\">{text}</span>")
+        };
+        let arguments: Array = [Value::from("_FILE"), Value::from(path)]
+            .into_iter()
+            .collect();
+        Ok(Some(Value::Array(
+            [
+                (
+                    "identifier",
+                    Value::from(format!("_FILE|{}", crate::file_list::md5(path))),
+                ),
+                (
+                    "icon",
+                    Value::from(icon.render(None).map_err(crate::view::fluid_error)?),
+                ),
+                ("title", Value::from(title)),
+                ("thumb", Value::from("")),
+                (
+                    "infoDataDispatch",
+                    Value::Array(
+                        [
+                            ("action", Value::from("TYPO3.InfoWindow.showItem")),
+                            (
+                                "args",
+                                Value::from(crate::shell::json_for_html_attribute(&Value::Array(
+                                    arguments,
+                                ))),
+                            ),
+                        ]
+                        .into_iter()
+                        .collect(),
+                    ),
+                ),
+            ]
+            .into_iter()
+            .collect(),
+        )))
     }
 
     /// `getClipboardData($table)`: the pads with the items of the current one.

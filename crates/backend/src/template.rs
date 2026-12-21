@@ -397,6 +397,8 @@ pub(crate) struct DropDownButton {
     pub show_label_text: bool,
     pub show_active_label_text: bool,
     pub disabled: bool,
+    /// `ButtonSize::MEDIUM` instead of the default `SMALL`.
+    pub medium: bool,
 }
 
 impl DropDownButton {
@@ -424,7 +426,10 @@ impl DropDownButton {
             ("type", "button".to_string()),
             (
                 "class",
-                "btn btn-sm btn-default dropdown-toggle".to_string(),
+                format!(
+                    "btn {} btn-default dropdown-toggle",
+                    size_class(self.medium)
+                ),
             ),
             ("data-bs-toggle", "dropdown".to_string()),
             ("aria-expanded", "false".to_string()),

@@ -1,0 +1,21 @@
+"pages"
+,"uid","pid","sorting","title","slug","doktype","is_siteroot","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody"
+,1,0,256,"Home","/",1,1,1,1,31,27,0
+"sys_file_storage"
+,"uid","pid","name","description","driver","configuration","is_default","is_browsable","is_public","is_writable","is_online","auto_extract_metadata","processingfolder"
+,1,0,"fileadmin","","Local","<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""basePath""><value index=""vDEF"">fileadmin/</value></field><field index=""pathType""><value index=""vDEF"">relative</value></field><field index=""caseSensitive""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>",1,1,1,1,1,1,""
+"sys_filemounts"
+,"uid","pid","sorting","title","identifier","read_only","description","hidden","deleted"
+,1,0,256,"Uploads","1:/user_upload/",0,"",0,0
+,2,0,512,"Documents","1:/documents/",1,"",0,0
+,3,0,768,"Missing","1:/missing/",0,"",0,0
+,4,0,1024,"Hidden mount","1:/archive/",0,"",1,0
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","file_mountpoints","file_permissions","non_exclude_fields","allowed_languages"
+,1,0,"Editors","media_management","sys_file,sys_file_metadata","sys_file_metadata","1,2,3,4","readFolder,writeFolder,addFolder,renameFolder,moveFolder,copyFolder,deleteFolder,readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile","sys_file_metadata:title,sys_file_metadata:alternative,sys_file_metadata:description","0"
+,2,0,"Readers","media_management","sys_file,sys_file_metadata","","1","readFolder,readFile","",""
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
+,1,0,"admin","",1,"","Admin","admin@example.com","default",3,0,""
+,2,0,"editor","",0,1,"Editor","editor@example.com","default",3,0,""
+,3,0,"reader","",0,2,"Reader","reader@example.com","default",3,0,""

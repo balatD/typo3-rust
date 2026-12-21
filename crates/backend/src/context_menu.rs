@@ -1,4 +1,5 @@
-//! The context menu of pages: `ContextMenuController::getContextMenuAction()`, `ContextMenu`
+//! The context menu of pages and records (files: [`crate::file_context_menu`]):
+//! `ContextMenuController::getContextMenuAction()`, `ContextMenu`
 //! with `cleanItems()` and the `PageProvider` with its access checks; the view link comes
 //! from `PreviewUriBuilder`.
 
@@ -13,16 +14,16 @@ use crate::php::{htmlspecialchars, path, to_int, to_string};
 use crate::shell::{Shell, trim_explode};
 
 /// One configured item: name, type, label, icon, callback, children.
-struct ItemConfiguration {
-    name: &'static str,
-    kind: &'static str,
-    label: &'static str,
-    icon: &'static str,
-    callback: &'static str,
-    children: &'static [ItemConfiguration],
+pub(crate) struct ItemConfiguration {
+    pub(crate) name: &'static str,
+    pub(crate) kind: &'static str,
+    pub(crate) label: &'static str,
+    pub(crate) icon: &'static str,
+    pub(crate) callback: &'static str,
+    pub(crate) children: &'static [ItemConfiguration],
 }
 
-const fn item(
+pub(crate) const fn item(
     name: &'static str,
     label: &'static str,
     icon: &'static str,
@@ -38,7 +39,7 @@ const fn item(
     }
 }
 
-const fn divider(name: &'static str) -> ItemConfiguration {
+pub(crate) const fn divider(name: &'static str) -> ItemConfiguration {
     ItemConfiguration {
         name,
         kind: "divider",
@@ -218,7 +219,13 @@ pub(crate) fn context_menu_action(
         let provider = PageProvider::new(&shell, &identifier, &context)?;
         provider.prepare_items(PAGE_ITEMS)?
     } else if table == "sys_file" {
-        return Err(Error::unsupported("the context menu of files"));
+        if scope.instance.packages.is_active("filelist") {
+            let provider =
+                crate::file_context_menu::FileProvider::new(&shell, &identifier, &context)?;
+            provider.prepare_items(crate::file_context_menu::FILE_ITEMS)?
+        } else {
+            Vec::new()
+        }
     } else if scope.instance.tca.has(&table) {
         let provider = RecordProvider::new(&shell, &table, &identifier, &context)?;
         provider.prepare_items(RECORD_ITEMS)?
@@ -812,7 +819,7 @@ impl<'h, 's, 'a> RecordProvider<'h, 's, 'a> {
 }
 
 /// One item of `prepareItems()` without its children.
-fn render_item(
+pub(crate) fn render_item(
     shell: &Shell<'_, '_>,
     entry: &ItemConfiguration,
     attributes: Array,
@@ -850,7 +857,7 @@ fn render_item(
 }
 
 /// `ContextMenu::cleanItems()`.
-fn clean_items(items: Vec<(String, Array)>) -> Array {
+pub(crate) fn clean_items(items: Vec<(String, Array)>) -> Array {
     let mut cleaned: Vec<(String, Array)> = Vec::new();
     let mut can_render = false;
     let mut previous_was_divider = false;
@@ -1492,7 +1499,7 @@ fn sprintf(format: &str, arguments: &[&str]) -> String {
 }
 
 /// `AbstractProvider::initClipboard()`: the normal pad without inaccessible elements.
-fn init_clipboard(shell: &Shell<'_, '_>) -> Result<crate::clipboard::Clipboard, Error> {
+pub(crate) fn init_clipboard(shell: &Shell<'_, '_>) -> Result<crate::clipboard::Clipboard, Error> {
     let mut clipboard = crate::clipboard::Clipboard::initialize(shell)?;
     clipboard.lock_to_normal();
     clipboard.clean_current(shell)?;

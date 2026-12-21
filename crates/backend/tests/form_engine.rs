@@ -423,6 +423,7 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
                 nonce: globals["requestId"]["nonce"].as_str().unwrap().to_string(),
             },
             collect_garbage: false,
+            uploaded_files: Vec::new(),
         };
         let frontend_globals = typo3_frontend::RequestGlobals::at(
             request_globals.exec_time,

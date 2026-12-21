@@ -2,6 +2,7 @@
 //! pluggable objects, `zend_compare()`, type conversions and `preg_match()`.
 
 pub mod array;
+pub mod collator;
 pub mod compare;
 pub mod datetime;
 pub mod entities;
