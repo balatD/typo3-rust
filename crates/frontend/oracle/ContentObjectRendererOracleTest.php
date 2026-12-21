@@ -1050,6 +1050,9 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'file absolute' => "typolink.parameter = t3://file?uid=3\ntypolink.forceAbsoluteUrl = 1",
             'file target of the configuration' => "typolink.parameter = t3://file?uid=3\ntypolink.fileTarget = _self",
             'file url only' => "typolink.parameter = t3://file?uid=3\ntypolink.returnLast = url",
+            'legacy file uid' => "typolink.parameter = file:2",
+            'legacy combined identifier' => "typolink.parameter = 1:/images/logo.png",
+            'legacy missing file uid' => "typolink.parameter = file:999",
         ];
         foreach ($links as $caseName => $typoScript) {
             yield self::stdWrap('file typolink ' . $caseName, '', self::ts($typoScript), ['globalRequest' => true]);
