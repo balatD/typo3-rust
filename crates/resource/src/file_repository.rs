@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use typo3_database::{Order, Restriction, Restrictions, Visibility};
+use typo3_database::{Order, Restriction, Restrictions};
 use typo3_php::{Array, Value};
 
 use crate::file::File;
@@ -14,12 +14,12 @@ use crate::{Error, Fal, class, factory};
 const MOVE_POINTER: i64 = 4;
 
 fn frontend_restrictions(fal: &Fal) -> Restrictions {
-    let workspace = fal.aspects.borrow().workspace;
+    let aspects = fal.aspects.borrow();
     Restrictions::frontend_container(
         fal.access_time(),
-        workspace,
+        aspects.workspace,
         fal.frontend_user_groups.clone(),
-        Visibility::default(),
+        aspects.visibility,
     )
 }
 

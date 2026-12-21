@@ -869,7 +869,8 @@ impl ContentObjectRenderer<'_> {
                 link_text,
             ));
         };
-        let location = self.link_resource_public_url(&resource)?;
+        let location =
+            self.link_resource_public_url(&resource, &detail(details, "typoLinkParameter"))?;
         let link_text = fallback_link_text(
             link_text,
             &String::from_utf8_lossy(&typo3_routing::php::rawurldecode(location.as_bytes())),

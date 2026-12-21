@@ -1,0 +1,10 @@
+"tt_content"
+,"uid","pid","sorting","CType","header","image","sys_language_uid","l18n_parent"
+,1,99,256,"textpic","Record with images",2,0,0
+"sys_file_reference"
+,"uid","pid","uid_local","uid_foreign","tablenames","fieldname","sorting_foreign","title","description","alternative","link","crop","autoplay","sys_language_uid","l10n_parent","hidden"
+,1,4,1,1,"tt_content","image",1,"Reference title","Reference description",\NULL,"https://example.com/","{""default"":{""cropArea"":{""x"":0.25,""y"":0,""width"":0.5,""height"":1},""selectedRatio"":""NaN"",""focusArea"":null},""wide"":{""cropArea"":{""x"":0,""y"":0.25,""width"":1,""height"":0.5},""selectedRatio"":""NaN"",""focusArea"":null}}",0,0,0,0
+,2,4,2,1,"tt_content","image",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,3,4,3,42,"tt_content","image",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,4,4,4,42,"tt_content","image",2,\NULL,\NULL,\NULL,"","",0,0,0,1
+,5,4,1,42,"tt_content","image",3,"Third",\NULL,"Third alternative","","",0,0,0,0

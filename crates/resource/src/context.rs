@@ -62,6 +62,8 @@ pub struct Aspects {
     pub language_fallback_chain: Vec<String>,
     /// `deferProcessing` of the `fileProcessing` aspect, `None` without the aspect.
     pub defer_file_processing: Option<bool>,
+    /// The `visibility` aspect, as `FrontendRestrictionContainer` reads it.
+    pub visibility: typo3_database::Visibility,
 }
 
 impl Default for Aspects {
@@ -72,6 +74,7 @@ impl Default for Aspects {
             language_overlay_type: "includeFloating".into(),
             language_fallback_chain: Vec::new(),
             defer_file_processing: None,
+            visibility: typo3_database::Visibility::default(),
         }
     }
 }

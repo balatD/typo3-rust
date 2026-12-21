@@ -114,8 +114,9 @@ pub(crate) struct FrontendFal {
     url_prefix: String,
     context: Context,
     globals: Globals,
-    /// `currentRecord` of the renderer whose view is rendered.
-    pub(crate) current_record: std::cell::RefCell<Option<String>>,
+    /// Whether `$GLOBALS['TYPO3_REQUEST']` holds the request: only then FAL works in frontend
+    /// mode (frontend restrictions, `PublicUrlPrefixer`, metadata overlays).
+    global_request: bool,
 }
 
 impl FrontendFal {
@@ -130,7 +131,7 @@ impl FrontendFal {
             url_prefix: url_prefix(request),
             context: services.context.clone(),
             globals: services.globals,
-            current_record: std::cell::RefCell::new(None),
+            global_request: request.global_request,
         }
     }
 
@@ -144,17 +145,16 @@ impl FrontendFal {
             self.exec_time,
         );
         fal.case_sensitive_file_system = self.settings.case_sensitive_file_system;
-        fal.request = Some(typo3_resource::Request {
-            application: ApplicationType::Frontend,
-            entry_script_url: self.entry_script_url.clone(),
-            eid: false,
-        });
-        fal.url_prefix = Some(self.url_prefix.clone());
         fal.frontend_user_groups = self.context.frontend_user.group_ids.clone();
         {
             let language = &self.context.language;
             let mut aspects = fal.aspects.borrow_mut();
             aspects.workspace = self.context.workspace.id;
+            aspects.visibility = typo3_database::Visibility {
+                include_hidden_pages: self.context.visibility.include_hidden_pages,
+                include_hidden_content: self.context.visibility.include_hidden_content,
+                include_scheduled_records: self.context.visibility.include_scheduled_records,
+            };
             aspects.language_content_id = language.content_id();
             aspects.language_overlay_type = match language.overlay_type {
                 OverlayType::Off => "off",
@@ -172,6 +172,15 @@ impl FrontendFal {
                 })
                 .collect();
         }
+        if !self.global_request {
+            return fal;
+        }
+        fal.request = Some(typo3_resource::Request {
+            application: ApplicationType::Frontend,
+            entry_script_url: self.entry_script_url.clone(),
+            eid: false,
+        });
+        fal.url_prefix = Some(self.url_prefix.clone());
         let connection = &*self.connection;
         let tca = &*self.tca;
         let context = self.context.clone();
@@ -186,10 +195,6 @@ impl FrontendFal {
 impl typo3_fluid_typo3::resource::FalProvider for FrontendFal {
     fn fal(&self) -> Fal<'_> {
         self.get()
-    }
-
-    fn current_record(&self) -> Option<String> {
-        self.current_record.borrow().clone()
     }
 }
 
@@ -286,7 +291,13 @@ pub(crate) fn fal_error(error: typo3_resource::Error) -> Error {
 
 impl crate::ContentObjectRenderer<'_> {
     /// `getPublicUrl()` of a file or folder the link service resolved (`FileOrFolderLinkBuilder`).
-    pub(crate) fn link_resource_public_url(&self, resource: &PhpArray) -> Result<String, Error> {
+    /// A processed file of a legacy file link (whose uid is no `sys_file` uid) is resolved again
+    /// from the typolink parameter.
+    pub(crate) fn link_resource_public_url(
+        &self,
+        resource: &PhpArray,
+        parameter: &str,
+    ) -> Result<String, Error> {
         let fal = self.fal()?;
         let fal = fal.get();
         let get = |name: &str| {
@@ -308,9 +319,23 @@ impl crate::ContentObjectRenderer<'_> {
             .and_then(|folder| folder.public_url(&fal))
         } else {
             let uid = crate::bridge::php_int(&get("uid"));
+            let identifier = string("identifier");
             let file = if uid > 0 {
-                typo3_resource::factory::get_file_object(&fal, uid, None)
-                    .map(typo3_resource::AnyFile::File)
+                match typo3_resource::factory::get_file_object(&fal, uid, None) {
+                    Ok(file) if file.identifier() == identifier => {
+                        Ok(typo3_resource::AnyFile::File(file))
+                    }
+                    other => match typo3_resource::factory::retrieve_file_or_folder_object(
+                        &fal, parameter,
+                    ) {
+                        Ok(Some(typo3_resource::factory::FileOrFolder::File(file)))
+                            if file.identifier() == identifier =>
+                        {
+                            Ok(file)
+                        }
+                        _ => other.map(typo3_resource::AnyFile::File),
+                    },
+                }
             } else {
                 typo3_resource::factory::get_file_object_from_combined_identifier(
                     &fal,

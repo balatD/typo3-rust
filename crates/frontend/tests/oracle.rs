@@ -282,7 +282,8 @@ fn request(environment: &Json, spec: &Json) -> Request {
     request
 }
 
-/// The instance the oracle recorded: packages, schema (without rows), TCA and configuration.
+/// The instance the oracle recorded: packages, schema, the tables of FAL, `fileadmin/`, TCA
+/// and configuration.
 fn instance(
     fixture: &Json,
     environment: &Json,
@@ -290,10 +291,16 @@ fn instance(
 ) -> typo3_frontend::Instance {
     let mut recorded = fixture["instance"].clone();
     recorded["context"] = environment["applicationContext"].clone();
+    let database = match &fixture["database"] {
+        Json::Object(tables) => Json::Object(tables.clone()),
+        _ => serde_json::json!({}),
+    };
     let scenario = serde_json::json!({
-        "database": {},
+        "database": database,
         "sites": {},
         "execTime": environment["execTime"],
+        "files": fixture["files"],
+        "executions": [],
     });
     common::instance(&recorded, &scenario, directory)
 }
@@ -635,6 +642,14 @@ fn content_object_renderer_matches_upstream() {
     for case in cases {
         let spec = &fixture["requests"][case["request"].as_str().expect("request key")];
         let mut request = request(environment, spec);
+        request.global_request = case["globalRequest"].as_bool() == Some(true);
+        common::replay_executions(
+            case["executions"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default(),
+            directory.path(),
+        );
         request.services = Some(Rc::new(
             typo3_frontend::Services::standalone(&instance, context.clone())
                 .expect("services of the instance"),

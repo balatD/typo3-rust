@@ -155,9 +155,18 @@ pub fn provide_files(scenario: &Json, directory: &Path) {
 
 /// Fake binaries in `directory/oracle-fake/` that replay the recorded executions; their path.
 pub fn fake_binaries(scenario: &Json, directory: &Path) -> Option<String> {
+    Some(replay_executions(
+        scenario["executions"].as_array()?,
+        directory,
+    ))
+}
+
+/// Prepares the fake binaries for the recorded executions of the next call; their path.
+pub fn replay_executions(executions: &[Json], directory: &Path) -> String {
     use std::os::unix::fs::PermissionsExt;
-    let executions = scenario["executions"].as_array()?;
     let fake = directory.join("oracle-fake");
+    let _ = std::fs::remove_dir_all(fake.join("calls"));
+    let _ = std::fs::remove_dir_all(fake.join("recorded"));
     std::fs::create_dir_all(fake.join("calls")).unwrap();
     std::fs::create_dir_all(fake.join("recorded")).unwrap();
     std::fs::write(fake.join("counter"), "0").unwrap();
@@ -186,7 +195,7 @@ pub fn fake_binaries(scenario: &Json, directory: &Path) -> Option<String> {
             .unwrap();
         }
     }
-    Some(format!("{}/", fake.display()))
+    format!("{}/", fake.display())
 }
 
 /// The arguments the fake binaries got, with the instance directory as `/instance`.
