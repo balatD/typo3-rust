@@ -1368,6 +1368,7 @@ dependencies = [
  "typo3-backend",
  "typo3-database",
  "typo3-frontend",
+ "typo3-resource",
  "typo3-routing",
 ]
 

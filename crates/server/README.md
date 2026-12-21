@@ -1,16 +1,16 @@
 # typo3-server
 
 HTTP server for the Rust port of TYPO3. It boots one instance from a snapshot directory and
-serves its frontend, its backend below `/typo3/` (login, the backend shell, the Page and the List
-module) and the public resources of its packages (`/typo3/sysext/*/Resources/Public/…`,
-`/typo3conf/ext/…`, `/_assets/…`, `/typo3temp/…`).
+serves its frontend, its backend below `/typo3/` (login, the backend shell, the Page, the List
+and the Media module) and the public resources of its packages (`/typo3/sysext/*/Resources/Public/…`,
+`/typo3conf/ext/…`, `/_assets/…`, `/typo3temp/…`) and of the default storage (`/fileadmin/…`).
 
 ## Demo instance
 
 Write the snapshot of the demo instance (core extensions with the backend, a page tree in English
 with German translations, content elements of several types incl. hidden, scheduled and translated
-ones, a backend layout, categories, an administrator and an editor with a group) to
-`var/demo-instance/`:
+ones, a backend layout, categories, a few files in `fileadmin/`, an administrator and an editor
+with a group and the file mount "User uploads") to `var/demo-instance/`:
 
 ```bash
 Build/Scripts/rustFunctionalOracle.sh crates/server/demo/DemoInstanceTest.php
@@ -48,6 +48,14 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
 - Not ported yet: the new page wizard of the page tree, the record download, element
   information, history and the other modules. These links and requests answer with "Not
   supported by the Rust port yet" (status 501).
+- Media module (Media, `media_management`): the folder tree of the storages with filter, the file
+  list in tile and list view with sorting, search, column selection and pagination, the clipboard,
+  the context menu of files and folders, and the file commands (`tce_file`, the AJAX file process
+  of the drag uploader, rename, delete, copy, move, new folder, file exists check). Uploads of
+  `multipart/form-data` requests go through `typo3temp/var/transient/` like PHP's upload directory.
+  The editor sees only the file mount "User uploads". Thumbnails of images, the pages to create,
+  edit, rename, replace and upload files (`file_*` routes), file metadata editing and
+  localization answer with status 501.
 - With a backend login, the frontend shows hidden pages with the preview badge.
 
 `--repository <checkout>` sets the checkout the snapshot's `/repository` paths refer to (default:
@@ -61,4 +69,5 @@ debug builds.
   `/repository` for the checkout
 - `database.sqlite`: the database, written to by sessions and logs
 - `typo3conf/sites/`: the site configuration
-- `typo3temp/`: files the frontend writes
+- `typo3temp/`: files the frontend writes, uploads in `typo3temp/var/transient/`
+- `fileadmin/`: the default storage of FAL

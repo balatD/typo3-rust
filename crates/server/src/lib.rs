@@ -60,7 +60,16 @@ impl std::error::Error for Error {}
 /// A request for the worker thread and where its response goes.
 struct Job {
     request: IncomingRequest,
+    uploads: Vec<Upload>,
     reply: oneshot::Sender<Response>,
+}
+
+/// A file of a `multipart/form-data` body: form field, client file name and type, content.
+struct Upload {
+    field: String,
+    name: String,
+    media_type: String,
+    content: Vec<u8>,
 }
 
 /// The state the HTTP handlers share.
@@ -104,11 +113,14 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
 }
 
 /// The directories public files are served from: `Resources/Public/` of the packages (also
-/// as `_assets/<hash>/`) and `typo3temp/`.
+/// as `_assets/<hash>/`), `typo3temp/` and the default storage `fileadmin/`.
 fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathBuf)> {
     let project_path = environment["projectPath"].as_str().unwrap_or("/instance");
     let repository = config.repository.to_string_lossy().into_owned();
-    let mut directories = vec![("/typo3temp/".to_string(), config.instance.join("typo3temp"))];
+    let mut directories = vec![
+        ("/typo3temp/".to_string(), config.instance.join("typo3temp")),
+        ("/fileadmin/".to_string(), config.instance.join("fileadmin")),
+    ];
     for package in environment["packages"].as_array().into_iter().flatten() {
         let path = package["path"].as_str().unwrap_or_default();
         let real = package["realPath"].as_str().unwrap_or_default();
@@ -138,7 +150,7 @@ fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathB
 /// Runs TYPO3 requests on the current thread until the channel closes.
 fn work(instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
     for job in jobs {
-        let response = handle(instance, backend, &job.request);
+        let response = handle(instance, backend, &job.request, job.uploads);
         let _ = job.reply.send(response);
     }
 }
@@ -162,12 +174,23 @@ fn error_response(status: u16, title: &str, message: &str) -> Response {
 }
 
 /// One request through `index.php`: the backend for backend routes, else the frontend.
-fn handle(instance: &Instance, backend: &Backend, incoming: &IncomingRequest) -> Response {
+fn handle(
+    instance: &Instance,
+    backend: &Backend,
+    incoming: &IncomingRequest,
+    uploads: Vec<Upload>,
+) -> Response {
     let request = match server_request(incoming, &instance.environment.public_path) {
         Ok(request) => request,
         Err(error) => return error_response(400, "Bad Request", &error.to_string()),
     };
-    let globals = RequestGlobals::now();
+    let mut globals = RequestGlobals::now();
+    for upload in uploads {
+        match uploaded_file(instance, &globals, upload) {
+            Ok(file) => globals.uploaded_files.push(file),
+            Err(error) => return error_response(500, "Upload failed", &error.to_string()),
+        }
+    }
     let time = globals.exec_time;
     let frontend_id = typo3_frontend::RequestId {
         short: globals.request_id.short.clone(),
@@ -191,6 +214,37 @@ fn handle(instance: &Instance, backend: &Backend, incoming: &IncomingRequest) ->
         }
         Err(error) => error_response(500, "Oops, an error occurred!", &error.to_string()),
     }
+}
+
+/// Writes an uploaded file to `typo3temp/var/transient/` like PHP writes it to its upload
+/// directory; FAL moves it from there.
+fn uploaded_file(
+    instance: &Instance,
+    globals: &RequestGlobals,
+    upload: Upload,
+) -> std::io::Result<(String, typo3_resource::UploadedFile)> {
+    let path = format!(
+        "{}/typo3temp/var/transient/upload-{}-{}",
+        instance.environment.project_path,
+        globals.request_id.short,
+        upload.field.replace(['/', '[', ']'], "_")
+    );
+    let real = instance.environment.real_path(&path);
+    if let Some(parent) = real.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&real, &upload.content)?;
+    Ok((
+        upload.field,
+        typo3_resource::UploadedFile {
+            temporary_path: path,
+            size: upload.content.len() as i64,
+            error: 0,
+            client_filename: upload.name,
+            client_media_type: upload.media_type,
+            is_array: false,
+        },
+    ))
 }
 
 /// Starts the worker thread with the booted instance; fails if the instance does not boot.
@@ -299,7 +353,7 @@ async fn dispatch(
             Err(_) => status(StatusCode::NOT_FOUND),
         };
     }
-    let incoming = match incoming_request(request, remote).await {
+    let (incoming, uploads) = match incoming_request(request, remote).await {
         Some(incoming) => incoming,
         None => return status(StatusCode::BAD_REQUEST),
     };
@@ -311,6 +365,7 @@ async fn dispatch(
             worker
                 .send(Job {
                     request: incoming,
+                    uploads,
                     reply,
                 })
                 .is_ok()
@@ -333,7 +388,10 @@ fn status(code: StatusCode) -> HttpResponse {
 }
 
 /// The parts of an HTTP request TYPO3 reads.
-async fn incoming_request(request: Request, remote: SocketAddr) -> Option<IncomingRequest> {
+async fn incoming_request(
+    request: Request,
+    remote: SocketAddr,
+) -> Option<(IncomingRequest, Vec<Upload>)> {
     let (parts, body) = request.into_parts();
     let host = parts
         .headers
@@ -373,16 +431,17 @@ async fn incoming_request(request: Request, remote: SocketAddr) -> Option<Incomi
         .unwrap_or_default()
         .to_string();
     let bytes = to_bytes(body, 16 * 1024 * 1024).await.ok()?;
+    let mut uploads = Vec::new();
     let body = if parts.method != "POST" {
         None
     } else if content_type.starts_with("application/x-www-form-urlencoded") {
         Some(String::from_utf8_lossy(&bytes).into_owned())
     } else if content_type.starts_with("multipart/form-data") {
-        multipart_fields(&content_type, &bytes)
+        multipart_fields(&content_type, &bytes, &mut uploads)
     } else {
         None
     };
-    Some(IncomingRequest {
+    let incoming = IncomingRequest {
         method: parts.method.to_string(),
         url: format!("http://{host}{path_and_query}"),
         headers,
@@ -390,41 +449,63 @@ async fn incoming_request(request: Request, remote: SocketAddr) -> Option<Incomi
         body,
         remote_address: remote.ip().to_string(),
         server: IndexMap::new(),
-    })
+    };
+    Some((incoming, uploads))
 }
 
 /// The fields of a `multipart/form-data` body as URL-encoded form, which PHP would parse into
-/// `$_POST` the same way; uploaded files are left out.
-fn multipart_fields(content_type: &str, body: &[u8]) -> Option<String> {
+/// `$_POST` the same way; the uploaded files go to `uploads`.
+fn multipart_fields(content_type: &str, body: &[u8], uploads: &mut Vec<Upload>) -> Option<String> {
     let boundary = content_type
         .split(';')
         .filter_map(|part| part.trim().strip_prefix("boundary="))
         .next()?
         .trim_matches('"');
     let delimiter = format!("--{boundary}");
-    let text = String::from_utf8_lossy(body);
     let mut fields = Vec::new();
-    for part in text.split(delimiter.as_str()).skip(1) {
-        if part.starts_with("--") {
+    for part in split_bytes(body, delimiter.as_bytes()).into_iter().skip(1) {
+        if part.starts_with(b"--") {
             break;
         }
-        let part = part.strip_prefix("\r\n").unwrap_or(part);
-        let Some((head, value)) = part.split_once("\r\n\r\n") else {
+        let part = part.strip_prefix(b"\r\n").unwrap_or(part);
+        let Some(end) = part.windows(4).position(|window| window == b"\r\n\r\n") else {
             continue;
         };
-        let value = value.strip_suffix("\r\n").unwrap_or(value);
+        let head = String::from_utf8_lossy(&part[..end]);
+        let content = &part[end + 4..];
+        let content = content.strip_suffix(b"\r\n").unwrap_or(content);
         let disposition = head.lines().find(|line| {
             line.to_ascii_lowercase()
                 .starts_with("content-disposition:")
         })?;
-        if disposition.contains("filename=") {
+        let parameter = |key: &str| {
+            disposition
+                .split(';')
+                .filter_map(|item| item.trim().strip_prefix(key))
+                .next()
+                .map(|value| value.trim_matches('"').to_string())
+        };
+        let name = parameter("name=")?;
+        if let Some(file_name) = parameter("filename=") {
+            if !file_name.is_empty() {
+                let media_type = head
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .starts_with("content-type:")
+                            .then(|| line["content-type:".len()..].trim().to_string())
+                    })
+                    .unwrap_or_default();
+                uploads.push(Upload {
+                    field: name,
+                    name: file_name,
+                    media_type,
+                    content: content.to_vec(),
+                });
+            }
             continue;
         }
-        let name = disposition
-            .split(';')
-            .filter_map(|item| item.trim().strip_prefix("name="))
-            .next()?
-            .trim_matches('"');
+        let value = String::from_utf8_lossy(content);
         fields.push(format!(
             "{}={}",
             typo3_routing::php::rawurlencode(name.as_bytes()),
@@ -432,6 +513,24 @@ fn multipart_fields(content_type: &str, body: &[u8]) -> Option<String> {
         ));
     }
     Some(fields.join("&"))
+}
+
+/// `body` split at every occurrence of `delimiter`.
+fn split_bytes<'b>(body: &'b [u8], delimiter: &[u8]) -> Vec<&'b [u8]> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut index = 0;
+    while index + delimiter.len() <= body.len() {
+        if &body[index..index + delimiter.len()] == delimiter {
+            parts.push(&body[start..index]);
+            index += delimiter.len();
+            start = index;
+        } else {
+            index += 1;
+        }
+    }
+    parts.push(&body[start..]);
+    parts
 }
 
 /// Header names as clients usually send them ("accept-language" => "Accept-Language").

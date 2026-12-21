@@ -105,11 +105,28 @@ TYPOSCRIPT;
         ]);
         $this->get(ConnectionPool::class)->getConnectionForTable('sys_template')
             ->update('sys_template', ['config' => self::TYPOSCRIPT], ['pid' => 1]);
+        // The editors work in "user_upload/" of fileadmin
+        $this->get(ConnectionPool::class)->getConnectionForTable('sys_filemounts')->insert('sys_filemounts', [
+            'uid' => 1,
+            'pid' => 0,
+            'title' => 'User uploads',
+            'identifier' => '1:/user_upload/',
+        ]);
+        $this->get(ConnectionPool::class)->getConnectionForTable('be_groups')->update('be_groups', [
+            'file_mountpoints' => '1',
+            'file_permissions' => 'readFolder,writeFolder,addFolder,renameFolder,moveFolder,copyFolder,deleteFolder,'
+                . 'readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile',
+        ], ['uid' => 1]);
 
         $target = rtrim(ORIGINAL_ROOT, '/') . '/var/demo-instance';
         GeneralUtility::rmdir($target, true);
         GeneralUtility::mkdir_deep($target . '/typo3conf/sites/demo');
         GeneralUtility::mkdir_deep($target . '/typo3temp');
+        GeneralUtility::mkdir_deep($target . '/fileadmin/user_upload/drafts');
+        GeneralUtility::mkdir_deep($target . '/fileadmin/documents');
+        file_put_contents($target . '/fileadmin/user_upload/notes.txt', "Notes of the editors\n");
+        file_put_contents($target . '/fileadmin/user_upload/drafts/draft.txt', "A draft\n");
+        file_put_contents($target . '/fileadmin/documents/report.csv', "month,visits\n1,42\n2,47\n");
         copy($this->instancePath . '/typo3conf/sites/demo/config.yaml', $target . '/typo3conf/sites/demo/config.yaml');
         $json = json_encode($this->environment(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         $json = str_replace([Environment::getProjectPath(), rtrim(ORIGINAL_ROOT, '/')], ['/instance', '/repository'], $json);
