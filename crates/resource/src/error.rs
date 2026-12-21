@@ -78,7 +78,10 @@ pub mod class {
 fn parent(class: &str) -> Option<&'static str> {
     use class::*;
     Some(match class {
-        EXCEPTION => return None,
+        EXCEPTION | "Error" => return None,
+        "TypeError" | "ValueError" | "ArithmeticError" => "Error",
+        "ArgumentCountError" => "TypeError",
+        "DivisionByZeroError" => "ArithmeticError",
         RUNTIME | LOGIC | CORE | CROP_INVALID_CONFIGURATION => EXCEPTION,
         INVALID_ARGUMENT => LOGIC,
         UNEXPECTED_VALUE | NOT_IMPLEMENTED_METHOD => RUNTIME,
@@ -222,5 +225,13 @@ mod tests {
         assert!(is_a(class::NOT_IMPLEMENTED_METHOD, class::RUNTIME));
         assert!(is_a(class::INVALID_PATH, class::RESOURCE));
         assert!(!is_a(class::RESOURCE, class::RUNTIME));
+    }
+
+    #[test]
+    fn php_errors_are_no_exceptions() {
+        assert!(!is_a("TypeError", class::EXCEPTION));
+        assert!(!is_a("DivisionByZeroError", class::EXCEPTION));
+        assert!(is_a("ArgumentCountError", "Error"));
+        assert!(is_a("UnknownException", class::EXCEPTION));
     }
 }
