@@ -13,6 +13,7 @@ mod controller;
 mod csp;
 mod data_handler;
 mod edit_document;
+mod edit_file;
 mod element_browser;
 mod fal;
 mod file_context_menu;

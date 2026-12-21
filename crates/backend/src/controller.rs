@@ -111,6 +111,9 @@ pub(crate) fn dispatch(
         {
             crate::file_list::handle_request(scope, request)
         }
+        "TYPO3\\CMS\\Filelist\\Controller\\File\\EditFileController::mainAction" => {
+            crate::edit_file::main_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::mainAction" => {
             crate::file_controller::main_action(scope, request)
         }

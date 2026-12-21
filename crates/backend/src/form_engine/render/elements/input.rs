@@ -667,7 +667,12 @@ impl FormEngine<'_, '_, '_> {
             "<input type=\"hidden\" name=\"target\" value=\"0\" />".to_string(),
             format!(
                 "<input type=\"hidden\" name=\"effectivePid\" value=\"{}\" />",
-                htmlspecialchars(&data.string(&["effectivePid"]))
+                htmlspecialchars(
+                    &data
+                        .at(&["effectivePid"])
+                        .filter(|value| !value.is_null())
+                        .map_or_else(|| "0".to_string(), to_string)
+                )
             ),
             "</typo3-t3editor-codemirror>".to_string(),
         ]
