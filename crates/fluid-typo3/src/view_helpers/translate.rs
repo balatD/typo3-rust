@@ -18,7 +18,7 @@ pub(crate) fn typoscript_request(request: Option<&Request>) -> Option<TypoScript
         setup: request
             .typoscript
             .as_ref()
-            .map(|typoscript| &typoscript.setup),
+            .map(|typoscript| &*typoscript.setup),
         plugin_name: "",
     })
 }

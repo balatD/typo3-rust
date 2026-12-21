@@ -1,0 +1,44 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<header>
+    <nav class="main">
+        <ul>
+            <f:for each="{mainMenu}" as="item">
+                <li class="{f:if(condition: item.active, then: 'active')}">
+                    <a href="{item.link}"{f:if(condition: item.target, then: ' target="{item.target}"')}{f:if(condition: item.current, then: ' aria-current="page"')}>{item.title}</a>
+                    <f:if condition="{item.children}">
+                        <ul>
+                            <f:for each="{item.children}" as="child">
+                                <li><a href="{child.link}">{child.title}</a></li>
+                            </f:for>
+                        </ul>
+                    </f:if>
+                </li>
+            </f:for>
+        </ul>
+    </nav>
+    <nav class="language">
+        <f:for each="{languageMenu}" as="item">
+            <f:if condition="{item.available}">
+                <f:then><a href="{item.link}" hreflang="{item.hreflang}" class="{f:if(condition: item.active, then: 'active')}">{item.navigationTitle}</a></f:then>
+                <f:else><span class="unavailable">{item.navigationTitle}</span></f:else>
+            </f:if>
+        </f:for>
+    </nav>
+    <nav class="breadcrumb">
+        <f:for each="{breadcrumb}" as="item" iteration="iterator">
+            <f:if condition="{iterator.isLast}">
+                <f:then><span>{item.title}</span></f:then>
+                <f:else><a href="{item.link}">{item.title}</a> /</f:else>
+            </f:if>
+        </f:for>
+    </nav>
+    <f:format.raw>{hmenu}</f:format.raw>
+</header>
+<f:render section="Main" />
+<footer>
+    <f:format.raw>{links}</f:format.raw>
+    <p>{site.identifier} {language.title} {language.locale} {page.id} {page.pageRecord.title}</p>
+    <p><f:link.page pageUid="2">Link page</f:link.page> <f:uri.page pageUid="3" /> <f:link.typolink parameter="https://example.org/ _blank">Typolink</f:link.typolink> <f:link.email email="mail@example.com" /></p>
+    <f:cObject typoscriptObjectPath="lib.footer" />
+</footer>
+</html>

@@ -1,0 +1,16 @@
+{
+	"name": "typo3tests/rust-demo",
+	"type": "typo3-cms-extension",
+	"description": "The sitepackage of the demo instance of the Rust port: a PAGEVIEW template with menus and content columns.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13",
+		"typo3/cms-fluid-styled-content": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_demo"
+		}
+	}
+}

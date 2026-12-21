@@ -27,23 +27,35 @@ mod bridge;
 mod conditions;
 mod content_object;
 mod cropper;
+mod data_processing;
 mod debug;
 mod error_controller;
+mod files;
 mod flexform;
+mod fluid;
+mod fluid_template;
 mod get_data;
 pub mod http;
 mod instance;
 mod link;
+mod menu;
 mod middleware;
 mod normalized_params;
 mod page_information;
+mod page_layout;
+mod parse_func;
 pub mod php;
 mod pipeline;
+mod record;
+mod records;
 mod renderer;
 mod request;
 mod request_handler;
+pub mod resources;
 mod routing;
+mod services;
 mod std_wrap;
+mod typolink;
 mod utility;
 mod value;
 
@@ -57,7 +69,10 @@ pub use request::{
     RegisterStack, Request, Site, SiteLanguage, UserFunction, UserFunctions,
 };
 pub(crate) use request_handler::page_renderer_error;
+pub use resources::{FileResources, NoFileResources};
+pub use services::{PageDetails, RequestServices, Services};
 pub use typo3_typoscript::{ArrayValue, TypoScriptArray};
+pub use typolink::LinkResult;
 pub use value::{Array, Value};
 
 /// A failure upstream reports by throwing, or a limit of this port.

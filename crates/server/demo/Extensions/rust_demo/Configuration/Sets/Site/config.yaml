@@ -1,0 +1,4 @@
+name: rust-demo/site
+label: 'Rust port demo site'
+dependencies:
+  - typo3/fluid-styled-content

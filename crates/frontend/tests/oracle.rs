@@ -1,6 +1,8 @@
 //! Replays `ContentObjectRenderer` results recorded on a real instance by
 //! `Build/Scripts/rustFunctionalOracle.sh crates/frontend/oracle/ContentObjectRendererOracleTest.php`.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -278,6 +280,71 @@ fn request(environment: &Json, spec: &Json) -> Request {
         request.language = Some(site_language(&spec["language"]));
     }
     request
+}
+
+/// The instance the oracle recorded: packages, schema (without rows), TCA and configuration.
+fn instance(
+    fixture: &Json,
+    environment: &Json,
+    directory: &std::path::Path,
+) -> typo3_frontend::Instance {
+    let mut recorded = fixture["instance"].clone();
+    recorded["context"] = environment["applicationContext"].clone();
+    let scenario = serde_json::json!({
+        "database": {},
+        "sites": {},
+        "execTime": environment["execTime"],
+    });
+    common::instance(&recorded, &scenario, directory)
+}
+
+/// The `Context` aspects of the oracle as the database layer sees them.
+fn page_context(environment: &Json) -> typo3_page::Context {
+    let mut context = typo3_page::Context::default();
+    for entry in environment["context"].as_array().expect("context") {
+        let (aspect, property, value) = (string(&entry[0]), string(&entry[1]), &entry[2]);
+        let flag = value.as_bool().unwrap_or(false);
+        match (aspect.as_str(), property.as_str()) {
+            ("date", "timestamp") => context.date.timestamp = value.as_i64().unwrap_or(0),
+            ("visibility", "includeHiddenPages") => context.visibility.include_hidden_pages = flag,
+            ("visibility", "includeHiddenContent") => {
+                context.visibility.include_hidden_content = flag;
+            }
+            ("visibility", "includeDeletedRecords") => {
+                context.visibility.include_deleted_records = flag;
+            }
+            ("visibility", "includeScheduledRecords") => {
+                context.visibility.include_scheduled_records = flag;
+            }
+            ("workspace", "id") => context.workspace.id = value.as_i64().unwrap_or(0),
+            ("language", "id") => context.language.id = value.as_i64().unwrap_or(0),
+            ("language", "contentId") => context.language.content_id = value.as_i64(),
+            ("language", "overlayType") => {
+                context.language.overlay_type = value
+                    .as_str()
+                    .and_then(typo3_page::OverlayType::from_name)
+                    .unwrap_or_default();
+            }
+            ("language", "fallbackChain") => {
+                if let Value::Array(chain) = self::value(value) {
+                    context.language.fallback_chain = chain
+                        .values()
+                        .map(|entry| match entry {
+                            Value::Int(id) => typo3_page::FallbackEntry::Language(*id),
+                            other => typo3_page::FallbackEntry::Other(other.to_php_string()),
+                        })
+                        .collect();
+                }
+            }
+            ("frontend.user", "groupIds") => {
+                if let Value::Array(ids) = self::value(value) {
+                    context.frontend_user.group_ids = ids.values().map(Value::to_int).collect();
+                }
+            }
+            _ => {}
+        }
+    }
+    context
 }
 
 fn normalize(value: Value) -> Value {
@@ -561,10 +628,17 @@ fn content_object_renderer_matches_upstream() {
             ));
         }
     }
+    let directory = tempfile::TempDir::new().unwrap();
+    let instance = instance(&fixture, environment, directory.path());
+    let context = page_context(environment);
     let cases = fixture["cases"].as_array().expect("cases");
     for case in cases {
         let spec = &fixture["requests"][case["request"].as_str().expect("request key")];
         let mut request = request(environment, spec);
+        request.services = Some(Rc::new(
+            typo3_frontend::Services::standalone(&instance, context.clone())
+                .expect("services of the instance"),
+        ));
         let (outcome, merged, snapshot) = run(case, &fixture, &mut request);
         let result = check(case, &outcome, &merged, &snapshot);
         let entry = coverage.entry(group(case)).or_default();

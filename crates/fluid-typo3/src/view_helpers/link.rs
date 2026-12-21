@@ -659,6 +659,23 @@ fn merged_typolink(this: &Invocation, with_attributes: bool) -> Result<String> {
     Ok(crate::link::encode_typolink(&parts))
 }
 
+/// `TypolinkParameter::createFromTypolinkParts($parts)->toArray()`: the five known parts first.
+fn typolink_parameter_parts(
+    mut parts: indexmap::IndexMap<String, String>,
+) -> indexmap::IndexMap<String, String> {
+    let mut result = indexmap::IndexMap::new();
+    for name in ["url", "target", "class", "title", "additionalParams"] {
+        result.insert(
+            name.to_string(),
+            parts.shift_remove(name).unwrap_or_default(),
+        );
+    }
+    for (name, value) in parts {
+        result.insert(name, value);
+    }
+    result
+}
+
 fn typolink_instructions(this: &Invocation, typolink: &str) -> Result<Array> {
     let mut instructions: Array = [
         ("parameter", Value::from(typolink)),
@@ -806,10 +823,119 @@ impl ViewHelper for LinkTypolink {
         false
     }
 
-    fn render(&self, _this: &Invocation) -> Result<Value> {
-        Err(crate::unsupported(
-            "typolink parts (f:link.typolink) of ContentObjectRenderer::typoLink()",
-        ))
+    fn render(&self, this: &Invocation) -> Result<Value> {
+        let parameter = this.argument("parameter");
+        if matches!(parameter, Value::Object(_)) {
+            return Err(crate::unsupported("TypolinkParameter objects"));
+        }
+        let decoded = match &parameter {
+            Value::Null | Value::Array(_) => indexmap::IndexMap::new(),
+            other => crate::link::decode_typolink(&string(other)?),
+        };
+        let mut parts = typolink_parameter_parts(decoded);
+        let target = string(&this.argument("target"))?;
+        if !php_empty(&target) {
+            parts.insert("target".into(), target);
+        }
+        let class = string(&this.argument("class"))?;
+        if !php_empty(&class) {
+            let existing =
+                crate::php::php_trim(parts.get("class").map(String::as_str).unwrap_or_default())
+                    .to_string();
+            let mut classes: Vec<String> = Vec::new();
+            for name in format!("{existing} {}", crate::php::php_trim(&class)).split(' ') {
+                if !php_empty(name) && !classes.iter().any(|c| c == name) {
+                    classes.push(name.to_string());
+                }
+            }
+            parts.insert("class".into(), classes.join(" "));
+        }
+        let title = string(&this.argument("title"))?;
+        if !php_empty(&title) {
+            parts.insert("title".into(), title);
+        }
+        let additional = string(&this.argument("additionalParams"))?;
+        if !php_empty(&additional) {
+            parts
+                .entry("additionalParams".into())
+                .or_default()
+                .push_str(&additional);
+        }
+        let parts = typolink_parameter_parts(parts);
+        let mut parts_as = this.argument("partsAs");
+        if parts_as.is_null() {
+            parts_as = this.argument("parts-as");
+        }
+        let parts_as = if parts_as.is_null() {
+            "typoLinkParts".to_string()
+        } else {
+            string(&parts_as)?
+        };
+        let exposed: Array = parts
+            .iter()
+            .map(|(key, value)| (Key::from(key.as_str()), Value::from(value.as_str())))
+            .collect();
+        let context = this.rendering_context();
+        let global = context.variable_provider();
+        context.set_variable_provider(std::rc::Rc::new(typo3_fluid::ScopedVariableProvider::new(
+            global.clone(),
+            typo3_fluid::StandardVariableProvider::from_array(
+                [(Key::from(parts_as.as_str()), Value::Array(exposed))]
+                    .into_iter()
+                    .collect(),
+            ),
+        )));
+        let content = this.render_children();
+        context.set_variable_provider(global);
+        let mut content = string(&content?)?;
+        let typolink = crate::link::encode_typolink(&parts);
+        if !typolink.is_empty() {
+            let mut attributes = Vec::new();
+            if let Value::Array(additional) = this.argument("additionalAttributes") {
+                for (name, value) in additional.iter() {
+                    let name = match name {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                    };
+                    attributes.push(format!("{name}=\"{}\"", hsc(&string(value)?)));
+                }
+            }
+            let mut instructions: Array = [
+                ("parameter", Value::from(typolink.as_str())),
+                ("ATagParams", Value::from(attributes.join(" "))),
+                ("forceAbsoluteUrl", this.argument("absolute")),
+            ]
+            .into_iter()
+            .collect();
+            let language = this.argument("language");
+            if !language.is_null() {
+                instructions.insert("language", string(&language)?.as_str());
+            }
+            let add_query_string = this.argument("addQueryString");
+            if add_query_string.to_bool()
+                && !matches!(&add_query_string, Value::String(s) if s == b"false")
+            {
+                instructions.insert("addQueryString", add_query_string);
+                let options: Array = [("exclude", this.argument("addQueryStringExclude"))]
+                    .into_iter()
+                    .collect();
+                instructions.insert("addQueryString.", Value::Array(options));
+            }
+            let text_wrap = this.argument("textWrap");
+            if !text_wrap.is_null() && !string(&text_wrap)?.is_empty() {
+                instructions.insert("ATagBeforeWrap", true);
+                instructions.insert("wrap", text_wrap);
+            }
+            let services = services(this)?;
+            let Some(factory) = services.link_factory.clone() else {
+                return Err(crate::unsupported(
+                    "typolink (f:link.typolink) without link factory",
+                ));
+            };
+            let request = request(this);
+            content = factory.typo_link(&content, &instructions, request.as_deref())?;
+        }
+        Ok(Value::from(content))
     }
 }
 

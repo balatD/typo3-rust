@@ -109,12 +109,20 @@ impl<'s, 'a> Shell<'s, 'a> {
 
     /// The helpers of `typo3-backend-utility` with the user, language and clock of this request.
     pub(crate) fn utility(&self) -> typo3_backend_utility::Context<'_> {
-        typo3_backend_utility::Context::new(
+        let mut context = typo3_backend_utility::Context::new(
             self.scope.auth(),
             &self.scope.user,
             self.language(),
             &self.scope.backend.configuration.system_information.timezone,
-        )
+        );
+        context.hooks.system_language_title = Some(Box::new(|page_id, language_id| {
+            Ok(
+                crate::record_list::translation::system_languages(self, page_id)?
+                    .get(&language_id)
+                    .map(|language| language.title.clone()),
+            )
+        }));
+        context
     }
 
     /// `$GLOBALS['LANG']->sL()`.

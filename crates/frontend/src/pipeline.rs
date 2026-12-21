@@ -84,7 +84,7 @@ pub(crate) struct Scope<'a> {
     pub caching_allowed: Cell<bool>,
     /// The lifetime restrictions of the cache data collector, in seconds.
     pub maximum_lifetime: Cell<Option<i64>>,
-    pub page_renderer: RefCell<PageRenderer>,
+    pub page_renderer: Rc<RefCell<PageRenderer>>,
     /// `$GLOBALS['BE_USER']` when a backend user previews the frontend.
     pub backend_user: RefCell<Option<typo3_authentication::BackendUser>>,
     /// The `security` aspect and form protection state the authentication context needs.

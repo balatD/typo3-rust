@@ -1,0 +1,16 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Page" />
+<f:section name="Main">
+    <div class="columns">
+        <main class="content">
+            <f:render.contentArea contentArea="{content.main}" />
+        </main>
+        <aside class="sidebar">
+            <f:render.contentArea contentArea="{content.sidebar}" />
+        </aside>
+    </div>
+    <section class="content-footer">
+        <f:render.contentArea contentArea="{content.footer}" />
+    </section>
+</f:section>
+</html>

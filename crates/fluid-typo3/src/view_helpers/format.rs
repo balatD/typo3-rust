@@ -420,9 +420,17 @@ impl ViewHelper for Date {
             return Err(crate::unsupported("ICU date patterns (IntlDateFormatter)"));
         }
         if format.contains('%') {
-            return Err(crate::unsupported(
-                "strftime() formats of the DateFormatter",
-            ));
+            let locale = match this.argument("locale") {
+                Value::Null => {
+                    let request = request(this);
+                    services
+                        .locale_from_request(request.as_deref())
+                        .name()
+                        .to_string()
+                }
+                other => string(&other)?,
+            };
+            return Ok(Value::from(strftime(&format, &*date_time, &locale)?));
         }
         Ok(date_time.call_method("format", vec![Value::from(format)])?)
     }
@@ -731,4 +739,206 @@ fn multibyte_string_pad(string: &str, length: i64, pad: &str, pad_type: &str) ->
         }
         _ => format!("{string}{}", padding(missing)),
     })
+}
+
+/// Full and abbreviated month names, full and abbreviated day names.
+type IntlNames = (
+    [&'static str; 12],
+    [&'static str; 12],
+    [&'static str; 7],
+    [&'static str; 7],
+);
+
+/// The month and day names ICU formats with `MMMM`, `MMM`, `EEEE` and `EEE`, for the locales
+/// the port knows.
+fn intl_names(locale: &str) -> Option<IntlNames> {
+    let language = locale.split(['-', '_']).next().unwrap_or("");
+    match language {
+        "en" | "" => Some((
+            [
+                "January",
+                "February",
+                "March",
+                "April",
+                "May",
+                "June",
+                "July",
+                "August",
+                "September",
+                "October",
+                "November",
+                "December",
+            ],
+            [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ],
+            [
+                "Sunday",
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+            ],
+            ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+        )),
+        "de" => Some((
+            [
+                "Januar",
+                "Februar",
+                "März",
+                "April",
+                "Mai",
+                "Juni",
+                "Juli",
+                "August",
+                "September",
+                "Oktober",
+                "November",
+                "Dezember",
+            ],
+            [
+                "Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sept.", "Okt.",
+                "Nov.", "Dez.",
+            ],
+            [
+                "Sonntag",
+                "Montag",
+                "Dienstag",
+                "Mittwoch",
+                "Donnerstag",
+                "Freitag",
+                "Samstag",
+            ],
+            ["So.", "Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa."],
+        )),
+        _ => None,
+    }
+}
+
+/// `DateFormatter::strftime()` on a date object.
+fn strftime(format: &str, date: &dyn Object, locale: &str) -> Result<String> {
+    let mut locale = if locale.is_empty() {
+        "C".to_string()
+    } else {
+        locale.to_string()
+    };
+    if locale == "C" {
+        locale = "en-US".into();
+    }
+    let end = locale
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+        .unwrap_or(locale.len());
+    locale.truncate(end);
+    let php_format = |letters: &str| -> Result<String> {
+        string(&date.call_method("format", vec![Value::from(letters)])?)
+    };
+    let number =
+        |letters: &str| -> Result<i64> { Ok(php_format(letters)?.parse::<i64>().unwrap_or(0)) };
+    let bytes = format.as_bytes();
+    let mut out = String::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        let c = bytes[index];
+        let preceded_by_percent = index > 0 && bytes[index - 1] == b'%';
+        if c != b'%' || preceded_by_percent {
+            out.push(c as char);
+            index += 1;
+            continue;
+        }
+        let mut cursor = index + 1;
+        let prefix = match bytes.get(cursor) {
+            Some(b'_' | b'#' | b'-') => {
+                cursor += 1;
+                Some(bytes[cursor - 1])
+            }
+            _ => None,
+        };
+        let Some(&letter) = bytes.get(cursor).filter(|b| b.is_ascii_alphabetic()) else {
+            out.push('%');
+            index += 1;
+            continue;
+        };
+        let names = || {
+            intl_names(&locale).ok_or_else(|| {
+                crate::unsupported(format!("month and day names of the locale {locale} (ICU)"))
+            })
+        };
+        let result = match letter {
+            b'n' => "\n".to_string(),
+            b't' => "\t".to_string(),
+            b'a' => names()?.3[number("w")? as usize].to_string(),
+            b'A' => names()?.2[number("w")? as usize].to_string(),
+            b'd' => php_format("d")?,
+            b'e' => format!("{:>2}", number("j")?),
+            b'j' => format!("{:03}", number("z")? + 1),
+            b'u' => php_format("N")?,
+            b'w' => php_format("w")?,
+            b'V' => php_format("W")?,
+            b'b' | b'h' => names()?.1[(number("n")? - 1) as usize].to_string(),
+            b'B' => names()?.0[(number("n")? - 1) as usize].to_string(),
+            b'm' => php_format("m")?,
+            b'C' => (number("Y")?.div_euclid(100)).to_string(),
+            b'g' => {
+                let year = php_format("o")?;
+                year[year.len().saturating_sub(2)..].to_string()
+            }
+            b'G' => php_format("o")?,
+            b'y' => php_format("y")?,
+            b'Y' => php_format("Y")?,
+            b'H' => php_format("H")?,
+            b'k' => format!("{:>2}", number("G")?),
+            b'I' => php_format("h")?,
+            b'l' => format!("{:>2}", number("g")?),
+            b'M' => php_format("i")?,
+            b'p' => php_format("A")?,
+            b'P' => php_format("a")?,
+            b'r' => php_format("h:i:s A")?,
+            b'R' => php_format("H:i")?,
+            b'S' => php_format("s")?,
+            b'T' => php_format("H:i:s")?,
+            b'z' => php_format("O")?,
+            b'Z' => php_format("T")?,
+            b'D' => php_format("m/d/Y")?,
+            b'F' => php_format("Y-m-d")?,
+            b's' => php_format("U")?,
+            b'U' | b'W' | b'c' | b'x' | b'X' => {
+                return Err(crate::unsupported(format!(
+                    "the strftime() format %{} of the DateFormatter",
+                    letter as char
+                )));
+            }
+            other => {
+                return Err(Exception::new(
+                    "InvalidArgumentException",
+                    format!("Format \"%{}\" is unknown in time format", other as char),
+                    1679091475,
+                ));
+            }
+        };
+        let result = match prefix {
+            Some(b'_') => {
+                let mut chars: Vec<char> = result.chars().collect();
+                let mut position = 0;
+                while position + 1 < chars.len() && chars[position] == '0' {
+                    chars[position] = ' ';
+                    position += 1;
+                }
+                chars.into_iter().collect()
+            }
+            Some(_) => {
+                let trimmed = result.trim_start_matches('0');
+                if trimmed.is_empty() && !result.is_empty() {
+                    "0".to_string()
+                } else {
+                    trimmed.to_string()
+                }
+            }
+            _ => result,
+        };
+        out.push_str(&result);
+        index = cursor + 1;
+    }
+    Ok(out.replace("%%", "%"))
 }

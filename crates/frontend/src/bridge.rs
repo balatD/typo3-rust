@@ -13,7 +13,7 @@ pub(crate) fn record_to_array(record: &Record) -> Array {
         .collect()
 }
 
-fn field_to_value(field: &Field) -> Value {
+pub(crate) fn field_to_value(field: &Field) -> Value {
     match field {
         Field::Null => Value::Null,
         Field::Bool(b) => Value::Bool(*b),
@@ -45,6 +45,27 @@ pub(crate) fn site_array(array: &typo3_site::Array) -> Array {
         .collect()
 }
 
+/// A frontend array as `typo3-site` array (request parameters for routing).
+pub(crate) fn site_array_from(array: &Array) -> typo3_site::Array {
+    let mut result = typo3_site::Array::new();
+    for (key, value) in array {
+        let key = match key.parse::<i64>() {
+            Ok(int) if int.to_string() == *key => typo3_site::Key::Int(int),
+            _ => typo3_site::Key::from(key.as_str()),
+        };
+        let value = match value {
+            Value::Null => typo3_site::Value::Null,
+            Value::Bool(b) => typo3_site::Value::Bool(*b),
+            Value::Int(i) => typo3_site::Value::Int(*i),
+            Value::Float(f) => typo3_site::Value::Float(*f),
+            Value::String(s) => typo3_site::Value::String(s.clone()),
+            Value::Array(nested) => typo3_site::Value::Array(site_array_from(nested)),
+        };
+        result.insert(key, value);
+    }
+    result
+}
+
 pub(crate) fn php_value(value: &Value) -> typo3_php::Value {
     match value {
         Value::Null => typo3_php::Value::Null,
@@ -73,6 +94,18 @@ pub(crate) fn typoscript_to_php(array: &TypoScriptArray) -> typo3_php::Array {
         }
     }
     result
+}
+
+/// `(int)$value` of a `typo3_php` value.
+pub(crate) fn php_int(value: &typo3_php::Value) -> i64 {
+    let mut warnings = Vec::new();
+    typo3_php::operators::to_int(value, &mut typo3_php::Warnings(&mut warnings))
+}
+
+/// `(float)$value` of a `typo3_php` value.
+pub(crate) fn php_float(value: &typo3_php::Value) -> f64 {
+    let mut warnings = Vec::new();
+    typo3_php::operators::to_float(value, &mut typo3_php::Warnings(&mut warnings))
 }
 
 /// `(string)$value` of a `typo3_php` value; arrays and objects give an empty string.

@@ -4,6 +4,7 @@
 pub mod array;
 pub mod collator;
 pub mod compare;
+pub mod csv;
 pub mod datetime;
 pub mod entities;
 pub mod error;

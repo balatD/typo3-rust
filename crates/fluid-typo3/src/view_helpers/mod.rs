@@ -21,6 +21,7 @@ mod form;
 mod format;
 mod link;
 mod misc;
+mod render;
 mod security;
 mod translate;
 
@@ -115,6 +116,9 @@ pub fn register(registry: &ViewHelperRegistry) {
         misc::DebugRender => "Debug\\RenderViewHelper",
         misc::FlashMessages => "FlashMessagesViewHelper",
         misc::Render => "RenderViewHelper",
+        render::ContentArea => "Render\\ContentAreaViewHelper",
+        render::Record => "Render\\RecordViewHelper",
+        render::Text => "Render\\TextViewHelper",
         translate::Translate => "TranslateViewHelper",
     }
     all! { CORE;
@@ -231,18 +235,6 @@ pub const UNSUPPORTED: &[(&str, &str)] = &[
     (
         "TYPO3\\CMS\\Fluid\\ViewHelpers\\Uri\\ActionViewHelper",
         "the Extbase UriBuilder",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\Render\\ContentAreaViewHelper",
-        "the record and content area rendering of the frontend",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\Render\\RecordViewHelper",
-        "the record rendering of the frontend",
-    ),
-    (
-        "TYPO3\\CMS\\Fluid\\ViewHelpers\\Render\\TextViewHelper",
-        "record objects and parseFunc",
     ),
     (
         "TYPO3\\CMS\\Fluid\\ViewHelpers\\Sanitize\\HtmlViewHelper",

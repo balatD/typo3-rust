@@ -30,9 +30,15 @@ pub struct ContentObjectRenderer<'r> {
     /// "table:uid" of the current record.
     pub current_record: String,
     pub parent_record_number: i64,
+    /// `currentRecordNumber`, counted by CONTENT and RECORDS.
+    pub current_record_number: i64,
+    /// `parentRecord` of `setParent()`: the data and "table:uid" of the parent renderer.
+    pub parent_record: Option<(Array, String)>,
     pub do_convert_to_user_int_object: bool,
     pub(crate) user_object_type: Option<UserObjectType>,
     pub(crate) stop_rendering: Vec<bool>,
+    /// The page record a menu links (`$conf['page']` of `menuTypoLink()`).
+    pub(crate) link_page: Option<typo3_page::Record>,
 }
 
 impl<'r> ContentObjectRenderer<'r> {
@@ -45,9 +51,12 @@ impl<'r> ContentObjectRenderer<'r> {
             current_val_key: "currentValue_kidjls9dksoje".to_string(),
             current_record: String::new(),
             parent_record_number: 0,
+            current_record_number: 0,
+            parent_record: None,
             do_convert_to_user_int_object: false,
             user_object_type: None,
             stop_rendering: Vec::new(),
+            link_page: None,
         }
     }
 
@@ -79,6 +88,30 @@ impl<'r> ContentObjectRenderer<'r> {
 
     pub fn current_table(&self) -> &str {
         &self.table
+    }
+
+    /// `setParent()`.
+    pub fn set_parent(&mut self, data: Array, current_record: &str) {
+        self.parent_record = Some((data, current_record.to_string()));
+    }
+
+    /// The services of the request; content objects that need the database or Fluid fail
+    /// without them.
+    pub(crate) fn services(&self) -> Result<std::rc::Rc<crate::services::Services>, Error> {
+        self.request.services.clone().ok_or_else(|| {
+            Error::unsupported("content rendering without the services of an instance")
+        })
+    }
+
+    /// `lastChanged()` of a timestamp.
+    pub(crate) fn last_changed(&mut self, item: &Value) {
+        if !utility::can_be_interpreted_as_integer(item) {
+            return;
+        }
+        let item = item.to_int();
+        if item > self.request.page_parts.last_changed {
+            self.request.page_parts.last_changed = item;
+        }
     }
 
     /// `getCurrentVal()`.

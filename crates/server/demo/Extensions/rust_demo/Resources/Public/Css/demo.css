@@ -1,0 +1,106 @@
+body {
+    margin: 0;
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+    color: #1d2125;
+    background: #fafafa;
+}
+
+.site-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 2rem;
+    padding: 1rem 2rem;
+    background: #fff;
+    border-bottom: 1px solid #ddd;
+}
+
+.brand {
+    font-weight: 700;
+    color: #ff8700;
+    text-decoration: none;
+}
+
+.main-menu ul {
+    display: flex;
+    gap: 1.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.main-menu li {
+    position: relative;
+}
+
+.main-menu li ul {
+    display: none;
+    position: absolute;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.5rem 1rem;
+    background: #fff;
+    border: 1px solid #ddd;
+    white-space: nowrap;
+}
+
+.main-menu li:hover ul {
+    display: flex;
+}
+
+.main-menu a,
+.language-menu a,
+.breadcrumb a {
+    color: #1d2125;
+}
+
+.main-menu .active > a,
+.language-menu .active {
+    font-weight: 700;
+}
+
+.language-menu {
+    display: flex;
+    gap: 0.75rem;
+    margin-left: auto;
+}
+
+.unavailable {
+    color: #999;
+}
+
+.breadcrumb {
+    padding: 0.5rem 2rem;
+    font-size: 0.875rem;
+}
+
+.content,
+.content-footer {
+    padding: 0 2rem 2rem;
+}
+
+.columns {
+    display: flex;
+    gap: 2rem;
+}
+
+.columns .content {
+    flex: 3;
+}
+
+.sidebar {
+    flex: 1;
+    padding: 0 2rem 2rem 0;
+}
+
+.frame {
+    margin-bottom: 1.5rem;
+}
+
+.site-footer {
+    padding: 1rem 2rem;
+    font-size: 0.875rem;
+    color: #666;
+    border-top: 1px solid #ddd;
+}

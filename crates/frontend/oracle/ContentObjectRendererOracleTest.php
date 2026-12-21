@@ -158,6 +158,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
                 'currentScript' => Environment::getCurrentScript(),
                 'publicPath' => Environment::getPublicPath(),
             ],
+            'instance' => $this->instance(),
             'requests' => $this->requests,
             'confs' => $this->confs,
             'rows' => $this->rows,
@@ -167,8 +168,9 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION;
         $sections = [];
         foreach ($result as $name => $section) {
-            if ($name === 'environment') {
-                $sections[] = json_encode($name, $flags) . ': ' . json_encode($section, $flags);
+            if ($name === 'environment' || $name === 'instance') {
+                $sectionFlags = $name === 'instance' ? (($flags & ~JSON_THROW_ON_ERROR) | JSON_PARTIAL_OUTPUT_ON_ERROR) : $flags;
+                $sections[] = json_encode($name, $flags) . ': ' . json_encode($section, $sectionFlags);
                 continue;
             }
             $entries = [];
@@ -185,6 +187,39 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         );
         file_put_contents(__DIR__ . '/../tests/fixtures/content-object-renderer.json', $json);
         self::assertNotEmpty($this->cases);
+    }
+
+    /**
+     * What the Rust side boots an instance from: packages, database schema, TCA and the
+     * configuration (typolink, parseFunc and the HTML sanitizer need them).
+     */
+    private function instance(): array
+    {
+        $packages = [];
+        foreach ($this->get(\TYPO3\CMS\Core\Package\PackageManager::class)->getActivePackages() as $package) {
+            $packages[] = [
+                'key' => $package->getPackageKey(),
+                'composerName' => $package->getValueFromComposerManifest('name'),
+                'path' => $package->getPackagePath(),
+                'realPath' => realpath($package->getPackagePath()) . '/',
+            ];
+        }
+        $schema = $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class)
+            ->getConnectionByName(\TYPO3\CMS\Core\Database\ConnectionPool::DEFAULT_CONNECTION_NAME)
+            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
+            ->fetchFirstColumn();
+        return [
+            'projectPath' => Environment::getProjectPath(),
+            'publicPath' => Environment::getPublicPath(),
+            'packages' => $packages,
+            'schema' => $schema,
+            'tca' => $GLOBALS['TCA'],
+            'confVars' => [
+                'FE' => $GLOBALS['TYPO3_CONF_VARS']['FE'],
+                'SYS' => $GLOBALS['TYPO3_CONF_VARS']['SYS'],
+                'BE' => ['lockRootPath' => $GLOBALS['TYPO3_CONF_VARS']['BE']['lockRootPath'] ?? []],
+            ],
+        ];
     }
 
     private function contextProperties(): array
@@ -428,7 +463,85 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             }
             lib.escaped\.dot = TEXT
             lib.escaped\.dot.value = escaped
-            lib.parseFunc.tags.b = TEXT
+            lib.parseFunc {
+              makelinks = 1
+              makelinks {
+                http {
+                  keep = path
+                  extTarget = _blank
+                }
+                mailto {
+                  keep = path
+                }
+              }
+              tags {
+                a = TEXT
+                a {
+                  current = 1
+                  typolink {
+                    parameter.data = parameters:href
+                    title.data = parameters:title
+                    target.data = parameters:target
+                    ATagParams.data = parameters:allParams
+                  }
+                }
+              }
+              nonTypoTagStdWrap {
+                HTMLparser = 1
+                HTMLparser {
+                  keepNonMatchedTags = 1
+                  htmlSpecialChars = 2
+                }
+              }
+            }
+            lib.parseFunc_RTE < lib.parseFunc
+            lib.parseFunc_RTE {
+              externalBlocks = article, aside, blockquote, div, dd, dl, footer, header, nav, ol, section, table, ul, pre, figure, figcaption
+              externalBlocks {
+                ol {
+                  stripNL = 1
+                  stdWrap.parseFunc = < lib.parseFunc
+                }
+                ul {
+                  stripNL = 1
+                  stdWrap.parseFunc = < lib.parseFunc
+                }
+                pre {
+                  stdWrap.parseFunc < lib.parseFunc
+                }
+                table {
+                  stripNL = 1
+                  stdWrap {
+                    HTMLparser = 1
+                    HTMLparser {
+                      keepNonMatchedTags = 1
+                    }
+                  }
+                  HTMLtableCells = 1
+                  HTMLtableCells {
+                    default.stdWrap {
+                      parseFunc = < lib.parseFunc_RTE
+                      parseFunc.nonTypoTagStdWrap.encapsLines {
+                        nonWrappedTag =
+                        innerStdWrap_all.ifBlank =
+                      }
+                    }
+                  }
+                }
+                div {
+                  stripNL = 1
+                  callRecursive = 1
+                }
+                blockquote < .div
+              }
+              nonTypoTagStdWrap {
+                encapsLines {
+                  encapsTagList = p,pre,h1,h2,h3,h4,h5,h6,hr,dt
+                  nonWrappedTag = P
+                  innerStdWrap_all.ifBlank = &nbsp;
+                }
+              }
+            }
             plugin.tx_oracle.value = plugin value
             TS;
     }
@@ -665,6 +778,130 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         yield from $this->contentObjectCases();
         yield from $this->getDataCases();
         yield from $this->checkIfCases();
+        yield from $this->linkCases();
+        yield from $this->parseFuncCases();
+    }
+
+    /**
+     * typolink without pages in the database: URLs, emails, telephone numbers, anchors and the
+     * link attributes.
+     */
+    private function linkCases(): \Generator
+    {
+        $spam = ['config' => "doctype = html5\nspamProtectEmailAddresses = 2\nspamProtectEmailAddresses_atSubst = (at)\nspamProtectEmailAddresses_lastDotSubst = (dot)"];
+        $spamNegative = ['config' => "doctype = html5\nspamProtectEmailAddresses = -3"];
+        $globalParams = ['config' => "doctype = html5\nATagParams = data-global=\"1\"\nextTarget = _top\nlinkSecurityRelValue = noopener"];
+        $absolute = ['config' => "doctype = html5\nforceAbsoluteUrls = 1"];
+        $cases = [
+            'external' => ['Text', "typolink.parameter = https://typo3.org/"],
+            'external without text' => ['', "typolink.parameter = https://typo3.org/path?a=1&b=2"],
+            'external with target' => ['Text', "typolink.parameter = https://typo3.org/ _blank"],
+            'external parts' => ['Text', "typolink.parameter = https://typo3.org/ _blank my-class \"The title\" &x=1 nofollow"],
+            'external quoted parts' => ['Text', 'typolink.parameter = "https://typo3.org/" - "a b" "Title \\"quoted\\""'],
+            'external target attribute' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.extTarget = _blank"],
+            'external extTarget stdWrap' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.extTarget.wrap = x|y"],
+            'external title' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.title = Title <&>"],
+            'external ATagParams' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.ATagParams = class=\"a\" data-x='y' href=\"ignored\""],
+            'external ATagParams global' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.ATagParams = class=\"local\"", $globalParams],
+            'external rel noopener' => ['Text', "typolink.parameter = https://typo3.org/ _blank", $globalParams],
+            'external returnLast url' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.returnLast = url"],
+            'external returnLast target' => ['Text', "typolink.parameter = https://typo3.org/ _blank\ntypolink.returnLast = target"],
+            'external wrap' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.wrap = <b>|</b>"],
+            'external ATagBeforeWrap' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.wrap = <b>|</b>\ntypolink.ATagBeforeWrap = 1"],
+            'external download' => ['Text', 'typolink.parameter = https://typo3.org/file.pdf - - - - - true'],
+            'external download name' => ['Text', 'typolink.parameter = https://typo3.org/file.pdf - - - - - name.pdf'],
+            'domain without scheme' => ['Text', "typolink.parameter = www.typo3.org"],
+            // Paths go through ResourceFactory::retrieveFileOrFolderObject(): FAL.
+            'relative path' => ['Text', "typolink.parameter = /some/path", [], true],
+            'relative path absolute' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1", [], true],
+            'relative path absolute scheme' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http", [], true],
+            'relative path global absolute' => ['Text', "typolink.parameter = /some/path", $absolute, true],
+            'external absolute' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http"],
+            'mailto' => ['', "typolink.parameter = mailto:info@example.com"],
+            'mailto text' => ['Write us', "typolink.parameter = mailto:info@example.com"],
+            'email without scheme' => ['', "typolink.parameter = info@example.com"],
+            'mailto query' => ['', "typolink.parameter = mailto:info@example.com?subject=Hello%20World"],
+            'mailto spam protection' => ['', "typolink.parameter = mailto:info@example.com", $spam],
+            'mailto spam protection text' => ['Mail info@example.com now', "typolink.parameter = mailto:info@example.com", $spam],
+            'mailto spam protection negative' => ['', "typolink.parameter = mailto:Info.Test@Example.com", $spamNegative],
+            'telephone' => ['', "typolink.parameter = tel:+49 123 456"],
+            'telephone text' => ['Call', "typolink.parameter = tel:+49123456"],
+            'anchor id' => ['Top', "typolink.ATagParams = id=\"top\""],
+            'anchor name' => ['Top', "typolink.ATagParams = name=\"top\""],
+            'empty parameter' => ['Text', "typolink.parameter ="],
+            'javascript' => ['Text', "typolink.parameter = javascript:alert(1)"],
+            'data scheme' => ['Text', "typolink.parameter = data:text/html,x"],
+            'page missing' => ['Text', "typolink.parameter = 42"],
+            'page missing t3' => ['Text', "typolink.parameter = t3://page?uid=42"],
+            'popup' => ['Open', "typolink.parameter = https://typo3.org/ 400x300"],
+            'popup params' => ['Open', "typolink.parameter = https://typo3.org/ 400x300:resizable=1,target=win\ntypolink.JSwindow_params = status=0"],
+            'parameter stdWrap' => ['Text', "typolink.parameter = https://typo3.org/ _blank\ntypolink.parameter.wrap = |#anchor"],
+            'parameter field' => ['Text', "typolink.parameter.field = title"],
+            'unknown handler' => ['Text', "typolink.parameter = t3://nope?uid=1"],
+        ];
+        foreach ($cases as $name => $definition) {
+            $extra = [];
+            if (!empty($definition[2])) {
+                $extra['request'] = $definition[2];
+            }
+            if (!empty($definition[3])) {
+                $extra['unsupported'] = true;
+            }
+            yield self::stdWrap('typolink ' . $name, $definition[0], self::ts($definition[1]), $extra);
+        }
+    }
+
+    /**
+     * parseFunc with the configuration of `lib.parseFunc` and `lib.parseFunc_RTE`, and its
+     * options one by one; `htmlSanitize` and `HTMLparser`.
+     */
+    private function parseFuncCases(): \Generator
+    {
+        $texts = [
+            'plain' => 'Plain text & more',
+            'links' => 'Visit https://typo3.org/ or (http://example.org/a_b), mail mailto:info@example.com. Also www.example.com and https://example.org.',
+            'tags' => '<p>Para <b>bold</b> <a href="https://typo3.org/" title="T" target="_blank">link</a> <a href="mailto:x@example.com">mail</a> <a href="t3://page?uid=42">page</a></p>',
+            'rte' => "<h2>Head</h2>\n<p class=\"text-center\">Centered</p>\nLoose line\n<ul>\n<li>One</li>\n<li>Two</li>\n</ul>\n<table><tr><td>Cell</td><td><p>A</p><p>B</p></td></tr></table>\n<div class=\"box\"><p>In div</p></div>\n<pre>  code &lt;x&gt;</pre>",
+            'unsafe' => '<p onclick="x()">Hi <script>alert(1)</script><img src="https://evil.example/x.png" alt="x"><a href="javascript:alert(1)">js</a><a href="https://www.example.com/ok">ok</a><span style="color:red">red</span><custom-tag>c</custom-tag></p>',
+            'nested' => '<p>a <b>b <b>c</b></b> d</p><br><hr/>',
+            'entities' => '<p>&amp; &lt;b&gt; &nbsp; &#8364; ä</p>',
+            'empty' => '',
+        ];
+        $configurations = [
+            'lib.parseFunc' => ['parseFunc = < lib.parseFunc', true],
+            'lib.parseFunc_RTE' => ['parseFunc = < lib.parseFunc_RTE', true],
+            'no sanitizer' => ["parseFunc = < lib.parseFunc_RTE\nparseFunc.htmlSanitize = 0", false],
+            'makelinks keep' => ["parseFunc {\n makelinks = 1\n makelinks.http.keep = scheme,path,query\n makelinks.http.extTarget = _blank\n makelinks.mailto.keep = path\n htmlSanitize = 0\n}", false],
+            'allowTags' => ["parseFunc {\n allowTags = b, p\n htmlSanitize = 0\n}", false],
+            'denyTags' => ["parseFunc {\n denyTags = script, img\n htmlSanitize = 0\n}", false],
+            'denyTags all' => ["parseFunc {\n denyTags = *\n allowTags = p\n htmlSanitize = 0\n}", false],
+            'tags' => ["parseFunc {\n tags.b = TEXT\n tags.b.current = 1\n tags.b.wrap = [|]\n tags.b.stripNL = 1\n tags.a = TEXT\n tags.a.value = {parameters:href}|{parameters:allParams}\n tags.a.insertData = 1\n htmlSanitize = 0\n}", false],
+            'breakout' => ["parseFunc {\n tags.b = TEXT\n tags.b.current = 1\n tags.b.wrap = <strong>|</strong>\n tags.b.breakoutTypoTagContent = 1\n nonTypoTagStdWrap.case = upper\n htmlSanitize = 0\n}", false],
+            'short' => ["parseFunc {\n short.TYPO3 = <abbr>TYPO3</abbr>\n short.T3 = T-3\n short.a = A\n htmlSanitize = 0\n}", false],
+            'plainTextStdWrap' => ["parseFunc {\n plainTextStdWrap.case = upper\n htmlSanitize = 0\n}", false],
+            'nonTypoTagStdWrap encapsLines' => ["parseFunc {\n nonTypoTagStdWrap.encapsLines.encapsTagList = p,h2\n nonTypoTagStdWrap.encapsLines.nonWrappedTag = DIV\n htmlSanitize = 0\n}", false],
+            'externalBlocks' => ["parseFunc {\n externalBlocks = ul, table, div\n externalBlocks.ul.stripNL = 1\n externalBlocks.ul.stdWrap.wrap = [ul|]\n externalBlocks.div.callRecursive = 1\n externalBlocks.div.callRecursive.tagStdWrap.HTMLparser = 1\n externalBlocks.div.callRecursive.tagStdWrap.HTMLparser.tags.div.fixAttrib.class.list = box, other\n externalBlocks.table.HTMLtableCells = 1\n externalBlocks.table.HTMLtableCells.default.callRecursive = 1\n externalBlocks.table.HTMLtableCells.addChr10BetweenParagraphs = 1\n externalBlocks.table.HTMLtableCells.2.stdWrap.wrap = (|)\n nonTypoTagStdWrap.wrap = {|}\n htmlSanitize = 0\n}", false],
+            'externalBlocks alternativeWrap' => ["parseFunc {\n externalBlocks = div\n externalBlocks.div.callRecursive = 1\n externalBlocks.div.callRecursive.alternativeWrap = <section>|</section>\n htmlSanitize = 0\n}", false],
+            'if' => ["parseFunc {\n if.isTrue = 0\n makelinks = 1\n htmlSanitize = 0\n}", false],
+            'sanitizer preview' => ["parseFunc {\n tags.b = TEXT\n tags.b.current = 1\n htmlSanitize.build = preview\n}", false],
+        ];
+        foreach ($configurations as $label => [$typoScript, $all]) {
+            foreach ($texts as $textName => $text) {
+                if (!$all && !in_array($textName, ['links', 'tags', 'rte', 'nested', 'unsafe'], true)) {
+                    continue;
+                }
+                yield self::stdWrap('parseFunc ' . $label . ' ' . $textName, $text, self::ts($typoScript));
+            }
+        }
+        yield self::stdWrap('parseFunc without configuration', 'x', ['parseFunc' => '< lib.missing']);
+        foreach ($texts as $textName => $text) {
+            yield self::stdWrap('htmlSanitize ' . $textName, $text, ['htmlSanitize' => '1']);
+            yield self::stdWrap('HTMLparser ' . $textName, $text, self::ts("HTMLparser = 1\nHTMLparser.keepNonMatchedTags = 1\nHTMLparser.htmlSpecialChars = 2"));
+        }
+        yield self::stdWrap('htmlSanitize build preview', $texts['tags'], self::ts("htmlSanitize = 1\nhtmlSanitize.build = preview"));
+        yield self::stdWrap('htmlSanitize unknown build', $texts['tags'], self::ts("htmlSanitize = 1\nhtmlSanitize.build = unknown"));
+        yield self::stdWrap('HTMLparser allowTags', $texts['nested'], self::ts("HTMLparser = 1\nHTMLparser.allowTags = b,p"));
+        yield self::stdWrap('HTMLparser removeTags', $texts['tags'], self::ts("HTMLparser = 1\nHTMLparser.keepNonMatchedTags = 1\nHTMLparser.removeTags = a"));
     }
 
     private static function stdWrap(string $name, mixed $content, array $conf, array $extra = []): array
@@ -889,8 +1126,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             }
         }
         $unsupported = [
-            'htmlSanitize = 1', 'parseFunc = < lib.parseFunc', 'typolink.parameter = 1', 'strtotime = 1', 'formattedDate = LONG',
-            "numRows {\n table = tt_content\n}", "HTMLparser = 1\nHTMLparser.keepNonMatchedTags = 1",
+            'strtotime = 1', 'formattedDate = LONG',
         ];
         foreach ($unsupported as $function) {
             yield self::stdWrap('unsupported ' . $function, 'content', self::ts($function), ['unsupported' => true]);
@@ -1068,6 +1304,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'setContentToCurrent nested' => ['x', "setContentToCurrent.wrap = 1\nwrap = |{current}\ninsertData = 1"],
             'event conversion of int' => ['', "data = level\npreUserFunc = " . self::USER . "describe"],
             'numRows stdWrap disabled' => ['x', 'numRows = 1'],
+            'numRows without records' => ['x', "numRows {\n table = tt_content\n select.pidInList = 1\n}"],
             'unknown property' => ['x', 'notAStdWrapFunction = 1'],
             'stdWrap of stdWrap' => ['x', "stdWrap.stdWrap.wrap = (|)\nstdWrap.wrap = [|]"],
             'stdWrap disabled for cObject' => ['x', "cObject = TEXT\ncObject.value = v\ncObject.wrap = never_nested|"],
@@ -1165,10 +1402,10 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'reference escaped dot' => ['< lib.escaped\\.dot', ''],
             'reference coa' => ['< lib.coa', "20.wrap = <b>|</b>"],
             'reference plugin value' => ['< plugin.tx_oracle', ''],
-            'unsupported CONTENT' => ['CONTENT', "table = tt_content", true],
+            'CONTENT without records' => ['CONTENT', "table = tt_content"],
             'unsupported IMAGE' => ['IMAGE', "file = foo.jpg", true],
-            'unsupported HMENU' => ['HMENU', "1 = TMENU", true],
-            'unsupported FLUIDTEMPLATE' => ['FLUIDTEMPLATE', "file = foo.html", true],
+            'HMENU without pages' => ['HMENU', "1 = TMENU"],
+            'FLUIDTEMPLATE missing file' => ['FLUIDTEMPLATE', "file = foo.html"],
             'unknown object' => ['NOPE', 'value = x'],
             'empty object name' => ['', 'value = x'],
             'TEXT TypeError handled globally' => ['TEXT', "field = null\nstrPad.length = 2", false, ['config' => "contentObjectExceptionHandler = 1\ncontentObjectExceptionHandler.errorMessage = Handled: {requestId}"]],
@@ -1204,7 +1441,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'fullrootline:0,title', 'fullrootline:-1,title', 'fullrootline:-1,media,slide', 'fullrootline:-2,uid', 'fullrootline:-4,title', 'fullrootline:2,abstract,slide',
             'date', 'date:Y-m-d H:i:s', 'date:0', 'date:U', 'page:title', 'page:uid', 'page:missing', 'page:nav_title', 'pagelayout',
             'tsfe:id', 'TSFE:contentPid', 'tsfe:page|title', 'tsfe:page|missing', 'tsfe:rootLine|1|title', 'tsfe:config|rootLine|0|uid', 'tsfe:unknown', 'tsfe:',
-            'cobj:parentRecordNumber', 'cobj:other', 'db:', 'db:pages', 'debug:other',
+            'cobj:parentRecordNumber', 'cobj:other', 'db:', 'db:pages', 'db:pages:1:title', 'debug:other',
             'context:workspace:id', 'context:workspace:isLive', 'context:frontend.user:groupIds', 'context:frontend.user:isLoggedIn', 'context:frontend.user:foozball',
             'context:date:timestamp', 'context:date:iso', 'context:date:full', 'context:language:id', 'context:language:fallbackChain', 'context:visibility:includeHiddenContent',
             'context:missing:property', 'context:workspace',
@@ -1310,7 +1547,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'long' => str_repeat('äbc&<x> ', 300), 'empty' => '', 'nested' => ['a' => ['b' => ['c' => ['d' => ['e' => ['f' => ['g' => ['h' => 'deep']]]]]]], 'list' => [1, 2.5, -0.0, 1e20]],
             'bools' => [true, false, null], 'emptyArray' => [], 'one' => ['x'],
         ]];
-        foreach (['file:current:uid', 'path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'asset:foo.css', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'db:pages:1:title', 'tsfe:fe_user|uid'] as $key) {
+        foreach (['file:current:uid', 'path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'asset:foo.css', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'tsfe:fe_user|uid'] as $key) {
             yield ['name' => 'getData unsupported ' . $key, 'call' => 'getData', 'key' => $key, 'unsupported' => true];
         }
     }

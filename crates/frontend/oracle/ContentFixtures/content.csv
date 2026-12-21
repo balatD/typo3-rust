@@ -1,0 +1,112 @@
+"pages"
+,"uid","pid","sorting","title","nav_title","subtitle","slug","doktype","is_siteroot","hidden","nav_hide","sys_language_uid","l10n_parent","l10n_source","shortcut","shortcut_mode","link","fe_group","backend_layout","backend_layout_next_level","abstract","tstamp","crdate","lastUpdated","SYS_LASTCHANGED","no_search","target","categories","keywords"
+,1,0,256,"Home","","Start here","/",1,1,0,0,0,0,0,0,0,"","0","","","Home abstract",1733400000,1733300000,0,0,0,"",0,""
+,2,1,256,"Content","","","/content",1,0,0,0,0,0,0,0,0,"","0","","","All content types",1733400000,1733300000,0,0,0,"",1,"oracle, content"
+,11,2,256,"Child","","","/content/child",1,0,0,0,0,0,0,0,0,"","0","","","A child page",1733400000,1733300000,0,0,0,"",0,""
+,14,2,512,"Second child","Second","","/content/second-child",1,0,0,0,0,0,0,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,3,1,512,"Menus","Menu elements","","/menus",1,0,0,0,0,0,0,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,4,1,768,"Rich text","","","/rich-text",1,0,0,0,0,0,0,0,0,"","0","","","Rich text abstract",1733400000,1733300000,0,0,0,"",1,"oracle"
+,5,1,1024,"Access","","","/access",1,0,0,0,0,0,0,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,12,1,1152,"Two columns","","","/two-columns",1,0,0,0,0,0,0,0,0,"","0","1","","",1733400000,1733300000,0,0,0,"",0,""
+,6,1,1280,"Hidden page","","","/hidden",1,0,1,0,0,0,0,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,7,1,1536,"Not in menu","","","/not-in-menu",1,0,0,1,0,0,0,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,8,1,1792,"Shortcut","","","/shortcut",4,0,0,0,0,0,0,2,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,9,1,2048,"External","","","/external",3,0,0,0,0,0,0,0,0,"https://typo3.org/","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,13,1,2176,"Members","","","/members",1,0,0,0,0,0,0,0,0,"","-2","","","",1733400000,1733300000,0,0,0,"",0,""
+,10,1,2304,"Storage","","","/storage",254,0,0,0,0,0,0,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,101,0,256,"Startseite","","Hier beginnen","/",1,1,0,0,1,1,1,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,102,1,256,"Inhalt","","","/inhalt",1,0,0,0,1,2,2,0,0,"","0","","","Alle Inhaltstypen",1733400000,1733300000,0,0,0,"",0,""
+,103,1,512,"Menüs","Menü-Elemente","","/menues",1,0,0,0,1,3,3,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,104,1,768,"Fließtext","","","/fliesstext",1,0,0,0,1,4,4,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+,111,2,256,"Kind","","","/inhalt/kind",1,0,0,0,1,11,11,0,0,"","0","","","",1733400000,1733300000,0,0,0,"",0,""
+"backend_layout"
+,"uid","pid","title","config"
+,1,10,"Two columns","backend_layout {
+	colCount = 2
+	rowCount = 1
+	rows {
+		1 {
+			columns {
+				1 {
+					name = Main
+					colPos = 0
+					identifier = main
+				}
+				2 {
+					name = Aside
+					colPos = 1
+					identifier = aside
+					slideMode = slide
+				}
+			}
+		}
+	}
+}"
+"sys_category"
+,"uid","pid","title","sys_language_uid","l10n_parent","items"
+,1,10,"Oracle category",0,0,3
+"sys_category_record_mm"
+,"uid_local","uid_foreign","tablenames","fieldname","sorting","sorting_foreign"
+,1,2,"pages","categories",1,1
+,1,4,"pages","categories",2,1
+,1,1,"tt_content","categories",3,1
+"tt_content"
+,"uid","pid","sorting","CType","header","header_layout","header_position","header_link","subheader","date","bodytext","bullets_type","table_caption","table_delimiter","table_enclosure","table_header_position","table_tfoot","table_class","colPos","sys_language_uid","l18n_parent","l10n_source","hidden","fe_group","frame_class","space_before_class","space_after_class","layout","sectionIndex","linkToTop","pages","recursive","records","selected_categories","category_field","categories","tstamp","crdate"
+,1,1,256,"text","Welcome",0,"","","",0,"<p>Welcome to the <strong>oracle</strong> site.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",1,1733400000,1733300000
+,2,1,512,"header","Just a header",2,"center","","Sub header",1733400000,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,21,2,256,"header","Linked header",1,"","t3://page?uid=3","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","medium","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,22,2,512,"text","Text element",3,"right","","A subheader",0,"<p>Rich <em>text</em> with a <a href=""t3://page?uid=4"">link</a>.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","small",1,1,1,"",0,"","","",0,1733400000,1733300000
+,23,2,768,"textpic","Text and picture",0,"","","",0,"<p>Without images.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","none","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,24,2,1024,"textmedia","Text and media",0,"","","",0,"<p>Without media.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,25,2,1280,"bullets","Unordered",0,"","","",0,"One
+Two
+
+Three",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,26,2,1536,"bullets","Ordered",0,"","","",0,"First
+Second",1,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,27,2,1792,"bullets","Definitions",0,"","","",0,"Term|Definition
+Other term|Other definition",2,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,28,2,2048,"table","A table",0,"","","",0,"Name|Value
+Alpha|1
+""Beta|quoted""|2<br>lines",0,"The caption",124,34,1,1,"striped",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,29,2,2304,"html","Plain HTML",0,"","","",0,"<div class=""raw"">Raw <b>HTML</b></div>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,30,2,2560,"div","Divider",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,31,2,2816,"shortcut","Insert records",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"tt_content_1,tt_content_40","","",0,1733400000,1733300000
+,32,2,3072,"uploads","Downloads",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,33,2,3328,"image","Images",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,34,2,3584,"text","Hidden element",0,"","","",0,"<p>Hidden.</p>",0,"",124,0,0,0,"",0,0,0,0,1,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,35,2,3840,"header","No header",100,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","ruler-before","extra-small","extra-large",2,1,1,"",0,"","","",0,1733400000,1733300000
+,40,10,256,"text","Stored element",0,"","","",0,"<p>From the storage folder.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,50,3,256,"menu_pages","Selected pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"2,4,9,6",0,"","","",0,1733400000,1733300000
+,51,3,512,"menu_subpages","Subpages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"2",0,"","","",0,1733400000,1733300000
+,52,3,768,"menu_sitemap","Sitemap",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,53,3,1024,"menu_sitemap_pages","Sitemap of pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"2",0,"","","",0,1733400000,1733300000
+,54,3,1280,"menu_section","Sections",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,55,3,1536,"menu_section_pages","Sections of pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"2",0,"","","",0,1733400000,1733300000
+,56,3,1792,"menu_abstract","Abstracts",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"2,4",0,"","","",0,1733400000,1733300000
+,57,3,2048,"menu_recently_updated","Recently updated",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"1",0,"","","",0,1733400000,1733300000
+,58,3,2304,"menu_related_pages","Related",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,59,3,2560,"menu_categorized_pages","Categorized pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","categories",0,1733400000,1733300000
+,60,3,2816,"menu_categorized_content","Categorized content",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","categories",0,1733400000,1733300000
+,70,4,256,"text","Rich text",2,"","","",0,"<h2>Heading</h2>
+<p>Links: <a href=""t3://page?uid=2"">page</a>, <a href=""t3://page?uid=2#c22"" title=""Jump"">section</a>, <a href=""https://typo3.org/"" target=""_blank"" rel=""noopener"">external</a>, <a href=""mailto:info@example.com"">mail us</a>, <a href=""tel:+491234"">call</a>, <a href=""t3://page?uid=999"">broken</a>.</p>
+<p class=""text-center"">Centered <b>bold</b> and <i>italic</i> &amp; an&nbsp;entity.</p>
+<ul><li>One</li><li>Two</li></ul>
+<table class=""contenttable""><tr><td>Cell</td></tr></table>
+<p>Script: <script>alert(1)</script><span onclick=""x()"">click</span></p>
+Plain line
+<p>Visit www.typo3.org or https://example.org/path?query=1 and info@example.org</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,71,4,512,"text","Plain text with line breaks",0,"","","",0,"First line
+Second line",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,80,5,256,"text","For everybody",0,"","","",0,"<p>Public.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,81,5,512,"text","Hide at login",0,"","","",0,"<p>Only without login.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"-1","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,82,5,768,"text","Any login",0,"","","",0,"<p>Only with login.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"-2","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,83,5,1024,"text","Group one",0,"","","",0,"<p>Only for group one.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"1","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,90,12,256,"text","Main column",0,"","","",0,"<p>Main.</p>",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,91,12,512,"header","Aside column",0,"","","",0,"",0,"",124,0,0,0,"",1,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,92,1,768,"text","Inherited aside",0,"","","",0,"<p>Slides down.</p>",0,"",124,0,0,0,"",1,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,101,1,256,"text","Willkommen",0,"","","",0,"<p>Willkommen auf der <strong>Orakel</strong>-Seite.</p>",0,"",124,0,0,0,"",0,1,1,1,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,121,2,256,"header","Verlinkte Überschrift",1,"","t3://page?uid=3","",0,"",0,"",124,0,0,0,"",0,1,21,21,0,"","default","medium","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,122,2,512,"text","Textelement",3,"right","","Eine Unterzeile",0,"<p>Text mit einem <a href=""t3://page?uid=4"">Link</a>.</p>",0,"",124,0,0,0,"",0,1,22,22,0,"","default","","small",1,1,1,"",0,"","","",0,1733400000,1733300000
+,123,2,4096,"text","Nur auf Deutsch",0,"","","",0,"<p>Ohne Original.</p>",0,"",124,0,0,0,"",0,1,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
+,150,3,256,"menu_pages","Ausgewählte Seiten",0,"","","",0,"",0,"",124,0,0,0,"",0,1,50,50,0,"","default","","",0,1,0,"2,4,9,6",0,"","","",0,1733400000,1733300000

@@ -29,7 +29,8 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  *
  * Content: pages in English with German translations, content elements of several types
  * (hidden and scheduled ones, translated ones), a backend layout record used by "Products" and
- * its subpages, categories and the backend layout in the "Storage" folder.
+ * its subpages, categories and the backend layout in the "Storage" folder. The frontend uses
+ * the site set of the sitepackage `rust_demo`: fluid_styled_content and a PAGEVIEW template.
  *
  * Backend users: "admin" (administrator) and "editor" (group "Editors": page and list module,
  * the page tree from "Home", English and German, the content types text, text & media, header
@@ -46,6 +47,12 @@ final class DemoInstanceTest extends FunctionalTestCase
 
     protected array $coreExtensionsToLoad = ['fluid_styled_content', 'rte_ckeditor', 'filelist', 'info', 'setup', 'belog', 'beuser', 'tstemplate', 'viewpage'];
 
+    /**
+     * The sitepackage: the site set `rust-demo/site` with a PAGEVIEW template, menus and the
+     * content columns of the backend layouts.
+     */
+    protected array $testExtensionsToLoad = ['crates/server/demo/Extensions/rust_demo'];
+
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
             'sitename' => 'TYPO3 Rust Demo',
@@ -56,18 +63,6 @@ final class DemoInstanceTest extends FunctionalTestCase
      * Packages of the testing framework that are no part of a real instance.
      */
     private const TESTING_PACKAGES = ['json_response', 'private_container'];
-
-    private const TYPOSCRIPT = <<<'TYPOSCRIPT'
-page = PAGE
-page.10 = COA
-page.10.10 = TEXT
-page.10.10.field = title
-page.10.10.htmlSpecialChars = 1
-page.10.10.wrap = <h1>|</h1>
-page.10.20 = TEXT
-page.10.20.value = Rendered by the Rust port of TYPO3.
-page.10.20.wrap = <p>|</p>
-TYPOSCRIPT;
 
     #[Test]
     public function writeSnapshot(): void
@@ -83,8 +78,9 @@ TYPOSCRIPT;
                 $this->buildDefaultLanguageConfiguration('EN', '/'),
                 $this->buildLanguageConfiguration('DE', '/de/', ['EN']),
             ],
+            [],
+            ['rust-demo/site'],
         );
-        $this->setUpFrontendRootPage(1, [], ['title' => 'Demo']);
         // A storage of its own: StorageRepository would otherwise create one and probe the case
         // sensitivity of the file system
         $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_storage')->insert('sys_file_storage', [
@@ -103,8 +99,6 @@ TYPOSCRIPT;
             'is_writable' => 1,
             'is_online' => 1,
         ]);
-        $this->get(ConnectionPool::class)->getConnectionForTable('sys_template')
-            ->update('sys_template', ['config' => self::TYPOSCRIPT], ['pid' => 1]);
         // The editors work in "user_upload/" of fileadmin
         $this->get(ConnectionPool::class)->getConnectionForTable('sys_filemounts')->insert('sys_filemounts', [
             'uid' => 1,

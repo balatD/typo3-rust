@@ -204,8 +204,18 @@ impl<'r> ContentObjectRenderer<'r> {
             "pagelayout" => result = Value::String(self.page_layout()),
             "current" => result = self.current_val(),
             "db" => {
-                if trim_explode(":", &key, true).len() >= 2 {
-                    return Err(Error::unsupported("getData DB: needs the database"));
+                let parts = trim_explode(":", &key, true);
+                if parts.len() >= 2 {
+                    let services = self.services()?;
+                    let record = services
+                        .page_repository()
+                        .get_raw_record(parts[0], php::string_to_int(parts[1]), &["*"])
+                        .map_err(crate::services::page_error)?;
+                    if let (Some(record), Some(field)) = (record, parts.get(2)) {
+                        result = record
+                            .get(*field)
+                            .map_or(Value::from(""), crate::bridge::field_to_value);
+                    }
                 }
             }
             "lll" => {

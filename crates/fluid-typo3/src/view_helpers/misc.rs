@@ -92,11 +92,12 @@ impl ViewHelper for CObject {
         };
         let mut segments = crate::php::trim_explode(".", &path, false);
         let last = segments.pop().unwrap_or_default();
-        let mut setup = typoscript.setup.clone();
+        let empty = Array::new();
+        let mut setup: &Array = &typoscript.setup;
         for segment in segments {
             match setup.get(&Key::from(format!("{segment}.").as_str())) {
-                Some(Value::Array(nested)) => setup = nested.clone(),
-                Some(_) => setup = Array::new(),
+                Some(Value::Array(nested)) => setup = nested,
+                Some(_) => setup = &empty,
                 None => {
                     return Err(Exception::invalid_argument_value(
                         format!("TypoScript object path \"{path}\" does not exist"),

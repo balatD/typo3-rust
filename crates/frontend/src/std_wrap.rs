@@ -391,7 +391,7 @@ impl<'r> ContentObjectRenderer<'r> {
                 };
                 Value::String(self.cobj_get_single_internal(&name, properties)?)
             }
-            "numRows" => return Err(Error::unsupported("stdWrap.numRows needs the database")),
+            "numRows" => Value::Int(self.num_rows(props)?),
             "preUserFunc" | "postUserFunc" => {
                 let name = typed_string(value, "callUserFunction")?;
                 self.call_user_function(&name, props, content)?
@@ -501,13 +501,21 @@ impl<'r> ContentObjectRenderer<'r> {
                     Value::String(converted)
                 }
             }
-            "parseFunc" => return Err(Error::unsupported("stdWrap.parseFunc")),
-            "HTMLparser" => {
-                if properties.is_some() {
-                    return Err(Error::unsupported("stdWrap.HTMLparser"));
-                }
-                content
+            "parseFunc" => {
+                let reference = conf.get("parseFunc").map(crate::renderer::ts_value);
+                let reference = reference.map(|value| value.to_php_string());
+                Value::String(self.parse_func(
+                    &content.to_php_string(),
+                    properties,
+                    reference.as_deref(),
+                )?)
             }
+            "HTMLparser" => match properties {
+                Some(properties) => {
+                    Value::String(self.html_parser_ts_bridge(&content.to_php_string(), properties)?)
+                }
+                None => content,
+            },
             "split" => match self.split_obj(content, props)? {
                 Value::Null | Value::Array(_) => {
                     return Err(Error::type_error(
@@ -705,7 +713,7 @@ impl<'r> ContentObjectRenderer<'r> {
                     content
                 }
             }
-            "typolink" => return Err(Error::unsupported("stdWrap.typolink")),
+            "typolink" => Value::String(self.typo_link(&content.to_php_string(), props)?),
             "noTrimWrap" => {
                 let split_char = match properties {
                     Some(p) if p.contains_key("splitChar.") => {
@@ -763,7 +771,18 @@ impl<'r> ContentObjectRenderer<'r> {
                     content
                 }
             }
-            "htmlSanitize" => return Err(Error::unsupported("stdWrap.htmlSanitize")),
+            "htmlSanitize" => {
+                let content = match &content {
+                    Value::Array(_) => {
+                        return Err(Error::type_error(
+                            "stdWrap_htmlSanitize(): Argument #1 ($content) must be of type string, array given",
+                        ));
+                    }
+                    other => other.to_php_string(),
+                };
+                // stdWrap hands over its single configuration, which has no "build" key.
+                Value::String(self.html_sanitize(&content, &TypoScriptArray::new())?)
+            }
             "cacheStore" => {
                 if let Some(cache) = cache {
                     let key = self.cache_key(&cache.key, &cache.properties)?;

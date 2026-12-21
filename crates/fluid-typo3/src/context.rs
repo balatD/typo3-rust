@@ -37,11 +37,12 @@ pub struct NormalizedParams {
     pub site_path: String,
 }
 
-/// The `frontend.typoscript` attribute: setup and config arrays (with dotted keys).
+/// The `frontend.typoscript` attribute: setup and config arrays (with dotted keys), shared
+/// because every view of a page request gets them.
 #[derive(Debug, Clone, Default)]
 pub struct FrontendTypoScript {
-    pub setup: Array,
-    pub config: Array,
+    pub setup: Rc<Array>,
+    pub config: Rc<Array>,
 }
 
 /// The PSR-7 request of the rendering context (`ServerRequestInterface` attribute), which
@@ -316,6 +317,10 @@ pub trait ContentObjectRenderer {
         value: &str,
         reference: &str,
     ) -> Result<String>;
+
+    /// `f:render.record`: `cObjGetSingle()` of the TypoScript object named like the table,
+    /// with the record's data (`getRawRecord()->toArray(true)`).
+    fn render_record(&self, request: &Request, table: &str, data: &Array) -> Result<String>;
 }
 
 /// The services of the instance and the current request that TYPO3's ViewHelpers use; upstream
