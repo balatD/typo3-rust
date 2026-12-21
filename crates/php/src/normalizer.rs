@@ -44,7 +44,8 @@ fn data() -> &'static Data {
             if class != 0 {
                 data.combining_class.insert(character, class);
             }
-            let decomposition: Vec<char> = decomposition.split(' ').filter_map(code_point).collect();
+            let decomposition: Vec<char> =
+                decomposition.split(' ').filter_map(code_point).collect();
             if let [first, second] = decomposition[..]
                 && exclusion != "x"
             {
@@ -148,7 +149,9 @@ pub fn normalize(value: &str) -> String {
 
 /// `\Normalizer::normalize($value)` on a byte string: invalid UTF-8 makes PHP return `false`.
 pub fn normalize_bytes(value: &[u8]) -> Option<Vec<u8>> {
-    std::str::from_utf8(value).ok().map(|text| normalize(text).into_bytes())
+    std::str::from_utf8(value)
+        .ok()
+        .map(|text| normalize(text).into_bytes())
 }
 
 #[cfg(test)]

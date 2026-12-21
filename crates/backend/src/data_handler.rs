@@ -13,10 +13,10 @@ use typo3_datahandler::{
     LabelProvider, NoItemsProcessors, PageTsConfigProvider, RichtextContext, RichtextProcessor,
     Site, SiteLanguage, StoredFile,
 };
-use typo3_resource::datahandler::DataHandlerStorages;
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_html::rte_html_parser::{RteEnvironment, RteHtmlParser};
 use typo3_php::{Array, Key, Value};
+use typo3_resource::datahandler::DataHandlerStorages;
 
 use crate::Error;
 use crate::page_layout::backend_layout::{
