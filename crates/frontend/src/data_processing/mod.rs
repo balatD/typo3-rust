@@ -116,6 +116,7 @@ fn record_transformation(
     )?
     .to_php_string();
     let services = renderer.services()?;
+    let files = services.fal(renderer.request()).ok();
     let (output, default_name) = if typo3_php::standard::array_is_list(&input) {
         let mut records = PhpArray::new();
         for record in input.values() {
@@ -124,12 +125,17 @@ fn record_transformation(
                     "RecordFactory::createResolvedRecordFromDatabaseRow(): Argument #2 ($record) must be of type array",
                 ));
             };
-            let record = crate::record::create_resolved_record(&services, &table, record.clone())?;
+            let record = crate::record::create_resolved_record(
+                &services,
+                &table,
+                record.clone(),
+                files.clone(),
+            )?;
             records.push(PhpValue::Object(record));
         }
         (PhpValue::Array(records), "records")
     } else {
-        let record = crate::record::create_resolved_record(&services, &table, input)?;
+        let record = crate::record::create_resolved_record(&services, &table, input, files)?;
         (PhpValue::Object(record), "record")
     };
     let name = wrapped(renderer, "as", configuration, Value::from(default_name))?.to_php_string();

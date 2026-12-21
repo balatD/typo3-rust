@@ -192,6 +192,151 @@ impl FrontendFal {
     }
 }
 
+impl FrontendFal {
+    /// `RelationResolver::resolveFileReferences()` of a file field in the live workspace: the
+    /// reference uids of the field (`RelationHandler::readForeignField()`), their rows
+    /// (`GreedyDatabaseBackend::getRows()` with overlays and access checks) as references.
+    pub(crate) fn resolve_file_references(
+        &self,
+        table: &str,
+        field: &str,
+        config: &PhpArray,
+        uid: i64,
+    ) -> Result<Vec<Rc<typo3_resource::FileReference>>, Error> {
+        use typo3_database::{Order, QueryBuilder, Restriction, Restrictions};
+        if self.context.workspace.id != 0 {
+            return Err(Error::unsupported(
+                "file fields of the Record API in workspaces (RelationHandler)",
+            ));
+        }
+        let string = |name: &str| {
+            config
+                .get(&Key::from(name))
+                .filter(|value| !value.is_null())
+                .map(crate::bridge::php_string)
+                .unwrap_or_default()
+        };
+        let foreign_table = string("foreign_table");
+        if config.get(&Key::from("MM")).is_some() || foreign_table.is_empty() {
+            return Err(Error::unsupported(format!(
+                "the file field {table}.{field} without a foreign table"
+            )));
+        }
+        let mut restrictions = Restrictions::default();
+        restrictions.add(Restriction::Deleted);
+        restrictions.add(Restriction::Workspace {
+            workspace_id: 0,
+            include_all_versioned_records: false,
+        });
+        let mut query = QueryBuilder::new(&self.connection, &self.tca, restrictions);
+        let parent = query.create_named_parameter(uid);
+        let mut conditions = vec![query.expr().eq(&string("foreign_field"), &parent)];
+        let table_field = string("foreign_table_field");
+        if !table_field.is_empty() {
+            let parameter = query.create_named_parameter(table);
+            conditions.push(query.expr().eq(&table_field, &parameter));
+        }
+        if let Some(PhpValue::Array(matches)) = config.get(&Key::from("foreign_match_fields")) {
+            for (column, value) in matches.iter() {
+                let parameter = query.create_named_parameter(crate::bridge::php_string(value));
+                conditions.push(
+                    query
+                        .expr()
+                        .eq(&crate::instance::key_string(column), &parameter),
+                );
+            }
+        }
+        let condition = query.expr().and(conditions);
+        query
+            .select(&["uid"])
+            .from(&foreign_table, None)
+            .and_where(condition);
+        let sorting = [string("foreign_sortby"), string("foreign_default_sortby")]
+            .into_iter()
+            .find(|sorting| !sorting.is_empty())
+            .unwrap_or_default();
+        for part in sorting.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let mut words = part.split_whitespace();
+            let column = words.next().unwrap_or_default();
+            let order = if words.next().is_some_and(|w| w.eq_ignore_ascii_case("desc")) {
+                Order::Desc
+            } else {
+                Order::Asc
+            };
+            query.order_by(column, order);
+        }
+        let ids: Vec<i64> = query
+            .fetch_all()
+            .map_err(crate::services::database_error)?
+            .iter()
+            .map(|row| row.get("uid").map_or(0, |uid| uid.as_int()))
+            .collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let visibility = &self.context.visibility;
+        let restrictions = Restrictions::frontend_container(
+            self.context.date.access_time(),
+            0,
+            self.context.frontend_user.group_ids.clone(),
+            typo3_database::Visibility {
+                include_hidden_pages: visibility.include_hidden_pages,
+                include_hidden_content: visibility.include_hidden_content,
+                include_scheduled_records: visibility.include_scheduled_records,
+            },
+        );
+        let mut query = QueryBuilder::new(&self.connection, &self.tca, restrictions);
+        let placeholders = query.create_named_parameter_array(ids.iter().copied());
+        let condition = query.expr().in_list("uid", &placeholders);
+        query
+            .select(&["*"])
+            .from(&foreign_table, None)
+            .and_where(condition);
+        let rows = query.fetch_all().map_err(crate::services::database_error)?;
+        let repository = PageRepository::new(
+            &self.connection,
+            &self.tca,
+            self.context.clone(),
+            self.globals,
+        );
+        let fal = self.get();
+        let mut references = Vec::new();
+        let mut seen = Vec::new();
+        for id in ids {
+            if seen.contains(&id) {
+                continue;
+            }
+            seen.push(id);
+            let Some(row) = rows
+                .iter()
+                .find(|row| row.get("uid").map_or(0, |uid| uid.as_int()) == id)
+            else {
+                continue;
+            };
+            let mut record = Some(typo3_page::from_row(row.clone()));
+            repository
+                .version_ol(&foreign_table, &mut record, false, false)
+                .map_err(crate::services::page_error)?;
+            let Some(record) = record else {
+                continue;
+            };
+            let Some(record) = repository
+                .get_language_overlay(&foreign_table, record, None)
+                .map_err(crate::services::page_error)?
+            else {
+                continue;
+            };
+            if !repository.record_access_granted(&foreign_table, &record) {
+                continue;
+            }
+            let reference = typo3_resource::FileReference::new(&fal, from_record(&record))
+                .map_err(fal_error)?;
+            references.push(Rc::new(reference));
+        }
+        Ok(references)
+    }
+}
+
 impl typo3_fluid_typo3::resource::FalProvider for FrontendFal {
     fn fal(&self) -> Fal<'_> {
         self.get()

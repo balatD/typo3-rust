@@ -29,6 +29,7 @@
         <span class="uri">{f:uri.image(src: '3', width: '20', absolute: 1)}</span>
         <span class="density">{f:image.srcset(image: files.0, srcset: '1x, 2x', referenceWidth: 30)}</span>
         <f:media file="{files.1}" width="40" alt="Media alt" title="Media title" />
+        <p class="record">{record.image}|{record.image -> f:count()}|<f:for each="{record.image}" as="reference">{reference.uid}:{reference.title}:{reference.alternative}:{reference.publicUrl};</f:for>|{record.image.0.originalFile.name}</p>
     </div>
 </f:section>
 </html>

@@ -381,6 +381,7 @@ fn collect_records(
         SlideMode::Collect => (true, true, false),
         SlideMode::CollectReverse => (true, true, true),
     };
+    let files = services.fal(renderer.request()).ok();
     let mut total: Vec<Rc<crate::record::RecordObject>> = Vec::new();
     loop {
         let rows = renderer.get_records("tt_content", &select)?;
@@ -390,6 +391,7 @@ fn collect_records(
                 &services,
                 "tt_content",
                 php_array(&row),
+                files.clone(),
             )?);
         }
         let empty = on_pid.is_empty();

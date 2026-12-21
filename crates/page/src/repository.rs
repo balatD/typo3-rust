@@ -1436,6 +1436,11 @@ impl<'a> PageRepository<'a> {
         )
     }
 
+    /// `RecordAccessVoter::accessGranted()` with the context's visibility.
+    pub fn record_access_granted(&self, table: &str, record: &Record) -> bool {
+        self.access_granted(table, record, &self.context.visibility)
+    }
+
     /// `RecordAccessVoter::accessGranted()`.
     fn access_granted(&self, table: &str, record: &Record, visibility: &VisibilityAspect) -> bool {
         let include_hidden = if table == "pages" {

@@ -6,6 +6,7 @@
 ,33,10,1024,"View helpers","/storage/view-helpers",1,0,0,0,2,1733400000,1733300000
 ,130,10,256,"Medien","/storage/medien",1,1,30,30,0,1733400000,1733300000
 ,132,10,768,"Dateien","/storage/dateien",1,1,32,32,0,1733400000,1733300000
+,133,10,1024,"Ansichtshelfer","/storage/ansichtshelfer",1,1,33,33,1,1733400000,1733300000
 "tt_content"
 ,"uid","pid","sorting","CType","header","header_link","bodytext","colPos","sys_language_uid","l18n_parent","l10n_source","frame_class","imageorient","imagecols","imagewidth","imageheight","imageborder","image_zoom","uploads_description","uploads_type","filelink_size","filelink_sorting","filelink_sorting_direction","target","assets","image","media","tstamp","crdate"
 ,301,30,256,"textmedia","Above center","","<p>Gallery above, centered.</p>",0,0,0,0,"default",0,2,0,0,0,0,0,0,0,"","","",3,0,0,1733400000,1733300000
@@ -33,6 +34,7 @@
 ,1301,30,256,"textmedia","Oben mittig","","<p>Galerie oben mittig.</p>",0,1,301,301,"default",0,2,0,0,0,0,0,0,0,"","","",2,0,0,1733400000,1733300000
 ,1331,32,256,"uploads","Einfache Liste","","",0,1,331,331,"default",0,0,0,0,0,0,0,0,0,"","","",0,0,3,1733400000,1733300000
 ,1332,32,512,"uploads","Mit Symbolen","","",0,1,332,332,"default",0,0,0,0,0,0,1,1,1,"","","",0,0,3,1733400000,1733300000
+,1341,33,256,"rust_images","Ansichtshelfer","","",0,1,341,341,"default",0,0,0,0,0,0,0,0,0,"","","",0,2,0,1733400000,1733300000
 "sys_file_reference"
 ,"uid","pid","uid_local","uid_foreign","tablenames","fieldname","sorting_foreign","title","description","alternative","link","crop","autoplay","sys_language_uid","l10n_parent","hidden"
 ,1,30,1,301,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
@@ -93,4 +95,7 @@ on two lines","Reference alt","","",0,0,0,0
 ,136,32,10,1332,"tt_content","media",1,\NULL,"Beschreibung des Verweises",\NULL,"","",0,1,36,0
 ,137,32,11,1332,"tt_content","media",2,\NULL,\NULL,\NULL,"","",0,1,37,0
 ,138,32,3,1332,"tt_content","media",3,"Logo DE",\NULL,\NULL,"","",0,1,38,0
+,146,33,1,1341,"tt_content","image",1,\NULL,\NULL,\NULL,"","",0,1,46,0
+,147,33,3,1341,"tt_content","image",2,"Das Logo",\NULL,"Logo-Alternative","","",0,1,47,0
+,148,33,1,133,"pages","media",1,"Seitenbild",\NULL,\NULL,"","",0,1,49,0
 

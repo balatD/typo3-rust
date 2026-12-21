@@ -1,7 +1,8 @@
 //! The Record API of `core/Classes/Domain`: `RecordFactory::createResolvedRecordFromDatabaseRow()`,
 //! `Record`, `RawRecord` and `ComputedProperties`, as `typo3-php` objects for Fluid. Field
-//! values are transformed (`RecordFieldTransformer`) when they are read; relations, files,
-//! flex forms, dates, links and countries are not ported and fail when read.
+//! values are transformed (`RecordFieldTransformer`) when they are read; file fields resolve to
+//! file references, relations to records, flex forms, dates, links and countries are not ported
+//! and fail when read.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -215,6 +216,8 @@ pub(crate) struct RecordObject {
     raw: Rc<RawRecord>,
     properties: RefCell<IndexMap<String, Property>>,
     language_id: Option<i64>,
+    /// FAL of the request, for file fields.
+    files: Option<Rc<crate::fal::FrontendFal>>,
 }
 
 impl RecordObject {
@@ -237,12 +240,16 @@ impl RecordObject {
             return match property {
                 Property::Value(value) => Ok(value),
                 Property::Lazy(field) => {
-                    let value = transform_lazy(&field).map_err(|error| {
-                        PhpError::new("TYPO3\\CMS\\Core\\Domain\\Exception\\RecordPropertyException", format!(
+                    let value =
+                        transform_lazy(&field, &self.raw, self.files.as_ref()).map_err(|error| {
+                            if error.class == typo3_fluid_typo3::UNSUPPORTED {
+                                return error;
+                            }
+                            PhpError::new("TYPO3\\CMS\\Core\\Domain\\Exception\\RecordPropertyException", format!(
                                 "An exception occurred while instantiating record property \"{id}\": {}",
                                 error.message
                             ))
-                    })?;
+                        })?;
                     self.properties
                         .borrow_mut()
                         .insert(id.to_string(), Property::Value(value.clone()));
@@ -275,16 +282,134 @@ impl RecordObject {
     }
 }
 
-/// The transformation of fields whose values are objects; not ported yet.
-fn transform_lazy(field: &Field) -> Result<Value, PhpError> {
-    Err(PhpError::new(
-        typo3_fluid_typo3::UNSUPPORTED,
-        format!(
-            "the Record API value of the field \"{}\" (type {})",
-            field.name,
-            field.kind()
-        ),
-    ))
+/// The transformation of fields whose values are objects: file fields
+/// (`LazyFileReferenceCollection`, or a `FileReference` for single files); the others are not
+/// ported yet.
+fn transform_lazy(
+    field: &Field,
+    raw: &RawRecord,
+    files: Option<&Rc<crate::fal::FrontendFal>>,
+) -> Result<Value, PhpError> {
+    let unsupported = || {
+        PhpError::new(
+            typo3_fluid_typo3::UNSUPPORTED,
+            format!(
+                "the Record API value of the field \"{}\" (type {})",
+                field.name,
+                field.kind()
+            ),
+        )
+    };
+    if field.kind() != "file" {
+        return Err(unsupported());
+    }
+    let Some(files) = files else {
+        return Err(unsupported());
+    };
+    let to_php = |error: Error| match error {
+        Error::Unsupported(what) => PhpError::new(typo3_fluid_typo3::UNSUPPORTED, what),
+        other => PhpError::new("Exception", other.to_string()),
+    };
+    let uid = match raw.computed.localized_uid {
+        Some(localized) if localized > 0 => localized,
+        _ => raw.uid,
+    };
+    let references = files
+        .resolve_file_references(&raw.main_type, &field.name, &field.configuration, uid)
+        .map_err(to_php)?;
+    let provider: Rc<dyn typo3_fluid_typo3::resource::FalProvider> = files.clone();
+    let relationship = field.config("relationship").map(string).unwrap_or_default();
+    let has_one =
+        field.config("MM").is_none() && (relationship == "oneToOne" || relationship == "manyToOne");
+    if has_one {
+        let Some(reference) = references.into_iter().next() else {
+            return Ok(Value::Null);
+        };
+        // `new FileReference($fileReference->getProperties())`
+        let fal = files.get();
+        let properties = reference
+            .properties(&fal)
+            .map_err(typo3_fluid_typo3::resource::php_error)?;
+        let reference = typo3_resource::FileReference::new(&fal, properties)
+            .map_err(typo3_fluid_typo3::resource::php_error)?;
+        return Ok(typo3_fluid_typo3::resource::value(
+            typo3_fluid_typo3::resource::Resource::Reference(Rc::new(reference)),
+            provider,
+        ));
+    }
+    let items = references
+        .into_iter()
+        .map(|reference| {
+            typo3_fluid_typo3::resource::value(
+                typo3_fluid_typo3::resource::Resource::Reference(reference),
+                provider.clone(),
+            )
+        })
+        .collect();
+    let field_value = raw.properties.get(&Key::from(field.name.as_str())).cloned();
+    Ok(Value::object(LazyFileReferenceCollection {
+        field_value: field_value.unwrap_or(Value::Null),
+        items,
+    }))
+}
+
+/// `LazyFileReferenceCollection`, resolved when the property is read.
+struct LazyFileReferenceCollection {
+    field_value: Value,
+    items: Array,
+}
+
+impl Object for LazyFileReferenceCollection {
+    fn class_name(&self) -> &str {
+        "TYPO3\\CMS\\Core\\Resource\\Collection\\LazyFileReferenceCollection"
+    }
+
+    fn instance_of(&self, class: &str) -> bool {
+        [
+            self.class_name(),
+            "IteratorAggregate",
+            "Traversable",
+            "ArrayAccess",
+            "Countable",
+        ]
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case(class.trim_start_matches('\\')))
+    }
+
+    fn to_php_string(&self) -> Option<Vec<u8>> {
+        Some(string(&self.field_value).into_bytes())
+    }
+
+    fn is_array_access(&self) -> bool {
+        true
+    }
+
+    fn offset_exists(&self, offset: &Value) -> bool {
+        self.items
+            .get(&Key::from(string(offset).as_str()))
+            .is_some_and(|value| !value.is_null())
+    }
+
+    fn offset_get(&self, offset: &Value) -> Result<Value, PhpError> {
+        Ok(self
+            .items
+            .get(&Key::from(string(offset).as_str()))
+            .cloned()
+            .unwrap_or(Value::Null))
+    }
+
+    fn iterate(&self) -> Option<Vec<(Value, Value)>> {
+        Some(
+            self.items
+                .iter()
+                .map(|(key, value)| (key.to_value(), value.clone()))
+                .collect(),
+        )
+    }
+
+    fn count(&self) -> Option<i64> {
+        Some(self.items.len() as i64)
+    }
 }
 
 impl Object for RecordObject {
@@ -512,6 +637,7 @@ pub(crate) fn create_resolved_record(
     services: &Services,
     table: &str,
     record: Array,
+    files: Option<Rc<crate::fal::FrontendFal>>,
 ) -> Result<Rc<RecordObject>, Error> {
     let Some(schema) = services.schemata.get(services, table) else {
         return Err(Error::exception(
@@ -604,5 +730,6 @@ pub(crate) fn create_resolved_record(
         raw: Rc::new(raw),
         properties: RefCell::new(properties),
         language_id,
+        files,
     }))
 }

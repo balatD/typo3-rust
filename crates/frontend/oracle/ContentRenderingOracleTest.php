@@ -111,6 +111,7 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
             'view helpers' => '/storage/view-helpers',
             'german media' => '/de/storage/medien',
             'german downloads' => '/de/storage/dateien',
+            'german view helpers' => '/de/storage/ansichtshelfer',
         ] as $name => $path) {
             yield $name => [$base . $path];
         }
