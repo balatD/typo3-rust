@@ -1,0 +1,25 @@
+"pages"
+,"uid","pid","sorting","title","slug","doktype","is_siteroot","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody"
+,1,0,256,"Home","/",1,1,0,0,1,1,31,31,0
+,2,0,256,"Startseite","/",1,1,1,1,1,1,31,31,0
+"tt_content"
+,"uid","pid","sorting","CType","header","bodytext","colPos","sys_language_uid","l18n_parent","l10n_source","hidden","assets","image","media","records","tstamp","crdate"
+,1,1,256,"textmedia","Gallery","<p>Text next to the media.</p>",0,0,0,0,0,2,0,0,"",1700000000,1700000000
+,2,1,512,"image","Hidden image",,0,0,0,0,0,0,1,0,"",1700000000,1700000000
+,3,1,768,"textmedia","Without media","<p>Nothing yet.</p>",0,0,0,0,0,0,0,0,"",1700000000,1700000000
+,4,1,1024,"uploads","Downloads",,0,0,0,0,0,0,0,1,"",1700000000,1700000000
+,5,1,1280,"textmedia","Galerie","<p>Text neben den Medien.</p>",0,1,1,1,0,1,0,0,"",1700000000,1700000000
+,6,1,1536,"shortcut","Shortcut",,0,0,0,0,0,0,0,0,"tt_content_1",1700000000,1700000000
+"sys_file_storage"
+,"uid","pid","name","description","driver","configuration","is_default","is_browsable","is_public","is_writable","is_online","auto_extract_metadata","processingfolder"
+,1,0,"fileadmin","","Local","<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""basePath""><value index=""vDEF"">fileadmin/</value></field><field index=""pathType""><value index=""vDEF"">relative</value></field><field index=""caseSensitive""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>",1,1,1,1,1,1,""
+"sys_filemounts"
+,"uid","pid","sorting","title","identifier","read_only","description","hidden","deleted"
+,1,0,256,"User uploads","1:/user_upload/",0,"",0,0
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","file_mountpoints","file_permissions","non_exclude_fields","explicit_allowdeny","allowed_languages"
+,1,0,"Editors","web_layout,records,media_management","pages,tt_content,sys_file,sys_file_reference,sys_file_metadata","pages,tt_content,sys_file_reference,sys_file_metadata","1,254",1,1,"readFolder,writeFolder,addFolder,renameFolder,moveFolder,copyFolder,deleteFolder,readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile","pages:title,tt_content:hidden,tt_content:imagewidth,tt_content:imageheight,sys_file_reference:alternative,sys_file_reference:description,sys_file_reference:link,sys_file_reference:title,sys_file_reference:crop,sys_file_reference:autoplay,sys_file_metadata:title,sys_file_metadata:alternative,sys_file_metadata:description","tt_content:CType:textmedia,tt_content:CType:image,tt_content:CType:uploads,tt_content:CType:text,tt_content:CType:header,tt_content:CType:shortcut","0,1"
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
+,1,0,"admin","",1,"","Admin","admin@example.com","default",3,0,""
+,2,0,"editor","",0,1,"Editor","editor@example.com","default",3,0,""

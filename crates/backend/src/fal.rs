@@ -275,6 +275,19 @@ pub(crate) fn fal<'s>(shell: &'s Shell<'_, '_>) -> Result<BackendFal<'s>, Error>
     fal.translate = Some(Box::new(move |label: &str| {
         shell.sl(label).unwrap_or_default()
     }));
+    fal.backend_uri_builder = Some(Box::new(move |route: &str, parameters| {
+        let parameters: Array = parameters
+            .iter()
+            .map(|(name, value)| (*name, Value::from(value.as_str())))
+            .collect();
+        let uri = shell
+            .uri(route, &parameters)
+            .map_err(|error| typo3_resource::Error::unsupported(error.to_string()))?;
+        Ok(crate::simple_data_handler::location_header_url(
+            &uri,
+            shell.request,
+        ))
+    }));
     let user = user_data(shell)?;
     if let Some(data) = &user {
         fal.user = Some(typo3_resource::user::user(&fal, data).map_err(fal_error)?);

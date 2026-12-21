@@ -3,7 +3,13 @@
 //!
 //! - `TYPO3\CMS\Backend\ViewHelpers\LoginLogoViewHelper` (with the SVG handling of
 //!   `SvgDocumentFactory`/`SvgDocumentService` and enshrined/svg-sanitize for plain SVGs).
+//! - `TYPO3\CMS\Fluid\ViewHelpers\ImageViewHelper` and `Uri\ImageViewHelper` of FAL files in
+//!   backend templates ([`image`]).
+//! - `TYPO3\CMS\Core\ViewHelpers\IconForResourceViewHelper` of folders in backend templates
+//!   ([`icon_for_resource`]).
 
+pub(crate) mod icon_for_resource;
+pub(crate) mod image;
 mod svg;
 mod svg_lists;
 

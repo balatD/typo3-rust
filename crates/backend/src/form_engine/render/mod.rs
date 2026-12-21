@@ -7,6 +7,7 @@ mod containers;
 pub(crate) mod datetime;
 mod elements;
 mod expansion;
+mod files;
 pub(crate) mod rich_text;
 mod select;
 
@@ -192,7 +193,29 @@ impl FormEngine<'_, '_, '_> {
             "category" => self.category_element(data),
             "group" => self.group_element(data),
             "folder" => self.folder_element(data),
+            "inline" | "inlineRecordContainer" => Err(Error::unsupported("inline fields (IRRE)")),
+            "imageManipulation" => self.image_manipulation_element(data),
+            "fileInfo" => self.file_info_element(data),
+            "flex"
+            | "flexFormContainerContainer"
+            | "flexFormElementContainer"
+            | "flexFormNoTabsContainer"
+            | "flexFormSectionContainer"
+            | "flexFormTabsContainer"
+            | "siteLanguage"
+            | "outerWrapContainer"
+            | "textTable"
+            | "user"
+            | "userSysFileStorageIsPublic"
+            | "mfaInfo"
+            | "country"
+            | "belayoutwizard"
+            | "tablePermission"
+            | "avatar" => Err(Error::unsupported(format!(
+                "the FormEngine node {render_type}"
+            ))),
             "file" => self.files_control_container(data),
+            "fileReferenceContainer" => self.file_reference_container(data),
             // field information and wizards
             "tcaDescription" => Ok(NodeResult::default()),
             "backendLayoutFromParentPage" => self.backend_layout_from_parent_page(data),
@@ -207,9 +230,7 @@ impl FormEngine<'_, '_, '_> {
             "shortcutValidation" => self.shortcut_validation(data),
             "recordsOverview" => self.records_overview(data),
             "tableList" => self.table_list(data),
-            "otherLanguageThumbnails" => {
-                Err(Error::unsupported("thumbnails of other languages (FAL)"))
-            }
+            "otherLanguageThumbnails" => self.other_language_thumbnails(data),
             _ => self.unknown_element(data, &render_type),
         }
     }

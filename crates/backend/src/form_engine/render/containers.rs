@@ -58,6 +58,21 @@ impl FormEngine<'_, '_, '_> {
         ))
     }
 
+    /// [`Self::render_template()`] of a template with `f:image`/`f:uri.image` of a file passed
+    /// as array (`uid`, `name`, `properties`).
+    pub(crate) fn render_template_with_images(
+        &self,
+        template: &str,
+        variables: Array,
+    ) -> Result<String, Error> {
+        let view = self.shell.view_keeping_icons()?;
+        let images = crate::view_helpers::image::ImageRequests::default();
+        images.register(view.rendering_context().view_helper_resolver().registry());
+        view.assign_multiple(&variables).map_err(fluid_error)?;
+        let rendered = value_string(&view.render(Some(template)).map_err(fluid_error)?);
+        images.resolve(self.fal()?, &rendered)
+    }
+
     /// `FormWrapContainer`.
     pub(super) fn form_wrap_container(&self, data: &FormData) -> Result<NodeResult, Error> {
         let mut options = data.clone();
@@ -487,11 +502,11 @@ impl FormEngine<'_, '_, '_> {
         let excluded_from_translations =
             !typo3_backend_utility::php::in_list(&l10n_display, "defaultAsReadonly")
                 && string_of(&field_conf, "l10n_mode") == "exclude";
-        if (excluded && !not_excludable) || (is_overlay && excluded_from_translations) {
+        if (excluded && !not_excludable)
+            || (is_overlay && excluded_from_translations)
+            || inline_field_should_be_skipped(data)
+        {
             return Ok(NodeResult::default());
-        }
-        if data.filled(&["inlineStructure", "stable"]) {
-            return Err(Error::unsupported("fields of inline children"));
         }
         let ts = match data.at(&[
             "pageTsConfig",
@@ -697,4 +712,151 @@ fn override_field_conf(config: Value, ts_config: &Array) -> Value {
         }
     }
     Value::Array(config)
+}
+
+/// `SingleFieldContainer::inlineFieldShouldBeSkipped()`: fields of inline children the parent
+/// relation sets (the foreign field, its sorting, the selector of combinations).
+fn inline_field_should_be_skipped(data: &FormData) -> bool {
+    let structure = data.array(&["inlineStructure"]);
+    if structure
+        .array_at(&["stable"])
+        .is_none_or(|stable| stable.is_empty())
+    {
+        return false;
+    }
+    let table = data.table();
+    let field = data.string(&["fieldName"]);
+    let config = data.array(&["processedTca", "columns", &field, "config"]);
+    let config_value = |key: &str| {
+        config
+            .get(&Key::from(key))
+            .cloned()
+            .unwrap_or_else(|| Value::from(""))
+    };
+    let pair = |key: &str, value: Value| -> (Key, Value) { (Key::from(key), value) };
+    let array = |entries: Vec<(Key, Value)>| Value::Array(entries.into_iter().collect());
+    let mut or = vec![
+        pair(
+            "%AND",
+            array(vec![
+                pair(
+                    "appearance",
+                    array(vec![pair("useCombination", Value::Bool(true))]),
+                ),
+                pair("foreign_selector", Value::from(field.as_str())),
+            ]),
+        ),
+        pair("MM", config_value("MM")),
+    ];
+    if data.filled(&["isOnSymmetricSide"]) {
+        or.push(pair("symmetric_field", Value::from(field.as_str())));
+        or.push(pair("symmetric_sortby", Value::from(field.as_str())));
+    } else {
+        or.push(pair("foreign_field", Value::from(field.as_str())));
+        or.push(pair("foreign_sortby", Value::from(field.as_str())));
+    }
+    let configs: Array = [
+        array(vec![pair(
+            "%AND",
+            array(vec![
+                pair("foreign_table", Value::from(table.as_str())),
+                pair("%OR", array(or)),
+            ]),
+        )]),
+        array(vec![pair(
+            "%AND",
+            array(vec![
+                pair("foreign_table", config_value("foreign_table")),
+                pair("foreign_selector", config_value("foreign_field")),
+            ]),
+        )]),
+    ]
+    .into_iter()
+    .collect();
+    let search: Array = [(
+        Key::from("%OR"),
+        array(vec![pair("config", Value::Array(configs))]),
+    )]
+    .into_iter()
+    .collect();
+    let parent =
+        crate::form_engine::inline::structure_level(&structure, -1).unwrap_or_default();
+    array_compare_complex(&parent, &search, "")
+}
+
+/// `SingleFieldContainer::arrayCompareComplex()`.
+fn array_compare_complex(subject: &Array, search: &Array, kind: &str) -> bool {
+    let mut matches = 0;
+    let mut entries = 0;
+    if !search.is_empty() {
+        let (kind, search) = if kind.is_empty() {
+            let (key, value) = search.iter().next().expect("non-empty search");
+            let value = match value {
+                Value::Array(value) => value.clone(),
+                _ => Array::new(),
+            };
+            (key_string(key).to_uppercase(), value)
+        } else {
+            (kind.to_uppercase(), search.clone())
+        };
+        let associative = !search.is_empty()
+            && search
+                .keys()
+                .enumerate()
+                .any(|(index, key)| *key != Key::Int(index as i64));
+        for (key, value) in search.iter() {
+            entries += 1;
+            let is_key =
+                |name: &str| matches!(key, Key::String(s) if s.as_slice() == name.as_bytes());
+            let matched = if is_key("%OR") {
+                matches!(value, Value::Array(value) if array_compare_complex(subject, value, "%OR"))
+            } else if is_key("%AND") {
+                matches!(value, Value::Array(value) if array_compare_complex(subject, value, "%AND"))
+            } else if let Value::Array(value) = value {
+                if associative {
+                    let nested = match subject.get(key) {
+                        Some(Value::Array(nested)) => nested.clone(),
+                        _ => Array::new(),
+                    };
+                    array_compare_complex(&nested, value, &kind)
+                } else {
+                    array_compare_complex(subject, value, &kind)
+                }
+            } else {
+                match subject.get(key).filter(|v| !v.is_null()) {
+                    Some(actual) if !value.is_null() => match value {
+                        Value::Bool(expected) => actual.to_bool() == *expected,
+                        _ if is_numeric_value(actual) && is_numeric_value(value) => {
+                            typo3_php::compare::equals(
+                                actual,
+                                value,
+                                &mut typo3_php::Warnings(&mut Vec::new()),
+                            )
+                        }
+                        _ => typo3_php::compare::identical(actual, value),
+                    },
+                    _ => false,
+                }
+            };
+            if matched {
+                matches += 1;
+            }
+            if kind == "%OR" && matches > 0 {
+                return true;
+            }
+            if kind == "%AND" && matches == 0 {
+                return false;
+            }
+        }
+    }
+    entries == matches
+}
+
+/// `is_numeric()`.
+fn is_numeric_value(value: &Value) -> bool {
+    match value {
+        Value::Int(_) | Value::Float(_) => true,
+        Value::String(text) => typo3_php::php::is_numeric(text).is_some(),
+        _ => false,
+    }
 }

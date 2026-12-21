@@ -355,10 +355,25 @@ impl ResourceView {
     }
 }
 
+/// `Mode` of the file list: the Filelist module or an element browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ListMode {
+    Manage,
+    Browse,
+}
+
+/// A `Matcher` of resources (`resourceDisplayMatcher`, `resourceSelectableMatcher`).
+pub(crate) type Matcher = Rc<dyn Fn(&typo3_resource::Fal<'_>, &Resource) -> Result<bool, Error>>;
+
 /// `FileList`.
-struct FileList<'f, 's, 'a> {
+pub(crate) struct FileList<'f, 's, 'a> {
     shell: &'f Shell<'s, 'a>,
     fal: &'f BackendFal<'f>,
+    mode: ListMode,
+    display_matcher: Option<Matcher>,
+    selectable_matcher: Option<Matcher>,
+    /// The packages of the view (`['typo3/cms-filelist']` in element browsers).
+    view_packages: Option<Vec<String>>,
     view_mode: ViewMode,
     items_per_page: i64,
     current_page: i64,
@@ -373,6 +388,108 @@ struct FileList<'f, 's, 'a> {
     clip_obj: Clipboard,
     search_term: Option<String>,
     ts_config: Array,
+}
+
+impl<'f, 's, 'a> FileList<'f, 's, 'a> {
+    /// `new FileList($request)` with `start($folder, ..., Mode::BROWSE)` for element browsers.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn for_browser(
+        shell: &'f Shell<'s, 'a>,
+        fal: &'f BackendFal<'f>,
+        folder: Folder,
+        current_page: i64,
+        sort_field: &str,
+        descending: bool,
+        list_view: bool,
+        thumbs: bool,
+    ) -> Result<Self, Error> {
+        let ts_config = shell.ts_config()?;
+        Ok(Self {
+            shell,
+            fal,
+            mode: ListMode::Browse,
+            display_matcher: None,
+            selectable_matcher: None,
+            view_packages: Some(vec!["typo3/cms-filelist".to_string()]),
+            view_mode: if list_view {
+                ViewMode::List
+            } else {
+                ViewMode::Tiles
+            },
+            items_per_page: path(&ts_config, &["options.", "file_list.", "filesPerPage"])
+                .map_or(40, to_int)
+                .max(1),
+            current_page: current_page.clamp(1, 100000),
+            total_bytes: 0,
+            total_items: 0,
+            sort_field: sort_field.to_string(),
+            sort_direction: if descending {
+                SortDirection::Descending
+            } else {
+                SortDirection::Ascending
+            },
+            thumbs,
+            max_title_length: shell
+                .uc()
+                .get(&Key::from("titleLen"))
+                .map_or(1, to_int)
+                .max(30),
+            field_array: ["_SELECTOR_", "icon", "name", "_CONTROL_", "record_type", "size"]
+                .iter()
+                .map(|field| field.to_string())
+                .collect(),
+            folder,
+            clip_obj: Clipboard::initialize(shell)?,
+            search_term: None,
+            ts_config,
+        })
+    }
+
+    /// `setResourceDisplayMatcher()` and `setResourceSelectableMatcher()`.
+    pub(crate) fn set_matchers(&mut self, display: Option<Matcher>, selectable: Option<Matcher>) {
+        self.display_matcher = display;
+        self.selectable_matcher = selectable;
+    }
+
+    /// `render($searchDemand, $view)` of an element browser.
+    pub(crate) fn render_browser(&mut self, search_term: Option<String>) -> Result<String, Error> {
+        self.search_term = search_term;
+        self.render()
+    }
+
+    /// `setColumnsToRender()` with the columns the user selected for files.
+    pub(crate) fn set_selected_columns(&mut self) {
+        let fields: Vec<String> = {
+            let user = self.shell.scope.user.borrow();
+            match user
+                .as_ref()
+                .and_then(|user| user.module_data(&self.shell.scope.auth(), "list/displayFields", ""))
+            {
+                Some(Value::Array(fields)) => match fields.get(&Key::from("_FILE")) {
+                    Some(Value::Array(fields)) => fields.values().map(to_string).collect(),
+                    _ => Vec::new(),
+                },
+                _ => Vec::new(),
+            }
+        };
+        self.set_columns_to_render(&fields);
+    }
+
+    /// `getSortableFields()` with the labels of `getFieldLabel()`.
+    pub(crate) fn sortable_field_labels(&self) -> Result<Vec<(String, String)>, Error> {
+        self.sortable_fields()
+            .into_iter()
+            .map(|field| {
+                let label = self.field_label(&field)?;
+                Ok((field, label))
+            })
+            .collect()
+    }
+
+    /// `createModuleUri()`.
+    pub(crate) fn browser_module_uri(&self) -> Result<String, Error> {
+        self.module_uri(Array::new())
+    }
 }
 
 impl FileList<'_, '_, '_> {
@@ -816,6 +933,9 @@ impl FileList<'_, '_, '_> {
                     .collect();
             }
         }
+        if self.selectable_matcher.is_none() {
+            self.field_array.retain(|field| field != "_SELECTOR_");
+        }
         let mut resources: Vec<Resource> = Vec::new();
         for folder in folders {
             if folder.role(fal).map_err(fal_error)? != folder_role::PROCESSING {
@@ -823,6 +943,15 @@ impl FileList<'_, '_, '_> {
             }
         }
         resources.extend(files.into_iter().map(Resource::File));
+        if let Some(matcher) = &self.display_matcher {
+            let mut displayed = Vec::new();
+            for resource in resources {
+                if matcher(fal, &resource)? {
+                    displayed.push(resource);
+                }
+            }
+            resources = displayed;
+        }
         self.total_items = resources.len() as i64;
         let mut total_bytes = 0;
         for resource in &resources {
@@ -854,14 +983,18 @@ impl FileList<'_, '_, '_> {
                 Resource::File(file) => crate::fal::file_icon_identifiers(self.shell, fal, file)?,
             };
             let icon = crate::fal::icon(self.shell, &identifiers, IconSize::Small)?;
+            let is_selectable = match &self.selectable_matcher {
+                Some(matcher) => matcher(fal, &resource)?,
+                None => false,
+            };
             views.push(ResourceView {
                 edit_data_uri: self.edit_data_uri(&resource)?,
                 edit_content_uri: self.edit_content_uri(&resource)?,
                 resource,
                 icon,
                 edit_metadata,
-                is_downloadable: true,
-                is_selectable: true,
+                is_downloadable: self.mode == ListMode::Manage,
+                is_selectable,
                 is_selected: false,
             });
         }
@@ -871,7 +1004,14 @@ impl FileList<'_, '_, '_> {
             self.total_items
         };
         let current_url = self.list_uri(Array::new(), self.base_params(&["currentPage"]))?;
-        let view = self.shell.view()?;
+        let view = match &self.view_packages {
+            Some(packages) => crate::view::create_backend_view_keeping_icons(
+                self.shell,
+                self.shell.renderer.clone(),
+                packages,
+            )?,
+            None => self.shell.view()?,
+        };
         let paginator: Array = [("numberOfPages", Value::Int(number_of_pages))]
             .into_iter()
             .collect();
@@ -896,7 +1036,7 @@ impl FileList<'_, '_, '_> {
             }
             let variables: Array = [
                 ("displayThumbs", Value::Bool(self.thumbs)),
-                ("displayCheckbox", Value::Bool(true)),
+                ("displayCheckbox", Value::Bool(self.selectable_matcher.is_some())),
                 (
                     "defaultLanguageAccess",
                     Value::Bool(self.check_language_access(0)),
@@ -911,7 +1051,7 @@ impl FileList<'_, '_, '_> {
             let header = self.list_table_header()?;
             let body = self.list_table_body(&views)?;
             let variables: Array = [
-                ("mode", Value::from("manage")),
+                ("mode", Value::from(if self.mode == ListMode::Browse { "browse" } else { "manage" })),
                 ("tableHeader", Value::from(header)),
                 ("tableBody", Value::from(body)),
             ]
@@ -920,20 +1060,25 @@ impl FileList<'_, '_, '_> {
             view.assign_multiple(&variables).map_err(fluid_error)?;
             "Filelist/List"
         };
-        Ok(value_string(
-            &view.render(Some(template)).map_err(fluid_error)?,
-        ))
+        let images = crate::view_helpers::image::ImageRequests::default();
+        images.register(view.rendering_context().view_helper_resolver().registry());
+        let rendered = value_string(&view.render(Some(template)).map_err(fluid_error)?);
+        images.resolve(self.fal, &rendered)
     }
 
     /// The tile of a resource as the template reads `ResourceView`.
     fn tile(&self, resource: &ResourceView) -> Result<Array, Error> {
         let fal = &self.fal.fal;
-        let preview = resource.preview(fal)?;
-        if self.thumbs && preview.is_some() {
-            return Err(Error::unsupported(
-                "thumbnails of images in the file list (f:image)",
-            ));
-        }
+        let preview = match resource.preview(fal)? {
+            Some(file) => {
+                let mut array = Array::new();
+                array.insert("uid", file.uid());
+                array.insert("name", file.name());
+                array.insert("properties", file.properties(fal).map_err(fal_error)?);
+                Value::Array(array)
+            }
+            None => Value::Null,
+        };
         let checkbox = resource
             .checkbox_config(fal)?
             .map(|(name, value, checked)| {
@@ -956,7 +1101,7 @@ impl FileList<'_, '_, '_> {
             ("identifier", Value::from(resource.identifier())),
             ("name", Value::from(resource.name(self.shell, fal)?)),
             ("iconIdentifier", Value::from(resource.icon.identifier())),
-            ("preview", Value::Bool(preview.is_some())),
+            ("preview", preview),
             ("metaDataUid", optional_int(resource.meta_data_uid(fal)?)),
             (
                 "publicUrl",
@@ -1261,6 +1406,9 @@ impl FileList<'_, '_, '_> {
     /// `renderIcon()`.
     fn render_icon_column(&self, view: &ResourceView) -> Result<String, Error> {
         let icon = view.render_icon(IconSize::Small)?;
+        if self.mode == ListMode::Browse {
+            return Ok(icon);
+        }
         typo3_backend_utility::record::wrap_click_menu_on_icon(
             &self.shell.utility(),
             &icon,
@@ -1300,10 +1448,49 @@ impl FileList<'_, '_, '_> {
 
     /// `renderThumbnail()`.
     fn render_thumbnail(&self, view: &ResourceView) -> Result<String, Error> {
-        if !self.thumbs || view.preview(&self.fal.fal)?.is_none() {
+        let fal = &self.fal.fal;
+        let Some(preview) = view.preview(fal)?.filter(|_| self.thumbs) else {
+            return Ok(String::new());
+        };
+        let size = |key: &str| {
+            self.file_list_ts(&["thumbnail.", key])
+                .map(to_int)
+                .unwrap_or(64)
+        };
+        let mut configuration = Array::new();
+        configuration.insert("maxWidth", size("width"));
+        configuration.insert("maxHeight", size("height"));
+        let processed = preview
+            .process(
+                fal,
+                typo3_resource::processing::CONTEXT_IMAGE_CROP_SCALE_MASK,
+                &configuration,
+            )
+            .map_err(fal_error)?;
+        let mut url = processed
+            .public_url(fal)
+            .map_err(fal_error)?
+            .unwrap_or_default();
+        if url.is_empty() {
             return Ok(String::new());
         }
-        Err(Error::unsupported("thumbnails of images in the file list"))
+        let has_scheme = typo3_site::uri::parse_url(&url)
+            .and_then(|parts| parts.scheme)
+            .is_some_and(|scheme| !scheme.is_empty());
+        if !url.contains('?') && !has_scheme {
+            let modification_time = to_int(
+                &processed
+                    .property(fal, "modification_date")
+                    .map_err(fal_error)?,
+            );
+            url = format!("{url}?{modification_time}");
+        }
+        url = htmlspecialchars(&url);
+        Ok(format!(
+            "<br><img src=\"{url}\" width=\"{}\" height=\"{}\" loading=\"lazy\" alt=\"\" />",
+            htmlspecialchars(&to_string(&processed.property(fal, "width").map_err(fal_error)?)),
+            htmlspecialchars(&to_string(&processed.property(fal, "height").map_err(fal_error)?))
+        ))
     }
 
     /// `renderType()`.
@@ -1454,6 +1641,9 @@ impl FileList<'_, '_, '_> {
 
     /// `renderControlManage()`.
     fn render_control(&self, view: &ResourceView) -> Result<String, Error> {
+        if self.mode == ListMode::Browse {
+            return self.render_control_browse(view);
+        }
         let primary_actions: Vec<String> = typo3_core::php::trim_explode(
             ",",
             &self
@@ -1556,6 +1746,52 @@ impl FileList<'_, '_, '_> {
             ));
         }
         Ok(format!("<div class=\"btn-group\">{output}</div>"))
+    }
+
+    /// `renderControlBrowse()`: select and info.
+    fn render_control_browse(&self, view: &ResourceView) -> Result<String, Error> {
+        let select = if view.is_selectable {
+            let title = crate::form_engine::sprintf(
+                &self.sl(&format!("{CORE}cm.selectFile"))?,
+                &[Value::from(view.name(self.shell, &self.fal.fal)?)],
+            );
+            Some(Button::Generic(
+                GenericButton {
+                    title: Some(title.clone()),
+                    attributes: Attributes::from([
+                        ("type", "button".to_string()),
+                        ("data-filelist-action", "select".to_string()),
+                        ("aria-label", title),
+                    ]),
+                    ..Default::default()
+                }
+                .with_icon(self.icon("actions-plus")?),
+            ))
+        } else {
+            None
+        };
+        let environment = crate::template::ButtonEnvironment {
+            icons: self.shell.scope.backend.icon_factory.clone(),
+            renderer: self.shell.renderer.clone(),
+        };
+        let mut actions = Vec::new();
+        for action in [select, self.control_info(view)?].into_iter().flatten() {
+            let action = match action {
+                Button::Generic(mut button) => {
+                    button.medium = true;
+                    Button::Generic(button)
+                }
+                other => other,
+            };
+            let html = action.render(&environment)?;
+            if !html.trim().is_empty() {
+                actions.push(html);
+            }
+        }
+        if actions.is_empty() {
+            return Ok(String::new());
+        }
+        Ok(format!("<div class=\"btn-group\">{}</div>", actions.join(" ")))
     }
 
     fn control_edit_content(&self, view: &ResourceView) -> Result<Option<Button>, Error> {
@@ -2365,6 +2601,10 @@ pub(crate) fn handle_request(
     let mut list = FileList {
         shell: &shell,
         fal: &fal,
+        mode: ListMode::Manage,
+        display_matcher: None,
+        selectable_matcher: Some(Rc::new(|_, _| Ok(true))),
+        view_packages: None,
         view_mode: get(&module_data, "viewMode")
             .and_then(|value| ViewMode::try_from(&to_string(&value)))
             .unwrap_or(ViewMode::Tiles),

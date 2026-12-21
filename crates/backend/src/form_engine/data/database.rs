@@ -979,9 +979,78 @@ impl FormEngine<'_, '_, '_> {
                     .cloned()
                     .unwrap_or(Value::Null);
             } else {
-                return Err(Error::unsupported(
-                    "record types of foreign fields (\"localField:foreignField\")",
-                ));
+                let (pointer_field, foreign_type_field) =
+                    type_field.split_once(':').unwrap_or((&type_field, ""));
+                let foreign_type_field = foreign_type_field
+                    .split(':')
+                    .next()
+                    .unwrap_or_default()
+                    .to_string();
+                let relation_type =
+                    r.string(&["processedTca", "columns", pointer_field, "config", "type"]);
+                if !matches!(relation_type.as_str(), "select" | "category" | "group") {
+                    return Err(Error::exception(
+                        "UnexpectedValueException",
+                        1325862241,
+                        format!(
+                            "TCA foreign field pointer fields are only allowed to be used with group, select or category field types. Handling field {pointer_field} with type configured as {type_field}"
+                        ),
+                    ));
+                }
+                let foreign_uid = r
+                    .at(&["databaseRow", pointer_field])
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                if foreign_uid.to_bool() {
+                    let foreign_table = if relation_type == "group" {
+                        r.string(&["processedTca", "columns", pointer_field, "config", "allowed"])
+                            .split(',')
+                            .next()
+                            .unwrap_or_default()
+                            .to_string()
+                    } else {
+                        r.string(&[
+                            "processedTca",
+                            "columns",
+                            pointer_field,
+                            "config",
+                            "foreign_table",
+                        ])
+                    };
+                    if foreign_table.is_empty() {
+                        return Err(Error::exception(
+                            "UnexpectedValueException",
+                            1438253614,
+                            format!(
+                                "No target table defined for type config field {pointer_field} of table {table}"
+                            ),
+                        ));
+                    }
+                    let mut foreign_uid = foreign_uid;
+                    if !typo3_backend_utility::php::can_be_interpreted_as_integer(&foreign_uid)
+                        && let Value::Array(items) = &foreign_uid
+                        && let Some(Value::Array(first)) = items.get(&Key::Int(0))
+                    {
+                        foreign_uid = first.get(&Key::from("uid")).cloned().unwrap_or(Value::Null);
+                    }
+                    if typo3_backend_utility::php::can_be_interpreted_as_integer(&foreign_uid) {
+                        let foreign_row = typo3_backend_utility::record::get_record(
+                            &self.utility,
+                            &foreign_table,
+                            &Value::Int(to_int(&foreign_uid)),
+                            &foreign_type_field,
+                            "",
+                            true,
+                        )?
+                        .unwrap_or_default();
+                        if let Some(value) = foreign_row
+                            .get(&Key::from(foreign_type_field.as_str()))
+                            .filter(|value| value.to_bool())
+                        {
+                            record_type = value.clone();
+                        }
+                    }
+                }
             }
         }
         let type_key = to_string(&record_type);

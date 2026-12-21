@@ -1307,7 +1307,76 @@ pub(crate) fn record_type_label(
         return Ok(type_label);
     }
     if schema.type_is_foreign_pointer() {
-        return Err(Error::unsupported("record types from foreign records"));
+        // resolveTypeValueFromForeignRecord()
+        let type_information = schema.ctrl_string("type");
+        let (local, foreign_field) = type_information
+            .split_once(':')
+            .unwrap_or((type_information.as_str(), ""));
+        let foreign_table = schema
+            .field(local)
+            .and_then(|field| match field.kind().as_str() {
+                "select" | "category" => Some(
+                    typo3_backend_utility::php::get_string(&field.configuration, "foreign_table"),
+                ),
+                "group" => Some(
+                    typo3_backend_utility::php::trim_explode(
+                        ",",
+                        &typo3_backend_utility::php::get_string(&field.configuration, "allowed"),
+                        true,
+                    )
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default(),
+                ),
+                _ => None,
+            })
+            .filter(|table| !table.is_empty())
+            .ok_or_else(|| {
+                Error::unsupported("foreign record types without a relation of the pointer field")
+            })?;
+        let mut pointer = row
+            .get(&typo3_php::Key::from(local))
+            .cloned()
+            .unwrap_or_else(|| Value::from(""));
+        if let Value::Array(values) = &pointer {
+            pointer = values
+                .get(&typo3_php::Key::Int(0))
+                .cloned()
+                .unwrap_or_else(|| Value::from(""));
+            if let Value::Array(item) = &pointer {
+                pointer = item
+                    .get(&typo3_php::Key::from("uid"))
+                    .cloned()
+                    .unwrap_or_else(|| Value::from(""));
+            }
+        }
+        let mut type_value = String::new();
+        if typo3_backend_utility::php::can_be_interpreted_as_integer(&pointer)
+            && crate::php::to_int(&pointer) > 0
+        {
+            let foreign = typo3_backend_utility::record::get_record(
+                &utility,
+                &foreign_table,
+                &Value::Int(crate::php::to_int(&pointer)),
+                foreign_field,
+                "",
+                true,
+            )?
+            .unwrap_or_default();
+            type_value = foreign
+                .get(&typo3_php::Key::from(foreign_field))
+                .map(to_string)
+                .unwrap_or_default();
+        }
+        if !type_value.is_empty()
+            && let Some(sub_schema) = schema.sub_schema(&type_value)
+        {
+            let label = shell.sl(&sub_schema.title())?;
+            if !label.is_empty() {
+                type_label = label;
+            }
+        }
+        return Ok(type_label);
     }
     let field = schema.type_field().unwrap_or_default();
     let type_value = match row.get(&typo3_php::Key::from_bytes(field.as_bytes())) {

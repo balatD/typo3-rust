@@ -62,6 +62,19 @@ pub(crate) struct Controller<'h, 's, 'a> {
     pub shell: &'h Shell<'s, 'a>,
     pub page_context: &'h PageContext,
     pub module_data: Array,
+    /// The FAL of the request, created on first use.
+    pub fal: std::cell::OnceCell<crate::fal::BackendFal<'h>>,
+}
+
+impl<'h> Controller<'h, '_, '_> {
+    /// The FAL of the request.
+    pub(crate) fn fal(&self) -> Result<&crate::fal::BackendFal<'h>, Error> {
+        if let Some(fal) = self.fal.get() {
+            return Ok(fal);
+        }
+        let fal = crate::fal::fal(self.shell)?;
+        Ok(self.fal.get_or_init(|| fal))
+    }
 }
 
 /// `PageLayoutController::mainAction()`.
@@ -99,6 +112,7 @@ pub(crate) fn main_action(
         shell: &shell,
         page_context: &page_context,
         module_data: module_data.clone(),
+        fal: std::cell::OnceCell::new(),
     };
     let page_layout_context = controller.create_page_layout_context()?;
     controller.update_module_data()?;

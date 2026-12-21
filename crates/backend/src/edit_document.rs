@@ -1508,7 +1508,25 @@ impl Controller<'_, '_, '_> {
             return Ok(());
         };
         if first.table == "sys_file_metadata" && to_int(&first.uid) > 0 {
-            return Err(Error::unsupported("the breadcrumb of file metadata (FAL)"));
+            let file_uid = match first.record.get(&Key::from("file")) {
+                Some(Value::Array(values)) => values.values().next().map(to_int).unwrap_or(0),
+                Some(value) => to_int(value),
+                None => 0,
+            };
+            let fal = crate::fal::fal(self.shell)?;
+            match typo3_resource::factory::get_file_object(&fal.fal, file_uid, None) {
+                Ok(file) => {
+                    let folder = file.parent_folder(&fal.fal).map_err(crate::fal::fal_error)?;
+                    variables.insert("moduleContextId", folder.combined_identifier());
+                    view.doc_header.breadcrumb =
+                        Breadcrumb::Nodes(self.resource_breadcrumb(&fal, &file)?);
+                    return Ok(());
+                }
+                Err(error)
+                    if error.is(typo3_resource::class::FILE_DOES_NOT_EXIST)
+                        || error.is(typo3_resource::class::INSUFFICIENT_USER_PERMISSIONS) => {}
+                Err(error) => return Err(crate::fal::fal_error(error)),
+            }
         }
         if self.pageinfo.is_empty() {
             return Ok(());
@@ -1637,6 +1655,82 @@ impl Controller<'_, '_, '_> {
             "",
             true,
         )
+    }
+
+    /// `ResourceBreadcrumbProvider::generate()` of a file: its folders from the root, then the
+    /// file, linked to the Filelist module.
+    fn resource_breadcrumb(
+        &self,
+        fal: &crate::fal::BackendFal<'_>,
+        file: &std::rc::Rc<typo3_resource::File>,
+    ) -> Result<Array, Error> {
+        if self.module.is_some() {
+            return Err(Error::unsupported(
+                "the module node of breadcrumbs of file metadata",
+            ));
+        }
+        let mut folders = Vec::new();
+        if let Ok(folder) = file.parent_folder(&fal.fal) {
+            let mut current = folder.clone();
+            folders.push(folder);
+            for _ in 0..100 {
+                let parent = match current.parent_folder(&fal.fal) {
+                    Ok(parent) => parent,
+                    Err(error)
+                        if error.is(typo3_resource::class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS) =>
+                    {
+                        break;
+                    }
+                    Err(error) => return Err(crate::fal::fal_error(error)),
+                };
+                if parent.combined_identifier() == current.combined_identifier() {
+                    break;
+                }
+                folders.push(parent.clone());
+                current = parent;
+            }
+        }
+        folders.reverse();
+        let mut nodes = Array::new();
+        let mut add = |identifiers: Result<(String, Option<String>), Error>,
+                       identifier: String,
+                       label: String|
+         -> Result<(), Error> {
+            let Ok(identifiers) = identifiers else {
+                return Ok(());
+            };
+            let icon = crate::fal::icon(self.shell, &identifiers, IconSize::Small)?;
+            let parameters: Array = [("id", identifier.as_str())].into_iter().collect();
+            nodes.push(crate::modules::node(
+                &identifier,
+                &label,
+                icon.identifier(),
+                icon.overlay_icon()
+                    .map(|overlay| overlay.identifier().to_string()),
+                Some(self.shell.uri("media_management", &parameters)?),
+                false,
+            ));
+            Ok(())
+        };
+        for folder in &folders {
+            let storage = folder.storage();
+            let label = if folder.identifier() == storage.root_level_folder(true).identifier() {
+                storage.name()
+            } else {
+                folder.name().to_string()
+            };
+            add(
+                crate::fal::folder_icon_identifiers(&fal.fal, folder, false, false),
+                format!("{}:{}", storage.uid(), folder.identifier()),
+                label,
+            )?;
+        }
+        add(
+            crate::fal::file_icon_identifiers(self.shell, &fal.fal, file),
+            format!("{}:{}", file.storage().uid(), file.identifier()),
+            file.name(),
+        )?;
+        Ok(nodes)
     }
 
     /// `NullContextBreadcrumbProvider::generate()` without a module.
