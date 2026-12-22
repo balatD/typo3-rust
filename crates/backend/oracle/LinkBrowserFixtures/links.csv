@@ -1,0 +1,76 @@
+"pages"
+,"uid","pid","sorting","title","slug","doktype","is_siteroot","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody","TSconfig"
+,1,0,256,"Home","/",1,1,0,0,1,1,31,31,0,"TCEMAIN.linkHandler {
+  category {
+    handler = TYPO3\CMS\Backend\LinkHandler\RecordLinkHandler
+    label = Categories
+    displayAfter = page
+    scanBefore = page
+    addParams = data-test=""1""
+    configuration {
+      table = sys_category
+      storagePid = 5
+      hidePageTree = 1
+    }
+  }
+  content {
+    handler = TYPO3\CMS\Backend\LinkHandler\RecordLinkHandler
+    configuration {
+      table = tt_content
+      pageTreeMountPoints = 3,5
+    }
+  }
+  pages {
+    handler = TYPO3\CMS\Backend\LinkHandler\RecordLinkHandler
+    label = Page records
+    configuration.table = pages
+  }
+  properties.target.default = _top
+  properties.cssClass.default = link
+  url.target.default = _blank
+}"
+,2,0,256,"Startseite","/",1,1,1,1,1,1,31,31,0,""
+,3,1,256,"Products & <Services>","/products",1,0,0,0,1,1,31,31,0,""
+,4,3,256,"Subpage","/products/sub",1,0,0,0,1,1,31,31,0,"TCEMAIN.linkHandler.page.configuration.pageIdSelector.enabled = 1
+RTE.default.preset = links"
+,5,3,512,"Records","/records",254,0,0,0,1,1,31,31,0,""
+,6,1,512,"Internal","/internal",1,0,0,0,1,0,31,0,0,""
+,7,1,768,"Broken","/broken",1,0,0,0,1,1,31,31,0,"TCEMAIN.linkHandler.broken.handler = TYPO3\CMS\Backend\LinkHandler\RecordLinkHandler"
+,8,1,1024,"Without handler","/without",1,0,0,0,1,1,31,31,0,"TCEMAIN.linkHandler.broken.label = Broken"
+,9,1,1280,"No link handlers","/none",1,0,0,0,1,1,31,31,0,"TCEMAIN.linkHandler >"
+"tt_content"
+,"uid","pid","sorting","CType","header","header_link","bodytext","colPos","sys_language_uid","l18n_parent","l10n_source","hidden","tstamp","crdate"
+,1,3,256,"text","Without link","","<p>Text with a <a href=""t3://page?uid=4#5"" target=""_blank"" title=""Sub"" class=""customPageCssClass"">link</a>.</p>",0,0,0,0,0,1700000000,1700000000
+,2,3,512,"header","Page","t3://page?uid=4",,0,0,0,0,0,1700000000,1700000000
+,3,3,768,"header","Content element","t3://page?uid=4#5 _blank button ""My title"" &x=1 nofollow",,1,0,0,0,1,1700000000,1700000000
+,4,3,1024,"header","Deutsch","t3://page?uid=1",,0,1,1,1,0,1700000000,1700000000
+,5,4,256,"text","Element of the subpage","t3://page?uid=6",,0,0,0,0,0,1700000000,1700000000
+,6,4,512,"header","","t3://page?uid=999",,0,-1,0,0,0,1700000000,1700000000
+,7,4,768,"header","File","t3://file?uid=1 - - - - - image.jpg",,0,0,0,0,0,1700000000,1700000000
+,8,4,1024,"header","Other file","t3://file?uid=4",,0,0,0,0,0,1700000000,1700000000
+,9,4,1280,"header","Folder","t3://folder?storage=1&identifier=%2Fuser_upload%2Fsub%2F",,0,0,0,0,0,1700000000,1700000000
+,10,4,1536,"header","URL","https://example.com/?a=1&b=2",,0,0,0,0,0,1700000000,1700000000
+,11,4,1792,"header","Email","mailto:info@example.com?subject=Hello%20World",,0,0,0,0,0,1700000000,1700000000
+,12,4,2048,"header","Telephone","tel:+49 201 123",,0,0,0,0,0,1700000000,1700000000
+,13,4,2304,"header","Record","t3://record?identifier=category&uid=1",,0,0,0,0,0,1700000000,1700000000
+,14,4,2560,"header","Missing record","t3://record?identifier=category&uid=99",,0,0,0,0,0,1700000000,1700000000
+,15,4,2816,"header","Unknown handler","t3://unknown?uid=1",,0,0,0,0,0,1700000000,1700000000
+,16,4,3072,"header","Current page","t3://page?uid=current#top",,0,0,0,0,0,1700000000,1700000000
+,17,4,3328,"header","Missing file","t3://file?uid=999",,0,0,0,0,0,1700000000,1700000000
+"sys_category"
+,"uid","pid","sorting","title","parent","tstamp","crdate"
+,1,5,256,"Category A",0,1700000000,1700000000
+,2,5,512,"Category <B>",0,1700000000,1700000000
+"sys_file_storage"
+,"uid","pid","name","description","driver","configuration","is_default","is_browsable","is_public","is_writable","is_online","auto_extract_metadata","processingfolder"
+,1,0,"fileadmin","","Local","<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""basePath""><value index=""vDEF"">fileadmin/</value></field><field index=""pathType""><value index=""vDEF"">relative</value></field><field index=""caseSensitive""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>",1,1,1,1,1,1,""
+"sys_filemounts"
+,"uid","pid","sorting","title","identifier","read_only","description","hidden","deleted"
+,1,0,256,"User uploads","1:/user_upload/",0,"",0,0
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","file_mountpoints","file_permissions","non_exclude_fields","explicit_allowdeny","allowed_languages"
+,1,0,"Editors","web_layout,records,media_management","pages,tt_content,sys_category,sys_file,sys_file_reference,sys_file_metadata","pages,tt_content,sys_file_reference,sys_file_metadata","1,254",3,1,"readFolder,writeFolder,addFolder,readFile,writeFile,addFile,renameFile","pages:title,tt_content:header_link,tt_content:hidden","tt_content:CType:text,tt_content:CType:header","0,1"
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
+,1,0,"admin","",1,"","Admin","admin@example.com","default",3,0,""
+,2,0,"editor","",0,1,"Editor","editor@example.com","default",3,0,""

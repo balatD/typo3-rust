@@ -20,6 +20,8 @@ use crate::services::Services;
 pub struct FalSettings {
     pub configuration: typo3_resource::Configuration,
     pub case_sensitive_file_system: bool,
+    /// The HTTP client for the lookups of online media.
+    pub http_client: Option<Rc<dyn typo3_resource::online_media::HttpClient>>,
 }
 
 /// `$GLOBALS['TYPO3_CONF_VARS']` as FAL reads it: `SYS`, `BE` (`fileDenyPattern`,
@@ -89,6 +91,17 @@ pub fn configuration(
             })
             .collect();
     }
+    if let Some(PhpValue::Array(helpers)) = path(system, &["fal", "onlineMediaHelpers"]) {
+        configuration.online_media_helpers = helpers
+            .iter()
+            .map(|(extension, class_name)| {
+                (
+                    crate::instance::key_string(extension),
+                    crate::bridge::php_string(class_name),
+                )
+            })
+            .collect();
+    }
     let feature = |name: &str| path(system, &["features", name]);
     configuration.enforce_file_extension_mime_type_consistency =
         feature("security.system.enforceFileExtensionMimeTypeConsistency")
@@ -135,6 +148,33 @@ impl FrontendFal {
         }
     }
 
+    /// The FAL of an eID script: without `$GLOBALS['TYPO3_REQUEST']`.
+    pub(crate) fn for_eid(
+        scope: &crate::pipeline::Scope<'_>,
+        request: &crate::pipeline::FrontendRequest<'_>,
+    ) -> Result<Self, Error> {
+        let settings = scope
+            .instance
+            .fal_settings()
+            .ok_or_else(|| Error::unsupported("files (FAL is not configured for this instance)"))?;
+        Ok(FrontendFal {
+            connection: scope.instance.connection.clone(),
+            tca: scope.instance.shared_tca.clone(),
+            environment: scope.instance.environment.clone(),
+            settings,
+            exec_time: scope.globals.exec_time,
+            entry_script_url: request
+                .normalized_params
+                .as_ref()
+                .map(|params| format!("{}index.php", params.site_url))
+                .unwrap_or_default(),
+            url_prefix: String::new(),
+            context: scope.context.borrow().clone(),
+            globals: scope.page_globals(),
+            global_request: false,
+        })
+    }
+
     /// The `typo3-resource` FAL.
     pub(crate) fn get(&self) -> Fal<'_> {
         let mut fal = Fal::new(
@@ -145,6 +185,7 @@ impl FrontendFal {
             self.exec_time,
         );
         fal.case_sensitive_file_system = self.settings.case_sensitive_file_system;
+        fal.http_client = self.settings.http_client.clone();
         fal.frontend_user_groups = self.context.frontend_user.group_ids.clone();
         {
             let language = &self.context.language;

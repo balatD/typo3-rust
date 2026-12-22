@@ -61,6 +61,8 @@ pub struct BackendConfiguration {
     pub case_sensitive_file_system: bool,
     /// Rust handlers by the `itemsProcFunc` reference they replace.
     pub items_processors: HashMap<String, crate::items_processor::ItemsProcessor>,
+    /// The HTTP client of the host, for the lookups of online media.
+    pub http_client: Option<std::rc::Rc<dyn typo3_resource::online_media::HttpClient>>,
 }
 
 /// The runtime the system information toolbar item describes: PHP upstream, recorded by the

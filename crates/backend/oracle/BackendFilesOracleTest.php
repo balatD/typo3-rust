@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Backend;
 
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Promise\PromiseInterface;
+use GuzzleHttp\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\RequestInterface;
+use TYPO3\CMS\Backend\CodeEditor\CodeEditor;
 use TYPO3\CMS\Backend\Module\ModuleInterface;
 use TYPO3\CMS\Backend\Routing\Router;
 use TYPO3\CMS\Core\Cache\CacheManager;
@@ -22,6 +27,7 @@ use TYPO3\CMS\Core\Http\MiddlewareStackResolver;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\UploadedFile;
 use TYPO3\CMS\Core\Imaging\IconRegistry;
+use TYPO3\CMS\Core\Localization\Locales;
 use TYPO3\CMS\Core\Package\Cache\PackageDependentCacheIdentifier;
 use TYPO3\CMS\Core\Package\PackageManager;
 use TYPO3\CMS\Core\Page\ImportMapFactory;
@@ -37,7 +43,8 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  * `file_exists`) and `ResourceController`, the clipboard with files and the file context menu,
  * for an administrator, an editor with file mounts and file permissions from a group and a user
  * who may only read, through TYPO3's `Core\Http\Application`, with the database and the files of
- * `fileadmin/` after every request.
+ * `fileadmin/` after every request; file names outside ASCII, downloads as archive and online
+ * media, whose HTTP requests are answered from `HTTP_RESPONSES` instead of the network.
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/BackendFilesOracleTest.php
  */
@@ -55,6 +62,12 @@ final class BackendFilesOracleTest extends FunctionalTestCase
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
             'sitename' => 'Rust Files',
+        ],
+        'GFX' => [
+            'processor_enabled' => false,
+        ],
+        'HTTP' => [
+            'handler' => ['oracle' => [self::class, 'withoutNetwork']],
         ],
     ];
 
@@ -96,6 +109,45 @@ final class BackendFilesOracleTest extends FunctionalTestCase
     ];
 
     /**
+     * Files whose names and extensions are sorted by the collation of the user's language.
+     */
+    private const UNICODE_FILES = [
+        'fileadmin/names/Äpfel.txt' => "Umlaut\n",
+        'fileadmin/names/apfel.md' => "Apple\n",
+        'fileadmin/names/Zebra.txt' => "Zebra\n",
+        'fileadmin/names/Öl 10.txt' => "Oil ten\n",
+        'fileadmin/names/Öl 2.txt' => "Oil two\n",
+        'fileadmin/names/oval.txt' => "Oval\n",
+        'fileadmin/names/ångström.csv' => "a,b\n",
+        'fileadmin/names/straße.txt' => "Street\n",
+        'fileadmin/names/strasse.txt' => "Street\n",
+        'fileadmin/names/éclair.txt' => "Eclair\n",
+        'fileadmin/names/eclair.txt' => "Eclair\n",
+        'fileadmin/names/ærø.txt' => "Island\n",
+        'fileadmin/names/Привет.txt' => "Hello\n",
+        'fileadmin/names/日本語.txt' => "Japanese\n",
+        'fileadmin/names/naïve – dash.txt' => "Dash\n",
+        'fileadmin/names/Übersicht/Prüfung.txt' => "Exam\n",
+        'fileadmin/names/école/leçon.txt' => "Lesson\n",
+        'fileadmin/names/Ordner/x.txt' => "x\n",
+    ];
+
+    private const YOUTUBE_IMAGE = '@typo3/sysext/core/Tests/Functional/Imaging/Fixtures/file.jpg';
+
+    /**
+     * The answers to the HTTP requests of the online media helpers by URL: status and body
+     * (`@<path below the repository>` for files); other URLs answer with 404.
+     */
+    private const HTTP_RESPONSES = [
+        'https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DdQw4w9WgXcQ&format=json&maxwidth=2048&maxheight=2048' => '{"title":"Größe: A \/ B? <b>Bold<\/b>","author_name":"Jörg & Co","width":1920,"height":1080,"thumbnail_url":"https:\/\/i.ytimg.com\/vi\/dQw4w9WgXcQ\/hqdefault.jpg"}',
+        'https://img.youtube.com/vi/dQw4w9WgXcQ/sddefault.jpg' => self::YOUTUBE_IMAGE,
+        'https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc-_DEF123&format=json&maxwidth=2048&maxheight=2048' => 'Unauthorized',
+        'https://vimeo.com/api/oembed.json?width=2048&url=https%3A%2F%2Fvimeo.com%2F76979871' => '{"title":"The New Vimeo Player","author_name":"Vimeo Staff","width":"1280","height":720,"thumbnail_url":"https:\/\/i.vimeocdn.com\/video\/452001751_1280.jpg"}',
+        'https://i.vimeocdn.com/video/452001751_1280.jpg' => self::YOUTUBE_IMAGE,
+        'https://vimeo.com/api/oembed.json?width=2048&url=https%3A%2F%2Fvimeo.com%2F12345%252Fa1b2c3' => '{"width":640}',
+    ];
+
+    /**
      * The tables written after every request, with the columns and order they are compared in.
      */
     private const OBSERVED_TABLES = [
@@ -114,6 +166,7 @@ final class BackendFilesOracleTest extends FunctionalTestCase
     private static array $environment = [];
     private static string $languageDomainCacheBust = '';
     private static array $scenarios = [];
+    private static array $requestedUrls = [];
     private int $scenarioStart = 0;
 
     public static function scenarios(): \Generator
@@ -180,6 +233,38 @@ final class BackendFilesOracleTest extends FunctionalTestCase
             ['body' => $body],
         ];
         $upload = static fn(string $name, string $content, string $type = 'text/plain'): array => ['name' => $name, 'type' => $type, 'content' => $content];
+
+        // `EditFileController::mainAction()` (`file_edit`)
+        $fileEdit = static fn(string $target): array => [
+            'GET',
+            $https . '/typo3/file/editcontent?token={token:/typo3/file/editcontent}&' . $query(['target' => $target]),
+            ['headers' => ['Referer' => $https . '/typo3/main']],
+        ];
+        // the archive the JavaScript of the module requests
+        $download = static fn(array $items): array => [
+            'POST',
+            $https . '/typo3/file/download?token={token:/typo3/file/download}',
+            ['body' => ['items' => $items]],
+        ];
+        $browse = static fn(array $parameters): array => [
+            'GET',
+            $https . '/typo3/wizard/record/browse?token={token:/typo3/wizard/record/browse}&' . $query($parameters),
+            ['headers' => ['Referer' => $https . '/typo3/main']],
+        ];
+        // `OnlineMediaController::mainAction()` as the element browser posts it, `createAction()`
+        // as FormEngine calls it
+        $media = static fn(array $newMedia, string $redirect = ''): array => [
+            'POST',
+            $https . '/typo3/online-media?token={token:/typo3/online-media}',
+            ['headers' => ['Referer' => $https . '/typo3/main'], 'body' => ['data' => ['newMedia' => [$newMedia]], 'redirect' => $redirect]],
+        ];
+        $createMedia = static fn(string $url, string $folder, string $allowed = ''): array => $ajax('/online-media/create', '', 'POST', ['url' => $url, 'targetFolder' => $folder, 'allowed' => $allowed]);
+        $updateMedia = static fn(array $resource): array => [
+            'POST',
+            $https . '/typo3/file/update-online-media?token={token:/typo3/file/update-online-media}',
+            ['body' => ['resource' => $resource]],
+        ];
+        $imageProcess = ['GET', $https . '{imageProcess}', ['headers' => ['Referer' => $https . '/typo3/main']]];
 
         $uploads = ['id' => '1:/user_upload/'];
         $treeSteps = [
@@ -346,6 +431,136 @@ final class BackendFilesOracleTest extends FunctionalTestCase
             'options.folderTree.label.1:/user_upload/.color = #00ff00',
             'options.contextMenu.table.sys_file.disableItems = delete,rename',
         ])]];
+
+        $names = ['id' => '1:/names/'];
+        $nameSteps = [
+            $list($names),
+            $list($names + ['viewMode' => 'list']),
+            $list($names + ['sortField' => 'name', 'sortDirection' => 'desc']),
+            $list($names + ['sortField' => 'fileext', 'sortDirection' => 'asc']),
+            $list($names + ['sortField' => 'file']),
+        ];
+        yield 'admin with names outside ASCII' => [
+            array_merge($start('admin'), $nameSteps, [
+                $children('1:/names/', 1),
+                $filter('Übersicht'),
+                $rootline('1:/names/Übersicht/'),
+                $list(['id' => '1:/names/Übersicht/']),
+                $list($names + ['searchTerm' => 'Öl']),
+                $contextMenu('1:/names/Äpfel.txt'),
+                $contextMenu('1:/names/école/', 'tree'),
+                $exists('Öl 2.txt', '1:/names/'),
+                $fileEdit('1:/names/Äpfel.txt'),
+                $browse(['mode' => 'file', 'expandFolder' => '1:/names/']),
+                $browse(['mode' => 'create_folder', 'expandFolder' => '1:/names/']),
+                $browse(['mode' => 'create_file', 'expandFolder' => '1:/names/']),
+                $process(['data' => ['newfolder' => [['data' => 'Größe', 'target' => '1:/names/']]]]),
+                $process(['data' => ['upload' => [['data' => '1', 'target' => '1:/names/']]], 'overwriteExistingFiles' => 'rename'], ['upload_1' => $upload('Übergröße.txt', "Uploaded\n")]),
+                $process(['data' => ['newfile' => [['data' => 'Überschrift.txt', 'target' => '1:/names/']]]]),
+                $rename('1:/names/Zebra.txt', 'Żebra – 東.txt'),
+                $rename('1:/names/école/', 'Écoles'),
+                $process(['data' => ['copy' => [['data' => '1:/names/Öl 10.txt', 'target' => '1:/names/Übersicht/']]]]),
+                $process(['data' => ['move' => [['data' => '1:/names/Übersicht/', 'target' => '1:/user_upload/']]]]),
+                $commit(['data' => ['delete' => [['data' => '1:/names/straße.txt']]], 'redirect' => $returnUrl($names)]),
+                $list($names),
+                $download(['1:/names/']),
+            ]),
+            'files' => self::UNICODE_FILES,
+        ];
+        yield 'admin with Swedish names' => [
+            array_merge($start('admin'), $nameSteps),
+            'files' => self::UNICODE_FILES,
+            'language' => 'sv',
+        ];
+        yield 'admin with downloads' => [array_merge($start('admin'), [
+            $list($uploads + ['viewMode' => 'list']),
+            $download([]),
+            $download(['1:/user_upload/notes.txt']),
+            $download(['1:/user_upload/notes.txt', '1:/documents/', '1:/user_upload/sub/', '1:/user_upload/sub/deep.txt']),
+            $download(['1:/']),
+            $download(['1:/user_upload/empty/']),
+            $download(['1:/user_upload/gone.txt', '1:/user_upload/data.csv']),
+            $download(['1:/gone/']),
+            $download(['1:/numbers/']),
+            $download(['1:/numbers/2025']),
+            $fileEdit('1:/user_upload/server.log'),
+            $list($uploads),
+            $fileEdit('1:/user_upload/'),
+            $exists('notes.txt', '1:/user_upload/data.csv'),
+        ]), 'files' => ['fileadmin/user_upload/server.log' => "Started\n", 'fileadmin/numbers/2025' => "Number\n"]];
+        yield 'admin with filtered downloads' => [array_merge($start('admin'), [
+            $list($uploads),
+            $download(['1:/user_upload/', '1:/documents/']),
+            $download(['1:/user_upload/notes.txt']),
+        ]), ['admin' => "options.file_list.fileDownload.allowedFileExtensions = csv, md\noptions.file_list.fileDownload.disallowedFileExtensions = md"]];
+        yield 'editor with downloads' => [array_merge($start('editor'), [
+            $list($uploads),
+            $download(['1:/user_upload/', '1:/documents/manual.txt']),
+            $download(['1:/archive/old.txt']),
+        ])];
+
+        $youTube = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s';
+        yield 'admin with online media' => [array_merge($start('admin'), [
+            $browse(['mode' => 'create_file', 'expandFolder' => '1:/user_upload/']),
+            $media(['url' => $youTube, 'target' => '1:/user_upload/'], $returnUrl($uploads)),
+            $list($uploads),
+            $imageProcess,
+            $list($uploads + ['viewMode' => 'list']),
+            $media(['url' => $youTube, 'target' => '1:/user_upload/'], $returnUrl($uploads)),
+            $media(['url' => 'https://example.com/video', 'target' => '1:/user_upload/'], $returnUrl($uploads)),
+            $media(['url' => $youTube, 'target' => '1:/user_upload/', 'allowed' => 'vimeo'], $returnUrl($uploads)),
+            $media(['url' => 'youtu.be/abc-_DEF123', 'target' => '1:/user_upload/', 'redirect' => $returnUrl($uploads)]),
+            $media(['url' => 'https://player.vimeo.com/video/76979871', 'target' => '1:/documents/'], $returnUrl(['id' => '1:/documents/'])),
+            $list(['id' => '1:/documents/']),
+            $imageProcess,
+            $media(['url' => 'https://vimeo.com/12345/a1b2c3', 'target' => '0:/typo3temp/'], $returnUrl($uploads)),
+            $media(['url' => '', 'target' => '1:/user_upload/'], $returnUrl($uploads)),
+            $media(['url' => 'https://www.youtube.com/shorts/dQw4w9WgXcQ', 'target' => '1:/missing/']),
+            $list($uploads),
+            $contextMenu('1:/documents/The_New_Vimeo_Player.vimeo'),
+            $updateMedia(['type' => 'file', 'uid' => '99999']),
+            $updateMedia(['type' => 'folder', 'uid' => '1']),
+            $updateMedia(['type' => 'file', 'uid' => '1']),
+            $createMedia('https://vimeo.com/76979871', '1:/documents/'),
+            $createMedia('https://vimeo.com/76979871', '1:/documents/', 'vimeo'),
+            $updateMedia(['type' => 'file', 'uid' => '{createdFile}']),
+            $createMedia('https://www.youtube.com/live/dQw4w9WgXcQ', '1:/user_upload/sub/', 'youtube,vimeo'),
+            $updateMedia(['type' => 'file', 'uid' => '{createdFile}']),
+            $createMedia('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ', '', 'vimeo'),
+            $createMedia('https://vimeo.com/76979871', '', 'youtube, vimeo'),
+            $createMedia('', '1:/user_upload/'),
+            $list(['id' => '1:/user_upload/sub/']),
+            $rename('1:/documents/The_New_Vimeo_Player.vimeo', 'Player.vimeo'),
+            $process(['data' => ['copy' => [['data' => '1:/documents/Player.vimeo', 'target' => '1:/user_upload/empty/']]]]),
+            $process(['data' => ['delete' => [['data' => '1:/documents/Player.vimeo']]]]),
+            $list($uploads),
+        ])];
+        yield 'editor with online media' => [array_merge($start('editor'), [
+            $browse(['mode' => 'create_file', 'expandFolder' => '1:/user_upload/']),
+            $media(['url' => $youTube, 'target' => '1:/user_upload/'], $returnUrl($uploads)),
+            $list($uploads + ['viewMode' => 'list']),
+            $createMedia('https://vimeo.com/76979871', '1:/archive/', 'vimeo'),
+            $updateMedia(['type' => 'file', 'uid' => '{createdFile}']),
+            $list($uploads),
+            $createMedia('https://vimeo.com/76979871', '1:/documents/', 'vimeo'),
+            $media(['url' => 'https://vimeo.com/76979871', 'target' => '1:/documents/'], $returnUrl($uploads)),
+        ])];
+    }
+
+    /**
+     * A Guzzle middleware that answers requests from `HTTP_RESPONSES` and records their URLs.
+     */
+    public static function withoutNetwork(callable $handler): callable
+    {
+        return static function (RequestInterface $request): PromiseInterface {
+            $url = (string)$request->getUri();
+            self::$requestedUrls[] = $url;
+            $body = self::HTTP_RESPONSES[$url] ?? null;
+            if ($body !== null && str_starts_with($body, '@')) {
+                $body = (string)file_get_contents(ORIGINAL_ROOT . substr($body, 1));
+            }
+            return Create::promiseFor(new Response($body === null ? 404 : 200, [], $body ?? ''));
+        };
     }
 
     protected function setUp(): void
@@ -366,7 +581,16 @@ final class BackendFilesOracleTest extends FunctionalTestCase
         foreach (self::FOLDERS as $folder) {
             GeneralUtility::mkdir_deep($this->instancePath . '/' . $folder);
         }
-        foreach (self::FILES as $file => $content) {
+        GeneralUtility::rmdir($this->instancePath . '/typo3temp/assets/online_media', true);
+        $this->writeFiles(self::FILES);
+    }
+
+    /**
+     * Writes files and gives everything in `fileadmin/` the modification time of the scenarios.
+     */
+    private function writeFiles(array $files): void
+    {
+        foreach ($files as $file => $content) {
             GeneralUtility::mkdir_deep(dirname($this->instancePath . '/' . $file));
             file_put_contents($this->instancePath . '/' . $file, $content);
         }
@@ -387,15 +611,16 @@ final class BackendFilesOracleTest extends FunctionalTestCase
 
     #[DataProvider('scenarios')]
     #[Test]
-    public function record(array $steps, array $tsConfig = []): void
+    public function record(array $steps, array $tsConfig = [], array $files = [], string $language = 'default'): void
     {
+        $this->writeFiles($files);
         $this->scenarioStart = time();
         self::$languageDomainCacheBust = $this->get(PackageDependentCacheIdentifier::class)
             ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString();
         $this->get(CacheManager::class)->getCache('ratelimiter')->flush();
         $hash = GeneralUtility::makeInstance(PasswordHashFactory::class)->getDefaultHashInstance('BE')->getHashedPassword(self::PASSWORD);
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('be_users');
-        $connection->update('be_users', ['password' => $hash], ['deleted' => 0]);
+        $connection->update('be_users', ['password' => $hash, 'lang' => $language], ['deleted' => 0]);
         foreach ($tsConfig as $username => $typoScript) {
             $connection->update('be_users', ['TSconfig' => $typoScript], ['username' => $username]);
         }
@@ -425,12 +650,14 @@ final class BackendFilesOracleTest extends FunctionalTestCase
                 'template' => $template,
                 'compare' => $options['compare'] ?? true,
             ];
+            self::$requestedUrls = [];
             $response = $this->executeRequest($request);
             $jar = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
             $bodies[] = $response['body'] . "\n" . implode("\n", $response['headers']['location'] ?? []);
             $recorded[] = [
                 'request' => $request,
                 'response' => $response,
+                'requestedUrls' => self::$requestedUrls,
                 'database' => $this->observedTables(),
                 'files' => $this->fileSystem(),
             ];
@@ -450,12 +677,20 @@ final class BackendFilesOracleTest extends FunctionalTestCase
     {
         parent::tearDownAfterClass();
         $json = json_encode(
-            ['environment' => self::$environment, 'scenarios' => self::$scenarios],
+            ['environment' => self::$environment, 'http' => self::httpResponses(), 'scenarios' => self::$scenarios],
             JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR
         );
         $root = rtrim(ORIGINAL_ROOT, '/');
         $json = str_replace([Environment::getProjectPath(), $root], ['/instance', '/repository'], $json);
         file_put_contents(__DIR__ . '/../tests/fixtures/backend-files.json', $json . "\n");
+    }
+
+    private static function httpResponses(): array
+    {
+        return array_map(
+            static fn(string $body): string => base64_encode(str_starts_with($body, '@') ? (string)file_get_contents(ORIGINAL_ROOT . substr($body, 1)) : $body),
+            self::HTTP_RESPONSES
+        );
     }
 
     /**
@@ -549,12 +784,71 @@ final class BackendFilesOracleTest extends FunctionalTestCase
         if (is_array($response)) {
             return $response + ['globals' => $globals];
         }
+        if ($response->getHeaderLine('Content-Type') === 'application/zip') {
+            return [
+                'status' => $response->getStatusCode(),
+                'headers' => $response->getHeaders(),
+                'body' => '',
+                'archive' => $this->archiveEntries((string)$response->getBody()),
+                'globals' => $globals,
+            ];
+        }
         return [
             'status' => $response->getStatusCode(),
             'headers' => $response->getHeaders(),
             'body' => (string)$response->getBody(),
             'globals' => $globals,
         ];
+    }
+
+    private function archiveEntries(string $archive): array
+    {
+        $file = Environment::getVarPath() . '/transient/archive.zip';
+        file_put_contents($file, $archive);
+        $zip = new \ZipArchive();
+        $zip->open($file);
+        $entries = [];
+        for ($index = 0; $index < $zip->numFiles; $index++) {
+            $entries[] = [
+                'name' => $zip->getNameIndex($index),
+                'mtime' => $zip->statIndex($index)['mtime'],
+                'content' => base64_encode((string)$zip->getFromIndex($index)),
+            ];
+        }
+        $zip->close();
+        unlink($file);
+        return $entries;
+    }
+
+    /**
+     * The order `\Collator` gives strings in the languages of the backend, with the results of
+     * comparing each string to the next.
+     */
+    private function collations(): array
+    {
+        $strings = array_map(chr(...), range(32, 126));
+        array_push(
+            $strings,
+            ...mb_str_split('ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞßàáâãäåæçèéêëìíîïðñòóôõöøùúûüýþÿĀāĂăĄąĆćČčĎďĐđĒēĘęĚěĞğĢģĪīİıĶķĻļĽľŁłŃńŇňŐőŒœŔŕŘřŚśŞşŠšŢţŤťŪūŮůŰűŹźŻżŽžƠơƯưȘșȚțẞ–—…€§°²½«»„“”’·'),
+            ...mb_str_split('αβγάωΑΩабвгґёєіїйяАБЯЖأبتثجחאבガがカかアあ日本語中文한국어กขคไทย😀🎉'),
+            ...['', 'ch', 'cz', 'ci', 'Ch', 'll', 'lz', 'dž', 'dz', 'lj', 'nj', 'gy', 'gz', 'sz', 'aa', 'ab', 'AA', 'az', 'ss', 'st', 'coop', 'co-op', 'CO-OP', 'co op'],
+            ...['file 2', 'file 10', 'file 010', 'file 2a', 'File 2', 'file-2', 'file_2', '٢', '١٠', '１２', '1.5', '1,5', '100s', '38s', "e\u{301}", 'côte', 'coté', 'cote', 'côté'],
+        );
+        $collations = [];
+        foreach (GeneralUtility::makeInstance(Locales::class)->getLocales() as $locale) {
+            foreach ([false, true] as $numeric) {
+                $collator = new \Collator($locale);
+                $collator->setAttribute(\Collator::NUMERIC_COLLATION, $numeric ? \Collator::ON : \Collator::OFF);
+                $sorted = $strings;
+                usort($sorted, $collator->compare(...));
+                $comparisons = [];
+                foreach (array_slice($sorted, 1) as $index => $next) {
+                    $comparisons[] = $collator->compare($sorted[$index], $next);
+                }
+                $collations[] = ['locale' => $locale, 'numeric' => $numeric, 'sorted' => $sorted, 'comparisons' => $comparisons];
+            }
+        }
+        return $collations;
     }
 
     /**
@@ -610,7 +904,9 @@ final class BackendFilesOracleTest extends FunctionalTestCase
 
     /**
      * `{requestToken}` is the request token of the latest login form, `{token:<path>}` the route
-     * token of the latest link to that path, also in JSON with escaped slashes.
+     * token of the latest link to that path, also in JSON with escaped slashes; `{createdFile}`
+     * the uid of the latest online media created with AJAX, `{imageProcess}` the latest processing
+     * URL of a thumbnail.
      */
     private function resolvePlaceholders(mixed $value, array $bodies): mixed
     {
@@ -621,13 +917,16 @@ final class BackendFilesOracleTest extends FunctionalTestCase
             return $value;
         }
         $value = str_replace('{languageDomainCacheBust}', self::$languageDomainCacheBust, $value);
-        return preg_replace_callback('/\\{(requestToken|token:[^}]+)\\}/', static function (array $placeholder) use ($bodies): string {
-            $pattern = $placeholder[1] === 'requestToken'
-                ? '/(?:name="__RequestToken" value="|"requestToken":")([^"]*)"/'
-                : '#' . str_replace('/', '\\\\?/', preg_quote(substr($placeholder[1], 6), '#')) . '\\?token=([0-9a-f]+)#';
+        return preg_replace_callback('/\\{(requestToken|token:[^}]+|createdFile|imageProcess)\\}/', static function (array $placeholder) use ($bodies): string {
+            $pattern = match ($placeholder[1]) {
+                'requestToken' => '/(?:name="__RequestToken" value="|"requestToken":")([^"]*)"/',
+                'createdFile' => '/^\{"file":([0-9]+)/',
+                'imageProcess' => '#(/typo3/image/process\?token=[0-9a-f]+&(?:amp;)?id=[0-9]+)#',
+                default => '#' . str_replace('/', '\\\\?/', preg_quote(substr($placeholder[1], 6), '#')) . '\\?token=([0-9a-f]+)#',
+            };
             foreach (array_reverse($bodies) as $body) {
                 if (preg_match($pattern, $body, $matches)) {
-                    return $matches[1];
+                    return str_replace('&amp;', '&', $matches[1]);
                 }
             }
             return '';
@@ -680,14 +979,14 @@ final class BackendFilesOracleTest extends FunctionalTestCase
     }
 
     /**
-     * The files and folders of `fileadmin/` and of the processing folder of the fallback storage:
-     * type, size and SHA1 of the files, the modification time of both.
+     * The files and folders of `fileadmin/`, of the processing folder of the fallback storage and
+     * the previews of online media: type, size and SHA1 of the files, the modification time of both.
      */
     private function fileSystem(): array
     {
         clearstatcache();
         $entries = [];
-        foreach (['fileadmin', 'typo3temp/assets/_processed_'] as $root) {
+        foreach (['fileadmin', 'typo3temp/assets/_processed_', 'typo3temp/assets/online_media'] as $root) {
             $directory = $this->instancePath . '/' . $root;
             if (!is_dir($directory)) {
                 continue;
@@ -847,6 +1146,8 @@ final class BackendFilesOracleTest extends FunctionalTestCase
             'javaScriptLanguageDomainCacheIdentifier' => $cacheIdentifier->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString(),
             'importMaps' => $importMaps,
             'tca' => $GLOBALS['TCA'],
+            'codeEditor' => json_decode(json_encode((new \ReflectionMethod(CodeEditor::class, 'buildConfiguration'))->invoke(GeneralUtility::makeInstance(CodeEditor::class))), true),
+            'collations' => $this->collations(),
             'maxUploadFileSize' => GeneralUtility::getMaxUploadFileSize(),
             'confVars' => [
                 'FE' => $GLOBALS['TYPO3_CONF_VARS']['FE'],

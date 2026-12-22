@@ -1,0 +1,19 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<li><f:link.page pageUid="2" additionalParams="{a: 1, b: {c: 'x y', d: {0: 'e'}}}">nested</f:link.page></li>
+<li><f:link.page pageUid="2" additionalParams="{a: 1, n: nothing, flag: 1}">null</f:link.page></li>
+<li><f:link.page pageUid="2" addQueryString="untrusted" additionalParams="{foo: nothing, added: 1}">removed by null</f:link.page></li>
+<li><f:link.page pageUid="2" additionalParams="{_language: 1}">language argument</f:link.page></li>
+<li><f:link.page pageUid="2" additionalParams="{foo: 99, type: 0, id: 3}">overridden link variable</f:link.page></li>
+<li><f:link.page pageUid="5" additionalParams="{a: 1}">page of type link</f:link.page></li>
+<li><f:link.page pageUid="6" additionalParams="{a: 1}">page of type link to a record</f:link.page></li>
+<li>{f:uri.page(pageUid: 2, additionalParams: {a: 1})}</li>
+<li><f:link.typolink parameter="t3://record?identifier=category&uid=1&x=1" additionalParams="&y=2">record</f:link.typolink></li>
+<li>{f:uri.typolink(parameter: 't3://record?identifier=category&uid=1')}</li>
+<f:for each="{files}" as="file">
+<li><f:link.file file="{file}">file</f:link.file></li>
+<li><f:link.file file="{file}" download="true" /></li>
+<li><f:link.file file="{file}" download="true" filename="other-name">renamed</f:link.file></li>
+<li><f:link.file file="{file}" filename="wrong.exe">wrong extension</f:link.file></li>
+<li><f:link.file file="{file.originalFile}" filename="original" target="_blank">original</f:link.file></li>
+</f:for>
+</html>

@@ -1,6 +1,8 @@
 //! The text elements: `InputTextElement`, `EmailElement`, `TextElement`, `CodeEditorElement`,
 //! `InputSlugElement` and `DatetimeElement`.
 
+use typo3_backend_utility::record;
+use typo3_fluid_typo3::icon::IconSize;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
@@ -11,9 +13,11 @@ use super::super::{
 };
 use super::{render_textarea, standard_wizards};
 use crate::Error;
+use crate::fal::fal_error;
 use crate::form_engine::data::trim_explode;
-use crate::form_engine::{FormData, FormEngine, unique_id};
+use crate::form_engine::{FormData, FormEngine, string_of, unique_id};
 use crate::php::{htmlspecialchars, to_int, to_string};
+use crate::view::fluid_error;
 
 pub(super) fn config_of(data: &FormData) -> Array {
     data.array(&["parameterArray", "fieldConf", "config"])
@@ -1219,7 +1223,7 @@ impl FormEngine<'_, '_, '_> {
 }
 
 impl FormEngine<'_, '_, '_> {
-    /// `LinkElement`; the explanation of a link (`LinkService::resolve()`) is not ported.
+    /// `LinkElement`.
     pub(in super::super) fn link_element(&self, data: &FormData) -> Result<NodeResult, Error> {
         let table = data.table();
         let field = data.string(&["fieldName"]);
@@ -1404,11 +1408,12 @@ impl FormEngine<'_, '_, '_> {
             );
         }
         let control = self.element_control(&data, Array::new(), &mut result)?;
-        if !to_string(&value).is_empty() {
-            return Err(Error::unsupported(
-                "the explanation of links (LinkService::resolve())",
-            ));
+        let explanation = self.link_explanation(&data, &to_string(&value))?;
+        let has_explanation = !explanation.text.is_empty();
+        if has_explanation {
+            attributes.set("hidden", "hidden");
         }
+        let explanation_text = htmlspecialchars(&explanation.text);
         let toggle_title = self.sl(
             "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:buttons.toggleLinkExplanation",
         )?;
@@ -1417,16 +1422,23 @@ impl FormEngine<'_, '_, '_> {
             "<div class=\"form-wizards-wrap\">".into(),
             "<div class=\"form-wizards-item-element\">".into(),
             "<div class=\"input-group t3js-form-field-link\">".into(),
-            "<span class=\"t3js-form-field-link-icon input-group-text\"></span>".into(),
-            "<input class=\"form-control form-control-explanation t3js-form-field-link-explanation\" title=\"\" value=\"\" readonly hidden>".into(),
+            format!(
+                "<span class=\"t3js-form-field-link-icon input-group-text\">{}</span>",
+                explanation.icon
+            ),
+            format!(
+                "<input class=\"form-control form-control-explanation t3js-form-field-link-explanation\" title=\"{explanation_text}\" value=\"{explanation_text}\" readonly{}>",
+                if has_explanation { "" } else { " hidden" }
+            ),
             format!("<input type=\"text\" {} />", attributes.implode()),
             format!(
                 "<input type=\"hidden\" name=\"{name}\" value=\"{}\" />",
                 htmlspecialchars(&to_string(&value))
             ),
             format!(
-                "<button class=\"btn btn-default t3js-form-field-link-explanation-toggle\" type=\"button\" title=\"{}\" disabled>",
-                htmlspecialchars(&toggle_title)
+                "<button class=\"btn btn-default t3js-form-field-link-explanation-toggle\" type=\"button\" title=\"{}\"{}>",
+                htmlspecialchars(&toggle_title),
+                if has_explanation { "" } else { " disabled" }
             ),
             self.icon_html("actions-version-workspaces-preview-link")?,
             "</button>".into(),
@@ -1444,10 +1456,10 @@ impl FormEngine<'_, '_, '_> {
                 "</div>".into(),
             ]);
         }
-        if !wizard.is_empty() {
+        if !wizard.is_empty() || !explanation.attributes.is_empty() {
             expansion.extend([
                 "<div class=\"form-wizards-item-bottom\">".to_string(),
-                String::new(),
+                explanation.attributes,
                 wizard,
                 "</div>".into(),
             ]);
@@ -1471,6 +1483,263 @@ impl FormEngine<'_, '_, '_> {
         );
         result.module(module("@typo3/backend/form-engine/element/link-element.js"));
         Ok(result)
+    }
+
+    /// `LinkElement::getLinkExplanation()`.
+    fn link_explanation(&self, data: &FormData, value: &str) -> Result<LinkExplanation, Error> {
+        let mut explanation = LinkExplanation::default();
+        if value.is_empty() {
+            return Ok(explanation);
+        }
+        let parts = typo3_fluid_typo3::link::decode_typolink(value);
+        let link_service = crate::data_handler::rte_environment(self.shell)?.link_service;
+        let link = match link_service.resolve(parts["url"].as_bytes()) {
+            Ok(link) => link,
+            Err(typo3_html::Error::Exception { class, .. })
+                if [
+                    typo3_resource::class::FILE_DOES_NOT_EXIST,
+                    typo3_resource::class::FOLDER_DOES_NOT_EXIST,
+                    typo3_resource::class::INVALID_PATH,
+                    typo3_html::link_service::UNKNOWN_LINK_HANDLER_EXCEPTION,
+                ]
+                .contains(&class.as_str()) =>
+            {
+                return Ok(explanation);
+            }
+            Err(error) => return Err(super::super::rich_text::html_error(error)),
+        };
+        let mut attributes = Vec::new();
+        for (name, value) in &parts {
+            if name == "url" || value.is_empty() || value == "0" {
+                continue;
+            }
+            let label = match name.as_str() {
+                "class" => self.sl("backend.browse_links:class")?,
+                "title" => self.sl("backend.browse_links:title")?,
+                "additionalParams" => self.sl("backend.browse_links:params")?,
+                "rel" => self.sl("backend.browse_links:linkRelationship")?,
+                name => name.to_string(),
+            };
+            attributes.push(format!(
+                "<span><strong>{}: </strong> {}</span>",
+                htmlspecialchars(&label),
+                htmlspecialchars(value)
+            ));
+        }
+        if !attributes.is_empty() {
+            explanation.attributes = format!(
+                "
+                <div class=\"callout callout-info mt-3 mb-0\">
+                    <div class=\"callout-content\">
+                        <div class=\"callout-body\">
+                            {}
+                        </div>
+                    </div>
+                </div>
+            ",
+                attributes.join(" - ")
+            );
+        }
+        let text = |name: &str| {
+            link.get(&Key::from(name))
+                .map(to_string)
+                .unwrap_or_default()
+        };
+        let utility = self.shell.utility();
+        let clause = utility.page_perms_clause(typo3_authentication::Permission::PAGE_SHOW);
+        let record_icon = |table: &str, record: &Array| {
+            self.shell
+                .scope
+                .backend
+                .icon_factory
+                .get_icon_for_record(table, record, IconSize::Small)
+                .and_then(|icon| icon.render(None))
+                .map_err(fluid_error)
+        };
+        match text("type").as_str() {
+            "page" => {
+                let page_id = link.get(&Key::from("pageuid")).map_or(0, to_int);
+                let page = record::read_page_access(&utility, page_id, &clause)?
+                    .filter(|page| page.get(&Key::from("uid")).is_some_and(Value::to_bool));
+                if let Some(page) = page {
+                    let uid = string_of(&page, "uid");
+                    let mut fragment = String::new();
+                    if let Some(target) = link.get(&Key::from("fragment")).filter(|v| !v.is_null())
+                    {
+                        let element = record::get_record(
+                            &utility,
+                            "tt_content",
+                            target,
+                            "*",
+                            &format!("pid={uid}"),
+                            true,
+                        )?;
+                        let title = match element {
+                            Some(element) => record::get_record_title(
+                                &utility,
+                                "tt_content",
+                                &element,
+                                false,
+                                false,
+                            )?,
+                            None => String::new(),
+                        };
+                        fragment = if title.is_empty() || title == "0" {
+                            format!(" #{}", to_string(target))
+                        } else {
+                            format!(" #{title}")
+                        };
+                    }
+                    explanation.text =
+                        format!("{}[{uid}]{fragment}", string_of(&page, "_thePathFull"));
+                    explanation.icon = record_icon("pages", &page)?;
+                }
+            }
+            "email" => {
+                explanation.text = text("email");
+                explanation.icon = self.icon_html("content-elements-mailform")?;
+            }
+            "url" => {
+                explanation.text = text("url");
+                explanation.icon = self.icon_html("apps-pagetree-page-shortcut-external")?;
+            }
+            kind @ ("file" | "folder") => {
+                if let Some(Value::Array(resource)) = link.get(&Key::from(kind)) {
+                    self.explain_resource(kind, resource, &mut explanation)?;
+                }
+            }
+            "record" => {
+                let table = data
+                    .at(&[
+                        "pageTsConfig",
+                        "TCEMAIN.",
+                        "linkHandler.",
+                        &format!("{}.", text("identifier")),
+                        "configuration.",
+                        "table",
+                    ])
+                    .map(to_string)
+                    .unwrap_or_default();
+                let uid = link.get(&Key::from("uid")).cloned().unwrap_or(Value::Null);
+                let record = record::get_record(&utility, &table, &uid, "*", "", true)?;
+                let accessible = match &record {
+                    Some(record) => {
+                        let page_id = record.get(&Key::from("pid")).map_or(0, to_int);
+                        record::read_page_access(&utility, page_id, &clause)?.is_some()
+                            && self.user(|user| user.check("tables_select", &table))
+                    }
+                    None => false,
+                };
+                match record.filter(|_| accessible) {
+                    Some(record) => {
+                        let title =
+                            record::get_record_title(&utility, &table, &record, false, true)?;
+                        let table_title = utility
+                            .schema(&table)
+                            .map(|schema| schema.title())
+                            .unwrap_or_default();
+                        explanation.text =
+                            format!("{title} [{}:{}]", self.sl(&table_title)?, to_int(&uid));
+                        explanation.icon = record_icon(&table, &record)?;
+                    }
+                    None => {
+                        explanation.text = to_string(&uid);
+                        explanation.icon = self
+                            .shell
+                            .scope
+                            .backend
+                            .icon_factory
+                            .get_icon(
+                                &format!("tcarecords-{table}-default"),
+                                IconSize::Small,
+                                Some("overlay-missing"),
+                                None,
+                            )
+                            .and_then(|icon| icon.render(None))
+                            .map_err(fluid_error)?;
+                    }
+                }
+            }
+            "telephone" => {
+                let telephone = text("telephone");
+                if !telephone.is_empty() && telephone != "0" {
+                    explanation.text = telephone;
+                    explanation.icon = self.icon_html("actions-device-mobile")?;
+                }
+            }
+            "unknown" => {
+                if matches!(link.get(&Key::from("file")), Some(Value::Array(_))) {
+                    return Err(Error::unsupported("unknown links with files"));
+                }
+                explanation.text = match text("file") {
+                    file if file.is_empty() => text("url"),
+                    file => file,
+                };
+                explanation.icon = self.icon_html("actions-link")?;
+            }
+            kind => explanation.text = format!("not implemented type {kind}"),
+        }
+        Ok(explanation)
+    }
+
+    /// The public URL and icon of a linked file or folder the user may read.
+    fn explain_resource(
+        &self,
+        kind: &str,
+        resource: &Array,
+        explanation: &mut LinkExplanation,
+    ) -> Result<(), Error> {
+        let backend_fal = crate::fal::fal(self.shell)?;
+        let fal = &backend_fal.fal;
+        let (url, icon) = if kind == "file" {
+            let uid = resource.get(&Key::from("uid")).map_or(0, to_int);
+            if uid <= 0 {
+                return Err(Error::unsupported("links to files that are not indexed"));
+            }
+            let file =
+                typo3_resource::factory::get_file_object(fal, uid, None).map_err(fal_error)?;
+            if !file
+                .check_action_permission(fal, "read")
+                .map_err(fal_error)?
+                || file.storage().uid() == 0
+            {
+                return Ok(());
+            }
+            let icon = self
+                .shell
+                .scope
+                .backend
+                .icon_factory
+                .get_icon_for_file_extension(&file.extension(), IconSize::Small, None)
+                .and_then(|icon| icon.render(None))
+                .map_err(fluid_error)?;
+            (file.public_url(fal).map_err(fal_error)?, icon)
+        } else {
+            let identifier = format!(
+                "{}:{}",
+                string_of(resource, "storage"),
+                string_of(resource, "identifier")
+            );
+            let folder = typo3_resource::factory::get_folder_object_from_combined_identifier(
+                fal,
+                &identifier,
+            )
+            .map_err(fal_error)?;
+            if !folder
+                .check_action_permission(fal, "read")
+                .map_err(fal_error)?
+                || folder.storage().uid() == 0
+            {
+                return Ok(());
+            }
+            (
+                folder.public_url(fal).map_err(fal_error)?,
+                self.icon_html("apps-filetree-folder-default")?,
+            )
+        };
+        explanation.text = url.unwrap_or_default();
+        explanation.icon = icon;
+        Ok(())
     }
 
     /// `LinkElement::resolveAllowedTypes()`: "record" stands for the record link handlers of the
@@ -1707,4 +1976,13 @@ impl FormEngine<'_, '_, '_> {
 /// An attribute value of `implodeAttributes()`: booleans and numbers as PHP casts them.
 fn attribute_value(value: &Value) -> String {
     to_string(value)
+}
+
+/// The human readable form of a link: its text, the icon markup and the markup of the other
+/// typolink parts.
+#[derive(Default)]
+struct LinkExplanation {
+    text: String,
+    icon: String,
+    attributes: String,
 }

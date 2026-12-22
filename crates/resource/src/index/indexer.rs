@@ -1,5 +1,5 @@
-//! `Index\Indexer` of a storage. `ExtractorService` has no extractors for local files in the core
-//! (the online media extractor only handles YouTube and Vimeo files).
+//! `Index\Indexer` of a storage. The only extractor of the core for `ExtractorService` is the one
+//! of online media.
 
 use std::rc::Rc;
 
@@ -189,14 +189,9 @@ pub fn extract_metadata(fal: &Fal, file: &Rc<File>) -> Result<(), Error> {
     file_index_repository::update_indexing_time(fal, file.uid())
 }
 
-/// `ExtractorService::extractMetaData()`: no extractor of the core handles local files.
+/// `ExtractorService::extractMetaData()` with `OnlineMedia\Metadata\Extractor`.
 fn extract_metadata_by_extractors(fal: &Fal, file: &Rc<File>) -> Result<Array, Error> {
-    if crate::online_media::is_online_media(fal, file) {
-        return Err(Error::unsupported(
-            "extracting metadata of online media (YouTube, Vimeo)",
-        ));
-    }
-    Ok(Array::new())
+    Ok(crate::online_media::metadata(fal, file)?.unwrap_or_default())
 }
 
 /// `extractRequiredMetaData()`: the dimensions of images.

@@ -149,6 +149,7 @@ pub fn configurations(
         graphics: object_array(&conf["GFX"]),
         case_sensitive_file_system: false,
         items_processors: HashMap::new(),
+        http_client: None,
         backend: object_array(&conf["BE"]),
         extensions: object_array(&conf["EXTENSIONS"]),
         extconf: object_array(&conf["EXTCONF"]),
