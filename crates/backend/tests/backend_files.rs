@@ -1,6 +1,7 @@
 //! Replays the requests of the backend parts of FAL recorded by
 //! `Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/BackendFilesOracleTest.php`
-//! (file storage tree, Filelist module, file commands, clipboard with files, file context menu)
+//! (file storage tree, Filelist module, file commands, clipboard with files, file context menu,
+//! file names outside ASCII, downloads, online media with recorded HTTP responses)
 //! through the Rust entry point and requires identical responses (status, headers, body byte
 //! for byte), database contents and files of `fileadmin/` after every request. Random values
 //! are numbered by first appearance on both sides; the request id and the clock are taken from
@@ -11,7 +12,11 @@
 
 mod common;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use base64::Engine;
@@ -25,6 +30,8 @@ use typo3_backend::snapshot::configurations;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
 use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_frontend::{Instance, Response};
+use typo3_php::collator::Collator;
+use typo3_resource::online_media::HttpClient;
 
 fn fixture() -> Json {
     let path = concat!(
@@ -37,6 +44,68 @@ fn fixture() -> Json {
         &[("typo3/sysext/", repository_root().join("typo3/sysext"))],
     );
     serde_json::from_str(&recording).expect("valid JSON")
+}
+
+/// Answers HTTP requests with the responses of the oracle and records their URLs.
+#[derive(Debug)]
+struct RecordedHttp {
+    responses: HashMap<String, Vec<u8>>,
+    requested: RefCell<Vec<String>>,
+}
+
+impl RecordedHttp {
+    fn new(responses: &Json) -> Self {
+        let responses = responses.as_object().expect("HTTP responses");
+        Self {
+            responses: responses
+                .iter()
+                .map(|(url, body)| (url.clone(), decode(body)))
+                .collect(),
+            requested: RefCell::default(),
+        }
+    }
+}
+
+impl HttpClient for RecordedHttp {
+    fn get(&self, url: &str) -> Result<Option<Vec<u8>>, typo3_resource::Error> {
+        self.requested.borrow_mut().push(url.to_string());
+        Ok(self.responses.get(url).cloned())
+    }
+}
+
+fn decode(base64: &Json) -> Vec<u8> {
+    base64::engine::general_purpose::STANDARD
+        .decode(base64.as_str().expect("base64"))
+        .expect("valid base64")
+}
+
+/// The entries of a downloaded archive as the oracle records them.
+fn archive_entries(archive: &[u8]) -> Json {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(archive)).expect("valid archive");
+    (0..archive.len())
+        .map(|index| {
+            let mut entry = archive.by_index(index).expect("entry");
+            let mut content = Vec::new();
+            entry.read_to_end(&mut content).expect("content");
+            let time = entry.last_modified().expect("modification time");
+            let days = days_from_civil(time.year().into(), time.month().into(), time.day().into());
+            let seconds = i64::from(time.hour()) * 3600
+                + i64::from(time.minute()) * 60
+                + i64::from(time.second());
+            serde_json::json!({
+                "name": entry.name().expect("entry name"),
+                "mtime": days * 86400 + seconds,
+                "content": base64::engine::general_purpose::STANDARD.encode(content),
+            })
+        })
+        .collect()
+}
+
+/// Days since 1970-01-01.
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    year * 365 + year / 4 - year / 100 + year / 400 + day_of_year - 719_468
 }
 
 fn repository_root() -> PathBuf {
@@ -113,8 +182,8 @@ fn restore_mtimes(directory: &Path, files: &Json) {
     }
 }
 
-/// The files and folders of `fileadmin/` and of the processing folder of the fallback storage
-/// as the oracle records them, without modification times.
+/// The files and folders of `fileadmin/`, of the processing folder of the fallback storage and
+/// the previews of online media as the oracle records them, without modification times.
 fn file_system(directory: &Path) -> IndexMap<String, Json> {
     fn walk(directory: &Path, prefix: &str, entries: &mut Vec<(String, Json)>) {
         let Ok(read) = std::fs::read_dir(directory) else {
@@ -141,7 +210,11 @@ fn file_system(directory: &Path) -> IndexMap<String, Json> {
         }
     }
     let mut entries = Vec::new();
-    for root in ["fileadmin", "typo3temp/assets/_processed_"] {
+    for root in [
+        "fileadmin",
+        "typo3temp/assets/_processed_",
+        "typo3temp/assets/online_media",
+    ] {
         let path = directory.join(root);
         if path.is_dir() {
             entries.push((root.to_string(), serde_json::json!({"type": "dir"})));
@@ -171,7 +244,12 @@ fn recorded_file_system(files: &Json) -> IndexMap<String, Json> {
 
 /// The instance of the oracle's environment with the scenario's database, files and the
 /// recorded site configuration.
-fn boot(environment: &Json, scenario: &Json, directory: &Path) -> (Instance, Backend) {
+fn boot(
+    environment: &Json,
+    scenario: &Json,
+    directory: &Path,
+    http: Rc<RecordedHttp>,
+) -> (Instance, Backend) {
     for (identifier, yaml) in environment["sites"].as_object().expect("sites") {
         let site = directory.join("typo3conf/sites").join(identifier);
         std::fs::create_dir_all(&site).unwrap();
@@ -191,6 +269,7 @@ fn boot(environment: &Json, scenario: &Json, directory: &Path) -> (Instance, Bac
     backend.cli = true;
     // the recording comes from Linux
     backend.case_sensitive_file_system = true;
+    backend.http_client = Some(http);
     let instance = Instance::boot(instance).expect("instance boots");
     let backend = Backend::boot(&instance, backend).expect("backend boots");
     (instance, backend)
@@ -215,6 +294,7 @@ impl Normalizer {
             ("hex", r"[0-9a-f]{64}"),
             ("request-hash", r"requestHash=[0-9a-f]{40}"),
             ("request-time", r"requestTime=\d+"),
+            ("download-time", r"typo3_download_\d{4}-\d\d-\d\d-\d{6}"),
             ("hint", r#"live-search-hint hint="[^"]*""#),
             ("module-session", r#"s:40:\\"[0-9a-f]{40}\\""#),
             ("correlation", r"0400\$[A-Za-z0-9_-]{32}"),
@@ -298,24 +378,31 @@ fn update_jar(jar: &mut IndexMap<String, String>, headers: &[(String, Vec<String
     }
 }
 
-/// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
+/// `{requestToken}`, `{token:<path>}`, `{createdFile}` and `{imageProcess}` from the bodies and
+/// redirects of this side.
 fn resolve(template: &str, bodies: &[String]) -> String {
-    let placeholder = Regex::new(r"\{(requestToken|token:[^}]+)\}").unwrap();
+    let placeholder =
+        Regex::new(r"\{(requestToken|token:[^}]+|createdFile|imageProcess)\}").unwrap();
     placeholder
         .replace_all(template, |captures: &regex::Captures| {
-            let pattern = if &captures[1] == "requestToken" {
-                r#"(?:name="__RequestToken" value="|"requestToken":")([^"]*)""#.to_string()
-            } else {
-                format!(
+            let pattern = match &captures[1] {
+                "requestToken" => {
+                    r#"(?:name="__RequestToken" value="|"requestToken":")([^"]*)""#.to_string()
+                }
+                "createdFile" => r#"^\{"file":([0-9]+)"#.to_string(),
+                "imageProcess" => {
+                    r"(/typo3/image/process\?token=[0-9a-f]+&(?:amp;)?id=[0-9]+)".to_string()
+                }
+                name => format!(
                     r"{}\?token=([0-9a-f]+)",
-                    regex::escape(&captures[1][6..]).replace('/', r"\\?/")
-                )
+                    regex::escape(&name[6..]).replace('/', r"\\?/")
+                ),
             };
             let regex = Regex::new(&pattern).unwrap();
             bodies
                 .iter()
                 .rev()
-                .find_map(|body| regex.captures(body).map(|c| c[1].to_string()))
+                .find_map(|body| regex.captures(body).map(|c| c[1].replace("&amp;", "&")))
                 .unwrap_or_default()
         })
         .into_owned()
@@ -418,6 +505,35 @@ fn mark_file_times(rows: &mut [Json], start: i64) {
                 row[column] = Json::from("@time");
             }
         }
+    }
+}
+
+/// Gives files indexed by a request the recorded modification time, which the checksums of their
+/// processed files depend on.
+fn restore_indexed_mtimes(connection: &Connection, files: &Json, start: i64) {
+    for row in table_rows(
+        connection,
+        "sys_file",
+        "uid, identifier, modification_date",
+        "uid",
+    ) {
+        let path = format!(
+            "fileadmin{}",
+            row["identifier"].as_str().unwrap_or_default()
+        );
+        let Some(mtime) = files[path.as_str()]["mtime"].as_i64() else {
+            continue;
+        };
+        if row["modification_date"].as_i64().unwrap_or(0) < start - 60 {
+            continue;
+        }
+        connection
+            .update(
+                "sys_file",
+                &Row::from_iter([("modification_date".to_string(), mtime.into())]),
+                &Row::from_iter([("uid".to_string(), row["uid"].as_i64().unwrap().into())]),
+            )
+            .unwrap();
     }
 }
 
@@ -537,7 +653,13 @@ fn uploaded_files(
 }
 
 /// Runs a scenario; the differences found.
-fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -> Vec<String> {
+fn run_scenario(
+    environment: &Json,
+    http: &Json,
+    name: &str,
+    scenario: &Json,
+    limit: usize,
+) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
         .ok()
         .and_then(|only| only.parse().ok());
@@ -549,7 +671,8 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
         .unwrap_or(replay_start);
     let start = replay_start.min(recorded_start);
     let mtime = environment["mtime"].as_u64().unwrap();
-    let (instance, backend) = boot(environment, scenario, directory.path());
+    let http = Rc::new(RecordedHttp::new(http));
+    let (instance, backend) = boot(environment, scenario, directory.path(), http.clone());
     let mut failures = Vec::new();
     let mut jar: IndexMap<String, String> = IndexMap::new();
     let mut bodies: Vec<String> = Vec::new();
@@ -638,7 +761,22 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
                 None
             }
         };
+        let requested = Json::from(http.requested.take());
+        if requested != step["requestedUrls"] && selected {
+            failures.push(format!(
+                "{name} #{index} {}: requested {requested} instead of {}",
+                incoming.url, step["requestedUrls"]
+            ));
+        }
         if let Some(actual) = actual {
+            let archive = actual.binary_body.as_deref().map(archive_entries);
+            if archive.as_ref() != response.get("archive") && selected {
+                failures.push(format!(
+                    "{name} #{index} {}: archive {archive:?} instead of {:?}",
+                    incoming.url,
+                    response.get("archive")
+                ));
+            }
             let actual_header_list = actual_headers(&actual);
             update_jar(&mut jar, &actual_header_list);
             let location = actual.headers.line("location");
@@ -721,10 +859,11 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
         }
         restore_mtimes(directory.path(), &step["files"]);
         previous_files = step["files"].clone();
+        let actual_database = observed_tables(&instance.connection, start);
+        restore_indexed_mtimes(&instance.connection, &step["files"], start);
         if !selected {
             continue;
         }
-        let actual_database = observed_tables(&instance.connection, start);
         for (table, _, _) in OBSERVED_TABLES {
             let mut expected_rows = step["database"][table].clone();
             if table == "sys_file"
@@ -805,6 +944,44 @@ fn first_difference(expected: &str, actual: &str) -> String {
     )
 }
 
+/// `\Collator` in the languages of the backend.
+#[test]
+fn collates_like_icu() {
+    let fixture = fixture();
+    let mut failures = Vec::new();
+    for case in fixture["environment"]["collations"].as_array().unwrap() {
+        let locale = case["locale"].as_str().unwrap();
+        let numeric = case["numeric"].as_bool().unwrap();
+        let collator = Collator::new(locale, numeric);
+        let sorted: Vec<&str> = case["sorted"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|text| text.as_str().unwrap())
+            .collect();
+        for (pair, expected) in sorted
+            .windows(2)
+            .zip(case["comparisons"].as_array().unwrap())
+        {
+            if pair.iter().any(|text| !collator.supports(text)) {
+                continue;
+            }
+            let actual = collator.compare(pair[0], pair[1]) as i64;
+            if actual != expected.as_i64().unwrap() {
+                failures.push(format!(
+                    "{locale} (numeric: {numeric}): {pair:?} {actual} instead of {expected}"
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
 #[test]
 fn replays_recorded_requests() {
     let fixture = fixture();
@@ -822,7 +999,13 @@ fn replays_recorded_requests() {
             continue;
         }
         steps += scenario["steps"].as_array().unwrap().len().min(limit);
-        failures.extend(run_scenario(environment, name, scenario, limit));
+        failures.extend(run_scenario(
+            environment,
+            &fixture["http"],
+            name,
+            scenario,
+            limit,
+        ));
     }
     assert!(
         failures.is_empty(),
