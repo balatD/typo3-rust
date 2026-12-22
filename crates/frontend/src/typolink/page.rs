@@ -4,12 +4,13 @@ use typo3_page::{
     DOKTYPE_LINK, DOKTYPE_SHORTCUT, Field, LanguageAspect, MountPointInfo, PageRepository, Record,
 };
 use typo3_php::{Array as PhpArray, Key};
+use typo3_routing::php::{array_replace_recursive, parse_str};
 use typo3_routing::{PageRouter, RouteTarget, UriType};
 use typo3_site::{Site, SiteLanguage};
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use super::{LinkError, LinkResult, decode, detail, php_empty, unable};
-use crate::renderer::{ContentObjectRenderer, conf_array, conf_string, conf_truthy, conf_value};
+use crate::renderer::{ContentObjectRenderer, conf_array, conf_string, conf_truthy};
 use crate::services::{Services, page_error};
 use crate::{Error, Value};
 
@@ -45,6 +46,16 @@ fn is_viewable(services: &Services, doktype: i64) -> bool {
         .is_none_or(typo3_core::tca::php_bool)
 }
 
+/// `(array)$configuration['queryParameters']` of a value TypoScript sets.
+pub(super) fn text_query_parameters(conf: &TypoScriptArray) -> Option<typo3_site::Array> {
+    let Some(ArrayValue::Value(value)) = conf.get("queryParameters") else {
+        return None;
+    };
+    let mut parameters = typo3_site::Array::new();
+    parameters.insert(0, typo3_site::Value::from(value.as_str()));
+    Some(parameters)
+}
+
 /// `resolveShortcutPage()`: shortcuts and links followed, failures logged and ignored.
 fn resolve_shortcut_page(
     pages: &PageRepository<'_>,
@@ -74,12 +85,13 @@ fn is_ignored(error: &typo3_page::Error) -> bool {
 }
 
 impl ContentObjectRenderer<'_> {
-    /// `PageLinkBuilder::buildLink()`.
+    /// `PageLinkBuilder::buildLink()`; `query_parameters` is `$configuration['queryParameters']`.
     pub(super) fn build_page_link(
         &mut self,
         details: &PhpArray,
         conf: &TypoScriptArray,
         link_text: &str,
+        query_parameters: Option<typo3_site::Array>,
     ) -> Result<LinkResult, LinkError> {
         let services = self.services()?;
         let mut details = details.clone();
@@ -88,9 +100,9 @@ impl ContentObjectRenderer<'_> {
         if !conf.contains_key("additionalParams") {
             conf.insert("additionalParams".into(), ArrayValue::Value(String::new()));
         }
-        if conf_value(&conf, "queryParameters").truthy() {
-            return Err(Error::unsupported("typolink.queryParameters").into());
-        }
+        let query_parameters = query_parameters
+            .or_else(|| text_query_parameters(&conf))
+            .unwrap_or_default();
         let page_object = self.link_page.take();
         let mut treat_as_external = false;
         let mut url: Option<String> = None;
@@ -132,7 +144,8 @@ impl ContentObjectRenderer<'_> {
             ));
         }
         let mut fragment = self.calculate_url_fragment(&conf, &details)?;
-        let mut parameters = self.calculate_query_parameters(&mut conf, &details)?;
+        let mut parameters =
+            self.calculate_query_parameters(&mut conf, &details, &query_parameters)?;
         if let Some(mount_point) = self.calculate_mount_point_parameters(
             &services,
             &mut page,
@@ -262,7 +275,11 @@ impl ContentObjectRenderer<'_> {
                 for (key, value) in &parts {
                     typolink_details.insert(key.as_str(), value.as_str());
                 }
-                parameters = self.calculate_query_parameters(&mut conf, &typolink_details)?;
+                parameters = self.calculate_query_parameters(
+                    &mut conf,
+                    &typolink_details,
+                    &query_parameters,
+                )?;
                 target = parts.get("target").cloned().unwrap_or_default();
                 let target_fragment = target_parts.get(&Key::from("fragment"));
                 fragment = match target_fragment {
@@ -292,6 +309,7 @@ impl ContentObjectRenderer<'_> {
                         ArrayValue::Value(string(&original_page, "link")),
                     );
                     conf.shift_remove("parameter.");
+                    self.link_query_parameters = Some(query_parameters);
                     let result = self.create_link(link_text, &conf)?;
                     target = result.target;
                     url = Some(result.url);
@@ -313,6 +331,7 @@ impl ContentObjectRenderer<'_> {
                     };
                     conf.insert("extTarget".into(), ArrayValue::Value(value));
                 }
+                self.link_query_parameters = Some(query_parameters);
                 let result = self.create_link(link_text, &conf)?;
                 target = result.target.clone();
                 if php_empty(&result.url) {
@@ -399,6 +418,7 @@ impl ContentObjectRenderer<'_> {
         &mut self,
         conf: &mut TypoScriptArray,
         details: &PhpArray,
+        query_parameters: &typo3_site::Array,
     ) -> Result<typo3_site::Array, Error> {
         if let Some(parameters) = details.get(&Key::from("parameters")) {
             let parameters = crate::bridge::php_string(parameters);
@@ -426,10 +446,11 @@ impl ContentObjectRenderer<'_> {
         if query == "&" || !query.starts_with('&') {
             query = String::new();
         }
-        let mut parameters = typo3_routing::php::parse_str(&query);
-        let link_vars = conf_string(&self.request.config, "linkVars");
+        let mut parameters = parse_str(&query);
+        parameters = array_replace_recursive(&parameters, query_parameters);
+        let link_vars = self.link_vars();
         if !link_vars.is_empty() {
-            return Err(Error::unsupported("config.linkVars in links"));
+            parameters = array_replace_recursive(&parse_str(&link_vars), &parameters);
         }
         parameters.remove("id");
         let page_type = detail(details, "pagetype");
@@ -444,7 +465,7 @@ impl ContentObjectRenderer<'_> {
             parameters.insert("no_cache", typo3_site::Value::Int(1));
         }
         for name in ["_language", "L"] {
-            if let Some(value) = parameters.remove(name)
+            if let Some(value) = parameters.remove(name).filter(|value| !value.is_null())
                 && !conf.contains_key("language")
             {
                 match value {
@@ -458,6 +479,22 @@ impl ContentObjectRenderer<'_> {
             }
         }
         Ok(parameters)
+    }
+
+    /// `calculateGlobalQueryParameters()`.
+    pub(crate) fn link_vars(&self) -> String {
+        let logged_in = self
+            .request
+            .context
+            .aspects
+            .get("backend.user")
+            .and_then(|aspect| aspect.get("isLoggedIn"))
+            .is_some_and(Value::truthy);
+        super::link_vars::allowed_link_vars(
+            &conf_string(&self.request.config, "linkVars"),
+            &crate::bridge::site_array_from(&self.request.query_params),
+            logged_in,
+        )
     }
 
     /// `getQueryArguments()`.
@@ -475,8 +512,7 @@ impl ContentObjectRenderer<'_> {
         };
         let mut current = arguments.route_arguments().clone();
         if information == "untrusted" {
-            current =
-                typo3_routing::php::array_replace_recursive(arguments.query_arguments(), &current);
+            current = array_replace_recursive(arguments.query_arguments(), &current);
         }
         let exclude = conf_string(&configuration, "exclude");
         if !php_empty(&exclude) {
@@ -484,7 +520,7 @@ impl ContentObjectRenderer<'_> {
                 .into_iter()
                 .map(urlencode)
                 .collect();
-            let excluded = typo3_routing::php::parse_str(&items.join("&"));
+            let excluded = parse_str(&items.join("&"));
             current = typo3_routing::php::array_diff_key_recursive(&current, &excluded);
         }
         let query = typo3_routing::php::http_build_query(&current);

@@ -1,0 +1,25 @@
+@import 'EXT:rust_oracle_links/Configuration/TsConfig/imported.tsconfig'
+
+TCEMAIN.linkHandler {
+    category.configuration.table = {$links.table}
+    forced.configuration.table = sys_category
+    external.configuration.table = sys_category
+    parts.configuration.table = sys_category
+    options.configuration.table = sys_category
+    noTypoScript.configuration.table = sys_category
+    unknownTable.configuration.table = tx_unknown
+}
+
+["{$links.table}" == "sys_category"]
+TCEMAIN.linkHandler.constant.configuration.table = sys_category
+[END]
+
+[site("identifier") == "other"]
+TCEMAIN.linkHandler.otherSite.configuration.table = sys_category
+[ELSE]
+TCEMAIN.linkHandler.elseSite.configuration.table = sys_category
+[END]
+
+[page["uid"] == 3 && 1 in tree.rootLineIds]
+TCEMAIN.linkHandler.onlyNews.configuration.table = sys_category
+[END]

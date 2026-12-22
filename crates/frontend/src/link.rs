@@ -49,9 +49,6 @@ pub(crate) fn redirect_url(
         .expect("TypoScript is prepared")
         .config_array;
     let link_restricted = crate::bridge::ts_truthy(config, "typolinkLinkAccessRestrictedPages");
-    if crate::bridge::ts_truthy(config, "linkVars") {
-        return Err(Error::unsupported("config.linkVars in links"));
-    }
     let pages = repository(scope, default_language());
     let original = pages
         .get_page(uid, link_restricted)
@@ -87,6 +84,17 @@ pub(crate) fn redirect_url(
     query.remove("type");
     let mut parameters =
         typo3_routing::php::parse_str(&typo3_routing::php::http_build_query(&query));
+    let link_vars = crate::typolink::link_vars::allowed_link_vars(
+        crate::bridge::ts_string(config, "linkVars").unwrap_or_default(),
+        &request.server.query_params,
+        scope.is_backend_user_logged_in(),
+    );
+    if !link_vars.is_empty() {
+        parameters = typo3_routing::php::array_replace_recursive(
+            &typo3_routing::php::parse_str(&link_vars),
+            &parameters,
+        );
+    }
     parameters.remove("id");
     if !page_type.is_empty() && page_type != "0" {
         parameters.insert("type", typo3_site::Value::from(page_type));

@@ -32,8 +32,8 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   processed with GraphicsMagick or ImageMagick as `GFX` of the snapshot configures them; if the
   binary is not found on the host (as on macOS without them), the server starts with
   `processor_enabled = false` like an upstream instance without a processor and the pages show
-  the original files. The click-enlarge popups (`eID=tx_cms_showpic`) and relations of the
-  Record API answer with status 501.
+  the original files. The click-enlarge popups (`eID=tx_cms_showpic`) and the files of
+  non-public storages (`eID=dumpFile`) are served.
 - Backend: <http://127.0.0.1:8080/typo3/>, users `admin` (administrator) and `editor` (group
   "Editors": Layout, Records, Preview, Media and the user modules, mount point "Home", English and
   German, some content types), both with the password `password`. The backend shell works: topbar

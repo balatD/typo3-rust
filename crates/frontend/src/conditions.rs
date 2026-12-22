@@ -311,3 +311,32 @@ pub(crate) fn matcher(
         )
     })
 }
+
+/// `IncludeTreeConditionMatcherVisitor` with the variables of `PageTsConfigFactory::create()`;
+/// `root_line` runs from the tree root down to the page.
+pub(crate) fn page_ts_config_matcher(
+    environment: &Environment,
+    site: Option<&typo3_site::Site>,
+    page_id: i64,
+    page: &Record,
+    root_line: &[&Record],
+) -> Result<ConditionMatcher, Error> {
+    let mut variables = Array::new();
+    variables.insert(
+        "fullRootLine",
+        root_line
+            .iter()
+            .map(|row| Value::Array(record(row)))
+            .collect::<Array>(),
+    );
+    let site = site.map_or_else(SiteObject::null, |site| SiteObject::new(site.clone()));
+    variables.insert("site", Value::object(site));
+    variables.insert("page", Value::Array(record(page)));
+    variables.insert("pageId", Value::Int(page_id));
+    ConditionMatcher::new(variables, environment).map_err(|error| {
+        Error::exception(
+            error.code.max(0) as u64,
+            format!("{}: {}", error.class, error.message),
+        )
+    })
+}

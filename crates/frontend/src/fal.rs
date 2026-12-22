@@ -148,6 +148,33 @@ impl FrontendFal {
         }
     }
 
+    /// The FAL of an eID script: without `$GLOBALS['TYPO3_REQUEST']`.
+    pub(crate) fn for_eid(
+        scope: &crate::pipeline::Scope<'_>,
+        request: &crate::pipeline::FrontendRequest<'_>,
+    ) -> Result<Self, Error> {
+        let settings = scope
+            .instance
+            .fal_settings()
+            .ok_or_else(|| Error::unsupported("files (FAL is not configured for this instance)"))?;
+        Ok(FrontendFal {
+            connection: scope.instance.connection.clone(),
+            tca: scope.instance.shared_tca.clone(),
+            environment: scope.instance.environment.clone(),
+            settings,
+            exec_time: scope.globals.exec_time,
+            entry_script_url: request
+                .normalized_params
+                .as_ref()
+                .map(|params| format!("{}index.php", params.site_url))
+                .unwrap_or_default(),
+            url_prefix: String::new(),
+            context: scope.context.borrow().clone(),
+            globals: scope.page_globals(),
+            global_request: false,
+        })
+    }
+
     /// The `typo3-resource` FAL.
     pub(crate) fn get(&self) -> Fal<'_> {
         let mut fal = Fal::new(
