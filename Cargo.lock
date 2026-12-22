@@ -1568,8 +1568,10 @@ version = "0.1.0"
 dependencies = [
  "indexmap",
  "serde_json",
+ "typo3-authentication",
  "typo3-core",
  "typo3-database",
+ "typo3-datahandler",
  "typo3-fluid",
  "typo3-fluid-typo3",
  "typo3-page",

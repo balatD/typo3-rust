@@ -52,7 +52,7 @@ pub use context::{
     NoRichtextProcessor, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
     SiteConfigurations, SiteLanguage, StoredFile,
 };
-pub use handler::{DataHandler, State};
+pub use handler::{DataHandler, State, random_scope};
 pub use typo3_php::{Array, Key, Value};
 
 /// A failure upstream reports by throwing, a database error, or a limit of this port.

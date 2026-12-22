@@ -258,6 +258,24 @@ impl<'a> QueryBuilder<'a> {
         self
     }
 
+    /// `addOrderBy()` of the concrete query builder: an SQL expression taken as it is.
+    pub fn order_by_literal(&mut self, expression: &str, order: Order) -> &mut Self {
+        let direction = if order == Order::Asc { "ASC" } else { "DESC" };
+        self.order_by.push(format!("{expression} {direction}"));
+        self
+    }
+
+    /// `resetOrderBy()`.
+    pub fn reset_order_by(&mut self) -> &mut Self {
+        self.order_by.clear();
+        self
+    }
+
+    /// `getSelect()`.
+    pub fn select_parts(&self) -> &[String] {
+        &self.select
+    }
+
     pub fn set_max_results(&mut self, max_results: u64) -> &mut Self {
         self.max_results = Some(max_results);
         self
