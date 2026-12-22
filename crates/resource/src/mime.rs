@@ -99,6 +99,15 @@ fn compatibility(fal: &Fal) -> Vec<(String, Vec<(String, String)>)> {
     list
 }
 
+/// `getMimeTypeCompatibilityList()[$mimeType][$extension]`.
+pub fn compatible_mime_type(fal: &Fal, mime_type: &str, extension: &str) -> Option<String> {
+    let list = compatibility(fal);
+    let (_, map) = list.into_iter().find(|(from, _)| from == mime_type)?;
+    map.into_iter()
+        .find(|(existing, _)| existing == extension)
+        .map(|(_, mime)| mime)
+}
+
 /// `MimeTypeCompatibilityTypeGuesser::guessMimeType()`.
 pub fn guess_compatible(fal: &Fal, mime_type: Option<String>, file_name: &str) -> Option<String> {
     let mime = mime_type.clone()?;
@@ -181,6 +190,8 @@ pub fn magic_mime_type(data: &[u8]) -> Result<String, Error> {
         "image/tiff"
     } else if starts(b"%PDF-") {
         "application/pdf"
+    } else if starts(b"MZ") && !is_text(data) {
+        "application/x-dosexec"
     } else if starts(b"8BPS") {
         "image/vnd.adobe.photoshop"
     } else if starts(&[0, 0, 1, 0]) && data.len() > 6 {

@@ -340,6 +340,377 @@ impl DateTime {
     }
 }
 
+/// What `DateTime::createFromFormat()` collects; `None` is a field the text did not set.
+#[derive(Default)]
+struct Parsed {
+    year: Option<i64>,
+    month: Option<i64>,
+    day: Option<i64>,
+    hour: Option<i64>,
+    minute: Option<i64>,
+    second: Option<i64>,
+    weekday: Option<i64>,
+    timestamp: Option<i64>,
+    timezone: Option<TimeZone>,
+}
+
+impl Parsed {
+    /// `timelib_time_reset_unset_fields()`, the "|" of the format.
+    fn reset_unset(&mut self) {
+        self.year.get_or_insert(1970);
+        self.month.get_or_insert(1);
+        self.day.get_or_insert(1);
+        for field in [&mut self.hour, &mut self.minute, &mut self.second] {
+            field.get_or_insert(0);
+        }
+    }
+}
+
+/// Reads up to `max` digits; the first character has to be one.
+fn digits<'a>(text: &mut &'a [u8], max: usize) -> Option<&'a [u8]> {
+    let length = text
+        .iter()
+        .take(max)
+        .take_while(|c| c.is_ascii_digit())
+        .count();
+    let (number, rest) = text.split_at(length);
+    *text = rest;
+    (length > 0).then_some(number)
+}
+
+fn number(digits: &[u8]) -> i64 {
+    digits
+        .iter()
+        .fold(0, |number, digit| number * 10 + i64::from(digit - b'0'))
+}
+
+fn word<'a>(text: &mut &'a [u8], in_word: impl Fn(u8) -> bool) -> &'a [u8] {
+    let length = text.iter().take_while(|&&c| in_word(c)).count();
+    let (word, rest) = text.split_at(length);
+    *text = rest;
+    word
+}
+
+fn month_number(name: &[u8]) -> Option<i64> {
+    const ROMAN: [&str; 12] = [
+        "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii",
+    ];
+    if name.eq_ignore_ascii_case(b"sept") {
+        return Some(9);
+    }
+    [&MONTH_SHORT, &MONTH_FULL, &ROMAN]
+        .iter()
+        .find_map(|names| {
+            names
+                .iter()
+                .position(|month| name.eq_ignore_ascii_case(month.as_bytes()))
+        })
+        .map(|month| month as i64 + 1)
+}
+
+fn weekday_number(name: &[u8]) -> Option<i64> {
+    match name.to_ascii_lowercase().as_slice() {
+        b"tues" => return Some(2),
+        b"wednes" => return Some(3),
+        b"thur" | b"thurs" => return Some(4),
+        _ => {}
+    }
+    [&DAY_SHORT, &DAY_FULL]
+        .iter()
+        .find_map(|names| {
+            names
+                .iter()
+                .position(|day| name.eq_ignore_ascii_case(day.as_bytes()))
+        })
+        .map(|day| day as i64)
+}
+
+/// The zone of a text; `Err` for abbreviations and names, which need the time zone database.
+fn parse_zone(text: &mut &[u8]) -> Result<Option<TimeZone>, String> {
+    let start = text.iter().take_while(|c| b" \t(".contains(c)).count();
+    *text = &text[start..];
+    if text.len() > 3 && text[..3].eq_ignore_ascii_case(b"gmt") && b"+-".contains(&text[3]) {
+        *text = &text[3..];
+    }
+    let zone = match text.first() {
+        Some(sign @ (b'+' | b'-')) => {
+            let sign = if *sign == b'-' { -1 } else { 1 };
+            *text = &text[1..];
+            let offset = word(text, |c| c.is_ascii_digit() || c == b':');
+            let parts: Vec<&[u8]> = match offset.split(|&c| c == b':').collect::<Vec<_>>()[..] {
+                [hour] => match hour.len() {
+                    1 | 2 => vec![hour],
+                    3 | 4 => vec![&hour[..hour.len() - 2], &hour[hour.len() - 2..]],
+                    6 => vec![&hour[..2], &hour[2..4], &hour[4..]],
+                    _ => return Ok(None),
+                },
+                [hour, minute] if matches!(hour.len(), 1 | 2) && minute.len() == 2 => {
+                    vec![hour, minute]
+                }
+                [hour, minute, second]
+                    if hour.len() == 2 && minute.len() == 2 && second.len() == 2 =>
+                {
+                    vec![hour, minute, second]
+                }
+                _ => return Ok(None),
+            };
+            let seconds = parts
+                .iter()
+                .zip([3600, 60, 1])
+                .map(|(part, unit)| number(part) as i32 * unit)
+                .sum::<i32>();
+            if seconds > 99 * 3600 + 59 * 60 {
+                return Ok(None);
+            }
+            Some(TimeZone::Offset(sign * seconds))
+        }
+        Some(c) if c.is_ascii_alphabetic() => {
+            let name = word(text, |c| !b" )\0".contains(&c));
+            if name != b"UTC" {
+                return Err(format!("time zone {}", String::from_utf8_lossy(name)));
+            }
+            Some(TimeZone::Utc)
+        }
+        _ => None,
+    };
+    while text.first() == Some(&b')') {
+        *text = &text[1..];
+    }
+    Ok(zone)
+}
+
+impl DateTime {
+    /// `DateTime::createFromFormat($format, $text, $timezone)` at the time `now`: `Ok(None)` where
+    /// PHP returns false, `Err` with what is not ported (named time zones, microseconds, days of
+    /// the year).
+    pub fn create_from_format(
+        format: &[u8],
+        text: &[u8],
+        timezone: TimeZone,
+        now: i64,
+    ) -> Result<Option<Self>, String> {
+        let mut parsed = Parsed::default();
+        let mut format = format;
+        let mut text = text;
+        let mut allow_extra = false;
+        while let (Some(&code), false) = (format.first(), text.is_empty()) {
+            format = &format[1..];
+            let field = match code {
+                b'd' | b'j' => &mut parsed.day,
+                b'm' | b'n' => &mut parsed.month,
+                b'g' | b'h' | b'G' | b'H' => &mut parsed.hour,
+                b'i' => &mut parsed.minute,
+                b's' => &mut parsed.second,
+                b'y' | b'Y' => &mut parsed.year,
+                b'D' | b'l' => {
+                    let name = word(&mut text, |c| !b"\0 ,\t;:/.-()".contains(&c));
+                    let Some(weekday) = weekday_number(name) else {
+                        // Relative units like "sec" or "week" would match, too.
+                        return Err(format!(
+                            "the day name \"{}\"",
+                            String::from_utf8_lossy(name)
+                        ));
+                    };
+                    parsed.weekday = Some(weekday);
+                    continue;
+                }
+                b'M' | b'F' => {
+                    let Some(month) = month_number(word(&mut text, |c| c.is_ascii_alphabetic()))
+                    else {
+                        return Ok(None);
+                    };
+                    parsed.month = Some(month);
+                    continue;
+                }
+                b'S' => {
+                    let suffix = text.get(..2).unwrap_or_default().to_ascii_lowercase();
+                    if [b"nd", b"rd", b"st", b"th"].iter().any(|s| suffix == s[..]) {
+                        text = &text[2..];
+                    }
+                    continue;
+                }
+                b'a' | b'A' => {
+                    let Some(hour) = parsed.hour else {
+                        return Ok(None);
+                    };
+                    let meridian = text[0].to_ascii_lowercase();
+                    let dots = text.get(1) == Some(&b'.');
+                    let m = usize::from(dots) + 1;
+                    if !b"ap".contains(&meridian)
+                        || !text.get(m).is_some_and(|c| c.eq_ignore_ascii_case(&b'm'))
+                        || (dots && text.get(m + 1) != Some(&b'.'))
+                    {
+                        return Ok(None);
+                    }
+                    text = &text[m + 1 + usize::from(dots)..];
+                    parsed.hour = Some(match (meridian, hour) {
+                        (b'a', 12) => 0,
+                        (b'p', 12) => 12,
+                        (b'p', hour) => hour + 12,
+                        (_, hour) => hour,
+                    });
+                    continue;
+                }
+                b'U' => {
+                    let negative = text[0] == b'-';
+                    let mut rest = &text[usize::from(b"+-".contains(&text[0]))..];
+                    let Some(seconds) = digits(&mut rest, 24) else {
+                        return Ok(None);
+                    };
+                    if seconds.len() > 15 {
+                        return Err("timestamps with more than 15 digits".into());
+                    }
+                    text = rest;
+                    let seconds = number(seconds);
+                    parsed.timestamp = Some(if negative { -seconds } else { seconds });
+                    continue;
+                }
+                b'e' | b'T' | b'O' | b'P' | b'p' => {
+                    let Some(zone) = parse_zone(&mut text)? else {
+                        return Ok(None);
+                    };
+                    parsed.timezone = Some(zone);
+                    continue;
+                }
+                b'u' | b'v' => {
+                    let Some(fraction) = digits(&mut text, if code == b'u' { 6 } else { 3 }) else {
+                        return Ok(None);
+                    };
+                    if number(fraction) != 0 {
+                        return Err("microseconds".into());
+                    }
+                    parsed.second.get_or_insert(0);
+                    continue;
+                }
+                b'z' | b'x' | b'X' => {
+                    return Err(format!("the date format \"{}\"", char::from(code)));
+                }
+                b' ' => {
+                    word(&mut text, |c| c == b' ' || c == b'\t');
+                    continue;
+                }
+                b'?' => {
+                    text = &text[1..];
+                    continue;
+                }
+                b'*' => {
+                    word(&mut text, |c| !b" ,;:/.-()0123456789".contains(&c));
+                    continue;
+                }
+                b'#' => {
+                    if !b";:/.,-()".contains(&text[0]) {
+                        return Ok(None);
+                    }
+                    text = &text[1..];
+                    continue;
+                }
+                b'!' => {
+                    parsed = Parsed::default();
+                    parsed.reset_unset();
+                    continue;
+                }
+                b'|' => {
+                    parsed.reset_unset();
+                    continue;
+                }
+                b'+' => {
+                    allow_extra = true;
+                    continue;
+                }
+                _ => {
+                    let mut literal = code;
+                    if code == b'\\' {
+                        let Some(&escaped) = format.first() else {
+                            return Ok(None);
+                        };
+                        format = &format[1..];
+                        literal = escaped;
+                    }
+                    if text[0] != literal {
+                        return Ok(None);
+                    }
+                    text = &text[1..];
+                    continue;
+                }
+            };
+            let Some(digits) = digits(&mut text, if code == b'Y' { 4 } else { 2 }) else {
+                return Ok(None);
+            };
+            let value = number(digits);
+            *field = Some(match code {
+                b'i' | b's' if digits.len() != 2 => return Ok(None),
+                b'g' | b'h' if !(1..=12).contains(&value) => return Ok(None),
+                b'y' if value < 70 => value + 2000,
+                b'y' => value + 1900,
+                _ => value,
+            });
+        }
+        if !text.is_empty() && !allow_extra {
+            return Ok(None);
+        }
+        for code in format {
+            match code {
+                b'!' => {
+                    parsed = Parsed::default();
+                    parsed.reset_unset();
+                }
+                b'|' => parsed.reset_unset(),
+                b'+' | b'*' | b' ' => {}
+                _ => return Ok(None),
+            }
+        }
+        if let Some(timestamp) = parsed.timestamp {
+            let others = [
+                parsed.year,
+                parsed.month,
+                parsed.day,
+                parsed.hour,
+                parsed.minute,
+                parsed.second,
+                parsed.weekday,
+            ];
+            if others.iter().any(Option::is_some) || parsed.timezone.is_some() {
+                return Err("timestamps with further date parts".into());
+            }
+            return Ok(Some(DateTime::new(timestamp, TimeZone::Offset(0))));
+        }
+        let timezone = parsed.timezone.unwrap_or(timezone);
+        let offset = i64::from(timezone.offset());
+        let current = Local::new(now + offset);
+        let time = [parsed.hour, parsed.minute, parsed.second];
+        let [hour, minute, second] = if time.iter().any(Option::is_some) {
+            time.map(Option::unwrap_or_default)
+        } else {
+            [current.hour, current.minute, current.second]
+        };
+        let year = parsed.year.unwrap_or(current.year);
+        let month = parsed.month.unwrap_or(current.month) - 1;
+        let first = days_from_civil(year + month.div_euclid(12), month.rem_euclid(12) + 1, 1);
+        let local = (first + parsed.day.unwrap_or(current.day) - 1) * 86_400
+            + hour * 3600
+            + minute * 60
+            + second;
+        let mut days = 0;
+        if let Some(weekday) = parsed.weekday {
+            days = (weekday - Local::new(local).day_of_week()).rem_euclid(7);
+        }
+        Ok(Some(DateTime::new(
+            local + days * 86_400 - offset,
+            timezone,
+        )))
+    }
+
+    /// `DateTime::setTime($hour, $minute, $second)`.
+    pub fn with_time(&self, hour: i64, minute: i64, second: i64) -> Self {
+        let offset = i64::from(self.timezone.offset());
+        let midnight = (self.timestamp + offset).div_euclid(86_400) * 86_400;
+        DateTime::new(
+            midnight + hour * 3600 + minute * 60 + second - offset,
+            self.timezone,
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
