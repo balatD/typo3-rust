@@ -148,7 +148,7 @@ fn own_models() -> Extension {
 }
 
 fn test_validators() -> Extension {
-    let foo = |name, class| {
+    let with_text = |name, class| {
         ClassSchema::entity(class).property(
             Property::untyped(name)
                 .documented(Type::string())
@@ -158,7 +158,7 @@ fn test_validators() -> Extension {
         )
     };
     Extension::new("test_validators")
-        .class(foo("foo", model!("AliasedModel")))
+        .class(with_text("foo", model!("AliasedModel")))
         .class(
             ClassSchema::entity(model!("AnotherModel")).property(
                 Property::untyped("foo")
@@ -167,7 +167,7 @@ fn test_validators() -> Extension {
             ),
         )
         .class(
-            foo("foo", model!("Model"))
+            with_text("foo", model!("Model"))
                 .property(
                     Property::untyped("bar")
                         .documented(Type::int())
