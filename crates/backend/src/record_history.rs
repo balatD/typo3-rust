@@ -116,6 +116,9 @@ struct RecordHistory<'h, 's, 'a> {
     page_access: RefCell<HashMap<i64, bool>>,
 }
 
+/// The page of an element, and its translations as `table:uid` with their language.
+type Translations = (i64, Vec<(String, i64)>);
+
 /// `getDiff()`: the merged changes by `table:uid`.
 #[derive(Default)]
 struct Differences {
@@ -276,8 +279,8 @@ impl RecordHistory<'_, '_, '_> {
         Ok(access)
     }
 
-    /// `getTranslations()`: the page and the translations (element, language) of an element.
-    fn translations(&self, element: &str) -> Result<Option<(i64, Vec<(String, i64)>)>, Error> {
+    /// `getTranslations()`.
+    fn translations(&self, element: &str) -> Result<Option<Translations>, Error> {
         let (table, uid) = split_element(element);
         let Some(schema) = self.utility.schema(&table) else {
             return Ok(None);

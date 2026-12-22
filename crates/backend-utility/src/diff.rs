@@ -37,7 +37,7 @@ enum Operation {
 }
 
 impl Operation {
-    fn from_length(&self) -> usize {
+    fn source_length(&self) -> usize {
         match self {
             Operation::Copy(length) | Operation::Delete(length) | Operation::Replace(length, _) => {
                 *length
@@ -60,7 +60,7 @@ pub fn diff(from: &str, to: &str, granularity: Granularity) -> String {
     let mut offset = 0;
     let mut output = String::new();
     for edit in &parser.edits {
-        let part = &from[offset..offset + edit.from_length()];
+        let part = &from[offset..offset + edit.source_length()];
         match edit {
             Operation::Copy(_) => output.push_str(&escape(part)),
             Operation::Delete(_) => output.push_str(&deletion(part)),
@@ -70,7 +70,7 @@ pub fn diff(from: &str, to: &str, granularity: Granularity) -> String {
                 output.push_str(&insertion(text));
             }
         }
-        offset += edit.from_length();
+        offset += edit.source_length();
     }
     output
 }
@@ -110,7 +110,7 @@ impl<'t> Parser<'t> {
             return;
         };
         for fragment in differences(from, to, delimiters) {
-            let length = fragment.from_length();
+            let length = fragment.source_length();
             match (&fragment, self.edits.last_mut()) {
                 (Operation::Replace(_, text), _) if !next.is_empty() => {
                     let source: &'t [char] = self.from;
