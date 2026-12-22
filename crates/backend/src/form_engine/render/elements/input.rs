@@ -19,15 +19,15 @@ use crate::form_engine::{FormData, FormEngine, string_of, unique_id};
 use crate::php::{htmlspecialchars, to_int, to_string};
 use crate::view::fluid_error;
 
-fn config_of(data: &FormData) -> Array {
+pub(super) fn config_of(data: &FormData) -> Array {
     data.array(&["parameterArray", "fieldConf", "config"])
 }
 
-fn item_name(data: &FormData) -> String {
+pub(super) fn item_name(data: &FormData) -> String {
     data.string(&["parameterArray", "itemFormElName"])
 }
 
-fn width_of(config: &Array, default: i64) -> i64 {
+pub(super) fn width_of(config: &Array, default: i64) -> i64 {
     let size = config
         .get(&Key::from("size"))
         .cloned()
@@ -35,7 +35,7 @@ fn width_of(config: &Array, default: i64) -> i64 {
     form_max_width(force_integer_in_range(&size, 10, 50, 0))
 }
 
-fn read_only_input(
+pub(super) fn read_only_input(
     label: String,
     information: String,
     width: i64,
@@ -65,7 +65,12 @@ fn read_only_input(
 }
 
 /// The field with its controls and wizards (`$mainFieldHtml` of the input elements).
-fn main_field(width: Option<i64>, element: Vec<String>, aside: &[String], wizard: &str) -> String {
+pub(super) fn main_field(
+    width: Option<i64>,
+    element: Vec<String>,
+    aside: &[String],
+    wizard: &str,
+) -> String {
     let mut html = vec![
         match width {
             Some(width) => {
@@ -528,19 +533,17 @@ impl FormEngine<'_, '_, '_> {
         Ok(result)
     }
 
-    /// `CodeEditorElement`.
-    pub(in super::super) fn code_editor_element(
-        &self,
-        data: &FormData,
-    ) -> Result<NodeResult, Error> {
-        let mut result = NodeResult::default();
-        result.module(module(
-            "@typo3/backend/code-editor/element/code-mirror-element.js",
-        ));
+    /// `CodeEditor::registerConfiguration()`: the addons of the registry, their style sheets added
+    /// to the result.
+    pub(super) fn register_code_editor_addons(&self, result: &mut NodeResult) -> Vec<Array> {
         let registrations = self.code_editor_registrations.get() + 1;
         self.code_editor_registrations.set(registrations);
-        let configuration = &self.shell.scope.backend.configuration.code_editor;
-        let addons_configuration = configuration
+        let addons_configuration = self
+            .shell
+            .scope
+            .backend
+            .configuration
+            .code_editor
             .array_at(&["addons"])
             .cloned()
             .unwrap_or_default();
@@ -560,6 +563,20 @@ impl FormEngine<'_, '_, '_> {
                     .extend(files.values().map(to_string));
             }
         }
+        addons
+    }
+
+    /// `CodeEditorElement`.
+    pub(in super::super) fn code_editor_element(
+        &self,
+        data: &FormData,
+    ) -> Result<NodeResult, Error> {
+        let mut result = NodeResult::default();
+        result.module(module(
+            "@typo3/backend/code-editor/element/code-mirror-element.js",
+        ));
+        let addons = self.register_code_editor_addons(&mut result);
+        let configuration = &self.shell.scope.backend.configuration.code_editor;
         let config = config_of(data);
         let mut attributes = Attributes::default();
         attributes.set("wrap", "off");
@@ -1953,26 +1970,6 @@ impl FormEngine<'_, '_, '_> {
             "{label}\n            <div class=\"formengine-field-item t3js-formengine-field-item\">\n                {information}{full}\n            </div>"
         );
         Ok(result)
-    }
-
-    /// `ColorElement`.
-    pub(in super::super) fn color_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported("color fields"))
-    }
-
-    /// `PasswordElement`.
-    pub(in super::super) fn password_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported("password fields"))
-    }
-
-    /// `UuidElement`.
-    pub(in super::super) fn uuid_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported("uuid fields"))
-    }
-
-    /// `JsonElement`.
-    pub(in super::super) fn json_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported("json fields"))
     }
 }
 

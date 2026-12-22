@@ -233,6 +233,8 @@ pub struct Environment<'a> {
     /// `$GLOBALS['TYPO3_CONF_VARS'][BE|FE]['passwordHashing']` by mode (`BE`, `FE`); missing modes
     /// use the default (Argon2id).
     pub password_hashing: Array,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']['passwordPolicies']`.
+    pub password_policies: Array,
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']['systemMaintainers']`.
     pub system_maintainers: Vec<i64>,
     /// The sites; creating a root page adds one.
@@ -241,6 +243,8 @@ pub struct Environment<'a> {
     pub default_permissions: Array,
     /// The time zone of dates (`date_default_timezone_get()`).
     pub timezone: String,
+    /// The page caches changed records flush; `None` without a frontend.
+    pub page_caches: Option<&'a dyn typo3_core::PageCaches>,
 }
 
 /// `cache.runtime` entries of the DataHandler: nested element calls and elements to be deleted.

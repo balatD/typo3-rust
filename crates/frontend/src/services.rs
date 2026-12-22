@@ -147,7 +147,7 @@ impl Services {
         Ok(Self::new(
             instance,
             RequestServices {
-                conditions: crate::conditions::request_environment(instance, &context, None),
+                conditions: crate::conditions::request_environment(instance, &context, None, None),
                 context,
                 globals,
                 page_renderer: Rc::new(RefCell::new(page_renderer)),

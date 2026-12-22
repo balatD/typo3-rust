@@ -9,6 +9,7 @@
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
+mod demo;
 mod http_client;
 
 use std::net::SocketAddr;
@@ -123,6 +124,7 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
     let instance = Instance::boot(instance)
         .map_err(|error| Error(format!("instance does not boot: {error}")))?;
     instance.set_fal(fal);
+    instance.set_user_functions(demo::user_functions());
     let backend = Backend::boot(&instance, backend)
         .map_err(|error| Error(format!("backend does not boot: {error}")))?;
     Ok((instance, backend))
@@ -232,19 +234,32 @@ fn handle(
             Err(error) => return error_response(500, "Upload failed", &error.to_string()),
         }
     }
-    let time = globals.exec_time;
     let frontend_id = typo3_frontend::RequestId {
         short: globals.request_id.short.clone(),
         nonce: globals.request_id.nonce.clone(),
     };
+    let frontend_globals = typo3_frontend::RequestGlobals {
+        microtime: globals.request_id.microtime as f64 / 1_000_000.0,
+        collect_garbage: globals.collect_garbage,
+        ..typo3_frontend::RequestGlobals::at(globals.exec_time, frontend_id)
+    };
     let result = CoreApplication::new(instance, backend).handle(request, globals, |request| {
         typo3_frontend::Application::new(instance)
-            .handle(
-                request,
-                typo3_frontend::RequestGlobals::at(time, frontend_id),
-            )
+            .handle(request, frontend_globals)
             .map_err(|error| match error {
                 typo3_frontend::Error::Unsupported(what) => typo3_backend::Error::Unsupported(what),
+                typo3_frontend::Error::Status {
+                    status,
+                    title,
+                    message,
+                    code,
+                } => typo3_backend::Error::Status {
+                    class: "TYPO3\\CMS\\Core\\Error\\Http\\StatusException".into(),
+                    status,
+                    title,
+                    message,
+                    code,
+                },
                 other => typo3_backend::Error::Engine(other.to_string()),
             })
     });
@@ -253,6 +268,12 @@ fn handle(
         Err(typo3_backend::Error::Unsupported(what)) => {
             error_response(501, "Not supported by the Rust port yet", &what)
         }
+        Err(typo3_backend::Error::Status {
+            status,
+            title,
+            message,
+            ..
+        }) => error_response(status, &title, &message),
         Err(error) => error_response(500, "Oops, an error occurred!", &error.to_string()),
     }
 }

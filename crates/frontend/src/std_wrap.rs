@@ -349,7 +349,9 @@ impl<'r> ContentObjectRenderer<'r> {
         let prop = |key: &str| properties.map_or(Value::Null, |p| conf_value(p, key));
         Ok(match function {
             "cacheRead" => {
-                if let Some(cache) = cache {
+                if let Some(cache) = cache
+                    && self.request.cache_instruction.is_caching_allowed()
+                {
                     self.cache_lookup(&cache.key, &cache.properties)?;
                 }
                 content
@@ -364,7 +366,10 @@ impl<'r> ContentObjectRenderer<'r> {
                     .to_php_string();
                 if Value::from(tags.as_str()).truthy() {
                     for tag in typo3_core::php::trim_explode(",", &tags, true) {
-                        self.request.cache_tags.push(tag.to_string());
+                        self.request
+                            .cache_collector
+                            .borrow_mut()
+                            .add_unlimited_tag(tag);
                     }
                 }
                 content
@@ -759,6 +764,7 @@ impl<'r> ContentObjectRenderer<'r> {
                     conf: props.clone(),
                     content: content.to_php_string(),
                     post_user_func: value.to_php_string(),
+                    state: self.state(),
                 });
                 Value::String(format!("<!--{subst_key}-->"))
             }
@@ -784,7 +790,9 @@ impl<'r> ContentObjectRenderer<'r> {
                 Value::String(self.html_sanitize(&content, &TypoScriptArray::new())?)
             }
             "cacheStore" => {
-                if let Some(cache) = cache {
+                if let Some(cache) = cache
+                    && self.request.cache_instruction.is_caching_allowed()
+                {
                     let key = self.cache_key(&cache.key, &cache.properties)?;
                     if key.truthy() {
                         self.cache_store(&key, &cache.tags, &cache.lifetime, &cache.properties)?;
@@ -876,11 +884,14 @@ impl<'r> ContentObjectRenderer<'r> {
         } else {
             lifetime.clone()
         };
-        self.std_wrap_value_of(
-            &lifetime,
-            conf_array(properties, "lifetime."),
-            Value::from(""),
-        )?;
+        let lifetime = self
+            .std_wrap_value_of(
+                &lifetime,
+                conf_array(properties, "lifetime."),
+                Value::from(""),
+            )?
+            .to_php_string();
+        let lifetime = self.cache_lifetime(&lifetime);
         let key = key.to_php_string();
         if !valid_cache_identifier(&key) {
             return Err(Error::exception(
@@ -894,8 +905,26 @@ impl<'r> ContentObjectRenderer<'r> {
                 format!("\"{tag}\" is not a valid tag for a cache entry."),
             ));
         }
-        self.request.cache_tags.extend(tags);
+        let mut collector = self.request.cache_collector.borrow_mut();
+        if tags.is_empty() {
+            collector.restrict_maximum_lifetime(lifetime);
+        }
+        for tag in tags {
+            collector.add_tag(&tag, lifetime);
+        }
         Ok(())
+    }
+
+    /// `calculateCacheLifetime()`.
+    fn cache_lifetime(&self, configured: &str) -> i64 {
+        let seconds = php::string_to_int(configured);
+        match configured.to_ascii_lowercase().as_str() {
+            "unlimited" => 31536000,
+            name if name != "default" && seconds > 0 => seconds,
+            _ => conf_value(&self.request.config, "cache_period")
+                .to_nullable_string()
+                .map_or(86400, |period| php::string_to_int(&period)),
+        }
     }
 
     fn std_wrap_lang(

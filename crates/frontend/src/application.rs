@@ -20,6 +20,12 @@ pub struct RequestGlobals {
     pub exec_time: i64,
     /// `$GLOBALS['SIM_ACCESS_TIME']`: the time rounded down to the minute.
     pub sim_access_time: i64,
+    /// `time()` while the response is produced.
+    pub now: i64,
+    /// `microtime(true)`, for the login rate limit.
+    pub microtime: f64,
+    /// Whether `UserSessionManager::collectGarbage()` runs (PHP: `rand(0, 99) < 1`).
+    pub collect_garbage: bool,
     pub request_id: RequestId,
 }
 
@@ -29,6 +35,9 @@ impl RequestGlobals {
         Self {
             exec_time: time,
             sim_access_time: time - time % 60,
+            now: time,
+            microtime: time as f64,
+            collect_garbage: false,
             request_id,
         }
     }
@@ -105,11 +114,13 @@ impl<'i> Application<'i> {
             instance: self.instance,
             globals,
             context: RefCell::new(context),
-            caching_allowed: Cell::new(true),
-            maximum_lifetime: Cell::new(None),
+            cache_instruction: Default::default(),
+            cache_collector: Default::default(),
+            cache_entry: RefCell::new(None),
             page_renderer: Rc::new(RefCell::new(page_renderer)),
             backend_user: RefCell::new(None),
-            security: RefCell::new(Default::default()),
+            frontend_user: RefCell::new(None),
+            security: Default::default(),
             form_protection_token: RefCell::new(None),
             preview: Cell::new(false),
         };

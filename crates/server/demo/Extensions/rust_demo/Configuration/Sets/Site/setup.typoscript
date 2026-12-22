@@ -36,3 +36,31 @@ page {
         }
     }
 }
+
+[page && page["uid"] == 30]
+page.20 = COA_INT
+page.20 {
+    wrap = <section class="content">|</section>
+    10 = TEXT
+    10 {
+        value = <p>Logged in as {context:frontend.user:username} ({context:frontend.user:groupNames}).</p>
+        insertData = 1
+        if.isTrue.data = context:frontend.user:isLoggedIn
+    }
+    20 = COA
+    20 {
+        if.isFalse.data = context:frontend.user:isLoggedIn
+        wrap = <form method="post" class="login">|<button name="logintype" value="login">Log in</button></form>
+        10 = TEXT
+        10.value = <p><label>User <input name="user" autocomplete="username" required></label></p><p><label>Password <input name="pass" type="password" autocomplete="current-password" required></label></p>
+        20 = USER
+        20.userFunc = TYPO3\CMS\RustDemo\LoginForm->requestToken
+        20.stdWrap.wrap = <input type="hidden" name="__RequestToken" value="|">
+    }
+    30 = TEXT
+    30 {
+        value = <form method="post"><button name="logintype" value="logout">Log out</button></form>
+        if.isTrue.data = context:frontend.user:isLoggedIn
+    }
+}
+[global]

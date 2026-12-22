@@ -10,8 +10,8 @@ use typo3_datahandler::records::Db;
 
 use typo3_datahandler::{
     ContentElementRestrictions, DataHandler, Environment, FileResolver, FileStorages,
-    LabelProvider, NoItemsProcessors, PageTsConfigProvider, RichtextContext, RichtextProcessor,
-    Site, SiteConfigurations, SiteLanguage, StoredFile,
+    LabelProvider, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
+    SiteConfigurations, SiteLanguage, StoredFile,
 };
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_html::rte_html_parser::{RteEnvironment, RteHtmlParser};
@@ -113,6 +113,52 @@ impl PageTsConfigProvider for Services<'_, '_> {
 impl LabelProvider for Services<'_, '_> {
     fn label(&self, reference: &str) -> String {
         self.shell.sl(reference).unwrap_or_default()
+    }
+}
+
+/// The registered handlers; those of the core are for select fields, whose items the DataHandler
+/// does not need.
+impl typo3_datahandler::ItemsProcessor for Services<'_, '_> {
+    fn process_items(
+        &self,
+        items: &Array,
+        context: &typo3_datahandler::context::ItemsContext<'_>,
+    ) -> Option<Result<Array, String>> {
+        let text = |name: &str| {
+            context
+                .config
+                .get(&Key::from(name))
+                .map(to_string)
+                .unwrap_or_default()
+        };
+        if context
+            .config
+            .get(&Key::from("itemsProcessors"))
+            .is_some_and(Value::to_bool)
+        {
+            return None;
+        }
+        let processor = self
+            .shell
+            .scope
+            .backend
+            .configuration
+            .items_processors
+            .get(&text("itemsProcFunc"))?;
+        let context = crate::items_processor::ItemsProcessorContext {
+            table: context.table,
+            field: context.field,
+            row: context.row,
+            config: context.config,
+        };
+        match processor(&context, items.clone()) {
+            Ok(items) => Some(Ok(crate::items_processor::normalize_items(
+                &items,
+                &text("type"),
+            ))),
+            Err(Error::Exception { message, .. }) => Some(Err(message)),
+            Err(_) => None,
+        }
     }
 }
 
@@ -426,10 +472,14 @@ pub(crate) fn with_environment<R>(
         page_ts_config: &services,
         labels: &services,
         files: &services,
-        items_processor: &NoItemsProcessors,
+        items_processor: &services,
         content_restrictions: &services,
         richtext: &richtext,
         password_hashing,
+        password_policies: match scope.sys(&["passwordPolicies"]) {
+            Some(Value::Array(policies)) => policies.clone(),
+            _ => Array::new(),
+        },
         system_maintainers,
         sites: RefCell::new(sites(shell)),
         default_permissions,
@@ -439,6 +489,7 @@ pub(crate) fn with_environment<R>(
             .system_information
             .timezone
             .clone(),
+        page_caches: Some(&scope.instance.page_cache),
     };
     f(&environment, &user)
 }

@@ -410,6 +410,7 @@ fn run(
         typed_array(&rows[case["row"].as_u64().expect("row") as usize]),
         "tt_content",
     );
+    let tags_before = cobj.request().cache_collector.borrow().tag_names();
     cobj.set_current_val(Value::from("current value"));
     let conf = case["conf"]
         .as_u64()
@@ -458,9 +459,10 @@ fn run(
             .map(|e| e.kind.clone())
             .collect(),
         cache_tags: {
-            let mut tags = cobj.request().cache_tags.clone();
+            let mut tags = cobj.request().cache_collector.borrow().tag_names();
+            // the oracle runs without the middleware that collects the tags of files
+            tags.retain(|tag| !tags_before.contains(tag) && !tag.starts_with("sys_file_"));
             tags.sort();
-            tags.dedup();
             tags
         },
     };

@@ -2,6 +2,7 @@
 //! request (`PublicUrlPrefixer` with `absRefPrefix`, the frontend user groups) and the
 //! metadata overlay of `FileMetadataOverlayAspect`.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use typo3_core::{Environment, Tca};
@@ -11,6 +12,7 @@ use typo3_php::{Array as PhpArray, Key, Value as PhpValue};
 use typo3_resource::{ApplicationType, Fal};
 
 use crate::Error;
+use crate::page_cache::CacheDataCollector;
 use crate::request::Request;
 use crate::services::Services;
 
@@ -130,6 +132,7 @@ pub(crate) struct FrontendFal {
     /// Whether `$GLOBALS['TYPO3_REQUEST']` holds the request: only then FAL works in frontend
     /// mode (frontend restrictions, `PublicUrlPrefixer`, metadata overlays).
     global_request: bool,
+    cache_collector: Rc<RefCell<CacheDataCollector>>,
 }
 
 impl FrontendFal {
@@ -145,6 +148,7 @@ impl FrontendFal {
             context: services.context.clone(),
             globals: services.globals,
             global_request: request.global_request,
+            cache_collector: request.cache_collector.clone(),
         }
     }
 
@@ -172,6 +176,7 @@ impl FrontendFal {
             context: scope.context.borrow().clone(),
             globals: scope.page_globals(),
             global_request: false,
+            cache_collector: scope.cache_collector.clone(),
         })
     }
 
@@ -184,6 +189,9 @@ impl FrontendFal {
             self.settings.configuration.clone(),
             self.exec_time,
         );
+        fal.add_cache_tag = Some(Box::new(|tag: &str| {
+            self.cache_collector.borrow_mut().add_unlimited_tag(tag);
+        }));
         fal.case_sensitive_file_system = self.settings.case_sensitive_file_system;
         fal.http_client = self.settings.http_client.clone();
         fal.frontend_user_groups = self.context.frontend_user.group_ids.clone();

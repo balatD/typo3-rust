@@ -700,6 +700,7 @@ fn encode_json(value: &Value, flags: u32, depth: usize, out: &mut Vec<u8>) -> bo
                 if i > 0 {
                     out.push(b',');
                 }
+                json_line_break(flags, depth + 1, out);
                 if !is_list {
                     let key = match key {
                         Key::Int(n) => n.to_string().into_bytes(),
@@ -708,12 +709,13 @@ fn encode_json(value: &Value, flags: u32, depth: usize, out: &mut Vec<u8>) -> bo
                     if !encode_json_string(&key, flags, out) {
                         return false;
                     }
-                    out.push(b':');
+                    json_colon(flags, out);
                 }
                 if !encode_json(item, flags, depth + 1, out) {
                     return false;
                 }
             }
+            json_line_break(flags, depth, out);
             out.push(if is_list { b']' } else { b'}' });
         }
         Value::Object(object) => {
@@ -723,6 +725,7 @@ fn encode_json(value: &Value, flags: u32, depth: usize, out: &mut Vec<u8>) -> bo
                 if i > 0 {
                     out.push(b',');
                 }
+                json_line_break(flags, depth + 1, out);
                 let key = match key {
                     Key::Int(n) => n.to_string().into_bytes(),
                     Key::String(s) => s.clone(),
@@ -730,15 +733,34 @@ fn encode_json(value: &Value, flags: u32, depth: usize, out: &mut Vec<u8>) -> bo
                 if !encode_json_string(&key, flags, out) {
                     return false;
                 }
-                out.push(b':');
+                json_colon(flags, out);
                 if !encode_json(item, flags, depth + 1, out) {
                     return false;
                 }
+            }
+            if !properties.is_empty() {
+                json_line_break(flags, depth, out);
             }
             out.push(b'}');
         }
     }
     true
+}
+
+/// The line break and indentation of `JSON_PRETTY_PRINT`.
+fn json_line_break(flags: u32, depth: usize, out: &mut Vec<u8>) {
+    if flags & JSON_PRETTY_PRINT != 0 {
+        out.push(b'\n');
+        out.resize(out.len() + depth * 4, b' ');
+    }
+}
+
+fn json_colon(flags: u32, out: &mut Vec<u8>) {
+    out.extend_from_slice(if flags & JSON_PRETTY_PRINT != 0 {
+        b": "
+    } else {
+        b":"
+    });
 }
 
 fn encode_json_string(s: &[u8], flags: u32, out: &mut Vec<u8>) -> bool {
@@ -783,6 +805,7 @@ fn encode_json_string(s: &[u8], flags: u32, out: &mut Vec<u8>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Array;
 
     fn sp(format: &str, args: &[Value]) -> String {
         String::from_utf8(
@@ -823,5 +846,19 @@ mod tests {
         assert_eq!(number_format(1234.5, -2, b".", b","), b"1,200");
         assert_eq!(export_float(1e100), "1.0E+100");
         assert_eq!(json_encode(&Value::from(1.0), 0).unwrap(), b"1");
+    }
+
+    #[test]
+    fn pretty_prints_json() {
+        let list: Array = [Value::Int(1), Value::Array(Array::new())]
+            .into_iter()
+            .collect();
+        let value: Array = [("a", Value::Array(list)), ("b", Value::Null)]
+            .into_iter()
+            .collect();
+        assert_eq!(
+            json_encode(&Value::Array(value), JSON_PRETTY_PRINT).unwrap(),
+            b"{\n    \"a\": [\n        1,\n        []\n    ],\n    \"b\": null\n}"
+        );
     }
 }

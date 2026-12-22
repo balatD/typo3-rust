@@ -1,5 +1,5 @@
-//! `PrepareTypoScriptFrontendRendering`: page information, TypoScript and the page renderer
-//! language. The page cache is not ported; every page is generated.
+//! `PrepareTypoScriptFrontendRendering`: page information, TypoScript, the page of the cache
+//! or the page renderer language for a page to generate.
 
 use std::rc::Rc;
 
@@ -11,7 +11,7 @@ use crate::error_controller::{self, reasons};
 use crate::http::Response;
 use crate::page_information::{self, Failure};
 use crate::pipeline::{FrontendRequest, Scope};
-use crate::{Error, conditions};
+use crate::{Error, conditions, page_cache};
 
 pub(super) fn prepare_typoscript_frontend_rendering<'a>(
     scope: &Scope<'a>,
@@ -26,6 +26,10 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
         ));
     };
     let page_type = arguments.page_type().to_string();
+    if scope.preview.get() {
+        scope.cache_instruction.disable_cache();
+    }
+    let is_caching_allowed = scope.cache_instruction.is_caching_allowed();
     let information = match page_information::create(scope, &request) {
         Ok(information) => Rc::new(information),
         Err(Failure::Response(response)) => return Ok(*response),
@@ -33,11 +37,8 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
     };
     request.page_information = Some(information.clone());
 
-    let condition_environment = conditions::request_environment(
-        instance,
-        &scope.context.borrow(),
-        scope.backend_user.borrow().as_ref(),
-    );
+    let condition_environment = scope.condition_environment();
+    let frontend_user = scope.frontend_user.borrow().clone();
     let matcher = conditions::matcher(
         &condition_environment,
         &request,
@@ -45,6 +46,7 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
         &information.page_record,
         &information.root_line,
         &information.local_root_line,
+        frontend_user.as_ref().map(|user| user.borrow()).as_deref(),
     )?;
     let rows: Vec<SysTemplateRow> = information
         .sys_template_rows
@@ -74,7 +76,23 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
         .create(&rows, site.as_ref(), &page_type, &mut matcher.evaluator())
         .map_err(|error| Error::exception(error.code, error.message))?;
 
-    if let Some(language) = request.language_or_default() {
+    request.page_cache_identifier =
+        page_cache::identifier(scope, &request, &information, &typoscript)?;
+    if is_caching_allowed
+        && let Some((page, tags, lifetime)) = instance
+            .page_cache
+            .get(&request.page_cache_identifier, scope.globals.exec_time)
+    {
+        let mut collector = scope.cache_collector.borrow_mut();
+        for tag in &tags {
+            collector.add_tag(tag, lifetime);
+        }
+        request.cached_page = Some(page);
+    }
+
+    if request.cached_page.is_none()
+        && let Some(language) = request.language_or_default()
+    {
         let key = if language.typo3_language.is_empty() {
             language.locale.name().to_string()
         } else {
@@ -103,7 +121,7 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
         return Err(Error::unsupported("config.debug (X-TYPO3-Parsetime)"));
     }
     if crate::bridge::ts_truthy(&typoscript.config_array, "no_cache") {
-        scope.caching_allowed.set(false);
+        scope.cache_instruction.disable_cache();
     }
     request.typoscript = Some(Rc::new(typoscript));
     next(request)

@@ -35,14 +35,15 @@ mod files;
 mod flexform;
 mod fluid;
 mod fluid_template;
-mod image;
 mod get_data;
 pub mod http;
+mod image;
 mod instance;
 mod link;
 mod menu;
 mod middleware;
 mod normalized_params;
+mod page_cache;
 mod page_information;
 mod page_layout;
 mod page_ts_config;
@@ -64,16 +65,17 @@ mod utility;
 mod value;
 
 pub use application::{Application, RequestGlobals, RequestId};
+pub use fal::{FalSettings, configuration as fal_configuration};
 pub use http::{Headers, Response, ServerRequest};
 pub use instance::{Instance, InstanceConfiguration, config_path};
 pub use normalized_params::{ProxyConfiguration, cmp_ip, valid_ip};
+pub use page_cache::{CacheDataCollector, CacheInstruction, PageCache, PageCacheEntry};
 pub use renderer::{ContentObjectRenderer, UserObjectType};
 pub use request::{
     Context, Locale, NormalizedParams, NotCachedElement, PageInformation, PageParts, Register,
     RegisterStack, Request, Site, SiteLanguage, UserFunction, UserFunctions,
 };
 pub(crate) use request_handler::page_renderer_error;
-pub use fal::{FalSettings, configuration as fal_configuration};
 pub use services::{PageDetails, RequestServices, Services};
 pub use typo3_typoscript::{ArrayValue, TypoScriptArray};
 pub use typolink::LinkResult;
@@ -88,6 +90,13 @@ pub enum Error {
     Engine(String),
     /// Upstream behaviour this port does not provide (typolink, parseFunc, images, ...).
     Unsupported(String),
+    /// A `StatusException` the exception handler answers with an error page of this status.
+    Status {
+        status: u16,
+        title: String,
+        message: String,
+        code: i64,
+    },
     /// PHP would produce a byte string that is not valid UTF-8 here.
     NotUtf8,
 }
@@ -115,6 +124,7 @@ impl std::fmt::Display for Error {
             Error::Exception { code, message } => write!(f, "{message} ({code})"),
             Error::Engine(message) => f.write_str(message),
             Error::Unsupported(what) => write!(f, "not supported by the Rust port: {what}"),
+            Error::Status { message, code, .. } => write!(f, "{message} ({code})"),
             Error::NotUtf8 => f.write_str("result is not valid UTF-8"),
         }
     }

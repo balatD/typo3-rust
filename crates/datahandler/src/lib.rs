@@ -25,6 +25,7 @@
 //! Only the live workspace is supported: commands and data in a workspace end with
 //! [`Error::Unsupported`], like everything else this port does not provide.
 
+pub mod cache;
 mod check_value;
 mod cmdmap;
 pub mod context;
@@ -44,6 +45,7 @@ pub mod schema;
 pub mod slug;
 pub mod softref;
 
+pub use check_value::{is_uuid, new_uuid};
 pub use context::{
     ContentElementRestrictions, Environment, FileResolver, FileStorages, ItemsContext,
     ItemsProcessor, LabelProvider, NoContentRestrictions, NoFiles, NoItemsProcessors, NoLabels,

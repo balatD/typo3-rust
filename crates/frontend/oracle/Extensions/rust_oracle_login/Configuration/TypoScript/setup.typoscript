@@ -1,0 +1,76 @@
+config {
+  additionalHeaders.10.header = X-Oracle: login
+  pageTitleFirst = 1
+}
+
+page = PAGE
+page {
+  headerData.10 = COA_INT
+  headerData.10.10 = TEXT
+  headerData.10.10.data = context:frontend.user:username
+  headerData.10.10.wrap = <meta name="user" content="|">
+  5 = TEXT
+  5.data = date:U
+  5.wrap = <time>|</time>
+  10 = HMENU
+  10.1 = TMENU
+  10.1.wrap = <ul>|</ul>
+  10.1.NO.wrapItemAndSub = <li>|</li>
+  10.1.expAll = 1
+  10.2 < .10.1
+  20 = CONTENT
+  20.table = tt_content
+  20.select.orderBy = sorting
+  20.renderObj = COA
+  20.renderObj {
+    10 = TEXT
+    10.field = header
+    10.wrap = <h2>|</h2>
+    20 = COA_INT
+    20.10 = TEXT
+    20.10.dataWrap = <p>{field:header} for {context:frontend.user:username} at {date:U}</p>
+  }
+  30 = COA_INT
+  30.10 = TEXT
+  30.10.dataWrap = <dl>{context:frontend.user:id}|{context:frontend.user:username}|{context:frontend.user:isLoggedIn}|{context:frontend.user:groupIds}|{context:frontend.user:groupNames}</dl>
+  30.20 = TEXT
+  30.20.data = session:oracle
+  30.20.wrap = <q>|</q>
+  30.30 = TEXT
+  30.30.data = TSFE:fe_user|user|name
+  30.30.wrap = <cite>|</cite>
+  40 = USER_INT
+  40.userFunc = TYPO3\CMS\RustOracleLogin\UserFunctions->requestToken
+  50 = USER_INT
+  50.userFunc = TYPO3\CMS\RustOracleLogin\UserFunctions->session
+  60 = TEXT
+  60.value = Members
+  60.typolink.parameter = 3
+  70 = TEXT
+  70.value = anonymous
+  70.wrap = <i>|</i>
+  80 = FLUIDTEMPLATE
+  80.template = TEXT
+  80.template.value = <f:security.ifAuthenticated><f:then>authenticated</f:then><f:else>not authenticated</f:else></f:security.ifAuthenticated> <f:security.ifHasRole role="Premium">premium</f:security.ifHasRole> <f:security.ifHasRole role="1">member</f:security.ifHasRole>
+}
+
+[frontend.user.isLoggedIn]
+  page.70.value = logged in
+[1 in frontend.user.userGroupIds]
+  page.71 = TEXT
+  page.71.value = group 1
+[session("oracle") == "condition"]
+  page.72 = TEXT
+  page.72.value = session condition
+[request.getFrontendUser() && request.getFrontendUser().user]
+  page.73 = TEXT
+  page.73.value = user record
+[global]
+
+cacheable = PAGE
+cacheable {
+  typeNum = 98
+  5 < page.5
+  10 = TEXT
+  10.data = page:title
+}

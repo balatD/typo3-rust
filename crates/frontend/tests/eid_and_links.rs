@@ -85,9 +85,11 @@ fn differences(environment: &Json, scenario: &Json) -> Vec<String> {
             .as_bytes(),
     );
     let globals = RequestGlobals {
-        exec_time: scenario["execTime"].as_i64().unwrap(),
         sim_access_time: scenario["simAccessTime"].as_i64().unwrap(),
-        request_id: common::request_id(&String::from_utf8_lossy(&expected_body)),
+        ..RequestGlobals::at(
+            scenario["execTime"].as_i64().unwrap(),
+            common::request_id(&String::from_utf8_lossy(&expected_body)),
+        )
     };
     let mut request = ServerRequest::get(scenario["url"].as_str().unwrap()).expect("URL");
     if let Some(body) = scenario["body"].as_object() {

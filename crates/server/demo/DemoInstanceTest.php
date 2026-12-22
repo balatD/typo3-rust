@@ -21,6 +21,9 @@ use TYPO3\CMS\Core\Tests\Functional\SiteHandling\SiteBasedTestTrait;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+// The autoloader of the repository does not know the classes of the sitepackage.
+require_once __DIR__ . '/Extensions/rust_demo/Classes/LoginForm.php';
+
 /**
  * Sets up a small demo instance and writes it as snapshot to `var/demo-instance/` for the
  * Rust server: `instance.json` (packages, TCA, TYPO3_CONF_VARS, paths, backend data),
@@ -114,6 +117,7 @@ final class DemoInstanceTest extends FunctionalTestCase
                 . 'readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile',
         ], ['uid' => 1]);
         $this->provideGallery();
+        $this->provideLogin();
 
         $target = rtrim(ORIGINAL_ROOT, '/') . '/var/demo-instance';
         GeneralUtility::rmdir($target, true);
@@ -219,6 +223,26 @@ final class DemoInstanceTest extends FunctionalTestCase
         $reference('downloads/brochure.pdf', 44, 'media', 1, ['sys_language_uid' => 1, 'l10n_parent' => 105]);
         $reference('downloads/readme.txt', 44, 'media', 2, ['sys_language_uid' => 1, 'l10n_parent' => 106]);
         $reference('images/team.jpg', 44, 'media', 3, ['title' => 'Teamfoto (JPEG)', 'sys_language_uid' => 1, 'l10n_parent' => 107]);
+    }
+
+    /**
+     * The page "Login" with the login form of the sitepackage, the page "Members" and a content
+     * element of the page "About us" for the frontend user "member" of the group "Members".
+     */
+    private function provideLogin(): void
+    {
+        $pool = $this->get(ConnectionPool::class);
+        $hash = GeneralUtility::makeInstance(PasswordHashFactory::class)->getDefaultHashInstance('FE')->getHashedPassword('password');
+        $pool->getConnectionForTable('fe_groups')->insert('fe_groups', ['uid' => 1, 'pid' => 0, 'title' => 'Members']);
+        $pool->getConnectionForTable('fe_users')->insert('fe_users', ['uid' => 1, 'pid' => 0, 'username' => 'member', 'password' => $hash, 'usergroup' => '1']);
+        $pages = $pool->getConnectionForTable('pages');
+        $page = $pages->select(['*'], 'pages', ['uid' => 2])->fetchAssociative();
+        $pages->insert('pages', array_replace($page, ['uid' => 30, 'sorting' => 1160, 'title' => 'Login', 'slug' => '/login']));
+        $pages->insert('pages', array_replace($page, ['uid' => 31, 'sorting' => 1170, 'title' => 'Members', 'slug' => '/members', 'fe_group' => '1']));
+        $content = $pool->getConnectionForTable('tt_content');
+        $element = ['colPos' => 0, 'CType' => 'text', 'frame_class' => 'default', 'tstamp' => 1733400000, 'crdate' => 1733400000];
+        $content->insert('tt_content', $element + ['uid' => 50, 'pid' => 31, 'sorting' => 256, 'header' => 'Members', 'bodytext' => '<p>Only members see this page.</p>']);
+        $content->insert('tt_content', $element + ['uid' => 51, 'pid' => 2, 'sorting' => 512, 'header' => 'For members', 'bodytext' => '<p>Only members see this element.</p>', 'fe_group' => '1']);
     }
 
     /**

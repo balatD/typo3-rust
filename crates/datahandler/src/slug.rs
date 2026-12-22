@@ -1214,10 +1214,12 @@ mod tests {
             content_restrictions: &crate::NoContentRestrictions,
             richtext: &crate::NoRichtextProcessor,
             password_hashing: Array::new(),
+            password_policies: Array::new(),
             system_maintainers: Vec::new(),
             sites: sites.into(),
             default_permissions: Array::new(),
             timezone: "UTC".to_string(),
+            page_caches: None,
         };
         let user = typo3_authentication::BackendUser::from_state(
             Array::new(),

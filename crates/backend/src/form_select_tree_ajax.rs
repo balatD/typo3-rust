@@ -9,8 +9,50 @@ use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::form_engine::FormEngine;
 use crate::form_engine::data::CompilerInput;
+use crate::form_engine::render::FlexFormPosition;
 use crate::php::{to_int, to_string};
 use crate::shell::Shell;
+
+/// Reduces the data structure of a flex form field to the element the tree belongs to.
+fn reduce_data_structure(
+    engine: &FormEngine<'_, '_, '_>,
+    processed_tca: &mut Array,
+    field: &str,
+    position: &FlexFormPosition,
+) -> Result<(), Error> {
+    let identifier = position.data_structure_identifier.as_str();
+    let mut data_structure = engine
+        .data_structure_by_identifier(identifier)?
+        .ok_or_else(|| {
+            Error::unsupported(format!("the data structure identifier {identifier:?}"))
+        })?;
+    let element = ["sheets", &position.sheet, "ROOT", "el", &position.field];
+    let container_field = ["el", &position.container, "el", &position.container_field];
+    let mut reduced = Array::new();
+    reduced.set_at(&["sheets", &position.sheet, "ROOT", "type"], "array");
+    if !position.in_container() {
+        if let Some(found) = data_structure.at(&element) {
+            reduced.set_at(&element, found.clone());
+            data_structure = reduced;
+        }
+    } else if let Some(found) = data_structure.at(&[&element[..], &container_field].concat()) {
+        reduced.set_at(&[&element[..], &["section"]].concat(), 1);
+        reduced.set_at(&[&element[..], &["type"]].concat(), "array");
+        reduced.set_at(
+            &[&element[..], &["el", &position.container, "type"]].concat(),
+            "array",
+        );
+        reduced.set_at(&[&element[..], &container_field].concat(), found.clone());
+        data_structure = reduced;
+    }
+    let config = ["columns", field, "config"];
+    processed_tca.set_at(&[&config[..], &["ds"]].concat(), data_structure);
+    processed_tca.set_at(
+        &[&config[..], &["dataStructureIdentifier"]].concat(),
+        identifier,
+    );
+    Ok(())
+}
 
 /// `FormSelectTreeAjaxController::fetchDataAction()`.
 pub(crate) fn fetch_data_action(
@@ -49,14 +91,31 @@ pub(crate) fn fetch_data_action(
     let mut columns = Array::new();
     columns.insert(field.as_str(), Value::Array(column.clone()));
     processed_tca.insert("columns", columns);
-    if column.at(&["config", "type"]).map(to_string).as_deref() == Some("flex") {
-        return Err(Error::unsupported("trees in flex forms"));
+    let position = FlexFormPosition {
+        data_structure_identifier: text("dataStructureIdentifier"),
+        sheet: text("flexFormSheetName"),
+        field: text("flexFormFieldName"),
+        container: text("flexFormContainerName"),
+        container_field: text("flexFormContainerFieldName"),
+        container_identifier: text("flexFormContainerIdentifier"),
+        is_new_container: query("flexFormSectionContainerIsNew").is_some_and(|v| v.to_bool()),
+    };
+    let is_flex = column.at(&["config", "type"]).map(to_string).as_deref() == Some("flex");
+    if is_flex {
+        reduce_data_structure(&engine, &mut processed_tca, &field, &position)?;
     }
     let mut extra = Array::new();
     extra.insert("processedTca", processed_tca);
     extra.insert("recordTypeValue", record_type_value);
     extra.insert("selectTreeCompileItems", true);
-    extra.insert("flexSectionContainerPreparation", Array::new());
+    extra.insert(
+        "flexSectionContainerPreparation",
+        if is_flex && position.in_container() && position.is_new_container {
+            position.container_preparation()
+        } else {
+            Array::new()
+        },
+    );
     let decode = |name: &str| -> Result<Option<Array>, Error> {
         let json = text(name);
         if !Value::from(json.as_str()).to_bool() {
@@ -81,9 +140,35 @@ pub(crate) fn fetch_data_action(
         },
         "tcaSelectTreeAjaxFieldData",
     )?;
-    let items = match form_data.at(&["processedTca", "columns", &field, "config", "items"]) {
-        Some(Value::Array(items)) => items.clone(),
-        _ => Array::new(),
+    let config = ["processedTca", "columns", &field, "config"];
+    let items = if is_flex {
+        let element = [
+            &config[..],
+            &[
+                "ds",
+                "sheets",
+                &position.sheet,
+                "ROOT",
+                "el",
+                &position.field,
+            ],
+        ]
+        .concat();
+        let element_path: &[&str] = if position.in_container() {
+            &[
+                "children",
+                &position.container_identifier,
+                "el",
+                &position.container_field,
+                "config",
+                "items",
+            ]
+        } else {
+            &["config", "items"]
+        };
+        form_data.array(&[&element[..], element_path].concat())
+    } else {
+        form_data.array(&[&config[..], &["items"]].concat())
     };
     let mut data = Array::new();
     for item in items.values() {

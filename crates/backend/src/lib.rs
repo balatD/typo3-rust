@@ -24,11 +24,13 @@ mod file_list;
 mod file_tree;
 mod flex_form_value;
 mod form_engine;
-mod form_files_ajax;
+mod form_flex_ajax;
+mod form_inline_ajax;
 mod form_select_tree_ajax;
 pub mod http;
 mod image_manipulation;
 mod instance;
+mod items_processor;
 mod items_processors;
 mod link_browser;
 mod localization;
@@ -47,7 +49,6 @@ mod page_position_map;
 mod page_wizard;
 mod php;
 mod preview;
-mod rate_limiter;
 mod record_history;
 mod record_list;
 pub mod routing;
@@ -68,3 +69,4 @@ pub use application::{
     Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,
 };
 pub use instance::{Backend, BackendConfiguration, SystemInformation};
+pub use items_processor::{ItemsProcessor, ItemsProcessorContext};

@@ -114,20 +114,30 @@ impl<'r> ContentObjectRenderer<'r> {
             Some(ArrayValue::Value(_)) => Some(TypoScriptArray::new()),
             None => None,
         };
-        if let Some(cache) = &cache {
+        if let Some(cache) = &cache
+            && self.request.cache_instruction.is_caching_allowed()
+        {
             self.cache_lookup(&conf_value(cache, "key"), cache)?;
         }
         let content = match self.render_object(object, &conf) {
             Ok(content) => content,
-            Err(error @ (Error::Unsupported(_) | Error::NotUtf8)) => return Err(error),
+            Err(error @ (Error::Unsupported(_) | Error::Status { .. } | Error::NotUtf8)) => {
+                return Err(error);
+            }
             Err(error @ Error::Exception { code, .. })
                 if CONTENT_RENDERING_EXCEPTIONS.contains(&code) =>
             {
                 return Err(error);
             }
-            Err(error) => self.handle_exception(error, &conf)?,
+            Err(error) => {
+                let content = self.handle_exception(error, &conf)?;
+                self.request.cache_instruction.disable_cache();
+                content
+            }
         };
-        if let Some(cache) = &cache {
+        if let Some(cache) = &cache
+            && self.request.cache_instruction.is_caching_allowed()
+        {
             let key = self.cache_key(&conf_value(cache, "key"), cache)?;
             if key.truthy() {
                 self.cache_store(
@@ -407,6 +417,7 @@ impl<'r> ContentObjectRenderer<'r> {
             conf: conf.clone(),
             content: String::new(),
             post_user_func: String::new(),
+            state: self.state(),
         });
         format!("<!--{subst_key}-->")
     }

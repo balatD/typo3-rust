@@ -9,7 +9,8 @@ use typo3_php::{Array, Value};
 
 use crate::Error;
 use crate::form_engine::FormEngine;
-use crate::form_engine::data::{ItemsContext, backend_layout_items, col_pos_list_items};
+use crate::form_engine::data::{backend_layout_items, col_pos_list_items};
+use crate::items_processor::ItemsProcessorContext;
 use crate::shell::Shell;
 
 fn push(items: &mut Array, label: impl Into<Value>, value: impl Into<Value>) {
@@ -44,7 +45,12 @@ pub(crate) fn process(
     match (class, method) {
         ("BackendLayoutView", _) => {
             let engine = FormEngine::new(shell);
-            let context = ItemsContext { table, field, row };
+            let context = ItemsProcessorContext {
+                table,
+                field,
+                row,
+                config: &configuration,
+            };
             return match method {
                 "addBackendLayoutItems" => backend_layout_items(&engine, &context, items),
                 "colPosListItemProcFunc" => col_pos_list_items(&engine, &context, items),

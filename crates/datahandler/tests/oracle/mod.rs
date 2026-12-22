@@ -948,6 +948,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
             content_restrictions: &typo3_datahandler::NoContentRestrictions,
             richtext: &richtext,
             password_hashing: plain(&environment["passwordHashing"]),
+            password_policies: default_password_policy(),
             system_maintainers: environment["systemMaintainers"]
                 .as_array()
                 .into_iter()
@@ -960,6 +961,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
                 .as_str()
                 .unwrap_or("UTC")
                 .to_string(),
+            page_caches: None,
         };
         let user = user_of(&run["user"]);
         let mut handler = DataHandler::new(&env, &user);
@@ -1393,4 +1395,23 @@ pub fn summary() {
         }
         std::fs::write(path, text).expect("known failures written");
     }
+}
+
+/// The `default` password policy of the core configuration, which the recording lacks.
+fn default_password_policy() -> Array {
+    plain(&serde_json::json!({
+        "default": {
+            "validators": {
+                "TYPO3\\CMS\\Core\\PasswordPolicy\\Validator\\CorePasswordValidator": {
+                    "options": {
+                        "minimumLength": 8,
+                        "upperCaseCharacterRequired": true,
+                        "lowerCaseCharacterRequired": true,
+                        "digitCharacterRequired": true,
+                        "specialCharacterRequired": true
+                    }
+                }
+            }
+        }
+    }))
 }

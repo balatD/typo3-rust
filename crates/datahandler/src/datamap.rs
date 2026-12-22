@@ -117,7 +117,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         self.align_language_of_inline_children(inline_parents)?;
         if self.outermost {
             crate::refindex::update(self.ctx)?;
-            self.process_clear_cache_queue()?;
+            self.ctx.process_clear_cache_queue()?;
             self.ctx.runtime.borrow_mut().elements_to_be_deleted.clear();
         }
         Ok(())

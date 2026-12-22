@@ -45,6 +45,30 @@ pub struct ContentObjectRenderer<'r> {
     pub(crate) current_file: Option<typo3_fluid_typo3::resource::Resource>,
 }
 
+/// `getState()`: a renderer without its request.
+#[derive(Debug, Clone)]
+pub(crate) struct RendererState {
+    data: Array,
+    table: String,
+    parameters: Array,
+    current_val_key: String,
+    current_record: String,
+    current_record_number: i64,
+    parent_record_number: i64,
+    parent_record: Option<(Array, String)>,
+    do_convert_to_user_int_object: bool,
+    user_object_type: Option<UserObjectType>,
+    stop_rendering: Vec<bool>,
+    current_file: Option<typo3_fluid_typo3::resource::Resource>,
+}
+
+impl RendererState {
+    /// Files belong to the FAL of the request, all other state outlives it.
+    pub fn is_cacheable(&self) -> bool {
+        self.current_file.is_none()
+    }
+}
+
 impl<'r> ContentObjectRenderer<'r> {
     pub fn new(request: &'r mut Request) -> Self {
         ContentObjectRenderer {
@@ -63,6 +87,45 @@ impl<'r> ContentObjectRenderer<'r> {
             link_page: None,
             link_query_parameters: None,
             current_file: None,
+        }
+    }
+
+    /// `getState()`.
+    pub(crate) fn state(&self) -> RendererState {
+        RendererState {
+            data: self.data.clone(),
+            table: self.table.clone(),
+            parameters: self.parameters.clone(),
+            current_val_key: self.current_val_key.clone(),
+            current_record: self.current_record.clone(),
+            current_record_number: self.current_record_number,
+            parent_record_number: self.parent_record_number,
+            parent_record: self.parent_record.clone(),
+            do_convert_to_user_int_object: self.do_convert_to_user_int_object,
+            user_object_type: self.user_object_type,
+            stop_rendering: self.stop_rendering.clone(),
+            current_file: self.current_file.clone(),
+        }
+    }
+
+    /// A new renderer with `updateState($state)`.
+    pub(crate) fn from_state(request: &'r mut Request, state: RendererState) -> Self {
+        ContentObjectRenderer {
+            request,
+            data: state.data,
+            table: state.table,
+            parameters: state.parameters,
+            current_val_key: state.current_val_key,
+            current_record: state.current_record,
+            parent_record_number: state.parent_record_number,
+            current_record_number: state.current_record_number,
+            parent_record: state.parent_record,
+            do_convert_to_user_int_object: state.do_convert_to_user_int_object,
+            user_object_type: state.user_object_type,
+            stop_rendering: state.stop_rendering,
+            link_page: None,
+            link_query_parameters: None,
+            current_file: state.current_file,
         }
     }
 
@@ -90,6 +153,7 @@ impl<'r> ContentObjectRenderer<'r> {
             )
         };
         self.parameters = Array::new();
+        self.tag_current_record();
     }
 
     pub fn current_table(&self) -> &str {

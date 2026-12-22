@@ -1,16 +1,21 @@
-//! Backend user authentication of `typo3/cms-core`, shared by the backend application and the
-//! frontend (a backend user previewing the frontend): `BackendUserAuthentication` with its
-//! groups, user TSconfig and page permissions, user sessions with their cookie, request tokens
-//! and nonces, form protection tokens and password hashing.
+//! User authentication of `typo3/cms-core` and `typo3/cms-frontend`, shared by the backend
+//! application and the frontend: `BackendUserAuthentication` with its groups, user TSconfig and
+//! page permissions, `FrontendUserAuthentication` with its groups and session data, user
+//! sessions with their cookie, request tokens and nonces, login rate limiting, form protection
+//! tokens and password hashing.
 //!
 //! Upstream reads `$GLOBALS['TYPO3_CONF_VARS']`, the database connection and the clock from
 //! globals; here they are the explicit [`Context`] of the request.
 
 pub mod database;
 pub mod form_protection;
+pub mod frontend;
 pub mod password_hashing;
 pub mod php;
+pub mod rate_limiter;
+pub mod request_token;
 pub mod security;
+mod service;
 pub mod session;
 pub mod user;
 
@@ -20,6 +25,7 @@ use typo3_core::{Environment, PackageManager, Tca};
 use typo3_php::{Array, Value};
 
 pub use database::Database;
+pub use frontend::FrontendUser;
 pub use user::{
     BackendUser, GroupData, LoginData, LoginRequest, Permission, cookie_scope, row_to_array,
     typoscript_array,
@@ -161,18 +167,37 @@ impl<'a> Context<'a> {
 
     /// `UserSessionManager::create('BE')`.
     pub fn session_manager(&self) -> UserSessionManager<'a> {
-        let lifetime = self.be_int(&["lifetime"]);
-        let mut session_lifetime = self.be_int(&["sessionTimeout"]);
+        self.create_session_manager(self.backend, "be_sessions", None)
+    }
+
+    /// `UserSessionManager::create('FE')`.
+    pub fn frontend_session_manager(&self) -> UserSessionManager<'a> {
+        let configured = config_int(path(self.frontend, &["sessionDataLifetime"]));
+        let anonymous_lifetime = if configured > 0 { configured } else { 86400 };
+        self.create_session_manager(self.frontend, "fe_sessions", Some(anonymous_lifetime))
+    }
+
+    fn create_session_manager(
+        &self,
+        configuration: &Array,
+        table: &'static str,
+        anonymous_lifetime: Option<i64>,
+    ) -> UserSessionManager<'a> {
+        let setting = |name: &str| config_int(path(configuration, &[name]));
+        let lifetime = setting("lifetime");
+        let mut session_lifetime = setting("sessionTimeout");
         if session_lifetime > 0 && session_lifetime < lifetime {
             session_lifetime = lifetime;
         }
         UserSessionManager {
+            table,
+            anonymous_lifetime,
             database: self.database,
             hash: self.hash,
             session_lifetime,
             ip_locker: IpLocker {
-                ipv4_parts: config_int(self.be(&["lockIP"])),
-                ipv6_parts: config_int(self.be(&["lockIPv6"])),
+                ipv4_parts: setting("lockIP"),
+                ipv6_parts: setting("lockIPv6"),
             },
             remote_address: self.remote_address.to_string(),
             exec_time: self.exec_time,

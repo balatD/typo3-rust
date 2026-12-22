@@ -6,10 +6,10 @@ mod database;
 mod display_conditions;
 mod flex;
 mod items;
-mod relations;
+pub(crate) mod relations;
 mod tca;
 
-pub(crate) use items::{ItemsContext, backend_layout_items, col_pos_list_items};
+pub(crate) use items::{backend_layout_items, col_pos_list_items};
 
 use std::rc::Rc;
 

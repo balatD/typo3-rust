@@ -11,7 +11,6 @@ use typo3_page_renderer::{ImportMaps, Package as ResourcePackage, SystemResource
 use typo3_php::{Array, Key, Value};
 
 use crate::php::{key_string, path, to_string};
-use crate::rate_limiter::SlidingWindow;
 use crate::routing::{ModuleRoute, Router};
 use crate::security::HashService;
 
@@ -59,6 +58,8 @@ pub struct BackendConfiguration {
     /// Whether FAL treats the file system as case sensitive although the host's is not (the
     /// recordings come from Linux).
     pub case_sensitive_file_system: bool,
+    /// Rust handlers by the `itemsProcFunc` reference they replace.
+    pub items_processors: HashMap<String, crate::items_processor::ItemsProcessor>,
     /// The HTTP client of the host, for the lookups of online media.
     pub http_client: Option<std::rc::Rc<dyn typo3_resource::online_media::HttpClient>>,
 }
@@ -118,7 +119,7 @@ pub struct Backend {
     pub(crate) fluid_namespaces: indexmap::IndexMap<String, Vec<String>>,
     pub(crate) hash: HashService,
     /// The rate limiter storage (the "ratelimiter" cache).
-    pub(crate) rate_limits: RefCell<HashMap<String, SlidingWindow>>,
+    pub(crate) rate_limits: RefCell<typo3_authentication::rate_limiter::Storage>,
 }
 
 impl Backend {

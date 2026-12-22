@@ -14,6 +14,7 @@ use crate::bridge::{
     typoscript_to_php,
 };
 use crate::http::Response;
+use crate::page_cache::{CacheLifetimeCalculator, CachedPage};
 use crate::pipeline::{FrontendRequest, PageInformation, Scope};
 use crate::{ContentObjectRenderer, Error, Request, Value, conditions};
 
@@ -24,14 +25,6 @@ fn inline_header_comment(year: &str) -> String {
     format!(
         "\tThis website is powered by TYPO3 - inspiring people to share!\n\tTYPO3 is a free open source Content Management Framework initially created by Kasper Skaarhoj and licensed under GNU/GPL.\n\tTYPO3 is copyright 1998-{year} of Kasper Skaarhoj. Extensions are copyright of their respective owners.\n\tInformation and contribution at https://typo3.org/\n"
     )
-}
-
-/// `CacheDataCollector::restrictMaximumLifetime()`.
-pub(crate) fn restrict_lifetime(scope: &Scope<'_>, lifetime: i64) {
-    let current = scope.maximum_lifetime.get();
-    scope.maximum_lifetime.set(Some(
-        current.map_or(lifetime, |current| current.min(lifetime)),
-    ));
 }
 
 pub(crate) fn page_renderer_error(error: typo3_page_renderer::Error) -> Error {
@@ -70,6 +63,11 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
     let information = request.page_information.clone().ok_or_else(|| {
         Error::exception(1761829876, "Attribute frontend.page.information is missing")
     })?;
+    if let Some(user) = scope.frontend_user.borrow().as_ref() {
+        // $GLOBALS['TYPO3_REQUEST'] is set from here on
+        let mut user = user.borrow_mut();
+        user.cookie_in_global_request = request.server.cookie_params.contains_key(&user.name);
+    }
     if scope.instance.packages.is_active("seo") {
         return Err(Error::unsupported(
             "EXT:seo (meta tag generator, hreflang tags)",
@@ -100,17 +98,10 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
             )
         ),
     };
-    let record = &information.page_record;
-    let tstamp = record.get("tstamp").map_or(0, typo3_page::Field::as_int);
-    let last_changed = record
-        .get("SYS_LASTCHANGED")
-        .map_or(0, typo3_page::Field::as_int);
-    handler.render.page_parts.last_changed = tstamp.max(last_changed);
-
-    let doc_type = DocType::from_configuration_key(handler.config_string("doctype").unwrap_or(""));
-    scope.page_renderer.borrow_mut().set_doc_type(doc_type);
-    let mut content = handler.generate_page_content()?;
-    handler.update_sys_last_changed()?;
+    let mut content = match &request.cached_page {
+        Some(page) => handler.restore_page(page),
+        None => handler.generate_page()?,
+    };
     if !handler.render.page_parts.not_cached.is_empty() {
         content = handler.calculate_non_cached_elements(content)?;
     }
@@ -119,6 +110,91 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
 }
 
 impl Handler<'_, '_> {
+    /// Generates the cacheable content and queues it for the page cache.
+    fn generate_page(&mut self) -> Result<String, Error> {
+        let record = &self.information.page_record;
+        let tstamp = record.get("tstamp").map_or(0, typo3_page::Field::as_int);
+        let last_changed = record
+            .get("SYS_LASTCHANGED")
+            .map_or(0, typo3_page::Field::as_int);
+        self.render.page_parts.last_changed = tstamp.max(last_changed);
+        let doc_type = DocType::from_configuration_key(self.config_string("doctype").unwrap_or(""));
+        self.scope.page_renderer.borrow_mut().set_doc_type(doc_type);
+        let content = self.generate_page_content()?;
+        if self.scope.cache_instruction.is_caching_allowed() {
+            self.enqueue_cache_entry(&content)?;
+        }
+        self.update_sys_last_changed()?;
+        Ok(content)
+    }
+
+    /// The cache tags of the page and the deferred entry of the page cache.
+    fn enqueue_cache_entry(&self, content: &str) -> Result<(), Error> {
+        let information = self.information;
+        let record = &information.page_record;
+        let mut collector = self.scope.cache_collector.borrow_mut();
+        let lifetime = CacheLifetimeCalculator::new(
+            &self.scope.instance.connection,
+            &self.scope.instance.tca,
+            self.scope.globals.sim_access_time,
+            &collector,
+        )
+        .lifetime_for_page(information.id, record, self.config())?;
+        collector.add_tag(&format!("pageId_{}", information.id), lifetime);
+        if information.id != information.content_from_pid {
+            collector.add_tag(
+                &format!("pageId_{}", information.content_from_pid),
+                lifetime,
+            );
+        }
+        let localized = record
+            .get("_LOCALIZED_UID")
+            .map_or(0, typo3_page::Field::as_int);
+        if localized > 0 {
+            collector.add_tag(&format!("pageId_{localized}"), lifetime);
+        }
+        let tags = record
+            .get("cache_tags")
+            .map(typo3_page::Field::as_string)
+            .unwrap_or_default();
+        for tag in typo3_core::php::trim_explode(",", &tags, true) {
+            collector.add_tag(tag, lifetime);
+        }
+        let not_cached = self.render.page_parts.not_cached.clone();
+        if not_cached
+            .iter()
+            .any(|element| !element.state.is_cacheable())
+        {
+            return Ok(());
+        }
+        let page_renderer = self.scope.page_renderer.borrow();
+        *self.scope.cache_entry.borrow_mut() = Some((
+            self.request.page_cache_identifier.clone(),
+            CachedPage {
+                content: content.to_string(),
+                content_type: self.parts.http_content_type.clone(),
+                not_cached,
+                substitution_hash: self.substitution_hash.clone(),
+                page_renderer: page_renderer.state(),
+                asset_collector: page_renderer.asset_collector.clone(),
+                page_title_cache: self.parts.page_title_cache.clone(),
+            },
+        ));
+        Ok(())
+    }
+
+    /// Sets the state a page of the cache was generated with; the cached content.
+    fn restore_page(&mut self, page: &CachedPage) -> String {
+        self.parts.http_content_type = page.content_type.clone();
+        self.parts.page_title_cache = page.page_title_cache.clone();
+        self.substitution_hash = page.substitution_hash.clone();
+        self.render.page_parts.not_cached = page.not_cached.clone();
+        let mut page_renderer = self.scope.page_renderer.borrow_mut();
+        page_renderer.update_state(page.page_renderer.clone());
+        page_renderer.asset_collector = page.asset_collector.clone();
+        page.content.clone()
+    }
+
     /// `displayPreviewInfoMessage()`: the preview badge on hidden pages a backend user sees.
     fn display_preview_info_message(&self, content: String) -> Result<String, Error> {
         let offline = self.scope.context.borrow().workspace.id != 0;
@@ -288,8 +364,7 @@ impl Handler<'_, '_> {
         }
     }
 
-    /// `processNonCacheableContentPartsAndSubstituteContentMarkers()`. The elements are
-    /// rendered with the page record as data, the state every element of the page has here.
+    /// `processNonCacheableContentPartsAndSubstituteContentMarkers()`.
     fn substitute_non_cacheable_parts(
         &mut self,
         elements: &[crate::NotCachedElement],
@@ -300,7 +375,8 @@ impl Handler<'_, '_> {
             if part.get(32..35) == Some("-->") {
                 let key = format!("INT_SCRIPT.{}", &part[..32]);
                 if let Some(element) = elements.iter().find(|element| element.subst_key == key) {
-                    let mut renderer = self.renderer();
+                    let mut renderer =
+                        ContentObjectRenderer::from_state(&mut self.render, element.state.clone());
                     let rendered = match element.kind.as_str() {
                         "COA" => renderer.cobj_get_single("COA", &element.conf)?,
                         "FUNC" => renderer.cobj_get_single("USER", &element.conf)?,
@@ -458,7 +534,7 @@ impl Handler<'_, '_> {
             .page_renderer
             .borrow_mut()
             .set_head_tag(&head_tag);
-        let year = crate::php::date::date("Y", self.scope.globals.exec_time, false);
+        let year = crate::php::date::date("Y", self.scope.globals.now, false);
         self.scope
             .page_renderer
             .borrow_mut()
@@ -1073,7 +1149,7 @@ impl Handler<'_, '_> {
                     .set("Content-Language", vec![language.locale.name().to_string()]);
             }
         }
-        for (name, value) in self.client_cache_headers()? {
+        for (name, value) in self.client_cache_headers(&content) {
             response.headers.set(name, vec![value]);
         }
         if let Some(additional) = ts_array(&config, "additionalHeaders.") {
@@ -1106,27 +1182,49 @@ impl Handler<'_, '_> {
         Ok(response)
     }
 
-    /// `getClientCacheHeaders()`: cache headers for clients and proxies are not ported.
-    fn client_cache_headers(&self) -> Result<Vec<(&'static str, String)>, Error> {
+    /// `getClientCacheHeaders()`: only pages without personal content may be cached by clients
+    /// and proxies.
+    fn client_cache_headers(&self, content: &str) -> Vec<(&'static str, String)> {
         let config = self.config();
-        let context = self.scope.context.borrow();
-        let possible = self.scope.caching_allowed.get()
+        let scope = self.scope;
+        let context = scope.context.borrow();
+        let user_or_group_set = context.frontend_user.group_ids != [0, -1]
+            || scope
+                .frontend_user
+                .borrow()
+                .as_ref()
+                .is_some_and(|user| user.borrow().is_logged_in());
+        let possible = scope.cache_instruction.is_caching_allowed()
             && self.render.page_parts.not_cached.is_empty()
-            && context.workspace.id == 0;
-        let shared = ts_string(config, "sendCacheHeadersForSharedCaches").unwrap_or("");
+            && !user_or_group_set
+            && context.workspace.id == 0
+            && !scope.is_backend_user_logged_in();
         let behind_proxy = self
             .request
             .normalized_params
             .as_ref()
             .is_some_and(|params| params.is_behind_reverse_proxy);
-        if possible
-            && (shared == "force"
-                || (shared == "auto" && behind_proxy)
-                || ts_truthy(config, "sendCacheHeaders"))
-        {
-            return Err(Error::unsupported("config.sendCacheHeaders"));
-        }
-        Ok(vec![("Cache-Control", "private, no-store".to_string())])
+        let lifetime = scope.cache_collector.borrow().resolve_lifetime();
+        let cache_control = match ts_string(config, "sendCacheHeadersForSharedCaches") {
+            _ if !possible => None,
+            Some("force") => Some(format!("max-age=0, s-maxage={lifetime}")),
+            Some("auto") if behind_proxy => Some(format!("max-age=0, s-maxage={lifetime}")),
+            _ if ts_truthy(config, "sendCacheHeaders") => Some(format!("max-age={lifetime}")),
+            _ => None,
+        };
+        let Some(cache_control) = cache_control else {
+            return vec![("Cache-Control", "private, no-store".to_string())];
+        };
+        let expires = scope.globals.exec_time.saturating_add(lifetime);
+        vec![
+            (
+                "Expires",
+                typo3_authentication::php::gmdate("D, d M Y H:i:s T", expires),
+            ),
+            ("ETag", format!("\"{:x}\"", Md5::digest(content.as_bytes()))),
+            ("Cache-Control", cache_control),
+            ("Pragma", "public".to_string()),
+        ]
     }
 }
 
@@ -1244,6 +1342,7 @@ fn content_object_request(
     env.sort();
     Request {
         exec_time: scope.globals.exec_time,
+        now: scope.globals.now,
         page: crate::PageInformation {
             id: information.id,
             content_from_pid: information.content_from_pid,
@@ -1276,6 +1375,11 @@ fn content_object_request(
         request_id: scope.globals.request_id.short.clone(),
         nonce: scope.globals.request_id.nonce.clone(),
         global_request: true,
+        cache_collector: scope.cache_collector.clone(),
+        cache_instruction: scope.cache_instruction.clone(),
+        frontend_user: scope.frontend_user.borrow().clone(),
+        security: Some(scope.security.clone()),
+        user_functions: instance.user_functions(),
         services: Some(std::rc::Rc::new(services(
             scope,
             request,
@@ -1297,11 +1401,7 @@ fn services(
     crate::services::Services::new(
         scope.instance,
         crate::services::RequestServices {
-            conditions: conditions::request_environment(
-                scope.instance,
-                &context,
-                scope.backend_user.borrow().as_ref(),
-            ),
+            conditions: scope.condition_environment(),
             context,
             globals: scope.page_globals(),
             page_renderer: scope.page_renderer.clone(),
@@ -1393,6 +1493,28 @@ fn context_aspects(scope: &Scope<'_>) -> crate::Context {
         set(aspect, "isAdmin", Value::Bool(false));
         set(aspect, "groupIds", Value::Array(groups));
         set(aspect, "groupNames", Value::Array(crate::Array::new()));
+    }
+    if let Some(user) = scope.frontend_user.borrow().as_ref() {
+        let user = user.borrow();
+        set("frontend.user", "id", Value::Int(user.user_id()));
+        let username = user.user_field("username").map(php_string);
+        set(
+            "frontend.user",
+            "username",
+            Value::String(username.unwrap_or_default()),
+        );
+        set(
+            "frontend.user",
+            "isLoggedIn",
+            Value::Bool(user.is_logged_in()),
+        );
+        let names: crate::Array = user
+            .group_names()
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| (index.to_string(), Value::String(name)))
+            .collect();
+        set("frontend.user", "groupNames", Value::Array(names));
     }
     let backend_user = scope.backend_user.borrow();
     if let Some(user) = backend_user.as_ref().filter(|user| user.is_logged_in()) {

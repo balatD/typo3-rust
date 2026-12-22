@@ -184,9 +184,7 @@ impl Controller {
 
     /// `processRequest()`.
     fn process_request(&mut self, shell: &Shell<'_, '_>) -> Result<(), Error> {
-        if !self.cache_cmd.is_empty() {
-            return Err(Error::unsupported("DataHandler::clear_cacheCmd()"));
-        }
+        let cache_cmd = std::mem::take(&mut self.cache_cmd);
         let data = std::mem::take(&mut self.data);
         let cmd = std::mem::take(&mut self.cmd);
         let reverse_order = self
@@ -204,6 +202,11 @@ impl Controller {
             }
             data_handler.process_datamap().map_err(data_handler_error)?;
             data_handler.process_cmdmap().map_err(data_handler_error)?;
+            if !cache_cmd.is_empty() && cache_cmd != "0" {
+                data_handler
+                    .clear_cache_cmd(&cache_cmd)
+                    .map_err(data_handler_error)?;
+            }
             Ok(data_handler.state.pagetree_needs_refresh)
         })?;
         if page_tree_needs_refresh {

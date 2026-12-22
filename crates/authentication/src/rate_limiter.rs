@@ -1,5 +1,75 @@
 //! `RateLimiterFactory::createLoginRateLimiter()` with Symfony's sliding window policy; the
-//! windows live in the backend's storage like in the "ratelimiter" cache.
+//! windows live in a storage of the instance like in the "ratelimiter" cache.
+
+use std::collections::HashMap;
+
+use typo3_php::Array;
+
+use crate::Error;
+use crate::php::{path, to_int, to_string};
+
+/// The windows by limiter id.
+pub type Storage = HashMap<String, SlidingWindow>;
+
+/// The login rate limiter of a login type: `configuration` is its section of
+/// `TYPO3_CONF_VARS`, `system` the section `SYS`.
+pub struct LoginRateLimiter<'a> {
+    pub login_type: &'a str,
+    pub configuration: &'a Array,
+    pub system: &'a Array,
+    pub remote_address: &'a str,
+    /// Whether `loginRateLimitIpExcludeList` matches the address.
+    pub excluded: bool,
+    /// `microtime(true)`.
+    pub now: f64,
+    /// The code of the `RequestRateLimitedException` the middleware throws.
+    pub exception_code: i64,
+}
+
+impl LoginRateLimiter<'_> {
+    /// `ensureLoginRateLimit()` of the authentication middlewares: counts the attempt; the id
+    /// of the limiter to reset after a login, unless there is no limit.
+    pub fn consume(&self, storage: &mut Storage) -> Result<Option<String>, Error> {
+        let limit = path(self.configuration, &["loginRateLimit"])
+            .map(to_int)
+            .unwrap_or(5);
+        if self.excluded || limit <= 0 {
+            return Ok(None);
+        }
+        let interval = path(self.configuration, &["loginRateLimitInterval"])
+            .map(to_string)
+            .unwrap_or_else(|| "15 minutes".into());
+        let limiter = format!("login-{}", self.login_type.to_ascii_lowercase());
+        if path(self.system, &["rateLimiter", &limiter]).is_some() {
+            return Err(Error::unsupported(format!("SYS.rateLimiter.{limiter}")));
+        }
+        let id = format!("{limiter}-{}", self.remote_address);
+        let result = consume(storage, &id, limit, interval_seconds(&interval), self.now);
+        let RateLimit::Rejected { retry_after } = result else {
+            return Ok(Some(id));
+        };
+        let setting = |name: &str| {
+            path(self.system, &[name])
+                .map(to_string)
+                .unwrap_or_default()
+        };
+        let until = if retry_after > 0 {
+            let format = format!("{} {}", setting("ddmmyy"), setting("hhmm"));
+            format!(" until {}", crate::php::date(&format, retry_after))
+        } else {
+            String::new()
+        };
+        Err(Error::Status {
+            class: "TYPO3\\CMS\\Core\\RateLimiter\\RequestRateLimitedException".into(),
+            status: 403,
+            title: "Login Request Rate Limited".into(),
+            message: format!(
+                "The login is locked{until} due to too many failed login attempts from your IP address."
+            ),
+            code: self.exception_code,
+        })
+    }
+}
 
 /// Symfony's `SlidingWindow`.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,19 +135,13 @@ impl SlidingWindow {
 
 /// The outcome of `consume()`: accepted, or rejected with the time to retry after.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum RateLimit {
+enum RateLimit {
     Accepted,
     Rejected { retry_after: i64 },
 }
 
 /// `SlidingWindowLimiter::consume(1)` on the stored window of `id`.
-pub(crate) fn consume(
-    storage: &mut std::collections::HashMap<String, SlidingWindow>,
-    id: &str,
-    limit: i64,
-    interval: f64,
-    now: f64,
-) -> RateLimit {
+fn consume(storage: &mut Storage, id: &str, limit: i64, interval: f64, now: f64) -> RateLimit {
     let window = match storage.get(id) {
         None => SlidingWindow::new(interval, now),
         Some(window) if window.is_expired(now) => {
@@ -101,7 +165,7 @@ pub(crate) fn consume(
 }
 
 /// `DateInterval::createFromDateString()` in seconds, for the forms the configuration uses.
-pub(crate) fn interval_seconds(interval: &str) -> f64 {
+fn interval_seconds(interval: &str) -> f64 {
     let mut seconds = 0.0;
     let parts: Vec<&str> = interval.split_whitespace().collect();
     for pair in parts.chunks(2) {
