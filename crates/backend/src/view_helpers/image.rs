@@ -190,7 +190,7 @@ fn image_arguments(arguments: &mut ArgumentDefinitions) -> typo3_fluid::Result<(
 /// The recorded request of an invocation.
 fn request_of(this: &Invocation, uri_only: bool) -> typo3_fluid::Result<ImageRequest> {
     let unsupported = |what: &str| typo3_fluid::Exception::new("Unsupported", what, 0);
-    if to_string(&this.argument("src")) != "" {
+    if !to_string(&this.argument("src")).is_empty() {
         return Err(unsupported("images by src in backend templates"));
     }
     if this.argument("fileExtension").to_bool() || this.argument("base64").to_bool() {

@@ -349,7 +349,7 @@ pub(crate) fn expand_or_collapse_action(
         let user = user.as_mut().expect("logged-in user");
         let mut state = match typo3_backend_utility::php::get(&user.uc, "inlineView")
             .filter(|value| value.to_bool())
-            .map(|value| crate::shell::json_decode(&to_string(&value)))
+            .map(|value| crate::shell::json_decode(&to_string(value)))
         {
             Some(Some(Value::Array(state))) => state,
             _ => Array::new(),

@@ -346,27 +346,27 @@ impl ResourceBrowser<'_, '_, '_> {
             item.tag = "typo3-backend-column-selector-button".into();
             item.attributes = Attributes::from([
                 (
-                    "data-url".into(),
+                    "data-url",
                     self.shell.uri(
                         "ajax_show_columns_selector",
                         &[("table", "_FILE")].into_iter().collect(),
                     )?,
                 ),
-                ("data-target".into(), list.browser_module_uri()?),
+                ("data-target", list.browser_module_uri()?),
                 (
-                    "data-title".into(),
+                    "data-title",
                     typo3_backend_utility::php::sprintf(
                         &self.sl(&format!("{column_selector}showColumnsSelection"))?,
                         &[&self.sl(&table_title)?],
                     ),
                 ),
                 (
-                    "data-button-ok".into(),
+                    "data-button-ok",
                     self.sl(&format!("{column_selector}updateColumnView"))?,
                 ),
-                ("data-button-close".into(), self.sl(&format!("{CORE}labels.cancel"))?),
+                ("data-button-close", self.sl(&format!("{CORE}labels.cancel"))?),
                 (
-                    "data-error-message".into(),
+                    "data-error-message",
                     self.sl(&format!("{column_selector}updateColumnView.error"))?,
                 ),
             ]);
