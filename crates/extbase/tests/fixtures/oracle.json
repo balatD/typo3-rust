@@ -18943,6 +18943,27 @@
                 "step": [
                     "call",
                     "person",
+                    "getSalutation",
+                    [],
+                    "mister"
+                ],
+                "result": {
+                    "enum": "TYPO3Tests\\BlogExample\\Domain\\Model\\Enum\\Salutation::MR"
+                },
+                "loads": []
+            },
+            {
+                "step": [
+                    "json",
+                    "mister"
+                ],
+                "result": "\"Mr.\"",
+                "loads": []
+            },
+            {
+                "step": [
+                    "call",
+                    "person",
                     "setSalutation",
                     [
                         "Mr."
@@ -19002,7 +19023,7 @@
                         [
                             "salutation",
                             {
-                                "enum": "TYPO3Tests\\BlogExample\\Domain\\Model\\Enum\\Salutation::MR"
+                                "is": "mister"
                             }
                         ],
                         [
@@ -20857,6 +20878,22 @@
             },
             {
                 "step": [
+                    "json",
+                    "base"
+                ],
+                "result": "{\"open\":\"open\"}",
+                "loads": []
+            },
+            {
+                "step": [
+                    "json",
+                    "extended"
+                ],
+                "result": "{\"open\":\"open\"}",
+                "loads": []
+            },
+            {
+                "step": [
                     "path",
                     "base.open"
                 ],
@@ -21863,6 +21900,56 @@
             {
                 "step": [
                     "call",
+                    "copy",
+                    "detach",
+                    [
+                        {
+                            "ref": "a"
+                        }
+                    ]
+                ],
+                "result": null,
+                "loads": []
+            },
+            {
+                "step": [
+                    "call",
+                    "copy",
+                    "attach",
+                    [
+                        {
+                            "ref": "b"
+                        }
+                    ]
+                ],
+                "result": null,
+                "loads": []
+            },
+            {
+                "step": [
+                    "call",
+                    "copy",
+                    "getPosition",
+                    [
+                        {
+                            "ref": "b"
+                        }
+                    ]
+                ],
+                "result": 1,
+                "loads": []
+            },
+            {
+                "step": [
+                    "json",
+                    "storage"
+                ],
+                "result": "{}",
+                "loads": []
+            },
+            {
+                "step": [
+                    "call",
                     "storage",
                     "toArray"
                 ],
@@ -22162,6 +22249,38 @@
                         3
                     ]
                 ]
+            },
+            {
+                "step": [
+                    "call",
+                    "blog",
+                    "_getCleanProperty",
+                    [
+                        "administrator"
+                    ]
+                ],
+                "result": {
+                    "class": "TYPO3Tests\\BlogExample\\Domain\\Model\\Administrator",
+                    "uid": 3,
+                    "clone": false
+                },
+                "loads": []
+            },
+            {
+                "step": [
+                    "json",
+                    "proxy"
+                ],
+                "result": "{}",
+                "loads": []
+            },
+            {
+                "step": [
+                    "json",
+                    "administrator"
+                ],
+                "result": "{}",
+                "loads": []
             },
             {
                 "step": [
@@ -23333,6 +23452,14 @@
                     "render"
                 ],
                 "result": "100% sure",
+                "loads": []
+            },
+            {
+                "step": [
+                    "json",
+                    "plain"
+                ],
+                "result": "{}",
                 "loads": []
             },
             {

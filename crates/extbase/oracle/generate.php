@@ -277,6 +277,8 @@ function step(array $step): mixed
             return $dump;
         case 'string':
             return (string)$variables[$name];
+        case 'json':
+            return json_encode($variables[$name], JSON_THROW_ON_ERROR);
         case 'iterate':
             $items = [];
             foreach ($variables[$name] as $item) {

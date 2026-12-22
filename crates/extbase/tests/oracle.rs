@@ -29,6 +29,7 @@ use typo3_fluid_typo3::date::PhpDateTime;
 use typo3_fluid_typo3::resource::FalProvider;
 use typo3_page::{Context, Globals};
 use typo3_php::datetime::TimeZone;
+use typo3_php::format::json_encode;
 use typo3_php::{Array, Key, Value, Warnings, compare};
 
 fn fixture() -> Json {
@@ -618,6 +619,10 @@ impl Scenario {
                 let string = self.object(&name).to_php_string().unwrap();
                 return Ok(json!(String::from_utf8(string).unwrap()));
             }
+            "json" => {
+                let json = json_encode(&self.variables[&name], 0).unwrap();
+                return Ok(json!(String::from_utf8(json).unwrap()));
+            }
             "iterate" => {
                 let items = self.object(&name).iterate().unwrap();
                 return Ok(items
@@ -693,7 +698,7 @@ fn scenarios_match() {
             assert!(scenario.extbase.take_reported_error().is_none());
         }
     }
-    assert_eq!(count, 474);
+    assert_eq!(count, 486);
     assert_no_failures(count, &failures);
 }
 

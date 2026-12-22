@@ -177,10 +177,8 @@ impl ErrorResult {
     /// `merge()`: takes over the messages of the other result.
     pub fn merge(&self, other: &ErrorResult) {
         for severity in SEVERITIES {
-            if other.exist[severity as usize].get() {
-                for message in other.list(severity) {
-                    self.add(severity, message);
-                }
+            for message in other.list(severity) {
+                self.add(severity, message);
             }
         }
         for (key, result) in other.sub_results() {
