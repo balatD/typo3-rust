@@ -148,7 +148,8 @@ final class RecordPagesOracleTest extends FunctionalTestCase
     public static function scenarios(): \Generator
     {
         $https = 'https://localhost';
-        $query = static fn(array $parameters): string => http_build_query($parameters, '', '&', PHP_QUERY_RFC3986);
+        // slashes stay as they are: `Uri::getQuery()`, the oracle's REQUEST_URI, decodes them
+        $query = static fn(array $parameters): string => str_replace('%2F', '/', http_build_query($parameters, '', '&', PHP_QUERY_RFC3986));
         $start = static fn(string $username): array => [
             ['GET', $https . '/typo3/login', ['compare' => false]],
             ['POST', $https . '/typo3/login?loginProvider=1433416747', ['body' => [
@@ -168,7 +169,7 @@ final class RecordPagesOracleTest extends FunctionalTestCase
             ['headers' => ['Referer' => $https . '/typo3/main']] + ($body === null ? [] : ['body' => $body]),
         ];
         $records = static fn(int $id): array => ['GET', $https . '/typo3/module/content/records?token={token:/typo3/module/content/records}&id=' . $id, ['headers' => ['Referer' => $https . '/typo3/main'], 'compare' => false]];
-        $returnUrl = static fn(int $id): string => '&returnUrl=%2Ftypo3%2Fmodule%2Fcontent%2Frecords%3Ftoken%3D{token:/typo3/module/content/records}%26id%3D' . $id;
+        $returnUrl = static fn(int $id): string => '&returnUrl=/typo3/module/content/records%3Ftoken%3D{token:/typo3/module/content/records}%26id%3D' . $id;
         $process = static fn(array $parameters): array => $page('/ajax/record/process', [], $parameters);
 
         // the page wizard, as `page-wizard.ts` sends its requests
@@ -298,6 +299,7 @@ final class RecordPagesOracleTest extends FunctionalTestCase
         $show = static fn(string $table, int|string $uid): array => $page('/record/info', ['table' => $table, 'uid' => $uid]);
         yield 'information admin' => [array_merge($start('admin'), [
             $show('pages', 1),
+            $show('pages', 2),
             $show('pages', 4),
             $show('pages', 15),
             $show('pages', 7),
@@ -308,6 +310,7 @@ final class RecordPagesOracleTest extends FunctionalTestCase
             $show('tt_content', 8),
             $show('tt_content', 9),
             $show('tt_content', 43),
+            $show('tt_content', 20),
             $show('tt_content', 53),
             $show('tt_content', 90),
             $show('tt_content', 110),

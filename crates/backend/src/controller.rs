@@ -219,6 +219,12 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\File\\ImageProcessController::process" => {
             crate::image_manipulation::process(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\ContentElement\\ElementHistoryController::mainAction" => {
+            crate::record_history::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\ContentElement\\ElementInformationController::mainAction" => {
+            crate::element_information::main_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\ElementBrowserController::mainAction" => {
             crate::element_browser::main_action(scope, request)
         }

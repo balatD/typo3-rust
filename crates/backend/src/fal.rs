@@ -295,6 +295,77 @@ pub(crate) fn fal<'s>(shell: &'s Shell<'_, '_>) -> Result<BackendFal<'s>, Error>
     Ok(BackendFal { fal, user })
 }
 
+/// The FAL of the templates of a request (`f:media`), which outlives the borrow of the shell.
+struct TemplateFiles {
+    connection: Rc<typo3_database::Connection>,
+    tca: Rc<typo3_core::tca::Tca>,
+    environment: typo3_core::Environment,
+    configuration: Configuration,
+    exec_time: i64,
+    case_sensitive_file_system: bool,
+    site_url: String,
+    site_path: String,
+    request_host: String,
+    uri: crate::uri_builder::DetachedUriBuilder,
+}
+
+impl typo3_fluid_typo3::resource::FalProvider for TemplateFiles {
+    fn fal(&self) -> Fal<'_> {
+        let mut fal = Fal::new(
+            &self.connection,
+            &self.tca,
+            &self.environment,
+            self.configuration.clone(),
+            self.exec_time,
+        );
+        fal.clock = clock;
+        fal.case_sensitive_file_system = self.case_sensitive_file_system;
+        fal.request = Some(typo3_resource::Request {
+            application: ApplicationType::Backend,
+            entry_script_url: format!("{}index.php", self.site_url),
+            eid: false,
+        });
+        fal.url_prefix = Some(self.site_path.clone());
+        fal.backend_uri_builder = Some(Box::new(move |route: &str, parameters| {
+            let parameters: Array = parameters
+                .iter()
+                .map(|(name, value)| (*name, Value::from(value.as_str())))
+                .collect();
+            let uri = self
+                .uri
+                .build(
+                    route,
+                    &parameters,
+                    crate::routing::ReferenceType::AbsolutePath,
+                )
+                .map_err(|error| typo3_resource::Error::unsupported(error.to_string()))?;
+            Ok(format!("{}{uri}", self.request_host))
+        }));
+        fal
+    }
+}
+
+/// A file as the object templates get.
+pub(crate) fn template_file(shell: &Shell<'_, '_>, file: Rc<typo3_resource::File>) -> Value {
+    let scope = shell.scope;
+    let params = &shell.request.normalized_params;
+    typo3_fluid_typo3::resource::value(
+        typo3_fluid_typo3::resource::Resource::File(file),
+        Rc::new(TemplateFiles {
+            connection: scope.instance.connection.clone(),
+            tca: scope.backend.tca.clone(),
+            environment: scope.instance.environment.clone(),
+            configuration: configuration(shell),
+            exec_time: scope.globals.exec_time,
+            case_sensitive_file_system: scope.backend.configuration.case_sensitive_file_system,
+            site_url: params.site_url.clone(),
+            site_path: params.site_path.clone(),
+            request_host: params.request_host.clone(),
+            uri: shell.uri.clone(),
+        }),
+    )
+}
+
 /// `IconFactory::getIconForResource()` for a folder: the icon identifier and the overlay.
 pub(crate) fn folder_icon_identifiers(
     fal: &Fal<'_>,

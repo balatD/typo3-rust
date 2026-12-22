@@ -9,6 +9,8 @@ mod items;
 mod relations;
 mod tca;
 
+pub(crate) use items::{ItemsContext, backend_layout_items, col_pos_list_items};
+
 use std::rc::Rc;
 
 use typo3_php::{Array, Key, Value};

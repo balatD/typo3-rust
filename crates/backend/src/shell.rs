@@ -122,6 +122,9 @@ impl<'s, 'a> Shell<'s, 'a> {
                     .map(|language| language.title.clone()),
             )
         }));
+        context.hooks.items_processor = Some(Box::new(|table, field, row, items| {
+            crate::items_processors::process(self, table, field, row, items)
+        }));
         context
     }
 

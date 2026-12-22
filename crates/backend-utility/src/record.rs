@@ -11,7 +11,7 @@ use crate::php::{
     fixed_lgd_cs, get, get_int, get_string, htmlspecialchars, implode_attributes, sprintf,
     strip_tags, to_int, to_string, trim_explode,
 };
-use crate::{Context, Error, database_error};
+use crate::{Context, Error, TcaSchema, database_error};
 
 /// `BackendUtility::getRecord()`: `fields` is a comma separated list, `where` an SQL condition
 /// without leading `AND`.
@@ -137,6 +137,37 @@ pub fn read_page_access(
     page.insert("_thePath", path);
     page.insert("_thePathFull", full_path);
     Ok(Some(page))
+}
+
+/// The fields of a record by its type (`RecordTypeResolver` incl. types of a foreign record in
+/// the live workspace): the sub schema of the record type, or the schema of the table.
+pub fn schema_for_record(ctx: &Context<'_>, table: &str, row: &Array) -> Result<TcaSchema, Error> {
+    let Some(schema) = ctx.schema(table) else {
+        return Err(Error::engine(format!("No TCA schema exists for the name \"{table}\".")));
+    };
+    if !schema.supports_sub_schema() || !schema.type_is_foreign_pointer() {
+        return Ok(schema.for_record(row));
+    }
+    let kind = schema.ctrl_string("type");
+    let (pointer, foreign_field) = kind.split_once(':').unwrap_or((&kind, ""));
+    let foreign_table = schema
+        .field(pointer)
+        .and_then(|field| {
+            field
+                .config("foreign_table")
+                .or_else(|| field.config("allowed"))
+                .map(to_string)
+        })
+        .and_then(|tables| trim_explode(",", &tables, true).into_iter().next())
+        .unwrap_or_default();
+    let record_type = match get(row, pointer) {
+        Some(uid) => get_record(ctx, &foreign_table, uid, foreign_field, "", true)?
+            .and_then(|record| get(&record, foreign_field).map(to_string)),
+        None => None,
+    };
+    Ok(record_type
+        .and_then(|record_type| schema.sub_schema(&record_type))
+        .unwrap_or_else(|| (*schema).clone()))
 }
 
 /// `BackendUtility::getRecordPath($uid, $clause, $titleLimit)`.

@@ -48,6 +48,26 @@ impl Field {
             .is_some_and(Value::to_bool)
     }
 
+    /// `isSearchable()`.
+    pub fn is_searchable(&self) -> bool {
+        let searchable = || self.config("searchable").is_none_or(Value::to_bool);
+        match self.kind().as_str() {
+            "input" | "email" | "color" | "flex" | "json" | "link" | "slug" | "text" | "uuid" => {
+                searchable()
+            }
+            "datetime" => {
+                !self
+                    .config("dbType")
+                    .is_some_and(|kind| matches!(to_string(kind).as_str(), "date" | "datetime" | "time"))
+                    && searchable()
+            }
+            "number" => self
+                .config("format")
+                .is_some_and(|format| to_string(format) == "integer"),
+            _ => false,
+        }
+    }
+
     /// A value of `config`.
     pub fn config(&self, name: &str) -> Option<&Value> {
         self.configuration
@@ -213,6 +233,19 @@ impl TcaSchema {
     pub fn translation_source_field(&self) -> Option<String> {
         let name = self.ctrl_string("translationSource");
         (self.is_language_aware() && self.has_field(&name)).then_some(name)
+    }
+
+    /// The `diffSourceField` of a language aware schema, if it is a field.
+    pub fn translation_diff_source_field(&self) -> Option<String> {
+        let name = self.ctrl_string("transOrigDiffSourceField");
+        (self.is_language_aware() && self.has_field(&name)).then_some(name)
+    }
+
+    /// `TcaSchemaCapability::AncestorReferenceField`.
+    pub fn ancestor_reference_field(&self) -> Option<String> {
+        self.ctrl("origUid")
+            .filter(|value| value.to_bool())
+            .map(to_string)
     }
 
     /// `TcaSchemaCapability::SoftDelete`.
@@ -445,8 +478,10 @@ impl TcaSchema {
                 column.insert("label", label);
             }
             if let Some(field) = field_of(name, &column, None) {
-                fields.retain(|existing| existing.name != name);
-                fields.push(field);
+                match fields.iter_mut().find(|existing| existing.name == name) {
+                    Some(existing) => *existing = field,
+                    None => fields.push(field),
+                }
             }
         };
         let show_item = type_configuration

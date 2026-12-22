@@ -2401,7 +2401,7 @@ fn determine_page_id(
 }
 
 /// `BackendLayoutView::colPosListItemProcFunc()`.
-fn col_pos_list_items(
+pub(crate) fn col_pos_list_items(
     engine: &FormEngine<'_, '_, '_>,
     context: &ItemsContext<'_>,
     items: Array,

@@ -700,3 +700,13 @@ fn replay(fixture_name: &str) {
 fn replays_new_pages() {
     replay("new-pages");
 }
+
+#[test]
+fn replays_element_information() {
+    replay("element-information");
+}
+
+#[test]
+fn replays_record_history() {
+    replay("record-history");
+}
