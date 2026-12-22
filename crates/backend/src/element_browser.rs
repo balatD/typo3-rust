@@ -1,8 +1,8 @@
 //! `ElementBrowserController` (`wizard_element_browser`) with the resource browsers of
 //! `typo3/cms-filelist`: `FileBrowser` (files of file fields), `FolderBrowser` and
 //! `CreateFolderBrowser` and `CreateFileBrowser` (the Filelist's "New Folder" and "New File"),
-//! on top of `AbstractResourceBrowser` and `ResourceUtilityRenderer`. The record browser
-//! (`DatabaseBrowser`) is not ported.
+//! on top of `AbstractResourceBrowser` and `ResourceUtilityRenderer`, and the record browser
+//! (`DatabaseBrowser`). The link browser shares the file and record lists.
 
 use std::rc::Rc;
 
@@ -28,7 +28,7 @@ const BROWSE_LINKS: &str = "LLL:EXT:backend/Resources/Private/Language/locallang
 
 /// The browsers of the `ElementBrowserRegistry`.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Browser {
+pub(crate) enum Browser {
     File,
     Folder,
     CreateFolder,
@@ -156,24 +156,26 @@ impl Parameters {
 }
 
 /// The state of `AbstractResourceBrowser` after `initVariables()`.
-struct ResourceBrowser<'s, 'h, 'a> {
+pub(crate) struct ResourceBrowser<'s, 'h, 'a> {
     browser: Browser,
+    /// `getUrlParameters()` of the link browser when the file or folder link handler browses.
+    pub link_parameters: Option<Array>,
     shell: &'h Shell<'s, 'a>,
     fal: &'h BackendFal<'h>,
     parameters: Parameters,
     current_page: i64,
-    expand_folder: Option<String>,
+    pub expand_folder: Option<String>,
     sort_field: String,
     descending: bool,
     list_view: bool,
     display_thumbs: bool,
-    search_word: String,
+    pub search_word: String,
     /// `FileExtensionFilter` lists (lower case, `None` when not set).
-    allowed: Option<Vec<String>>,
+    pub allowed: Option<Vec<String>>,
     disallowed: Option<Vec<String>>,
 }
 
-impl ResourceBrowser<'_, '_, '_> {
+impl<'s, 'a> ResourceBrowser<'s, '_, 'a> {
     fn identifier(&self) -> &'static str {
         match self.browser {
             Browser::File => "file",
@@ -184,7 +186,22 @@ impl ResourceBrowser<'_, '_, '_> {
     }
 
     /// `getUrlParameters($values)`.
-    fn url_parameters(&self, values: &[(&str, Value)]) -> Array {
+    pub fn url_parameters(&self, values: &[(&str, Value)]) -> Array {
+        if let Some(parameters) = &self.link_parameters {
+            let mut parameters = parameters.clone();
+            let identifier = values.iter().find(|(name, _)| *name == "identifier");
+            parameters.insert(
+                "expandFolder",
+                match identifier {
+                    Some((_, value)) => value.clone(),
+                    None => Value::from(self.expand_folder.as_deref()),
+                },
+            );
+            for (name, value) in values {
+                parameters.insert(*name, value.clone());
+            }
+            return parameters;
+        }
         let mut parameters = Array::new();
         parameters.insert("mode", self.identifier());
         let identifier = values
@@ -215,8 +232,11 @@ impl ResourceBrowser<'_, '_, '_> {
 
     /// `createUri($parameters)`: `buildUriFromRequest()` of the element browser route.
     fn uri(&self, values: &[(&str, Value)]) -> Result<String, Error> {
-        self.shell
-            .uri("wizard_element_browser", &self.url_parameters(values))
+        let route = match &self.link_parameters {
+            Some(_) => request_route(self.shell),
+            None => "wizard_element_browser".into(),
+        };
+        self.shell.uri(&route, &self.url_parameters(values))
     }
 
     /// `FileExtensionFilter::isAllowed()`.
@@ -233,6 +253,25 @@ impl ResourceBrowser<'_, '_, '_> {
             return false;
         }
         true
+    }
+
+    /// The file list of the selected folder.
+    pub fn file_list<'b>(&'b self, folder: &Folder) -> Result<FileList<'b, 's, 'a>, Error> {
+        let thumbnails = crate::php::path(
+            &self.shell.scope.backend.configuration.graphics,
+            &["thumbnails"],
+        )
+        .is_some_and(Value::to_bool);
+        FileList::for_browser(
+            self.shell,
+            self.fal,
+            folder.clone(),
+            self.current_page,
+            &self.sort_field,
+            self.descending,
+            self.list_view,
+            thumbnails && self.display_thumbs,
+        )
     }
 
     fn sl(&self, label: &str) -> Result<String, Error> {
@@ -325,6 +364,13 @@ impl ResourceBrowser<'_, '_, '_> {
             .is_none_or(Value::to_bool)
             && self.list_view
             && self.browser == Browser::File
+            && (self.link_parameters.is_none()
+                || self
+                    .shell
+                    .request
+                    .query
+                    .get(&Key::from("act"))
+                    .is_some_and(|act| to_string(act) == "file"))
         {
             self.shell
                 .renderer
@@ -383,7 +429,7 @@ impl ResourceBrowser<'_, '_, '_> {
     }
 
     /// The header bar of the file list: selection actions, sorting and view mode.
-    fn header_bar(&self, list: &FileList<'_, '_, '_>, with_selection: bool) -> Result<Vec<String>, Error> {
+    pub fn header_bar(&self, list: &FileList<'_, '_, '_>, with_selection: bool) -> Result<Vec<String>, Error> {
         let environment = ButtonEnvironment {
             icons: self.shell.scope.backend.icon_factory.clone(),
             renderer: self.shell.renderer.clone(),
@@ -430,7 +476,7 @@ impl ResourceBrowser<'_, '_, '_> {
     }
 
     /// `ResourceUtilityRenderer::createFolder()`.
-    fn create_folder_form(&self, folder: &Folder) -> Result<String, Error> {
+    pub fn create_folder_form(&self, folder: &Folder) -> Result<String, Error> {
         if !folder
             .check_action_permission(&self.fal.fal, "write")
             .map_err(fal_error)?
@@ -497,7 +543,7 @@ impl ResourceBrowser<'_, '_, '_> {
     }
 
     /// `ResourceUtilityRenderer::uploadForm()`.
-    fn upload_form(&self, folder: &Folder) -> Result<String, Error> {
+    pub fn upload_form(&self, folder: &Folder) -> Result<String, Error> {
         if !folder
             .check_action_permission(&self.fal.fal, "write")
             .map_err(fal_error)?
@@ -587,7 +633,7 @@ impl ResourceBrowser<'_, '_, '_> {
     }
 
     /// `ResourceUtilityRenderer::addOnlineMedia()`.
-    fn online_media_form(&self, folder: &Folder, filtered: bool) -> Result<String, Error> {
+    pub fn online_media_form(&self, folder: &Folder, filtered: bool) -> Result<String, Error> {
         if !folder
             .check_action_permission(&self.fal.fal, "write")
             .map_err(fal_error)?
@@ -812,7 +858,7 @@ impl ResourceBrowser<'_, '_, '_> {
 
     /// The folder for `{selectedFolder}`: identifiers, name, storage name and the markup of
     /// `<core:iconForResource>`.
-    fn folder_variable(&self, folder: &Folder) -> Result<Value, Error> {
+    pub fn folder_variable(&self, folder: &Folder) -> Result<Value, Error> {
         let identifiers =
             crate::fal::folder_icon_identifiers(&self.fal.fal, folder, false, false)?;
         let icon = crate::fal::icon(self.shell, &identifiers, IconSize::Small)?
@@ -830,7 +876,7 @@ impl ResourceBrowser<'_, '_, '_> {
     }
 
     /// The matchers of the browser: display, selectable.
-    fn matchers(&self) -> (Option<Matcher>, Option<Matcher>) {
+    pub fn matchers(&self) -> (Option<Matcher>, Option<Matcher>) {
         let folder_type: Matcher = Rc::new(|_, resource| Ok(matches!(resource, Resource::Folder(_))));
         match self.browser {
             Browser::File => {
@@ -961,7 +1007,7 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
 }
 
 /// `AbstractResourceBrowser::initVariables()` and those of the browsers.
-fn init_variables<'s, 'h, 'a>(
+pub(crate) fn init_variables<'s, 'h, 'a>(
     shell: &'h Shell<'s, 'a>,
     fal: &'h BackendFal<'h>,
     browser: Browser,
@@ -1027,6 +1073,7 @@ fn init_variables<'s, 'h, 'a>(
     };
     Ok(ResourceBrowser {
         browser,
+        link_parameters: None,
         shell,
         fal,
         current_page: parameter(request, "currentPage").map_or(1, |value| to_int(&value)),
@@ -1072,20 +1119,9 @@ fn render(
         Browser::CreateFile => Some(browser.drag_uploader()?),
         _ => None,
     };
-    let thumbnails = crate::php::path(&shell.scope.backend.configuration.graphics, &["thumbnails"])
-        .is_some_and(Value::to_bool);
     let mut content = String::new();
     if let Some(folder) = &selected {
-        let mut list = FileList::for_browser(
-            shell,
-            fal,
-            folder.clone(),
-            browser.current_page,
-            &browser.sort_field,
-            browser.descending,
-            browser.list_view,
-            thumbnails && browser.display_thumbs,
-        )?;
+        let mut list = browser.file_list(folder)?;
         let (display, selectable) = browser.matchers();
         let mut markup = Vec::new();
         match browser.browser {
@@ -1154,14 +1190,7 @@ fn render(
         &["typo3/cms-backend".to_string(), "typo3/cms-filelist".to_string()],
     )?;
     crate::view_helpers::icon_for_resource::register(view.rendering_context().view_helper_resolver().registry());
-    let navigation_width = shell
-        .uc()
-        .get(&Key::from("selector"))
-        .and_then(|selector| match selector {
-            Value::Array(selector) => crate::php::path(selector, &["navigation", "width"]).cloned(),
-            _ => None,
-        })
-        .unwrap_or(Value::Int(250));
+    let navigation_width = navigation_width(shell);
     let mut variables = Array::new();
     variables.insert("initialNavigationWidth", navigation_width);
     variables.insert(
@@ -1176,20 +1205,24 @@ fn render(
     if let Some(drag_uploader) = drag_uploader {
         variables.insert("dragUploader", drag_uploader);
     }
-    respond(shell, &browser.parameters, &view, template, &variables, content_only)
+    let content = render_template(shell, &view, template, &variables, true)?;
+    respond(shell, &browser.parameters.body_attributes(), &content, content_only)
 }
 
-/// Renders the template of a browser (flushing the flash messages its `f:flashMessages` shows)
-/// and, unless only the content is requested, the page around it.
-fn respond(
+/// Renders the template of a browser and flushes the flash messages its `f:flashMessages` shows.
+pub(crate) fn render_template(
     shell: &Shell<'_, '_>,
-    parameters: &Parameters,
     view: &typo3_fluid::TemplateView,
     template: &str,
     variables: &Array,
-    content_only: bool,
-) -> Result<Response, Error> {
+    shows_flash_messages: bool,
+) -> Result<String, Error> {
     view.assign_multiple(variables).map_err(fluid_error)?;
+    if !shows_flash_messages {
+        return Ok(value_string(
+            &view.render(Some(template)).map_err(fluid_error)?,
+        ));
+    }
     let queue = crate::data_handler::FLASH_MESSAGES;
     for message in crate::data_handler::session_flash_messages(shell, queue)
         .into_iter()
@@ -1199,19 +1232,27 @@ fn respond(
     }
     let content = value_string(&view.render(Some(template)).map_err(fluid_error)?);
     // f:flashMessages of the template flushes its queue
-    {
-        let ctx = shell.scope.auth();
-        let mut user = shell.scope.user.borrow_mut();
-        let user = user.as_mut().expect("backend user");
-        user.set_and_save_session_data(&ctx, queue, Value::Null)?;
-    }
+    let ctx = shell.scope.auth();
+    let mut user = shell.scope.user.borrow_mut();
+    let user = user.as_mut().expect("backend user");
+    user.set_and_save_session_data(&ctx, queue, Value::Null)?;
+    Ok(content)
+}
+
+/// The rendered template and, unless only the content is requested, the page around it.
+pub(crate) fn respond(
+    shell: &Shell<'_, '_>,
+    body_attributes: &str,
+    content: &str,
+    content_only: bool,
+) -> Result<Response, Error> {
     if content_only {
-        return Ok(Response::html(&content, 200, &[]));
+        return Ok(Response::html(content, 200, &[]));
     }
     let scope = shell.scope;
     let request = shell.request;
     let mut renderer = shell.renderer.borrow_mut();
-    renderer.set_body_content(&format!("<body {}>{content}", parameters.body_attributes()));
+    renderer.set_body_content(&format!("<body {body_attributes}>{content}"));
     renderer.set_backend(crate::page::backend_settings(scope, request, shell.locale.name())?);
     let html = renderer
         .render(&crate::page::resource_request(request))
@@ -1223,7 +1264,7 @@ fn respond(
 }
 
 /// `RecordSearchBoxComponent::render()`.
-fn search_box(shell: &Shell<'_, '_>, form_url: &str, search_word: &str) -> Result<String, Error> {
+pub(crate) fn search_box(shell: &Shell<'_, '_>, form_url: &str, search_word: &str) -> Result<String, Error> {
     let view = crate::view::create_backend_view_keeping_icons(
         shell,
         shell.renderer.clone(),
@@ -1291,22 +1332,7 @@ fn database_browser(shell: &Shell<'_, '_>) -> Result<Response, Error> {
         user.push_module_data(&ctx, "browse_links.php", data, false)?;
     }
     let mut expand_page = expand_page.expect("expandPage");
-    // initializeWebmountsForElementBrowser()
-    let ts_config = shell.ts_config()?;
-    let temporary_mount_point = scope
-        .user
-        .borrow()
-        .as_ref()
-        .expect("logged-in user")
-        .session_data("pageTree_temporaryMountPoint");
-    if temporary_mount_point.is_some_and(|value| to_int(&value) != 0)
-        || crate::php::path(&ts_config, &["options.", "pageTree.", "altElementBrowserMountPoints"])
-            .is_some_and(|value| !to_string(value).trim().is_empty())
-    {
-        return Err(Error::unsupported(
-            "alternative web mounts of the element browser",
-        ));
-    }
+    initialize_web_mounts(shell)?;
     let allowed_tables = parameters.allowed_types.clone();
     let utility = shell.utility();
     let mut with_tree = true;
@@ -1332,14 +1358,7 @@ fn database_browser(shell: &Shell<'_, '_>) -> Result<Response, Error> {
         shell.renderer.clone(),
         &["typo3/cms-backend".to_string()],
     )?;
-    let navigation_width = shell
-        .uc()
-        .get(&Key::from("selector"))
-        .and_then(|selector| match selector {
-            Value::Array(selector) => crate::php::path(selector, &["navigation", "width"]).cloned(),
-            _ => None,
-        })
-        .unwrap_or(Value::Int(250));
+    let navigation_width = navigation_width(shell);
     let tree_actions: Array = if allowed_tables == "pages" {
         [(Key::Int(0), Value::from("select"))].into_iter().collect()
     } else {
@@ -1355,14 +1374,8 @@ fn database_browser(shell: &Shell<'_, '_>) -> Result<Response, Error> {
     ]
     .into_iter()
     .collect();
-    respond(
-        shell,
-        &parameters,
-        &view,
-        "ElementBrowser/Page",
-        &variables,
-        content_only,
-    )
+    let content = render_template(shell, &view, "ElementBrowser/Page", &variables, true)?;
+    respond(shell, &parameters.body_attributes(), &content, content_only)
 }
 
 /// `DatabaseBrowser::renderTableRecords()` with `ElementBrowserRecordList`.
@@ -1372,27 +1385,55 @@ fn render_table_records(
     expand_page: &Value,
     tables: &str,
 ) -> Result<String, Error> {
-    let scope = shell.scope;
-    let request = shell.request;
-    let utility = shell.utility();
-    let page_id = to_int(expand_page);
-    let in_web_mount = {
-        let user = scope.user.borrow();
-        user.as_ref().expect("logged-in user").is_in_web_mount(
-            &scope.auth(),
-            typo3_authentication::user::PageReference::Id(page_id),
-        )?
-    };
-    if page_id < 0 || in_web_mount.is_none() {
-        return Ok(String::new());
-    }
     if tables.trim() == "*" {
         return Err(Error::unsupported("all tables in the record browser"));
     }
-    let tables = typo3_backend_utility::php::trim_explode(",", tables, true);
-    let mut out = String::new();
+    let mut override_parameters = Array::new();
+    override_parameters.insert("mode", "db");
+    override_parameters.insert("expandPage", expand_page.clone());
+    for (name, value) in parameters.query_parameters() {
+        override_parameters.insert(name, value);
+    }
+    let reference = parameters.field_reference_parts();
+    let markup = record_list(
+        shell,
+        &RecordListOptions {
+            page_id: to_int(expand_page),
+            tables: typo3_backend_utility::php::trim_explode(",", tables, true),
+            url_parameters: override_parameters,
+            relating_field: (!reference.0.is_empty() && !reference.1.is_empty()).then_some(reference),
+            current_link: None,
+        },
+    )?;
+    Ok(markup.concat())
+}
+
+/// What the record browser and the record link handler list.
+pub(crate) struct RecordListOptions {
+    pub page_id: i64,
+    pub tables: Vec<String>,
+    pub url_parameters: Array,
+    pub relating_field: Option<(String, String)>,
+    /// The uid of the record the current link points to.
+    pub current_link: Option<i64>,
+}
+
+/// The browsed page, the search box and the records of the tables as `ElementBrowserRecordList`
+/// lists them: the parts of the markup, none for pages outside of the web mounts.
+pub(crate) fn record_list(
+    shell: &Shell<'_, '_>,
+    options: &RecordListOptions,
+) -> Result<Vec<String>, Error> {
+    let scope = shell.scope;
+    let request = shell.request;
+    let utility = shell.utility();
+    let page_id = options.page_id;
+    if page_id < 0 || !is_in_web_mount(shell, page_id)? {
+        return Ok(Vec::new());
+    }
+    let mut markup = Vec::new();
     if let Some(page) = typo3_backend_utility::record::get_record_wsol(&utility, "pages", page_id, "*")? {
-        let title = crate::php::to_string(page.get(&Key::from("title")).unwrap_or(&Value::Null));
+        let title = to_string(page.get(&Key::from("title")).unwrap_or(&Value::Null));
         let cropped = htmlspecialchars(&typo3_backend_utility::record::crop_to_title_length(
             &utility, &title, 0,
         ));
@@ -1403,14 +1444,27 @@ fn render_table_records(
             .map_err(fluid_error)?
             .render(None)
             .map_err(fluid_error)?;
-        out.push_str(&format!("<p>{icon}&nbsp;"));
-        if tables.iter().any(|table| table == "pages") {
-            return Err(Error::unsupported(
-                "selecting the browsed page in the record browser",
-            ));
+        markup.push(format!("<p>{icon}&nbsp;"));
+        if options.tables.iter().any(|table| table == "pages") {
+            let plus = scope
+                .backend
+                .icon_factory
+                .get_icon("actions-plus", IconSize::Small, None, None)
+                .and_then(|icon| icon.render(None))
+                .map_err(fluid_error)?;
+            markup.extend([
+                format!(
+                    "<span data-uid=\"{page_id}\" data-table=\"pages\" data-title=\"{}\">",
+                    htmlspecialchars(&title)
+                ),
+                format!("<a href=\"#\" data-close=\"0\">{plus}</a>"),
+                format!("<a href=\"#\" data-close=\"1\">{cropped}</a>"),
+                "</span>".into(),
+            ]);
+        } else {
+            markup.push(cropped);
         }
-        out.push_str(&cropped);
-        out.push_str("</p>");
+        markup.push("</p>".into());
     }
     let page_context = {
         let base = crate::page_context::create_with_languages(shell, page_id, &[0])?;
@@ -1441,25 +1495,18 @@ fn render_table_records(
     }
     let mut list = DatabaseRecordList::new(shell, page_context.clone());
     list.module_data = module_data;
-    list.route = "wizard_element_browser".into();
-    let mut override_parameters = Array::new();
-    override_parameters.insert("mode", "db");
-    override_parameters.insert("expandPage", expand_page.clone());
-    for (name, value) in parameters.query_parameters() {
-        override_parameters.insert(name, value);
-    }
-    list.override_url_parameters = override_parameters;
+    list.route = request_route(shell);
+    list.override_url_parameters = options.url_parameters.clone();
+    list.current_link = options.current_link;
     list.set_is_editable(false);
     list.calc_perms = page_context.page_permissions;
     list.no_control_panels = true;
     list.click_menu_enabled = false;
     list.display_record_download = false;
-    list.table_list = tables.join(",");
-    let reference = parameters.field_reference_parts();
-    if !reference.0.is_empty() && !reference.1.is_empty() {
-        list.set_relating_table_and_field(&reference.0, &reference.1);
-    } else {
-        list.element_browser = Some((String::new(), String::new()));
+    list.table_list = options.tables.join(",");
+    match &options.relating_field {
+        Some((table, field)) => list.set_relating_table_and_field(table, field),
+        None => list.element_browser = Some((String::new(), String::new())),
     }
     let text = |name: &str| parameter(request, name).map(|value| to_string(&value)).unwrap_or_default();
     let selected_table = text("table");
@@ -1499,9 +1546,77 @@ fn render_table_records(
     .into_iter()
     .collect();
     view.assign_multiple(&variables).map_err(fluid_error)?;
-    out.push_str(&value_string(
+    markup.push(value_string(
         &view.render(Some("RecordSearchBox")).map_err(fluid_error)?,
     ));
-    out.push_str(&table_list);
-    Ok(out)
+    markup.push(table_list);
+    Ok(markup)
+}
+
+/// The route `buildUriFromRequest()` builds on.
+pub(crate) fn request_route(shell: &Shell<'_, '_>) -> String {
+    shell
+        .request
+        .route
+        .as_ref()
+        .map(|result| result.route.identifier.clone())
+        .unwrap_or_default()
+}
+
+/// `$backendUser->uc['selector']['navigation']['width'] ?? 250`.
+pub(crate) fn navigation_width(shell: &Shell<'_, '_>) -> Value {
+    crate::php::path(&shell.uc(), &["selector", "navigation", "width"])
+        .filter(|width| !width.is_null())
+        .cloned()
+        .unwrap_or(Value::Int(250))
+}
+
+/// `BackendUserAuthentication::isInWebMount($pageId)`.
+pub(crate) fn is_in_web_mount(shell: &Shell<'_, '_>, page_id: i64) -> Result<bool, Error> {
+    let user = shell.scope.user.borrow();
+    Ok(user
+        .as_ref()
+        .expect("logged-in user")
+        .is_in_web_mount(
+            &shell.scope.auth(),
+            typo3_authentication::user::PageReference::Id(page_id),
+        )?
+        .is_some())
+}
+
+/// `BackendUserAuthentication::initializeWebmountsForElementBrowser()`.
+pub(crate) fn initialize_web_mounts(shell: &Shell<'_, '_>) -> Result<(), Error> {
+    let ts_config = shell.ts_config()?;
+    let mut user = shell.scope.user.borrow_mut();
+    let user = user.as_mut().expect("logged-in user");
+    let temporary = user
+        .session_data("pageTree_temporaryMountPoint")
+        .map_or(0, |value| to_int(&value));
+    if temporary != 0 {
+        user.group_data.set("webmounts", temporary.to_string());
+        return Ok(());
+    }
+    let option = |keys: &[&str]| crate::php::path(&ts_config, keys).cloned();
+    let alternative = option(&["options.", "pageTree.", "altElementBrowserMountPoints"])
+        .map(|value| to_string(&value).trim().to_string())
+        .unwrap_or_default();
+    if alternative.is_empty() || alternative == "0" {
+        return Ok(());
+    }
+    let append = option(&["options.", "pageTree.", "altElementBrowserMountPoints.", "append"])
+        .is_some_and(|value| value.to_bool());
+    let current = user.group_data.get("webmounts").unwrap_or_default().to_string();
+    let mut mounts = if append {
+        typo3_backend_utility::php::int_explode(&current, false)
+    } else {
+        Vec::new()
+    };
+    for mount in typo3_backend_utility::php::int_explode(&alternative, false) {
+        if !mounts.contains(&mount) {
+            mounts.push(mount);
+        }
+    }
+    let mounts: Vec<String> = mounts.iter().map(i64::to_string).collect();
+    user.group_data.set("webmounts", mounts.join(","));
+    Ok(())
 }

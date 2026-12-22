@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use typo3_fluid_typo3::icon::IconSize;
+use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_frontend::Response;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
@@ -11,6 +12,7 @@ use typo3_resource::factory::FileOrFolder;
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
+use crate::data_handler::{FLASH_MESSAGES, enqueue_in_session};
 use crate::fal::fal_error;
 use crate::form_engine::{FormData, FormEngine};
 use crate::page_context::BackendSite;
@@ -77,9 +79,17 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
     };
     let return_url = crate::edit_document::sanitize_local_url(scope, request, &return_url)?;
     if !file.is_text_file(&fal.fal) {
-        return Err(Error::unsupported(
-            "the error response of editing files that are no text files",
-        ));
+        let message = FlashMessage {
+            message: format!(
+                "Files with that extension are not editable. Allowed extensions are: {}",
+                scope.sys_string(&["textfile_ext"])
+            ),
+            title: String::new(),
+            severity: Severity::Error,
+            store_in_session: true,
+        };
+        enqueue_in_session(&shell, FLASH_MESSAGES, message)?;
+        return Ok(Response::new(400).with_header("location", &return_url));
     }
     // addDocHeaderButtons()
     let save = InputButton {

@@ -1158,11 +1158,8 @@ impl ResourceStorage {
         let identifier = resource.identifier();
         if public_url.is_none()
             && let UrlResource::File(file) = resource
-            && crate::online_media::is_online_media(fal, file)
         {
-            return Err(Error::unsupported(
-                "public URLs of online media (YouTube, Vimeo)",
-            ));
+            public_url = crate::online_media::public_url(fal, file)?;
         }
         if public_url.is_none() {
             if self.has_capability(Capabilities::PUBLIC) {

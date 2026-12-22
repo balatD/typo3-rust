@@ -181,6 +181,8 @@ pub struct Configuration {
     pub auto_tagging: bool,
     /// `SYS/encryptionKey`.
     pub encryption_key: String,
+    /// `SYS/fal/onlineMediaHelpers`: file extension → class name.
+    pub online_media_helpers: Vec<(String, String)>,
     pub graphics: Graphics,
 }
 
@@ -203,6 +205,14 @@ impl Default for Configuration {
             enforce_allowed_file_extensions: false,
             auto_tagging: false,
             encryption_key: String::new(),
+            online_media_helpers: [("youtube", "YouTubeHelper"), ("vimeo", "VimeoHelper")]
+                .map(|(extension, class_name)| {
+                    (
+                        extension.to_string(),
+                        format!("TYPO3\\CMS\\Core\\Resource\\OnlineMedia\\Helpers\\{class_name}"),
+                    )
+                })
+                .into(),
             graphics: Graphics::default(),
         }
     }

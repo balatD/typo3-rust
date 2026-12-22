@@ -20,6 +20,8 @@ use crate::services::Services;
 pub struct FalSettings {
     pub configuration: typo3_resource::Configuration,
     pub case_sensitive_file_system: bool,
+    /// The HTTP client for the lookups of online media.
+    pub http_client: Option<Rc<dyn typo3_resource::online_media::HttpClient>>,
 }
 
 /// `$GLOBALS['TYPO3_CONF_VARS']` as FAL reads it: `SYS`, `BE` (`fileDenyPattern`,
@@ -86,6 +88,17 @@ pub fn configuration(
                     _ => Vec::new(),
                 };
                 (crate::instance::key_string(mime), extensions)
+            })
+            .collect();
+    }
+    if let Some(PhpValue::Array(helpers)) = path(system, &["fal", "onlineMediaHelpers"]) {
+        configuration.online_media_helpers = helpers
+            .iter()
+            .map(|(extension, class_name)| {
+                (
+                    crate::instance::key_string(extension),
+                    crate::bridge::php_string(class_name),
+                )
             })
             .collect();
     }
@@ -172,6 +185,7 @@ impl FrontendFal {
             self.exec_time,
         );
         fal.case_sensitive_file_system = self.settings.case_sensitive_file_system;
+        fal.http_client = self.settings.http_client.clone();
         fal.frontend_user_groups = self.context.frontend_user.group_ids.clone();
         {
             let language = &self.context.language;

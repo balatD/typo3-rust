@@ -256,7 +256,14 @@ impl<'h, 's, 'a> FileProvider<'h, 's, 'a> {
             },
             "replaceFile" => self.file().is_some() && self.permission("replace")?,
             "editMetadata" => self.can_edit_metadata()?,
-            "updateOnlineMedia" => false,
+            "updateOnlineMedia" => {
+                self.file().is_some_and(|file| {
+                    typo3_resource::online_media::has_online_media_helper(
+                        self.fal(),
+                        &file.extension(),
+                    )
+                }) && self.can_edit_metadata()?
+            }
             "new" | "newFile" => self.folder().is_some() && self.permission("write")?,
             "newFileMount" => {
                 self.folder().is_some()

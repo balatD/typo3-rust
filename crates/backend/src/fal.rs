@@ -95,6 +95,14 @@ pub(crate) fn configuration(shell: &Shell<'_, '_>) -> Configuration {
             })
             .collect();
     }
+    if let Some(Value::Array(helpers)) = path(system, &["fal", "onlineMediaHelpers"]) {
+        configuration.online_media_helpers = helpers
+            .iter()
+            .map(|(extension, class_name)| {
+                (crate::php::key_string(extension), to_string(class_name))
+            })
+            .collect();
+    }
     configuration.enforce_file_extension_mime_type_consistency = path(
         system,
         &[
@@ -265,6 +273,7 @@ pub(crate) fn fal<'s>(shell: &'s Shell<'_, '_>) -> Result<BackendFal<'s>, Error>
     );
     fal.clock = clock;
     fal.case_sensitive_file_system = scope.backend.configuration.case_sensitive_file_system;
+    fal.http_client = scope.backend.configuration.http_client.clone();
     let params = &shell.request.normalized_params;
     fal.request = Some(typo3_resource::Request {
         application: ApplicationType::Backend,

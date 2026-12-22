@@ -833,10 +833,60 @@ impl Migrator {
         else {
             return Ok(());
         };
-        Err::<(), _>(Error::unsupported(
-            "link classes as style definitions (CKEditor5Migrator::addLinkClassesToStyleSets())",
-        ))?;
-        let _ = allowed;
+        let allowed = match allowed {
+            Value::Array(classes) => classes,
+            classes => array(Some(&trim_explode_list(&classes)))?,
+        };
+        let is_link = |definition: &Value| match definition {
+            Value::Array(definition) => definition
+                .get(&Key::from("element"))
+                .is_some_and(|element| matches!(element, Value::String(s) if s == b"a")),
+            _ => false,
+        };
+        let definitions = array(self.at(&["style", "definitions"]))?;
+        // link classes follow the styles of links, else all styles
+        let mut position = definitions
+            .iter()
+            .filter(|(_, definition)| is_link(definition))
+            .last()
+            .or_else(|| definitions.iter().last())
+            .map_or(1, |(index, _)| crate::php::to_int(&index.to_value()) + 1)
+            .max(0) as usize;
+        let mut definitions: Vec<Value> = definitions.values().cloned().collect();
+        for class_set in allowed.values() {
+            let classes =
+                typo3_backend_utility::php::trim_explode(" ", &to_string(class_set), false);
+            let is_configured =
+                definitions.iter().any(|definition| match definition {
+                    Value::Array(link) if is_link(definition) => {
+                        match link.get(&Key::from("classes")) {
+                        Some(Value::Array(configured)) => {
+                            configured.len() == classes.len()
+                                && configured.values().zip(&classes).all(|(configured, class)| {
+                                    matches!(configured, Value::String(s) if s == class.as_bytes())
+                                })
+                        }
+                        _ => false,
+                    }
+                    }
+                    _ => false,
+                });
+            if is_configured {
+                continue;
+            }
+            let name = classes.join(" ");
+            let classes = list(classes.into_iter().map(Value::from));
+            let definition: Array = [
+                ("classes", Value::Array(classes)),
+                ("element", Value::from("a")),
+                ("name", Value::from(name)),
+            ]
+            .into_iter()
+            .collect();
+            definitions.insert(position.min(definitions.len()), Value::Array(definition));
+            position += 1;
+        }
+        self.set(&["style", "definitions"], list(definitions));
         Ok(())
     }
 
