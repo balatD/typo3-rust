@@ -96,6 +96,16 @@ impl UserSession {
         self.data = data;
     }
 
+    /// `isPermanent()`.
+    pub fn is_permanent(&self) -> bool {
+        self.is_permanent
+    }
+
+    /// `dataWasUpdated()`.
+    pub fn data_was_updated(&self) -> bool {
+        self.was_updated
+    }
+
     /// `needsUpdate()`.
     pub fn needs_update(&self, exec_time: i64) -> bool {
         exec_time > self.last_updated + SESSION_UPDATE_GRACE_PERIOD
@@ -296,8 +306,12 @@ fn lock_ip_part(ip: &str, parts: i64, max_parts: i64, delimiter: char) -> String
     ip_parts.join(&delimiter.to_string())
 }
 
-/// `UserSessionManager` with `DatabaseSessionBackend` on `be_sessions`.
+/// `UserSessionManager` with `DatabaseSessionBackend`.
 pub struct UserSessionManager<'a> {
+    /// The table of the session backend: `be_sessions` or `fe_sessions`.
+    pub table: &'static str,
+    /// `garbageCollectionForAnonymousSessions` where the backend has anonymous sessions.
+    pub anonymous_lifetime: Option<i64>,
     pub database: Database<'a>,
     pub hash: &'a HashService,
     pub session_lifetime: i64,
@@ -308,8 +322,6 @@ pub struct UserSessionManager<'a> {
     pub now: i64,
 }
 
-const TABLE: &str = "be_sessions";
-
 impl UserSessionManager<'_> {
     /// `DatabaseSessionBackend::hash()`.
     fn hash(&self, session_id: &str) -> String {
@@ -318,16 +330,17 @@ impl UserSessionManager<'_> {
     }
 
     fn backend_get(&self, session_id: &str) -> Result<Option<Row>, Error> {
-        let rows = self
-            .database
-            .select_all(TABLE, &[("ses_id", DbValue::Text(self.hash(session_id)))])?;
+        let rows = self.database.select_all(
+            self.table,
+            &[("ses_id", DbValue::Text(self.hash(session_id)))],
+        )?;
         Ok(rows.into_iter().next())
     }
 
     fn backend_set(&self, session_id: &str, mut record: Row) -> Result<Row, Error> {
         record.insert("ses_id".into(), DbValue::Text(self.hash(session_id)));
         record.insert("ses_tstamp".into(), DbValue::Int(self.exec_time));
-        self.database.insert(TABLE, &record)?;
+        self.database.insert(self.table, &record)?;
         Ok(record)
     }
 
@@ -336,14 +349,17 @@ impl UserSessionManager<'_> {
         record.insert("ses_id".into(), DbValue::Text(hashed.clone()));
         record.insert("ses_tstamp".into(), DbValue::Int(self.exec_time));
         self.database
-            .update(TABLE, &record, &[("ses_id", DbValue::Text(hashed))])?;
+            .update(self.table, &record, &[("ses_id", DbValue::Text(hashed))])?;
         Ok(record)
     }
 
     fn backend_remove(&self, session_id: &str) -> Result<(), Error> {
         let hashed = self.hash(session_id);
         self.database.execute(
-            &format!("DELETE FROM {TABLE} WHERE ses_id = :hashed OR ses_id = :plain"),
+            &format!(
+                "DELETE FROM {} WHERE ses_id = :hashed OR ses_id = :plain",
+                self.table
+            ),
             &[
                 ("hashed", DbValue::Text(hashed)),
                 ("plain", DbValue::Text(session_id.to_string())),
@@ -406,11 +422,36 @@ impl UserSessionManager<'_> {
         (session.last_updated + self.session_lifetime - self.now).max(0)
     }
 
+    /// `fixateAnonymousSession()`.
+    pub fn fixate_anonymous_session(
+        &self,
+        session: UserSession,
+        is_permanent: bool,
+    ) -> Result<UserSession, Error> {
+        let mut record = session.to_record();
+        record.insert(
+            "ses_iplock".into(),
+            DbValue::Text(self.ip_locker.session_ip_lock(&self.remote_address)),
+        );
+        record.insert("ses_userid".into(), DbValue::Int(0));
+        if is_permanent {
+            record.insert("ses_permanent".into(), DbValue::Int(1));
+        }
+        let record = self.backend_set(&session.identifier, record)?;
+        self.recreate(session, Some(record))
+    }
+
+    /// `isSessionPersisted()`.
+    pub fn is_session_persisted(&self, session: &UserSession) -> Result<bool, Error> {
+        Ok(self.session_from_id(&session.identifier)?.is_some())
+    }
+
     /// `elevateToFixatedUserSession()`.
     pub fn elevate_to_fixated_user_session(
         &self,
         session: &UserSession,
         user_id: i64,
+        is_permanent: bool,
     ) -> Result<UserSession, Error> {
         let session_id = session.identifier.clone();
         self.backend_remove(&session_id)?;
@@ -422,6 +463,9 @@ impl UserSessionManager<'_> {
         record.insert("ses_userid".into(), DbValue::Int(user_id));
         record.insert("ses_tstamp".into(), DbValue::Int(self.now));
         record.insert("ses_data".into(), DbValue::Blob(Vec::new()));
+        if is_permanent {
+            record.insert("ses_permanent".into(), DbValue::Int(1));
+        }
         let record = self.backend_set(&session_id, record)?;
         Ok(UserSession::from_record(&session_id, &record, true))
     }
@@ -482,10 +526,25 @@ impl UserSessionManager<'_> {
         } else {
             86400
         };
-        self.database.execute(
-            &format!("DELETE FROM {TABLE} WHERE ses_tstamp < :limit"),
-            &[("limit", DbValue::Int(self.exec_time - lifetime))],
-        )
+        let delete = |lifetime: i64, users: &str| {
+            self.database.execute(
+                &format!(
+                    "DELETE FROM {} WHERE ses_tstamp < :limit{users}",
+                    self.table
+                ),
+                &[("limit", DbValue::Int(self.exec_time - lifetime))],
+            )
+        };
+        match self.anonymous_lifetime {
+            None => delete(lifetime, ""),
+            Some(anonymous) => {
+                delete(lifetime, " AND ses_userid <> 0")?;
+                if anonymous > 0 {
+                    delete(anonymous, " AND ses_userid = 0")?;
+                }
+                Ok(())
+            }
+        }
     }
 }
 

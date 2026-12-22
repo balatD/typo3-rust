@@ -11,7 +11,6 @@ use typo3_page_renderer::{ImportMaps, Package as ResourcePackage, SystemResource
 use typo3_php::{Array, Key, Value};
 
 use crate::php::{key_string, path, to_string};
-use crate::rate_limiter::SlidingWindow;
 use crate::routing::{ModuleRoute, Router};
 use crate::security::HashService;
 
@@ -116,7 +115,7 @@ pub struct Backend {
     pub(crate) fluid_namespaces: indexmap::IndexMap<String, Vec<String>>,
     pub(crate) hash: HashService,
     /// The rate limiter storage (the "ratelimiter" cache).
-    pub(crate) rate_limits: RefCell<HashMap<String, SlidingWindow>>,
+    pub(crate) rate_limits: RefCell<typo3_authentication::rate_limiter::Storage>,
 }
 
 impl Backend {

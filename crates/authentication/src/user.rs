@@ -3,11 +3,12 @@
 //! `fetchGroupData()`, and `writelog()` into `sys_log`.
 
 use indexmap::IndexMap;
-use typo3_database::{Order, Restriction, Restrictions, Row, Value as DbValue};
+use typo3_database::{Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
 use crate::php::{path, to_int, to_string};
 use crate::security::ReceivedRequestToken;
+use crate::service::{self, AuthResult};
 use crate::session::{CookieScope, SetCookieBehavior, UserSession};
 use crate::{Context, Error};
 
@@ -120,19 +121,19 @@ pub fn row_to_array(row: &Row) -> Array {
         .collect()
 }
 
-fn field<'a>(record: &'a Array, name: &str) -> Option<&'a Value> {
+pub(crate) fn field<'a>(record: &'a Array, name: &str) -> Option<&'a Value> {
     record.get(&Key::from(name))
 }
 
 /// `StringUtility::filter()`: strings pass, anything else becomes the default.
-fn string_filter(value: Option<&Value>) -> Option<String> {
+pub(crate) fn string_filter(value: Option<&Value>) -> Option<String> {
     match value {
         Some(Value::String(bytes)) => Some(String::from_utf8_lossy(bytes).into_owned()),
         _ => None,
     }
 }
 
-fn php_trim(value: &str) -> String {
+pub(crate) fn php_trim(value: &str) -> String {
     String::from_utf8_lossy(typo3_php::string::trim(value.as_bytes())).into_owned()
 }
 
@@ -396,10 +397,7 @@ impl BackendUser {
                 }
             }
         } else if active_login {
-            // AuthenticationService::mimicAuthUser(): hashing for the timing only
-            if let Ok(hash) = ctx.password_hash_factory().default_hash_instance("BE") {
-                let _ = hash.hashed_password(&crate::php::random_bytes(10));
-            }
+            service::mimic_auth_user(ctx, "BE");
         }
         if authenticated {
             let candidate = candidate.unwrap_or_default();
@@ -457,7 +455,13 @@ impl BackendUser {
         if self.session.is_anonymous() {
             return Ok(None);
         }
-        let Some(mut user) = self.raw_user_by_uid(ctx, self.session.user_id().unwrap_or(0))? else {
+        let Some(mut user) = service::raw_user_by_uid(
+            ctx,
+            "be_users",
+            Self::user_restrictions(ctx),
+            self.session.user_id().unwrap_or(0),
+        )?
+        else {
             return Ok(None);
         };
         user.insert("is_online", self.session.last_updated());
@@ -488,21 +492,6 @@ impl BackendUser {
         restrictions
     }
 
-    /// `getRawUserByUid()`.
-    fn raw_user_by_uid(&self, ctx: &Context<'_>, uid: i64) -> Result<Option<Array>, Error> {
-        let mut query = ctx.database.query_builder(Self::user_restrictions(ctx));
-        let parameter = query.create_named_parameter(uid);
-        let condition = query.expr().eq("uid", &parameter);
-        query
-            .select(&["*"])
-            .from("be_users", None)
-            .and_where(condition);
-        Ok(query
-            .fetch_one()
-            .map_err(crate::database::database_error)?
-            .map(|row| row_to_array(&row)))
-    }
-
     /// `AuthenticationService::getUser()`.
     fn auth_service_get_user(
         &mut self,
@@ -523,7 +512,12 @@ impl BackendUser {
             )?;
             return Ok(None);
         }
-        let user = self.fetch_user_record(ctx, &login.uname)?;
+        let user = service::fetch_user_record(
+            ctx,
+            "be_users",
+            Self::user_restrictions(ctx),
+            &login.uname,
+        )?;
         if user.is_none() {
             self.writelog(
                 ctx,
@@ -537,33 +531,6 @@ impl BackendUser {
         Ok(user)
     }
 
-    /// `AbstractAuthenticationService::fetchUserRecord()`.
-    fn fetch_user_record(&self, ctx: &Context<'_>, username: &str) -> Result<Option<Array>, Error> {
-        if username.is_empty() || username == "0" {
-            return Ok(None);
-        }
-        let mut restrictions = Self::user_restrictions(ctx);
-        let mut query = ctx.database.query_builder(Restrictions::default());
-        query.restrictions.add(Restriction::Deleted);
-        let parameter = query.create_named_parameter(username);
-        let condition = query.expr().eq("username", &parameter);
-        // enable_clause: the user restrictions as expression, deleted handled twice like upstream
-        restrictions
-            .restrictions
-            .retain(|restriction| *restriction != Restriction::Deleted);
-        query
-            .restrictions
-            .restrictions
-            .extend(restrictions.restrictions);
-        query
-            .select(&["*"])
-            .from("be_users", None)
-            .and_where(condition);
-        query.order_by("uid", Order::Asc);
-        let rows = query.fetch_all().map_err(crate::database::database_error)?;
-        Ok(rows.first().map(row_to_array))
-    }
-
     /// `AuthenticationService::authUser()`.
     fn auth_service_auth_user(
         &mut self,
@@ -571,56 +538,25 @@ impl BackendUser {
         login: &LoginData,
         user: &Array,
     ) -> Result<i64, Error> {
-        if login.uident_text.is_empty() || login.uname.is_empty() {
-            return Ok(100);
-        }
-        let username = login.uname.clone();
-        let stored = field(user, "password").map(to_string).unwrap_or_default();
-        let factory = ctx.password_hash_factory();
-        let instance = match factory.get(&stored, "BE") {
-            Ok(instance) => instance,
-            Err(Error::Exception {
-                code: 1533818591, ..
-            }) => {
-                self.writelog(
-                    ctx,
-                    LOG_TYPE_LOGIN,
-                    LOGIN_ACTION_ATTEMPT,
-                    ERROR_SECURITY_NOTICE,
-                    "Login-attempt from ###IP###, username '%s', no suitable hash method found!",
-                    vec![Value::from(username)],
-                )?;
-                return Ok(100);
+        let result = service::auth_user(ctx, "BE", "be_users", login, user)?;
+        let details = match result {
+            AuthResult::NoHashMethod => {
+                "Login-attempt from ###IP###, username '%s', no suitable hash method found!"
             }
-            Err(error) => return Err(error),
+            AuthResult::WrongPassword => {
+                "Login-attempt from ###IP###, username '%s', password not accepted!"
+            }
+            _ => return Ok(result.status()),
         };
-        let default = factory.default_hash_instance("BE")?;
-        let valid = instance.check_password(login.uident_text.as_bytes(), &stored)?;
-        let mut rehash = false;
-        if valid && (instance.is_hash_update_needed(&stored)? || default != instance) {
-            rehash = true;
-        }
-        if !valid {
-            self.writelog(
-                ctx,
-                LOG_TYPE_LOGIN,
-                LOGIN_ACTION_ATTEMPT,
-                ERROR_SECURITY_NOTICE,
-                "Login-attempt from ###IP###, username '%s', password not accepted!",
-                vec![Value::from(username)],
-            )?;
-            return Ok(0);
-        }
-        if rehash {
-            let uid = field(user, "uid").map(to_int).unwrap_or(0);
-            if let Some(hash) = default.hashed_password(login.uident_text.as_bytes())? {
-                let mut values = Row::new();
-                values.insert("password".into(), DbValue::Text(hash));
-                ctx.database
-                    .update("be_users", &values, &[("uid", DbValue::Int(uid))])?;
-            }
-        }
-        Ok(200)
+        self.writelog(
+            ctx,
+            LOG_TYPE_LOGIN,
+            LOGIN_ACTION_ATTEMPT,
+            ERROR_SECURITY_NOTICE,
+            details,
+            vec![Value::from(login.uname.as_str())],
+        )?;
+        Ok(result.status())
     }
 
     /// `createUserSession()` with `updateLoginTimestamp()`.
@@ -630,9 +566,9 @@ impl BackendUser {
         candidate: &Array,
     ) -> Result<UserSession, Error> {
         let uid = field(candidate, "uid").map(to_int).unwrap_or(0);
-        let session = ctx
-            .session_manager()
-            .elevate_to_fixated_user_session(&self.session, uid)?;
+        let session =
+            ctx.session_manager()
+                .elevate_to_fixated_user_session(&self.session, uid, false)?;
         let mut values = Row::new();
         values.insert("lastlogin".into(), DbValue::Int(ctx.exec_time));
         ctx.database
@@ -658,11 +594,7 @@ impl BackendUser {
         if self.session.get("mfa").is_some_and(Value::to_bool) {
             return Ok(());
         }
-        let mfa = self.user_field("mfa").map(to_string).unwrap_or_default();
-        if !mfa.is_empty() && mfa != "[]" && mfa != "{}" && mfa.contains("\"active\":true") {
-            return Err(Error::unsupported("multi-factor authentication"));
-        }
-        Ok(())
+        service::require_no_mfa_provider(self.user.as_ref())
     }
 
     /// `logoff()` (backend variant): form protection token, locked records, the session.
@@ -805,7 +737,7 @@ impl BackendUser {
         data.set("category_perms", user_string("category_perms"));
         let mount_options = self.user_field("options").map(to_int).unwrap_or(0);
         let group_ids = int_explode(&user_string("usergroup"));
-        let groups = resolve_groups(ctx, &group_ids, &[])?;
+        let groups = service::resolve_groups(ctx, "be_groups", &group_ids, &[])?;
         let group_string =
             |group: &Array, name: &str| field(group, name).map(to_string).unwrap_or_default();
         for group in groups {
@@ -1502,13 +1434,24 @@ fn log_level(log_type: i64, error: i64) -> &'static str {
 /// `CookieScopeTrait::getCookieScope()` of the backend for a request to `request_host_only`
 /// below `site_path`.
 pub fn cookie_scope(ctx: &Context<'_>, request_host_only: &str, site_path: &str) -> CookieScope {
-    let mut domain = path(ctx.system, &["cookieDomain"])
-        .map(to_string)
+    login_type_cookie_scope(ctx, ctx.backend, request_host_only, site_path)
+}
+
+/// `getCookieScope()` for the login type whose section of `TYPO3_CONF_VARS` is given.
+pub(crate) fn login_type_cookie_scope(
+    ctx: &Context<'_>,
+    configuration: &Array,
+    request_host_only: &str,
+    site_path: &str,
+) -> CookieScope {
+    let domain = |section: &Array| {
+        path(section, &["cookieDomain"])
+            .map(to_string)
+            .filter(|domain| !domain.is_empty())
+    };
+    let mut domain = domain(configuration)
+        .or_else(|| domain(ctx.system))
         .unwrap_or_default();
-    let backend_domain = ctx.be_string(&["cookieDomain"]);
-    if !backend_domain.is_empty() {
-        domain = backend_domain;
-    }
     if domain.is_empty() {
         return CookieScope {
             domain: request_host_only.to_string(),
@@ -1577,45 +1520,6 @@ fn php_numeric_greater_than_zero(value: &str) -> bool {
         return value.trim().parse::<f64>().is_ok_and(|number| number > 0.0);
     }
     value > "0"
-}
-
-/// `GroupResolver::fetchGroupsRecursive()` on `be_groups`: subgroups before their group.
-fn resolve_groups(ctx: &Context<'_>, ids: &[i64], processed: &[i64]) -> Result<Vec<Array>, Error> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut query = ctx
-        .database
-        .query_builder(Restrictions::default_container(ctx.access_time()));
-    let placeholders = query.create_named_parameter_array(ids.iter().copied());
-    let condition = query.expr().in_list("uid", &placeholders);
-    query
-        .select(&["*"])
-        .from("be_groups", None)
-        .and_where(condition);
-    let mut found: IndexMap<i64, Array> = IndexMap::new();
-    for row in query.fetch_all().map_err(crate::database::database_error)? {
-        let row = row_to_array(&row);
-        let uid = field(&row, "uid").map(to_int).unwrap_or(0);
-        found.insert(uid, row);
-    }
-    let mut groups = Vec::new();
-    for id in ids {
-        let Some(group) = found.get(id) else {
-            continue;
-        };
-        if processed.contains(id) {
-            continue;
-        }
-        let subgroups = int_explode(&field(group, "subgroup").map(to_string).unwrap_or_default());
-        if !subgroups.is_empty() {
-            let mut processed = processed.to_vec();
-            processed.push(*id);
-            groups.extend(resolve_groups(ctx, &subgroups, &processed)?);
-        }
-        groups.push(group.clone());
-    }
-    Ok(groups)
 }
 
 /// `BackendUtility::getRecord('pages', $id, 't3ver_oid,l10n_parent,sys_language_uid')`.

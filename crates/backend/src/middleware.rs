@@ -1,7 +1,6 @@
 //! The backend middlewares of `Configuration/RequestMiddlewares.php` (backend and core) in
 //! upstream order, and the backend `RequestHandler` with the `RouteDispatcher`.
 
-use indexmap::IndexMap;
 use typo3_frontend::Response;
 use typo3_php::{Key, Value};
 
@@ -11,9 +10,11 @@ use crate::authentication::BackendUser;
 use crate::controller;
 use crate::php::{gmdate, to_string};
 use crate::routing::{MatchError, RouteRedirect};
-use crate::security::{Nonce, NoncePool, ReceivedRequestToken, RequestToken};
-use crate::session::{Cookie, SetCookieBehavior};
+use crate::security::RequestToken;
+use crate::session::SetCookieBehavior;
 use crate::uri_builder::UriBuilder;
+use typo3_authentication::rate_limiter::LoginRateLimiter;
+use typo3_authentication::request_token::{TokenRequest, nonce_cookies};
 
 /// A backend middleware: its identifier and `process()`.
 pub(crate) struct Middleware {
@@ -281,8 +282,6 @@ fn backend_routing<'a>(
     }
 }
 
-const NONCE_COOKIE_PREFIX: &str = "typo3nonce_";
-
 /// `RequestTokenMiddleware`.
 fn request_token<'a>(
     scope: &'a Scope<'a>,
@@ -290,79 +289,33 @@ fn request_token<'a>(
     next: Next<'_>,
 ) -> Result<Response, Error> {
     let secure = request.normalized_params.is_https;
-    let prefix = format!(
-        "{}{NONCE_COOKIE_PREFIX}",
-        if secure { "__Secure-" } else { "" }
-    );
     let encryption_key = &scope.backend.hash.encryption_key;
-    let mut items: IndexMap<String, Option<Nonce>> = IndexMap::new();
-    for (name, value) in &request.server.cookie_params {
-        if let Some(name) = name.strip_prefix(&prefix) {
-            items.insert(
-                name.to_string(),
-                Nonce::from_hash_signed_jwt(value, encryption_key),
-            );
-        }
-    }
+    let parameter = match request
+        .body
+        .as_ref()
+        .and_then(|body| body.get(&Key::from(RequestToken::PARAM_NAME)))
     {
-        let mut security = scope.security.borrow_mut();
-        let resolved = NoncePool::new(items, scope.globals.now);
-        security.nonce_pool.merge(resolved).purge();
-        let header = request.server.header_line(RequestToken::HEADER_NAME);
-        let parameter = match request
-            .body
-            .as_ref()
-            .and_then(|body| body.get(&Key::from(RequestToken::PARAM_NAME)))
-        {
-            Some(value @ (Value::String(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
-                to_string(value)
-            }
-            _ => String::new(),
-        };
-        let token_value = if !header.is_empty() {
-            header
-        } else if ["POST", "PUT", "PATCH"].contains(&request.server.method.as_str()) {
-            parameter
-        } else {
-            String::new()
-        };
-        security.received_request_token = if token_value.is_empty() {
-            ReceivedRequestToken::None
-        } else {
-            match RequestToken::from_hash_signed_jwt(&token_value, &security.nonce_pool) {
-                Some(token) => ReceivedRequestToken::Token(token),
-                None => ReceivedRequestToken::Invalid,
-            }
-        };
-    }
+        Some(value @ (Value::String(_) | Value::Int(_) | Value::Float(_) | Value::Bool(_))) => {
+            to_string(value)
+        }
+        _ => String::new(),
+    };
+    typo3_authentication::request_token::receive(
+        &mut scope.security.borrow_mut(),
+        &TokenRequest {
+            method: &request.server.method,
+            cookies: &request.server.cookie_params,
+            header: request.server.header_line(RequestToken::HEADER_NAME),
+            parameter,
+            secure,
+        },
+        encryption_key,
+        scope.globals.now,
+    );
     let site_path = request.normalized_params.site_path.clone();
     let mut response = next(request)?;
     let security = scope.security.borrow();
-    let pool = &security.nonce_pool;
-    let mut cookies = Vec::new();
-    for (name, nonce) in pool.emittable_nonces() {
-        cookies.push(Cookie::new(
-            &format!("{prefix}{name}"),
-            &nonce.to_hash_signed_jwt(encryption_key),
-            0,
-            &site_path,
-            None,
-            secure,
-            "strict",
-        ));
-    }
-    for name in pool.revocable_names() {
-        cookies.push(Cookie::new(
-            &format!("{prefix}{name}"),
-            "",
-            -1,
-            &site_path,
-            None,
-            secure,
-            "strict",
-        ));
-    }
-    for cookie in cookies {
+    for cookie in nonce_cookies(&security, secure, &site_path, encryption_key) {
         response
             .headers
             .add("Set-Cookie", vec![cookie.to_header(scope.globals.now)]);
@@ -490,56 +443,19 @@ fn ensure_login_rate_limit(
     if !BackendUser::is_active_login(&crate::authentication::login_request(scope, request)) {
         return Ok(None);
     }
-    let remote_ip = request.normalized_params.remote_address.clone();
-    let limit = scope
-        .backend
-        .be(&["loginRateLimit"])
-        .map(crate::php::to_int)
-        .unwrap_or(5);
-    let interval = scope
-        .backend
-        .be(&["loginRateLimitInterval"])
-        .map(to_string)
-        .unwrap_or_else(|| "15 minutes".into());
-    let excluded = scope
-        .backend
-        .be_string(&["loginRateLimitIpExcludeList"])
-        .trim()
-        .to_string();
-    if typo3_frontend::cmp_ip(&remote_ip, &excluded) || limit <= 0 {
-        return Ok(None);
+    let remote_address = &request.normalized_params.remote_address;
+    let excluded = scope.backend.be_string(&["loginRateLimitIpExcludeList"]);
+    let auth = scope.auth();
+    LoginRateLimiter {
+        login_type: "BE",
+        configuration: auth.backend,
+        system: auth.system,
+        remote_address,
+        excluded: typo3_frontend::cmp_ip(remote_address, excluded.trim()),
+        now: scope.globals.request_id.microtime as f64 / 1_000_000.0,
+        exception_code: 1616175867,
     }
-    let id = format!("login-be-{remote_ip}");
-    let now = scope.globals.request_id.microtime as f64 / 1_000_000.0;
-    let result = crate::rate_limiter::consume(
-        &mut scope.backend.rate_limits.borrow_mut(),
-        &id,
-        limit,
-        crate::rate_limiter::interval_seconds(&interval),
-        now,
-    );
-    if let crate::rate_limiter::RateLimit::Rejected { retry_after } = result {
-        let format = format!(
-            "{} {}",
-            scope.sys_string(&["ddmmyy"]),
-            scope.sys_string(&["hhmm"])
-        );
-        let until = if retry_after > 0 {
-            format!(" until {}", crate::php::date(&format, retry_after))
-        } else {
-            String::new()
-        };
-        return Err(status_error(
-            "TYPO3\\CMS\\Core\\RateLimiter\\RequestRateLimitedException",
-            403,
-            "Login Request Rate Limited",
-            &format!(
-                "The login is locked{until} due to too many failed login attempts from your IP address."
-            ),
-            1616175867,
-        ));
-    }
-    Ok(Some(id))
+    .consume(&mut scope.backend.rate_limits.borrow_mut())
 }
 
 /// `enrichResponseWithHeadersAndCookieInformation()`.

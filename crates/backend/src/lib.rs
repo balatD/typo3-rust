@@ -38,7 +38,6 @@ mod page_context;
 mod page_layout;
 mod php;
 mod preview;
-mod rate_limiter;
 mod record_list;
 pub mod routing;
 mod shell;
