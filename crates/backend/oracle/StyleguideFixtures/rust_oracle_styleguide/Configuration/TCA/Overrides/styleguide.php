@@ -146,3 +146,5 @@ $GLOBALS['TCA']['tx_styleguide_flex']['columns']['flex_1']['config']['ds'] = '
     </sheets>
 </T3DataStructure>
 ';
+// Editors have to be allowed to hide file references
+$GLOBALS['TCA']['sys_file_reference']['columns']['hidden']['exclude'] = true;

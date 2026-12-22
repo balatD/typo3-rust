@@ -300,10 +300,11 @@ type Transform = Box<dyn Fn(&str) -> String>;
 
 /// The placeholders of the oracle from the bodies and redirects of this side:
 /// `{requestToken}`, `{token:<path>}`, `{location}`, `{formAction}`, `{popViewId}`,
-/// `{new:<table>}`, `{context:<object group>}`, `{imageManipulation:<key>}`, `{imageProcess}`.
+/// `{new:<table>}`, `{context:<object group>}` (`{wrongContext:..}` and `{tamperedContext:..}`
+/// with another signature or configuration), `{imageManipulation:<key>}`, `{imageProcess}`.
 fn resolve(template: &str, bodies: &[String]) -> String {
     let placeholder = Regex::new(
-        r"\{(requestToken|token:[^}]+|location|formAction|popViewId|new:[a-z0-9_]+|context:[^}]+|imageManipulation:[a-z]+|imageProcess)\}",
+        r"\{(requestToken|token:[^}]+|location|formAction|popViewId|new:[a-z0-9_]+|(?:wrongC|tamperedC|c)ontext:[^}]+|imageManipulation:[a-z]+|imageProcess)\}",
     )
     .unwrap();
     placeholder
@@ -338,16 +339,27 @@ fn resolve(template: &str, bodies: &[String]) -> String {
                     format!(r"data\[{}\]\[(NEW[0-9a-zA-Z]+)\]", regex::escape(table)),
                     identity,
                 )
-            } else if let Some(group) = name.strip_prefix("context:") {
+            } else if let Some((kind, group)) = name
+                .split_once(':')
+                .filter(|(kind, _)| kind.ends_with("ontext"))
+            {
+                let kind = kind.to_string();
                 // `JSON.stringify()` of the context in `TYPO3.settings.FormEngineInline`
                 (
                     format!(
                         r#""{}":\{{(?:"min"|"top"):.*?"context":(\{{"config":"(?:[^"\\]|\\.)*","hmac":"[0-9a-f]+"\}})"#,
                         regex::escape(group).replace("\\~", "NEW[0-9a-zA-Z]+")
                     ),
-                    Box::new(|value: &str| {
-                        serde_json::to_string(&serde_json::from_str::<Json>(value).unwrap())
-                            .unwrap()
+                    Box::new(move |value: &str| {
+                        let mut context = serde_json::from_str::<Json>(value).unwrap();
+                        if kind == "wrongContext" {
+                            context["hmac"] = Json::from("0".repeat(40));
+                        } else if kind == "tamperedContext" {
+                            let config = context["config"].as_str().unwrap();
+                            context["config"] =
+                                Json::from(format!("{{\"tampered\":true,{}", &config[1..]));
+                        }
+                        serde_json::to_string(&context).unwrap()
                     }),
                 )
             } else if let Some(key) = name.strip_prefix("imageManipulation:") {
