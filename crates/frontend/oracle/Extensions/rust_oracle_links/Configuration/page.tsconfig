@@ -1,0 +1,5 @@
+TCEMAIN.linkHandler.group {
+    handler = TYPO3\CMS\Backend\LinkHandler\RecordLinkHandler
+    label = Groups
+    configuration.table = fe_groups
+}
