@@ -117,6 +117,7 @@ impl<'i> Application<'i> {
             cache_instruction: Default::default(),
             cache_collector: Default::default(),
             cache_entry: RefCell::new(None),
+            propagated: RefCell::new(None),
             page_renderer: Rc::new(RefCell::new(page_renderer)),
             backend_user: RefCell::new(None),
             frontend_user: RefCell::new(None),

@@ -90,7 +90,8 @@ pub struct Instance {
     /// The page cache; the backend flushes it.
     pub page_cache: crate::PageCache,
     /// The login rate limiter storage (the "ratelimiter" cache).
-    pub(crate) rate_limits: std::cell::RefCell<typo3_authentication::rate_limiter::Storage>,
+    pub rate_limits: Rc<std::cell::RefCell<typo3_authentication::rate_limiter::Storage>>,
+    extbase: std::cell::RefCell<Rc<crate::extbase::ExtbaseSettings>>,
     user_functions: std::cell::RefCell<crate::UserFunctions>,
 }
 
@@ -227,6 +228,7 @@ impl Instance {
             hash,
             page_cache: crate::PageCache::default(),
             rate_limits: Default::default(),
+            extbase: Default::default(),
             user_functions: Default::default(),
         })
     }
@@ -266,6 +268,17 @@ impl Instance {
     /// fail as unsupported.
     pub fn set_fal(&self, settings: crate::fal::FalSettings) {
         *self.fal_settings.borrow_mut() = Some(Rc::new(settings));
+    }
+
+    /// The extensions whose Extbase plugins run in the frontend; without them, plugins fail as
+    /// unsupported.
+    pub fn set_extbase(&self, settings: crate::extbase::ExtbaseSettings) {
+        *self.extbase.borrow_mut() = Rc::new(settings);
+    }
+
+    /// The settings of [`Instance::set_extbase`], also for backend modules.
+    pub fn extbase(&self) -> Rc<crate::extbase::ExtbaseSettings> {
+        self.extbase.borrow().clone()
     }
 
     /// The Rust functions `USER` content objects and stdWrap call instead of PHP code.

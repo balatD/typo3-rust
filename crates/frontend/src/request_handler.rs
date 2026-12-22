@@ -98,18 +98,37 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
             )
         ),
     };
-    let mut content = match &request.cached_page {
-        Some(page) => handler.restore_page(page),
-        None => handler.generate_page()?,
-    };
-    if !handler.render.page_parts.not_cached.is_empty() {
-        content = handler.calculate_non_cached_elements(content)?;
+    let services = handler.render.services.clone();
+    let response = handler.respond();
+    if let (Err(Error::Propagate), Some(services)) = (&response, services) {
+        let propagated = crate::extbase::propagated_response(scope, &request, &services)?;
+        *scope.propagated.borrow_mut() = Some(propagated);
     }
-    content = handler.display_preview_info_message(content)?;
-    handler.add_http_headers(content)
+    response
 }
 
 impl Handler<'_, '_> {
+    /// The response for a page of the cache or a generated one.
+    fn respond(&mut self) -> Result<Response, Error> {
+        let mut content = match &self.request.cached_page {
+            Some(page) => self.restore_page(page),
+            None => self.generate_page()?,
+        };
+        if !self.render.page_parts.not_cached.is_empty() {
+            content = self.calculate_non_cached_elements(content)?;
+        }
+        content = self.display_preview_info_message(content)?;
+        self.add_http_headers(content)
+    }
+
+    fn http_content_type(&self) -> String {
+        self.render
+            .page_parts
+            .http_content_type
+            .clone()
+            .unwrap_or_else(|| self.parts.http_content_type.clone())
+    }
+
     /// Generates the cacheable content and queues it for the page cache.
     fn generate_page(&mut self) -> Result<String, Error> {
         let record = &self.information.page_record;
@@ -172,7 +191,7 @@ impl Handler<'_, '_> {
             self.request.page_cache_identifier.clone(),
             CachedPage {
                 content: content.to_string(),
-                content_type: self.parts.http_content_type.clone(),
+                content_type: self.http_content_type(),
                 not_cached,
                 substitution_hash: self.substitution_hash.clone(),
                 page_renderer: page_renderer.state(),
@@ -1140,7 +1159,7 @@ impl Handler<'_, '_> {
         let mut response = Response::new(200);
         response
             .headers
-            .set("Content-Type", vec![self.parts.http_content_type.clone()]);
+            .set("Content-Type", vec![self.http_content_type()]);
         if !ts_truthy(&config, "disableLanguageHeader") {
             let language = self.request.language_or_default();
             if let Some(language) = language {
@@ -1148,6 +1167,11 @@ impl Handler<'_, '_> {
                     .headers
                     .set("Content-Language", vec![language.locale.name().to_string()]);
             }
+        }
+        let page_parts = &self.render.page_parts;
+        response.status = page_parts.response_status.unwrap_or(200);
+        for (name, values) in &page_parts.response_headers {
+            response.headers.set(name, values.clone());
         }
         for (name, value) in self.client_cache_headers(&content) {
             response.headers.set(name, vec![value]);
@@ -1357,6 +1381,8 @@ fn content_object_request(
         language: request.language.as_ref().map(site_language),
         normalized_params: request.normalized_params.clone().unwrap_or_default(),
         query_params: site_array(&request.server.query_params),
+        method: request.server.method.clone(),
+        uploaded_files: request.server.uploaded_files.clone(),
         parsed_body: request
             .server
             .parsed_body

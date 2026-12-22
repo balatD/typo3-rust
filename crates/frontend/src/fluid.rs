@@ -146,7 +146,7 @@ impl Bridge {
 /// The Fluid side of a page request: the rendering context factory with TYPO3's
 /// ViewHelpers and the bridge back to content rendering.
 pub(crate) struct FluidServices {
-    pub factory: RenderingContextFactory,
+    pub factory: Rc<RenderingContextFactory>,
     bridge: Rc<Bridge>,
     /// The request of the views, created once.
     request: typo3_fluid_typo3::Request,
@@ -172,7 +172,7 @@ impl FluidServices {
             icon_factory: shared.icon_factory.clone(),
             page_renderer: services.page_renderer.clone(),
             page_titles: services.page_titles.clone(),
-            flash_messages: Rc::new(typo3_fluid_typo3::messaging::FlashMessageService::new()),
+            flash_messages: Rc::new(crate::extbase::flash_messages(services, request)),
             exec_time: request.exec_time,
             timezone: "UTC".into(),
             frontend_user: {
@@ -189,10 +189,26 @@ impl FluidServices {
             content_object_renderer: Some(callbacks),
             connection: Some(services.connection.clone()),
         });
+        let factory = Rc::new(RenderingContextFactory::new(view_services));
+        services
+            .extbase_settings
+            .registry
+            .register_view_helpers(factory.registry());
         Ok(Self {
-            factory: RenderingContextFactory::new(view_services),
+            factory,
             bridge,
             request: view_request(services, request),
+        })
+    }
+
+    /// The FAL of the request for the views.
+    pub(crate) fn files(
+        &self,
+        fal: Rc<crate::fal::FrontendFal>,
+    ) -> Rc<dyn typo3_fluid_typo3::resource::FalProvider> {
+        Rc::new(ViewFiles {
+            fal,
+            bridge: self.bridge.clone(),
         })
     }
 
@@ -298,12 +314,9 @@ impl ContentObjectRenderer<'_> {
             return Ok(());
         }
         let fal = services.fal(self.request())?;
-        context.set_attribute(Rc::new(typo3_fluid_typo3::resource::Files(Rc::new(
-            ViewFiles {
-                fal,
-                bridge: fluid.bridge.clone(),
-            },
-        ))));
+        context.set_attribute(Rc::new(typo3_fluid_typo3::resource::Files(
+            fluid.files(fal),
+        )));
         Ok(())
     }
 
@@ -492,6 +505,17 @@ pub(crate) fn fluid_error(error: typo3_fluid::Exception) -> Error {
     if typo3_fluid_typo3::is_unsupported(&error) {
         return Error::Unsupported(error.message);
     }
+    if error.class == typo3_extbase::PROPAGATE_RESPONSE {
+        return Error::Propagate;
+    }
+    if let Some((status, title)) = typo3_extbase::status_of_exception(&error.class) {
+        return Error::Status {
+            status,
+            title: title.into(),
+            message: error.message,
+            code: error.code,
+        };
+    }
     if error.class == "Error" || error.class.ends_with("TypeError") || error.class == "ValueError" {
         return Error::Engine(error.message);
     }
@@ -505,9 +529,13 @@ pub(crate) fn to_fluid_error(error: Error) -> typo3_fluid::Exception {
         Error::Exception { code, message } => {
             typo3_fluid::Exception::new("Exception", message, code as i64)
         }
-        Error::Status { message, code, .. } => {
-            typo3_fluid::Exception::new("Exception", message, code)
-        }
+        Error::Status {
+            status,
+            message,
+            code,
+            ..
+        } => typo3_fluid::Exception::new(typo3_extbase::exception_of_status(status), message, code),
+        Error::Propagate => typo3_fluid::Exception::new(typo3_extbase::PROPAGATE_RESPONSE, "", 0),
         Error::Engine(message) => typo3_fluid::Exception::new("Error", message, 0),
         Error::NotUtf8 => typo3_fluid_typo3::unsupported("byte strings that are not UTF-8"),
     }

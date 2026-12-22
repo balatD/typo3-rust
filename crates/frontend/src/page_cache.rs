@@ -115,9 +115,9 @@ struct Entry {
 }
 
 /// `cache.pages` of an instance.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct PageCache {
-    entries: RefCell<IndexMap<String, Entry>>,
+    entries: Rc<RefCell<IndexMap<String, Entry>>>,
 }
 
 /// An entry of the page cache without its content.

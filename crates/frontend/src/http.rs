@@ -20,6 +20,8 @@ pub struct ServerRequest {
     pub cookie_params: IndexMap<String, String>,
     pub query_params: Array,
     pub parsed_body: Option<Array>,
+    /// The form field names of uploaded files, which the frontend does not process.
+    pub uploaded_files: Vec<String>,
 }
 
 impl ServerRequest {
@@ -55,6 +57,7 @@ impl ServerRequest {
             cookie_params: IndexMap::new(),
             query_params,
             parsed_body: None,
+            uploaded_files: Vec::new(),
         })
     }
 

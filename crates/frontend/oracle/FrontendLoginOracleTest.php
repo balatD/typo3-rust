@@ -6,6 +6,8 @@ namespace TYPO3\CMS\RustOracle\Frontend;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Core\Authentication\BackendUserAuthentication;
 use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Context\Context;
@@ -20,6 +22,7 @@ use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Error\Http\StatusException;
+use TYPO3\CMS\Core\Http\ImmediateResponseException;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
@@ -646,11 +649,16 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         parent::tearDown();
     }
 
+    protected function importFixtures(): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/LoginFixtures/database.csv');
+    }
+
     #[DataProvider('scenarios')]
     #[Test]
     public function record(array $steps, array $configuration = [], array $typoScript = [], array $sql = []): void
     {
-        $this->importCSVDataSet(__DIR__ . '/LoginFixtures/database.csv');
+        $this->importFixtures();
         $this->writeSiteConfiguration(
             'oracle',
             $this->buildSiteConfiguration(1, 'http://website.local/'),
@@ -809,7 +817,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         $query = [];
         parse_str($uri->getQuery(), $query);
         $server = $this->serverParams($request);
-        return $this->inFreshContainer(static function ($container) use ($request, $uri, $query, $server, $offset): array {
+        return $this->inFreshContainer(function ($container) use ($request, $uri, $query, $server): array {
             $requestId = $container->get(RequestId::class);
             $globals = [
                 'execTime' => $GLOBALS['EXEC_TIME'],
@@ -822,7 +830,9 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 ->withQueryParams($query)
                 ->withParsedBody($request['body'] ?? null);
             try {
-                $response = $container->get(Application::class)->handle($serverRequest);
+                $response = $this->handle($container->get(Application::class), $serverRequest);
+            } catch (ImmediateResponseException $exception) {
+                $response = $exception->getResponse();
             } catch (StatusException $exception) {
                 return [
                     'exception' => [
@@ -836,6 +846,17 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                     'body' => '',
                     'globals' => $globals + ['timeAfter' => time()],
                 ];
+            } catch (\Throwable $exception) {
+                return [
+                    'exception' => [
+                        'class' => get_class($exception),
+                        'code' => $exception->getCode(),
+                        'message' => $exception->getMessage(),
+                    ],
+                    'headers' => [],
+                    'body' => '',
+                    'globals' => $globals + ['timeAfter' => time()],
+                ];
             }
             return [
                 'status' => $response->getStatusCode(),
@@ -844,6 +865,11 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 'globals' => $globals + ['timeAfter' => time()],
             ];
         }, $server, $offset);
+    }
+
+    protected function handle(Application $application, ServerRequestInterface $request): ResponseInterface
+    {
+        return $application->handle($request);
     }
 
     /**
@@ -930,7 +956,8 @@ class FrontendLoginOracleTest extends FunctionalTestCase
     /**
      * `{requestToken}` is the request token of the latest login form, `{requestToken:N}` the one
      * of response N, `{cookie:<name>}` the latest value the browser received for a cookie,
-     * `{forgedToken:<seconds>}` a token signed with a nonce of that age.
+     * `{forgedToken:<seconds>}` a token signed with a nonce of that age, `{field:<name>}` the
+     * latest value of a form field.
      */
     private function placeholderResolver(array $bodies, array $latest, array &$forged): \Closure
     {
@@ -942,7 +969,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 return $value;
             }
             return preg_replace_callback(
-                '/\{(requestToken|cookie|forgedToken)(?::([^}]+))?\}/',
+                '/\{(requestToken|cookie|forgedToken|field)(?::([^}]+))?\}/',
                 static function (array $match) use ($bodies, $latest, &$forged): string {
                     if ($match[1] === 'cookie') {
                         return $latest[$match[2]] ?? '';
@@ -952,6 +979,14 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                         $nonce = new Nonce($created->binary, new \DateTimeImmutable('@' . (time() + (int)$match[2])));
                         $forged['typo3nonce_' . $nonce->getSigningIdentifier()->name] = $nonce->toHashSignedJwt();
                         return RequestToken::create('core/user-auth/fe')->toHashSignedJwt($nonce);
+                    }
+                    if ($match[1] === 'field') {
+                        foreach (array_reverse($bodies) as $body) {
+                            if (preg_match('/name="' . preg_quote($match[2], '/') . '" value="([^"]*)"/', $body, $matches)) {
+                                return htmlspecialchars_decode($matches[1]);
+                            }
+                        }
+                        return '';
                     }
                     $candidates = isset($match[2]) ? [$bodies[(int)$match[2]]] : array_reverse($bodies);
                     foreach ($candidates as $body) {
@@ -995,12 +1030,12 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         return $this->instancePath . '/typo3conf/system/additional.php';
     }
 
-    private function connection(): Connection
+    protected function connection(): Connection
     {
         return $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
     }
 
-    private function observedTables(): array
+    protected function observedTables(): array
     {
         $connection = $this->connection();
         $rows = static fn(string $query): array => $connection->executeQuery($query)->fetchAllAssociative();
@@ -1046,7 +1081,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         return $files;
     }
 
-    private function environment(): array
+    protected function environment(): array
     {
         $packages = [];
         foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {

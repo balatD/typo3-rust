@@ -879,6 +879,9 @@ impl<'r> ContentObjectRenderer<'r> {
         conf: &TypoScriptArray,
         content: Value,
     ) -> Result<Value, Error> {
+        if name == crate::extbase::BOOTSTRAP {
+            return self.run_extbase(conf).map(Value::String);
+        }
         match self.request.user_functions.get(name) {
             Some(function) => function(self, content, conf),
             None => Ok(content),

@@ -92,6 +92,8 @@ pub(crate) struct Scope<'a> {
     pub cache_collector: Rc<RefCell<CacheDataCollector>>,
     /// The deferred page cache entry with its identifier.
     pub cache_entry: RefCell<Option<(String, CachedPage)>>,
+    /// The response of [`Error::Propagate`].
+    pub propagated: RefCell<Option<crate::Response>>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     /// `$GLOBALS['BE_USER']` when a backend user previews the frontend.
     pub backend_user: RefCell<Option<typo3_authentication::BackendUser>>,

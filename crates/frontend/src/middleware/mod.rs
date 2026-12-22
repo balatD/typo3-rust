@@ -128,7 +128,7 @@ pub(crate) const STACK: &[Middleware] = &[
     Middleware {
         identifier: "typo3/cms-core/response-propagation",
         package: None,
-        process: pass,
+        process: response_propagation,
     },
     Middleware {
         identifier: "typo3/cms-frontend/shortcut-and-mountpoint-redirect",
@@ -151,6 +151,18 @@ fn pass<'a>(
     next: Next<'_, 'a>,
 ) -> Result<Response, Error> {
     next(request)
+}
+
+/// `ResponsePropagation`: a plugin ended the request with a response.
+fn response_propagation<'a>(
+    scope: &Scope<'a>,
+    request: FrontendRequest<'a>,
+    next: Next<'_, 'a>,
+) -> Result<Response, Error> {
+    match (next(request), scope.propagated.take()) {
+        (Err(Error::Propagate), Some(response)) => Ok(response),
+        (result, _) => result,
+    }
 }
 
 /// `TimeTrackerInitialization`: the parse time header of debug mode is not produced.
@@ -376,7 +388,7 @@ fn initialize_backend_user(
     Ok(Some(user))
 }
 
-fn authentication_error(error: typo3_authentication::Error) -> Error {
+pub(crate) fn authentication_error(error: typo3_authentication::Error) -> Error {
     match error {
         typo3_authentication::Error::Unsupported(what) => Error::Unsupported(what),
         typo3_authentication::Error::Status {

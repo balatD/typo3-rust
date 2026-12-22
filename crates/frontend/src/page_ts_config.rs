@@ -30,7 +30,17 @@ impl Services {
         if let Some(page_ts_config) = self.page_ts_config.get() {
             return Ok(page_ts_config.clone());
         }
-        let root_line: Vec<&Record> = self.page.root_line.iter().rev().collect();
+        let page_ts_config = self.page_ts_config_of(&self.page.root_line)?;
+        let _ = self.page_ts_config.set(page_ts_config.clone());
+        Ok(page_ts_config)
+    }
+
+    /// The page TSconfig of the first page of a root line.
+    pub(crate) fn page_ts_config_of(
+        &self,
+        root_line: &[Record],
+    ) -> Result<Rc<TypoScriptArray>, Error> {
+        let root_line: Vec<&Record> = root_line.iter().rev().collect();
         let page_id = root_line
             .last()
             .and_then(|page| page.get("uid"))
@@ -65,9 +75,7 @@ impl Services {
             &mut matcher.evaluator(),
         )
         .map_err(|error| Error::exception(error.code, error.message))?;
-        let page_ts_config = Rc::new(page_ts_config);
-        let _ = self.page_ts_config.set(page_ts_config.clone());
-        Ok(page_ts_config)
+        Ok(Rc::new(page_ts_config))
     }
 
     /// `getPagesTsConfigTree()`.

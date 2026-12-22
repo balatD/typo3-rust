@@ -23,6 +23,7 @@
 //! by all renderers of a request.
 
 mod application;
+mod backend_typoscript;
 mod bridge;
 mod conditions;
 mod content_object;
@@ -30,6 +31,7 @@ mod cropper;
 mod data_processing;
 mod debug;
 mod error_controller;
+mod extbase;
 mod fal;
 mod files;
 mod flexform;
@@ -65,6 +67,8 @@ mod utility;
 mod value;
 
 pub use application::{Application, RequestGlobals, RequestId};
+pub use backend_typoscript::backend_typoscript_setup;
+pub use extbase::ExtbaseSettings;
 pub use fal::{FalSettings, configuration as fal_configuration};
 pub use http::{Headers, Response, ServerRequest};
 pub use instance::{Instance, InstanceConfiguration, config_path};
@@ -97,6 +101,9 @@ pub enum Error {
         message: String,
         code: i64,
     },
+    /// A `PropagateResponseException` of a plugin: the request handler makes the response that
+    /// ends the request.
+    Propagate,
     /// PHP would produce a byte string that is not valid UTF-8 here.
     NotUtf8,
 }
@@ -125,6 +132,7 @@ impl std::fmt::Display for Error {
             Error::Engine(message) => f.write_str(message),
             Error::Unsupported(what) => write!(f, "not supported by the Rust port: {what}"),
             Error::Status { message, code, .. } => write!(f, "{message} ({code})"),
+            Error::Propagate => f.write_str("a response that ends the request"),
             Error::NotUtf8 => f.write_str("result is not valid UTF-8"),
         }
     }

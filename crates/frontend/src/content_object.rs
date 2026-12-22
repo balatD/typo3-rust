@@ -34,6 +34,7 @@ enum ContentObject {
     Files,
     Image,
     ImgResource,
+    ExtbasePlugin,
 }
 
 impl ContentObject {
@@ -56,7 +57,8 @@ impl ContentObject {
             "FILES" => ContentObject::Files,
             "IMAGE" => ContentObject::Image,
             "IMG_RESOURCE" => ContentObject::ImgResource,
-            "SVG" | "EXTBASEPLUGIN" => {
+            "EXTBASEPLUGIN" => ContentObject::ExtbasePlugin,
+            "SVG" => {
                 return Err(Error::unsupported(format!("content object {name}")));
             }
             _ => return Ok(None),
@@ -121,7 +123,7 @@ impl<'r> ContentObjectRenderer<'r> {
         }
         let content = match self.render_object(object, &conf) {
             Ok(content) => content,
-            Err(error @ (Error::Unsupported(_) | Error::Status { .. } | Error::NotUtf8)) => {
+            Err(error @ (Error::Unsupported(_) | Error::Propagate | Error::NotUtf8)) => {
                 return Err(error);
             }
             Err(error @ Error::Exception { code, .. })
@@ -193,6 +195,7 @@ impl<'r> ContentObjectRenderer<'r> {
         };
         let code = match &error {
             Error::Exception { code, .. } => *code,
+            Error::Status { code, .. } => *code as u64,
             _ => 0,
         };
         if let Some(ignore) = conf_array(&configuration, "ignoreCodes.").filter(|c| !c.is_empty())
@@ -247,6 +250,7 @@ impl<'r> ContentObjectRenderer<'r> {
             ContentObject::Files => self.render_files(conf),
             ContentObject::Image => self.render_image(conf),
             ContentObject::ImgResource => self.render_img_resource(conf),
+            ContentObject::ExtbasePlugin => self.render_extbase_plugin(conf),
         }
     }
 
@@ -406,7 +410,7 @@ impl<'r> ContentObjectRenderer<'r> {
     }
 
     /// `COA_INT` and `USER_INT`: hands the configuration over for uncached rendering.
-    fn not_cached(&mut self, conf: &TypoScriptArray, kind: &str) -> String {
+    pub(crate) fn not_cached(&mut self, conf: &TypoScriptArray, kind: &str) -> String {
         if kind == "COA" && conf.is_empty() {
             return String::new();
         }

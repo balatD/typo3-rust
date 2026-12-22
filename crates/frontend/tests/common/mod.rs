@@ -310,8 +310,8 @@ pub fn normalize(body: &str) -> String {
 pub fn recorded_headers(response: &Json) -> Vec<(String, Vec<String>)> {
     response["headers"]
         .as_object()
-        .expect("headers")
-        .iter()
+        .into_iter()
+        .flatten()
         .map(|(name, values)| {
             (
                 name.clone(),

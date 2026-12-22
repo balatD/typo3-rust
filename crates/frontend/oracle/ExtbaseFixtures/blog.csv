@@ -1,0 +1,31 @@
+"pages"
+,"uid","pid","sorting","deleted","hidden","title","slug","doktype","is_siteroot","sys_language_uid","l10n_parent","fe_group","TSconfig"
+,30,1,4000,0,0,"Blogs","/blogs",1,0,0,0,"0",""
+,31,1,4001,0,0,"Blog storage","/blog-storage",254,0,0,0,"0","TCEMAIN.clearCacheCmd = 30, all, 2"
+,32,31,1,0,0,"Blog storage child","/blog-storage/child",254,0,0,0,"0",""
+,33,1,4002,0,0,"Editing","/editing",1,0,0,0,"0",""
+,34,1,4003,0,0,"Plugins","/plugins",1,0,0,0,"0",""
+"tt_content"
+,"uid","pid","sorting","deleted","hidden","CType","header","fe_group","sys_language_uid","l18n_parent","pages","recursive","pi_flexform"
+,30,30,256,0,0,"blogexample_blogs","","",0,0,"",0,""
+,33,33,256,0,0,"blogexample_blogpostediting","Editing","",0,0,"",0,""
+,34,34,256,0,0,"rustoracleextbase_main","Plugin","",0,0,"31",1,"<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""settings.class""><value index=""vDEF"">flex form</value></field><field index=""settings.nested.a""><value index=""vDEF""></value></field><field index=""settings.nested.b""><value index=""vDEF""></value></field><field index=""persistence.recursive""><value index=""vDEF"">1</value></field><field index=""view.pluginNamespace""><value index=""vDEF"">flex</value></field><field index=""controllerConfiguration.x""><value index=""vDEF"">ignored</value></field><field index=""mvc.callDefaultActionIfActionCantBeResolved""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>"
+,35,34,512,0,0,"rustoracleextbase_second","Second","",0,0,"",0,""
+"tx_blogexample_domain_model_blog"
+,"uid","pid","title","description","categories","sys_language_uid","l18n_parent"
+,1,31,"Blog 1","First blog",2,0,0
+,2,31,"Blog 2 & more","Second blog",0,0,0
+,3,32,"Blog 3","In the child",0,0,0
+"tx_blogexample_domain_model_post"
+,"uid","pid","blog","title","date","content"
+,1,31,1,"Post 1",1733400000,"First"
+,2,31,1,"Post 2",1733500000,"Second"
+"sys_category"
+,"uid","pid","title","sys_language_uid","l10n_parent","sorting"
+,1,0,"Category 1",0,0,2
+,2,0,"Category 2",0,0,4
+,3,0,"Category 3",0,0,6
+"sys_category_record_mm"
+,"uid_local","uid_foreign","tablenames","fieldname","sorting","sorting_foreign"
+,1,1,"tx_blogexample_domain_model_blog","categories",1,1
+,2,1,"tx_blogexample_domain_model_blog","categories",2,2

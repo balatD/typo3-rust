@@ -41,6 +41,17 @@ pub struct Services {
     pub frontend: typo3_php::Array,
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']`.
     pub system: typo3_php::Array,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['BE']`.
+    pub(crate) backend: typo3_php::Array,
+    pub(crate) application_context: String,
+    pub(crate) hash: typo3_authentication::security::HashService,
+    pub(crate) page_cache: crate::PageCache,
+    pub(crate) rate_limits: Rc<RefCell<typo3_authentication::rate_limiter::Storage>>,
+    pub(crate) extbase_settings: Rc<crate::extbase::ExtbaseSettings>,
+    /// The Extbase of the request, created on first use.
+    pub(crate) extbase: OnceCell<Rc<typo3_extbase::Extbase>>,
+    /// The response of [`Error::Propagate`].
+    pub(crate) propagated: RefCell<Option<typo3_extbase::Propagation>>,
     pub resources: Rc<SystemResources>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     pub page_titles: Rc<RefCell<PageTitleProviderManager>>,
@@ -100,6 +111,14 @@ impl Services {
             globals: request.globals,
             frontend: instance.frontend.clone(),
             system: instance.system.clone(),
+            backend: instance.backend.clone(),
+            application_context: instance.application_context.clone(),
+            hash: instance.hash.clone(),
+            page_cache: instance.page_cache.clone(),
+            rate_limits: instance.rate_limits.clone(),
+            extbase_settings: instance.extbase(),
+            extbase: OnceCell::new(),
+            propagated: RefCell::new(None),
             resources: instance.resources.clone(),
             page_renderer: request.page_renderer,
             page_titles: request.page_titles,

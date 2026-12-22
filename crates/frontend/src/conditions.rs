@@ -17,6 +17,7 @@ use typo3_php::{Array, Value};
 
 use crate::Error;
 use crate::bridge::php_path;
+use crate::http::ServerRequest;
 use crate::instance::Instance;
 use crate::pipeline::FrontendRequest;
 
@@ -241,6 +242,73 @@ fn normalized_params(
     }
 }
 
+/// The request of a condition, without the attributes of the frontend.
+fn server_request(server: &ServerRequest, params: Option<&crate::NormalizedParams>) -> Request {
+    let mut headers = Array::new();
+    for (name, values) in server.headers.all() {
+        headers.insert(
+            name.as_str(),
+            values.iter().map(String::as_str).collect::<Array>(),
+        );
+    }
+    Request {
+        query_params: typo3_condition::objects::site_array(&server.query_params),
+        parsed_body: server.parsed_body.as_ref().map_or(Value::Null, |body| {
+            Value::Array(typo3_condition::objects::site_array(body))
+        }),
+        headers,
+        cookie_params: server
+            .cookie_params
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect(),
+        site: Value::Null,
+        language: Value::Null,
+        normalized_params: params
+            .map(|params| normalized_params(params, server.header_line("Accept-Encoding"))),
+        routing: None,
+        frontend_user: None,
+    }
+}
+
+/// The variables `BackendConfigurationManager::getTypoScriptSetup()` gives the conditions;
+/// `root_line` runs from the tree root down to the page.
+pub(crate) fn backend_matcher(
+    environment: &Environment,
+    server: &ServerRequest,
+    params: &crate::NormalizedParams,
+    site: Option<&typo3_site::Site>,
+    page_id: i64,
+    root_line: &[Record],
+) -> Result<ConditionMatcher, Error> {
+    let site = site.map_or_else(SiteObject::null, |site| SiteObject::new(site.clone()));
+    let site = Value::object(site);
+    let request = Request {
+        site: site.clone(),
+        ..server_request(server, Some(params))
+    };
+    let mut variables = Array::new();
+    variables.insert("request", Value::object(RequestWrapper::new(Some(request))));
+    variables.insert("pageId", Value::Int(page_id));
+    // Upstream takes the first page of the sorted root line: the root page.
+    let page = root_line.first().map(record).unwrap_or_default();
+    variables.insert("page", Value::Array(page));
+    variables.insert(
+        "fullRootLine",
+        root_line
+            .iter()
+            .map(|row| Value::Array(record(row)))
+            .collect::<Array>(),
+    );
+    variables.insert("site", site);
+    ConditionMatcher::new(variables, environment).map_err(|error| {
+        Error::exception(
+            error.code.max(0) as u64,
+            format!("{}: {}", error.class, error.message),
+        )
+    })
+}
+
 /// `IncludeTreeConditionMatcherVisitor` with the variables of
 /// `prepareConditionMatcherVariables()`. Root lines are given in PHP iteration order:
 /// `full_root_line` from the page up, `local_root_line` from the local root down.
@@ -272,40 +340,15 @@ pub(crate) fn matcher(
             ),
         None => Value::Null,
     };
-    let mut headers = Array::new();
-    for (name, values) in request.server.headers.all() {
-        headers.insert(
-            name.as_str(),
-            values.iter().map(String::as_str).collect::<Array>(),
-        );
-    }
     let wrapped = Request {
-        query_params: typo3_condition::objects::site_array(&request.server.query_params),
-        parsed_body: request
-            .server
-            .parsed_body
-            .as_ref()
-            .map_or(Value::Null, |body| {
-                Value::Array(typo3_condition::objects::site_array(body))
-            }),
-        headers,
-        cookie_params: request
-            .server
-            .cookie_params
-            .iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
-            .collect(),
         site: Value::Object(site.clone()),
         language: language.clone(),
-        normalized_params: request
-            .normalized_params
-            .as_ref()
-            .map(|params| normalized_params(params, request.server.header_line("Accept-Encoding"))),
         routing: request.page_arguments.clone(),
         frontend_user: frontend_user.map(|user| typo3_condition::objects::FrontendUser {
             user: user.user.clone().map_or(Value::Null, Value::Array),
             session: Some(user.session.data().clone()),
         }),
+        ..server_request(&request.server, request.normalized_params.as_ref())
     };
     let mut variables = Array::new();
     variables.insert("request", Value::object(RequestWrapper::new(Some(wrapped))));

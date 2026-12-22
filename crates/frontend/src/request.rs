@@ -162,6 +162,11 @@ pub struct NotCachedElement {
 pub struct PageParts {
     pub last_changed: i64,
     pub not_cached: Vec<NotCachedElement>,
+    /// `getHttpContentType()` once a plugin set it.
+    pub http_content_type: Option<String>,
+    /// `frontend.response.data`: status and headers of plugins.
+    pub response_status: Option<u16>,
+    pub response_headers: IndexMap<String, Vec<String>>,
 }
 
 /// A user function for `USER`, `preUserFunc` and `postUserFunc`: receives the renderer,
@@ -214,6 +219,10 @@ pub struct Request {
     pub normalized_params: NormalizedParams,
     pub query_params: Array,
     pub parsed_body: Array,
+    /// `getMethod()`.
+    pub method: String,
+    /// The form field names of uploaded files.
+    pub uploaded_files: Vec<String>,
     pub context: Context,
     /// `$GLOBALS` for the `global` data type.
     pub globals: Array,
