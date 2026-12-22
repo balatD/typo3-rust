@@ -54,8 +54,9 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   and move content element wizards. Error messages of the DataHandler appear as flash messages.
 - Record editing (`record_edit`, FormEngine): the edit forms of pages and content elements (incl.
   rich text with CKEditor), new records, saving with "save", "save and close", "save and view",
-  "save and new", closing, notifications. Inline records (IRRE), existing file references, flex
-  forms and some field types are not ported and answer with status 501.
+  "save and new", closing, notifications. Inline records (IRRE) and flex forms work with their
+  AJAX requests; country fields, `itemsProcessors` and `itemsProcFunc` functions without a Rust
+  handler answer with status 501.
 - Not ported yet: the new page wizard of the page tree, the record download, element
   information, history and the other modules. These links and requests answer with "Not
   supported by the Rust port yet" (status 501).

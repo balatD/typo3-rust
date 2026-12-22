@@ -2635,6 +2635,60 @@ pub fn data_structure(
     )
 }
 
+/// `FlexFormTools::getDataStructureIdentifier()`; `None` where upstream finds no data structure
+/// in the TCA (`InvalidTcaException`).
+pub fn data_structure_identifier(
+    ctx: &Ctx<'_>,
+    table: &str,
+    field: &str,
+    row: &Array,
+) -> Result<Option<String>, Error> {
+    let Some(schema) = ctx.db.schema(table) else {
+        return Ok(None);
+    };
+    let key = match data_structure_key(schema, table, field, row) {
+        Ok(key) => key,
+        Err(Error::Exception { class, .. }) if class == INVALID_TCA => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let identifier: Array = [
+        ("type", "tca"),
+        ("tableName", table),
+        ("fieldName", field),
+        ("dataStructureKey", key.as_str()),
+    ]
+    .into_iter()
+    .map(|(name, value)| (Key::from(name), Value::from(value)))
+    .collect();
+    Ok(php::json_encode(&Value::Array(identifier)))
+}
+
+/// `FlexFormTools::parseDataStructureByIdentifier()` of identifiers of the type `tca`; `None`
+/// where upstream throws `InvalidIdentifierException` or `InvalidDataStructureException`.
+pub fn data_structure_by_identifier(
+    ctx: &Ctx<'_>,
+    identifier: &str,
+) -> Result<Option<Array>, Error> {
+    let Some(Value::Array(identifier)) = php::json_decode(identifier) else {
+        return Ok(None);
+    };
+    if php::string_at(&identifier, "type") != "tca" {
+        return Err(Error::unsupported(
+            "data structures that are not defined in the TCA",
+        ));
+    }
+    let table = php::string_at(&identifier, "tableName");
+    let field = php::string_at(&identifier, "fieldName");
+    let key = php::string_at(&identifier, "dataStructureKey");
+    let Some(schema) = ctx.db.schema(&table) else {
+        return Ok(None);
+    };
+    match parsed_data_structure(schema, ctx.env.files, &field, &key) {
+        Err(error) if is_invalid_data_structure(&error) => Ok(None),
+        parsed => parsed,
+    }
+}
+
 /// [`data_structure()`] with the schema of the table and the file resolver.
 fn resolve_data_structure(
     schema: Option<&Schema>,
@@ -2651,7 +2705,17 @@ fn resolve_data_structure(
         ));
     };
     let key = data_structure_key(schema, table, field, row)?;
-    let data_structure = data_structure_for_key(schema, field, &key);
+    parsed_data_structure(schema, files, field, &key)
+}
+
+/// The data structure of a flex field by its `dataStructureKey`.
+fn parsed_data_structure(
+    schema: &Schema,
+    files: &dyn FileResolver,
+    field: &str,
+    key: &str,
+) -> Result<Option<Array>, Error> {
+    let data_structure = data_structure_for_key(schema, field, key);
     if data_structure.is_empty() {
         return Ok(None);
     }

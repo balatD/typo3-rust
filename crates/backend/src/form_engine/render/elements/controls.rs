@@ -1,5 +1,5 @@
-//! The field controls: `ElementBrowser`, `InsertClipboard` and `LinkPopup`; `EditPopup`,
-//! `AddRecord`, `ListModule`, `ResetSelection` and `PasswordGenerator` are not ported.
+//! The field controls: `ElementBrowser`, `InsertClipboard`, `LinkPopup`, `EditPopup`,
+//! `AddRecord`, `ListModule`, `ResetSelection` and `PasswordGenerator`.
 
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
@@ -42,10 +42,14 @@ impl FormEngine<'_, '_, '_> {
             && data.filled(&["inlineParentUid"])
             && data
                 .at(&["inlineParentConfig", "foreign_table"])
-                .is_some_and(|value| matches!(value, Value::String(s) if s.as_slice() == table.as_bytes()))
+                .is_some_and(
+                    |value| matches!(value, Value::String(s) if s.as_slice() == table.as_bytes()),
+                )
             && data
                 .at(&["inlineParentConfig", "foreign_unique"])
-                .is_some_and(|value| matches!(value, Value::String(s) if s.as_slice() == field.as_bytes()))
+                .is_some_and(
+                    |value| matches!(value, Value::String(s) if s.as_slice() == field.as_bytes()),
+                )
         {
             object_prefix = format!(
                 "{}-{table}",
@@ -252,7 +256,6 @@ impl FormEngine<'_, '_, '_> {
                 }
             }
         }
-        let changes = on_field_change_items(&super::super::field_change_func(data));
         let mut parameters = Array::new();
         parameters.insert("params", arguments);
         parameters.insert("table", data.table());
@@ -279,28 +282,7 @@ impl FormEngine<'_, '_, '_> {
                 typo3_authentication::security::HashAlgo::Sha1,
             ),
         );
-        if !changes.is_empty() {
-            let serialized = typo3_php::serialize::serialize(&Value::Array(changes.clone()));
-            parameters.insert("fieldChangeFunc", changes);
-            parameters.insert(
-                "fieldChangeFuncHash",
-                self.shell.scope.backend.hash.hmac(
-                    &String::from_utf8_lossy(&serialized),
-                    "backend-link-browser",
-                    typo3_authentication::security::HashAlgo::Sha1,
-                ),
-            );
-        } else {
-            parameters.insert("fieldChangeFunc", Array::new());
-            parameters.insert(
-                "fieldChangeFuncHash",
-                self.shell.scope.backend.hash.hmac(
-                    "a:0:{}",
-                    "backend-link-browser",
-                    typo3_authentication::security::HashAlgo::Sha1,
-                ),
-            );
-        }
+        self.forward_on_field_change(data, &mut parameters);
         let mut wrapper = Array::new();
         wrapper.insert("P", parameters);
         let url = self.uri("wizard_link", &wrapper)?;
@@ -325,11 +307,87 @@ impl FormEngine<'_, '_, '_> {
         }))
     }
 
+    /// `EditPopup`.
     pub(in super::super) fn edit_popup_control(
         &self,
-        _data: &FormData,
+        data: &FormData,
     ) -> Result<Option<ControlResult>, Error> {
-        Err(Error::unsupported("the field control editPopup"))
+        let options = data.array(&["renderData", "fieldControlOptions"]);
+        let option = |name: &str, default: &str| {
+            options
+                .get(&Key::from(name))
+                .filter(|v| !v.is_null())
+                .map_or_else(|| default.to_string(), to_string)
+        };
+        let item_name = data.string(&["parameterArray", "itemFormElName"]);
+        let identifier = data.string(&["flexFormDataStructureIdentifier"]);
+        let mut path = String::new();
+        if data.filled(&["flexFormDataStructureIdentifier"]) {
+            path = format!(
+                "sheets/{}/ROOT/el/{}",
+                data.string(&["flexFormSheetName"]),
+                data.string(&["flexFormFieldName"])
+            );
+            if data.filled(&["flexFormContainerName"]) {
+                path.push_str(&format!(
+                    "/el/{}/el/{}",
+                    data.string(&["flexFormContainerName"]),
+                    data.string(&["flexFormContainerFieldName"])
+                ));
+            }
+            path.push_str("/config");
+        }
+        let mut parameters = Array::new();
+        parameters.insert("table", data.table());
+        parameters.insert("field", data.string(&["fieldName"]));
+        parameters.insert("formName", "editform");
+        parameters.insert("flexFormDataStructureIdentifier", identifier);
+        parameters.insert("flexFormDataStructurePath", path);
+        parameters.insert(
+            "hmac",
+            self.shell.scope.backend.hash.hmac(
+                &format!("editform{item_name}"),
+                "wizard_js",
+                typo3_authentication::security::HashAlgo::Sha1,
+            ),
+        );
+        self.forward_on_field_change(data, &mut parameters);
+        let mut wrapper = Array::new();
+        wrapper.insert("P", parameters);
+        let mut attributes = Attributes::default();
+        attributes.set("href", self.uri("wizard_edit", &wrapper)?);
+        attributes.set("data-element", item_name);
+        attributes.set(
+            "data-window-parameters",
+            option(
+                "windowOpenParameters",
+                "height=800,width=900,status=0,menubar=0,scrollbars=1",
+            ),
+        );
+        Ok(Some(control(
+            "actions-open",
+            option(
+                "title",
+                "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.edit",
+            ),
+            "edit-popup",
+            attributes,
+        )))
+    }
+
+    /// `OnFieldChangeTrait::forwardOnFieldChangeQueryParams()`.
+    fn forward_on_field_change(&self, data: &FormData, parameters: &mut Array) {
+        let changes = on_field_change_items(&super::super::field_change_func(data));
+        let serialized = typo3_php::serialize::serialize(&Value::Array(changes.clone()));
+        parameters.insert("fieldChangeFunc", changes);
+        parameters.insert(
+            "fieldChangeFuncHash",
+            self.shell.scope.backend.hash.hmac(
+                &String::from_utf8_lossy(&serialized),
+                "backend-link-browser",
+                typo3_authentication::security::HashAlgo::Sha1,
+            ),
+        );
     }
 
     /// `AddRecord`.
@@ -352,21 +410,9 @@ impl FormEngine<'_, '_, '_> {
             .filter(|v| !v.is_null())
             .map(to_string)
             .unwrap_or_else(|| "append".into());
-        let kind = string_of(&config, "type");
-        let table = if let Some(table) = options.get(&Key::from("table")).filter(|v| !v.is_null()) {
-            to_string(table)
-        } else if kind == "group" && crate::form_engine::filled(&config, "allowed") {
-            trim_explode(",", &string_of(&config, "allowed"), true)
-                .pop()
-                .unwrap_or_default()
-        } else if kind == "select" && crate::form_engine::filled(&config, "foreign_table") {
-            string_of(&config, "foreign_table")
-        } else {
-            String::new()
-        };
-        if table.is_empty() || table == "0" {
+        let Some(table) = related_table(&options, &config) else {
             return Ok(None);
-        }
+        };
         let own_table = data.table();
         let uid = data.string(&["databaseRow", "uid"]);
         let field = data.string(&["fieldName"]);
@@ -382,7 +428,9 @@ impl FormEngine<'_, '_, '_> {
                 let pid = to_string(pid);
                 if pid == "###SITEROOT###" {
                     match data.site.as_ref() {
-                        crate::page_context::BackendSite::Site(site) => site.root_page_id.to_string(),
+                        crate::page_context::BackendSite::Site(site) => {
+                            site.root_page_id.to_string()
+                        }
                         _ => pid,
                     }
                 } else {
@@ -411,7 +459,9 @@ impl FormEngine<'_, '_, '_> {
         p.insert("field", field.as_str());
         p.insert(
             "uid",
-            data.at(&["databaseRow", "uid"]).cloned().unwrap_or(Value::Null),
+            data.at(&["databaseRow", "uid"])
+                .cloned()
+                .unwrap_or(Value::Null),
         );
         p.insert("flexFormPath", flex_form_path.as_str());
         p.insert(
@@ -436,24 +486,194 @@ impl FormEngine<'_, '_, '_> {
         }))
     }
 
+    /// `ListModule`.
     pub(in super::super) fn list_module_control(
         &self,
-        _data: &FormData,
+        data: &FormData,
     ) -> Result<Option<ControlResult>, Error> {
-        Err(Error::unsupported("the field control listModule"))
+        let options = data.array(&["renderData", "fieldControlOptions"]);
+        let config = data.array(&["parameterArray", "fieldConf", "config"]);
+        let Some(table) = related_table(&options, &config) else {
+            return Ok(None);
+        };
+        let pid = match options.get(&Key::from("pid")).filter(|v| !v.is_null()) {
+            Some(pid) => pid.clone(),
+            None if self
+                .utility
+                .schema(&table)
+                .is_some_and(|schema| matches!(schema.ctrl("rootLevel"), Some(Value::Int(1)))) =>
+            {
+                Value::Int(0)
+            }
+            None => Value::Int(data.int(&["effectivePid"])),
+        };
+        let mut params = Array::new();
+        params.insert("table", table);
+        params.insert("pid", pid);
+        let mut p = Array::new();
+        p.insert("params", params);
+        p.insert("table", data.table());
+        p.insert("field", data.string(&["fieldName"]));
+        for (name, keys) in [
+            ("uid", &["databaseRow", "uid"][..]),
+            ("returnUrl", &["returnUrl"]),
+        ] {
+            p.insert(name, data.at(keys).cloned().unwrap_or(Value::Null));
+        }
+        let mut parameters = Array::new();
+        parameters.insert("P", p);
+        let mut attributes = Attributes::default();
+        attributes.set("href", self.uri("wizard_list", &parameters)?);
+        Ok(Some(control(
+            "actions-list-alternative",
+            options
+                .get(&Key::from("title"))
+                .filter(|v| !v.is_null())
+                .map_or_else(
+                    || {
+                        "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.list"
+                            .into()
+                    },
+                    to_string,
+                ),
+            "list-module",
+            attributes,
+        )))
     }
 
+    /// `ResetSelection`.
     pub(in super::super) fn reset_selection_control(
         &self,
-        _data: &FormData,
+        data: &FormData,
     ) -> Result<Option<ControlResult>, Error> {
-        Err(Error::unsupported("the field control resetSelection"))
+        let config = data.array(&["parameterArray", "fieldConf", "config"]);
+        let items = crate::form_engine::array_of(&config, "items");
+        if crate::form_engine::filled(&config, "readOnly") || items.is_empty() {
+            return Ok(None);
+        }
+        let selected: Vec<String> = data
+            .array(&["parameterArray", "itemFormElValue"])
+            .values()
+            .map(to_string)
+            .collect();
+        let indices: Array = items
+            .iter()
+            .filter(|(_, item)| {
+                matches!(item, Value::Array(item) if selected.contains(&string_of(item, "value")))
+            })
+            .map(|(index, _)| index.to_value())
+            .collect();
+        let mut attributes = Attributes::default();
+        attributes.set(
+            "data-item-name",
+            data.string(&["parameterArray", "itemFormElName"]),
+        );
+        attributes.set("data-selected-indices", json(&Value::Array(indices)));
+        Ok(Some(control(
+            "actions-edit-undo",
+            "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.revertSelection"
+                .into(),
+            "reset-selection",
+            attributes,
+        )))
     }
 
+    /// `PasswordGenerator`.
     pub(in super::super) fn password_generator_control(
         &self,
-        _data: &FormData,
+        data: &FormData,
     ) -> Result<Option<ControlResult>, Error> {
-        Err(Error::unsupported("the field control passwordGenerator"))
+        let options = data.array(&["renderData", "fieldControlOptions"]);
+        let policy = match options.get(&Key::from("passwordPolicy")) {
+            Some(Value::String(policy)) if !policy.is_empty() => {
+                String::from_utf8_lossy(policy).into_owned()
+            }
+            _ => return Ok(None),
+        };
+        let generator = self.sys(&["passwordPolicies", &policy, "generator", "className"]);
+        if !matches!(generator, Some(Value::String(class)) if !class.is_empty()) {
+            return Ok(None);
+        }
+        let id = unique_id("t3js-formengine-fieldcontrol-");
+        let mut attributes = Attributes::default();
+        attributes.set("id", id.as_str());
+        attributes.set(
+            "data-item-name",
+            data.string(&["parameterArray", "itemFormElName"]),
+        );
+        if options
+            .get(&Key::from("allowEdit"))
+            .is_none_or(|v| v.is_null() || v.to_bool())
+        {
+            attributes.set("data-allow-edit", "1");
+        }
+        if let Some(Value::Array(rules)) = options.get(&Key::from("passwordRules"))
+            && !rules.is_empty()
+        {
+            attributes.set("data-password-rules", json(&Value::Array(rules.clone())));
+        }
+        attributes.set("data-password-policy", policy);
+        let mut result = NodeResult::default();
+        let mut instruction =
+            module("@typo3/backend/form-engine/field-control/password-generator.js");
+        instruction.instance(vec![Value::from(id)]);
+        result.module(instruction);
+        Ok(Some(ControlResult {
+            icon_identifier: "actions-dice".into(),
+            title: options
+                .get(&Key::from("title"))
+                .filter(|v| !v.is_null())
+                .map_or_else(
+                    || {
+                        "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.generatePassword"
+                            .into()
+                    },
+                    to_string,
+                ),
+            link_attributes: attributes,
+            result,
+        }))
+    }
+}
+
+/// The table of the `table` option, the last allowed table of group fields or the foreign table of
+/// select fields.
+fn related_table(options: &Array, config: &Array) -> Option<String> {
+    let table = if let Some(table) = options.get(&Key::from("table")).filter(|v| !v.is_null()) {
+        to_string(table)
+    } else {
+        match string_of(config, "type").as_str() {
+            "group" => trim_explode(",", &string_of(config, "allowed"), true)
+                .pop()
+                .unwrap_or_default(),
+            "select" => string_of(config, "foreign_table"),
+            _ => String::new(),
+        }
+    };
+    (!table.is_empty() && table != "0").then_some(table)
+}
+
+/// A control with the JavaScript module of its name for its link, whose id comes first.
+fn control(
+    icon_identifier: &str,
+    title: String,
+    module_name: &str,
+    attributes: Attributes,
+) -> ControlResult {
+    let id = unique_id("t3js-formengine-fieldcontrol-");
+    let mut link_attributes = Attributes::default();
+    link_attributes.set("id", id.as_str());
+    link_attributes.0.extend(attributes.0);
+    let mut result = NodeResult::default();
+    let mut instruction = module(&format!(
+        "@typo3/backend/form-engine/field-control/{module_name}.js"
+    ));
+    instruction.instance(vec![Value::from(format!("#{id}"))]);
+    result.module(instruction);
+    ControlResult {
+        icon_identifier: icon_identifier.into(),
+        title,
+        link_attributes,
+        result,
     }
 }

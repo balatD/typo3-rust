@@ -14,6 +14,7 @@ use crate::application::{
     BackendRequest, RequestId, Scope, backend_path_from_request, backend_uri_from_request,
 };
 use crate::authentication::BackendUser;
+use crate::form_inline_ajax::Children;
 use crate::instance::Backend;
 use crate::page::{
     backend_settings, page_renderer_error, resource_request, set_up_basic_page_renderer, sitename,
@@ -216,14 +217,32 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\FormSelectTreeAjaxController::fetchDataAction" => {
             crate::form_select_tree_ajax::fetch_data_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\FormFlexAjaxController::containerAdd" => {
+            crate::form_flex_ajax::container_add(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormInlineAjaxController::createAction" => {
+            crate::form_inline_ajax::create_action(Children::Records, scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormInlineAjaxController::detailsAction" => {
+            crate::form_inline_ajax::details_action(Children::Records, scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormInlineAjaxController::synchronizeLocalizeAction" => {
+            crate::form_inline_ajax::synchronize_localize_action(Children::Records, scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormInlineAjaxController::expandOrCollapseAction" => {
+            crate::form_inline_ajax::expand_or_collapse_action(Children::Records, scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\FormFilesAjaxController::createAction" => {
-            crate::form_files_ajax::create_action(scope, request)
+            crate::form_inline_ajax::create_action(Children::Files, scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\FormFilesAjaxController::detailsAction" => {
-            crate::form_files_ajax::details_action(scope, request)
+            crate::form_inline_ajax::details_action(Children::Files, scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormFilesAjaxController::synchronizeLocalizeAction" => {
+            crate::form_inline_ajax::synchronize_localize_action(Children::Files, scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\FormFilesAjaxController::expandOrCollapseAction" => {
-            crate::form_files_ajax::expand_or_collapse_action(scope, request)
+            crate::form_inline_ajax::expand_or_collapse_action(Children::Files, scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\Wizard\\ImageManipulationController::getWizardContent" => {
             crate::image_manipulation::get_wizard_content(scope, request)

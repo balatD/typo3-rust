@@ -6,7 +6,7 @@ mod database;
 mod display_conditions;
 mod flex;
 mod items;
-mod relations;
+pub(crate) mod relations;
 mod tca;
 
 use std::rc::Rc;

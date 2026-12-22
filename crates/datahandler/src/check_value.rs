@@ -215,9 +215,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             "language" => self.check_language(php::int(value), table, field),
             "link" => self.check_link(&php::string(value), config, table, id, &check_field)?,
             "number" => check_number(value, config),
-            "password" => {
-                self.check_password(&php::string(value), config, table, id, real_pid, &incoming)?
-            }
+            "password" => self.check_password(&php::string(value), config, table, id, real_pid)?,
             "radio" => self.check_radio(value, config, table, real_pid, field)?,
             "slug" => self.check_slug(
                 &php::string(value),
@@ -463,11 +461,10 @@ impl<'c, 'a> Instance<'c, 'a> {
         value: &str,
         config: &Array,
         table: &str,
-        _id: &Value,
-        _real_pid: i64,
-        _incoming: &Array,
+        id: &Value,
+        real_pid: i64,
     ) -> Result<Checked, Error> {
-        let value = php::trim(value).to_string();
+        let mut value = php::trim(value).to_string();
         if !validate_required(config, &Value::from(value.as_str())) {
             return Ok(None);
         }
@@ -517,16 +514,102 @@ impl<'c, 'a> Instance<'c, 'a> {
         if factory.get(&value, mode).is_ok() {
             return Ok(Some(Value::from(value)));
         }
-        if !php::empty(get(config, "passwordPolicy")) && !is_valid_core_password(&value) {
-            return Err(Error::unsupported(
-                "the messages of password policy violations",
-            ));
+        let violations = self.password_policy_violations(&value, config)?;
+        if !violations.is_empty() {
+            let message = self.ctx.env.labels.label(
+                "LLL:EXT:core/Resources/Private/Language/locallang_password_policy.xlf:dataHandler.passwordNotSaved",
+            );
+            self.log(
+                table,
+                php::int(id),
+                action::UPDATE,
+                log_error::WARNING,
+                &format!("{message}{}", violations.join(". ")),
+                log_data(&[
+                    ("table", Value::from(table)),
+                    ("uid", Value::from(php::string(id))),
+                ]),
+                real_pid,
+            )?;
+            if !php::string(id).contains("NEW") {
+                return Ok(None);
+            }
+            // new users get a random password instead of an empty one
+            let mut bytes = [0u8; 48];
+            let _ = getrandom::fill(&mut bytes);
+            value = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         }
         let hashed = default_instance
             .hashed_password(value.as_bytes())
             .map_err(hashing_error)?
             .unwrap_or_default();
         Ok(Some(Value::from(hashed)))
+    }
+
+    /// The messages of the validators of the `passwordPolicy` a new password violates
+    /// (`PasswordPolicyValidator` for the action `newUserPassword`).
+    fn password_policy_violations(
+        &self,
+        password: &str,
+        config: &Array,
+    ) -> Result<Vec<String>, Error> {
+        let policy = match get(config, "passwordPolicy") {
+            Some(Value::String(policy)) => String::from_utf8_lossy(policy).into_owned(),
+            _ => String::new(),
+        };
+        let mut violations = Vec::new();
+        let policies = &self.ctx.env.password_policies;
+        let Some(validators) =
+            array_at(policies, &policy).and_then(|policy| array_at(policy, "validators"))
+        else {
+            return Ok(violations);
+        };
+        for (class, settings) in validators.iter() {
+            let Value::Array(settings) = settings else {
+                continue;
+            };
+            if array_at(settings, "excludeActions").is_some_and(|actions| {
+                actions
+                    .values()
+                    .any(|a| php::string(a) == "newUserPassword")
+            }) {
+                continue;
+            }
+            let class = php::key_string(class);
+            if class != "TYPO3\\CMS\\Core\\PasswordPolicy\\Validator\\CorePasswordValidator" {
+                return Err(Error::unsupported(format!(
+                    "the password validator {class}"
+                )));
+            }
+            let options = array_at(settings, "options").cloned().unwrap_or_default();
+            let error = |name: &str| {
+                self.ctx.env.labels.label(&format!(
+                    "LLL:EXT:core/Resources/Private/Language/locallang_password_policy.xlf:error.{name}"
+                ))
+            };
+            let minimum = get(&options, "minimumLength").map_or(8, php::int);
+            if (password.len() as i64) < minimum {
+                violations.push(
+                    php::sprintf(&error("minimumLength"), &[Value::Int(minimum)])
+                        .unwrap_or_default(),
+                );
+            }
+            let has = |matches: fn(&char) -> bool| password.chars().any(|c| matches(&c));
+            for (name, fulfilled) in [
+                ("upperCaseCharacterRequired", has(char::is_ascii_uppercase)),
+                ("lowerCaseCharacterRequired", has(char::is_ascii_lowercase)),
+                ("digitCharacterRequired", has(char::is_ascii_digit)),
+                (
+                    "specialCharacterRequired",
+                    has(|c| !c.is_ascii_alphanumeric()),
+                ),
+            ] {
+                if php::bool_at(&options, name) && !fulfilled {
+                    violations.push(error(name));
+                }
+            }
+        }
+        Ok(violations)
     }
 
     /// `checkValueForSlug()`.
@@ -1804,13 +1887,13 @@ fn check_uuid(value: &str, config: &Array) -> Checked {
         return Some(Value::from(value));
     }
     if get(config, "required").is_none_or(Value::to_bool) {
-        return Some(Value::from(new_uuid()));
+        return Some(Value::from(new_uuid(config)));
     }
     None
 }
 
 /// `Uuid::isValid()`.
-fn is_uuid(value: &str) -> bool {
+pub fn is_uuid(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 36
         && bytes.iter().enumerate().all(|(i, b)| {
@@ -1822,11 +1905,28 @@ fn is_uuid(value: &str) -> bool {
         })
 }
 
-/// `Uuid::v4()`.
-pub(crate) fn new_uuid() -> String {
+/// `Uuid::v4()`, or `Uuid::v6()` and `Uuid::v7()` for fields of that `version`.
+pub fn new_uuid(config: &Array) -> String {
     let mut bytes = [0u8; 16];
     let _ = getrandom::fill(&mut bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let version = match get(config, "version").map_or(0, php::int) {
+        6 => {
+            // 100 ns intervals since 1582-10-15, the lowest 12 bits after the version
+            let time = now.as_nanos() as u64 / 100 + 0x01b2_1dd2_1381_4000;
+            bytes[..6].copy_from_slice(&(time >> 12).to_be_bytes()[2..]);
+            bytes[6..8].copy_from_slice(&(time as u16 & 0x0fff).to_be_bytes());
+            0x60
+        }
+        7 => {
+            bytes[..6].copy_from_slice(&(now.as_millis() as u64).to_be_bytes()[2..]);
+            0x70
+        }
+        _ => 0x40,
+    };
+    bytes[6] = (bytes[6] & 0x0f) | version;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     format!(
@@ -1848,16 +1948,6 @@ fn is_plain_text(value: &[u8]) -> bool {
             !byte.is_ascii_control() && !matches!(byte, b'<' | b'>' | b'&' | b'"' | b'\'')
         })
         && std::str::from_utf8(value).is_ok()
-}
-
-/// `CorePasswordValidator` with the options of the `default` password policy: at least eight
-/// characters with upper and lower case characters, digits and special characters.
-fn is_valid_core_password(value: &str) -> bool {
-    value.len() >= 8
-        && value.chars().any(|c| c.is_ascii_uppercase())
-        && value.chars().any(|c| c.is_ascii_lowercase())
-        && value.chars().any(|c| c.is_ascii_digit())
-        && value.chars().any(|c| !c.is_ascii_alphanumeric())
 }
 
 /// `checkValue_group_select_explodeSelectGroupValue()`.

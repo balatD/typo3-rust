@@ -42,6 +42,8 @@ pub struct State {
     pub copy_mapping_array: Array,
     pub copy_mapping_array_merged: Array,
     pub auto_version_id_map: Array,
+    /// `$registerDBList`: table → uid → field → list of the related records.
+    pub register_db_list: Array,
     pub error_log: Vec<String>,
     pub pagetree_needs_refresh: bool,
     pub registered: bool,
@@ -68,6 +70,7 @@ impl Default for State {
             copy_mapping_array: Array::new(),
             copy_mapping_array_merged: Array::new(),
             auto_version_id_map: Array::new(),
+            register_db_list: Array::new(),
             error_log: Vec::new(),
             pagetree_needs_refresh: false,
             registered: false,
@@ -366,7 +369,6 @@ pub(crate) struct Instance<'c, 'a> {
     pub check_value_current_record: Array,
     pub remap_stack: Vec<RemapAction>,
     pub db_analysis_store: Vec<DbAnalysisStore<'c, 'a>>,
-    pub register_db_list: Array,
     pub register_db_pids: Array,
     /// `$historyRecords`: "table:uid" → `['oldRecord' => [...], 'newRecord' => [...]]`.
     pub history_records: IndexMap<String, Array>,
@@ -386,7 +388,6 @@ impl<'c, 'a> Instance<'c, 'a> {
             check_value_current_record: Array::new(),
             remap_stack: Vec::new(),
             db_analysis_store: Vec::new(),
-            register_db_list: Array::new(),
             register_db_pids: Array::new(),
             history_records: IndexMap::new(),
             mm_history_records: IndexMap::new(),

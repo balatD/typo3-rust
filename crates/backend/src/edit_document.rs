@@ -931,13 +931,10 @@ impl Controller<'_, '_, '_> {
             crate::data_handler::set_update_signal(self.shell, "updatePageTree", Value::from(""))?;
         }
         if !state.subst_new_with_ids.is_empty() {
-            let uc = parameter(self.request, "uc");
-            if let Some(Value::Array(uc)) = &uc
-                && matches!(uc.get(&Key::from("inlineView")), Some(Value::Array(_)))
+            if let Some(Value::Array(uc)) = parameter(self.request, "uc")
+                && let Some(Value::Array(inline_view)) = uc.get(&Key::from("inlineView"))
             {
-                return Err(Error::unsupported(
-                    "the expanded state of new inline records",
-                ));
+                self.update_inline_view(inline_view, &state)?;
             }
             let mut new_edit_conf = Array::new();
             for (table, commands) in self.editconf.clone().iter() {
@@ -1129,6 +1126,64 @@ impl Controller<'_, '_, '_> {
             self.duplicate(&state)?;
         }
         Ok(())
+    }
+
+    /// `updateInlineView()`: new inline records keep their expanded state (`uc[inlineView]`).
+    fn update_inline_view(
+        &self,
+        submitted: &Array,
+        state: &typo3_datahandler::State,
+    ) -> Result<(), Error> {
+        let mut inline_view = match self.user(|user| {
+            typo3_backend_utility::php::get(&user.uc, "inlineView")
+                .filter(|value| matches!(value, Value::String(_)))
+                .map(|value| crate::shell::json_decode(&to_string(value)))
+        }) {
+            Some(Some(Value::Array(inline_view))) => inline_view,
+            _ => Array::new(),
+        };
+        let entries = |value: &Value| match value {
+            Value::Array(entries) => entries.clone(),
+            _ => Array::new(),
+        };
+        for (top_table, top_records) in submitted.iter() {
+            for (top_uid, child_elements) in entries(top_records).iter() {
+                for (child_table, child_records) in entries(child_elements).iter() {
+                    let table = key_string(child_table);
+                    let mut expanded: Vec<Value> = Vec::new();
+                    for (uid, expand) in entries(child_records).iter() {
+                        let is_new_child = state
+                            .subst_new_with_ids_table
+                            .get(uid)
+                            .is_some_and(|new_table| to_string(new_table) == table);
+                        if expand.to_bool() && is_new_child {
+                            expanded.extend(state.subst_new_with_ids.get(uid).cloned());
+                        }
+                    }
+                    if expanded.is_empty() {
+                        continue;
+                    }
+                    let (top_table, top_uid) = (key_string(top_table), key_string(top_uid));
+                    let path = [top_table.as_str(), top_uid.as_str(), table.as_str()];
+                    let current: Array = match inline_view.array_at(&path) {
+                        // array_merge() renumbers the uids
+                        Some(current) => typo3_php::standard::array_unique(
+                            &current.values().cloned().chain(expanded).collect(),
+                        ),
+                        None => expanded.into_iter().collect(),
+                    };
+                    inline_view.set_at(&path, current);
+                }
+            }
+        }
+        let ctx = self.shell.scope.auth();
+        let mut user = self.shell.scope.user.borrow_mut();
+        let user = user.as_mut().expect("backend user");
+        user.uc.insert(
+            "inlineView",
+            crate::shell::json(&Value::Array(inline_view), 0),
+        );
+        user.write_uc(&ctx)
     }
 
     /// The duplication of "duplicate" (`_duplicatedoc`).
@@ -1516,7 +1571,9 @@ impl Controller<'_, '_, '_> {
             let fal = crate::fal::fal(self.shell)?;
             match typo3_resource::factory::get_file_object(&fal.fal, file_uid, None) {
                 Ok(file) => {
-                    let folder = file.parent_folder(&fal.fal).map_err(crate::fal::fal_error)?;
+                    let folder = file
+                        .parent_folder(&fal.fal)
+                        .map_err(crate::fal::fal_error)?;
                     variables.insert("moduleContextId", folder.combined_identifier());
                     view.doc_header.breadcrumb =
                         Breadcrumb::Nodes(self.resource_breadcrumb(&fal, &file)?);
@@ -1677,7 +1734,8 @@ impl Controller<'_, '_, '_> {
                 let parent = match current.parent_folder(&fal.fal) {
                     Ok(parent) => parent,
                     Err(error)
-                        if error.is(typo3_resource::class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS) =>
+                        if error
+                            .is(typo3_resource::class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS) =>
                     {
                         break;
                     }

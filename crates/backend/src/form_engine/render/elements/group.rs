@@ -96,9 +96,7 @@ impl FormEngine<'_, '_, '_> {
             .join("\n");
             return Ok(result);
         }
-        if data.string(&["processedTca", "columns", &field, "config", "type"]) == "flex" {
-            return Err(Error::unsupported("group fields in flex forms"));
-        }
+        let position = super::super::flex::FlexFormPosition::of(data);
         let mut minimum_characters = config
             .at(&["suggestOptions", "default", "minimumCharacters"])
             .map(to_int)
@@ -178,11 +176,11 @@ impl FormEngine<'_, '_, '_> {
                 format!(" data-pid=\"{}\"", htmlspecialchars(&data.at(&["parentPageRow", "uid"]).map(to_string).unwrap_or_else(|| "0".into()))),
                 format!(" data-fieldtype=\"{}\"", htmlspecialchars(&string_of(&config, "type"))),
                 format!(" data-minchars=\"{minimum_characters}\""),
-                " data-datastructureidentifier=\"\"".into(),
-                " data-flexformsheetname=\"\"".into(),
-                " data-flexformfieldname=\"\"".into(),
-                " data-flexformcontainername=\"\"".into(),
-                " data-flexformcontainerfieldname=\"\"".into(),
+                format!(" data-datastructureidentifier=\"{}\"", htmlspecialchars(&position.data_structure_identifier)),
+                format!(" data-flexformsheetname=\"{}\"", htmlspecialchars(&position.sheet)),
+                format!(" data-flexformfieldname=\"{}\"", htmlspecialchars(&position.field)),
+                format!(" data-flexformcontainername=\"{}\"", htmlspecialchars(&position.container)),
+                format!(" data-flexformcontainerfieldname=\"{}\"", htmlspecialchars(&position.container_field)),
             ]);
             if let Some(record_type) = record_type
                 .filter(|v| !v.is_null() && !matches!(v, Value::String(s) if s.is_empty()))

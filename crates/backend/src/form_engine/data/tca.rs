@@ -571,14 +571,17 @@ impl FormEngine<'_, '_, '_> {
                 continue;
             }
             let field = key_string(field);
-            if is_valid_uuid(&r.string(&["databaseRow", &field])) {
+            if typo3_datahandler::is_uuid(&r.string(&["databaseRow", &field])) {
                 continue;
             }
             if configuration
                 .at(&["config", "required"])
                 .is_none_or(Value::to_bool)
             {
-                return Err(Error::unsupported("generating UUIDs of new uuid fields"));
+                r.set(
+                    &["databaseRow", &field],
+                    typo3_datahandler::new_uuid(&array_of(configuration, "config")),
+                );
             }
         }
         Ok(())
@@ -697,10 +700,26 @@ impl FormEngine<'_, '_, '_> {
         if !r.filled(&["isInlineChild"]) {
             return Ok(());
         }
-        if r.filled(&["inlineParentConfig", "symmetric_field"]) {
-            return Err(Error::unsupported("symmetric inline relations"));
+        let uid = r
+            .at(&["databaseRow", "uid"])
+            .cloned()
+            .unwrap_or(Value::Null);
+        let mut symmetric_side = false;
+        if typo3_backend_utility::php::can_be_interpreted_as_integer(&uid)
+            && r.filled(&["inlineParentConfig", "symmetric_field"])
+        {
+            let field = r.string(&["inlineParentConfig", "symmetric_field"]);
+            let related = match r.at(&["databaseRow", &field, "0"]) {
+                Some(Value::Array(item)) => item.get(&Key::from("uid")).cloned(),
+                related => related.cloned(),
+            };
+            symmetric_side = typo3_php::compare::equals(
+                r.at(&["inlineParentUid"]).unwrap_or(&Value::Null),
+                &related.unwrap_or(Value::Null),
+                &mut typo3_php::Warnings(&mut Vec::new()),
+            );
         }
-        r.set(&["isOnSymmetricSide"], false);
+        r.set(&["isOnSymmetricSide"], symmetric_side);
         Ok(())
     }
 
@@ -920,19 +939,4 @@ impl FormEngine<'_, '_, '_> {
             _ => String::new(),
         })
     }
-}
-
-/// `Uuid::isValid()` of `symfony/uid`.
-fn is_valid_uuid(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 36 {
-        return false;
-    }
-    for (index, byte) in bytes.iter().enumerate() {
-        let dash = matches!(index, 8 | 13 | 18 | 23);
-        if dash != (*byte == b'-') || (!dash && !byte.is_ascii_hexdigit()) {
-            return false;
-        }
-    }
-    true
 }

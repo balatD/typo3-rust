@@ -8,9 +8,13 @@ pub(crate) mod datetime;
 mod elements;
 mod expansion;
 mod files;
+mod flex;
+mod inline;
 pub(crate) mod rich_text;
 mod select;
 
+pub(crate) use containers::override_field_conf;
+pub(crate) use flex::FlexFormPosition;
 use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
@@ -191,18 +195,20 @@ impl FormEngine<'_, '_, '_> {
             "selectMultipleSideBySide" => self.select_multiple_side_by_side_element(data),
             "selectTree" => self.select_tree_element(data),
             "category" => self.category_element(data),
+            "tablePermission" => self.table_permission_element(data),
             "group" => self.group_element(data),
             "folder" => self.folder_element(data),
-            "inline" | "inlineRecordContainer" => Err(Error::unsupported("inline fields (IRRE)")),
+            "inline" => self.inline_control_container(data),
+            "inlineRecordContainer" => self.inline_record_container(data),
             "imageManipulation" => self.image_manipulation_element(data),
             "fileInfo" => self.file_info_element(data),
-            "flex"
-            | "flexFormContainerContainer"
-            | "flexFormElementContainer"
-            | "flexFormNoTabsContainer"
-            | "flexFormSectionContainer"
-            | "flexFormTabsContainer"
-            | "siteLanguage"
+            "flex" => self.flex_form_entry_container(data),
+            "flexFormContainerContainer" => self.flex_form_container_container(data),
+            "flexFormElementContainer" => self.flex_form_element_container(data),
+            "flexFormNoTabsContainer" => self.flex_form_no_tabs_container(data),
+            "flexFormSectionContainer" => self.flex_form_section_container(data),
+            "flexFormTabsContainer" => self.flex_form_tabs_container(data),
+            "siteLanguage"
             | "outerWrapContainer"
             | "textTable"
             | "user"
@@ -210,7 +216,6 @@ impl FormEngine<'_, '_, '_> {
             | "mfaInfo"
             | "country"
             | "belayoutwizard"
-            | "tablePermission"
             | "avatar" => Err(Error::unsupported(format!(
                 "the FormEngine node {render_type}"
             ))),

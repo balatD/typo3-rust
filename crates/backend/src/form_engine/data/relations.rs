@@ -1,6 +1,6 @@
 //! The relation providers: `TcaGroup`, `TcaFolder`, `TcaInlineConfiguration`, `TcaInline`,
-//! `TcaFiles` and `TcaInputPlaceholders`. File references (FAL) are resolved in the live
-//! workspace; inline children of other tables (IRRE) are not ported.
+//! `TcaFiles` and `TcaInputPlaceholders`. Inline records and file references are resolved in
+//! the live workspace.
 
 use typo3_backend_utility::php::can_be_interpreted_as_integer;
 use typo3_php::array::ArrayPath;
@@ -19,6 +19,42 @@ fn max_items(config: &Array) -> i64 {
         0,
     );
     if value == 0 { 99999 } else { value }
+}
+
+/// `FieldTypeFactory::streamlineFieldConfiguration()`: `config` with the other settings of the
+/// column.
+fn streamlined_field_configuration(mut column: Array) -> Array {
+    let config = array_of(&column, "config");
+    column.remove(&Key::from("config"));
+    typo3_php::standard::array_replace_recursive(&config, &column)
+}
+
+fn implode_uids(uids: &[i64]) -> String {
+    uids.iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Whether the children are intermediate records shown together with the record they relate.
+pub(crate) fn uses_combination(parent_config: &Array) -> bool {
+    filled(parent_config, "foreign_selector")
+        && parent_config
+            .at(&["appearance", "useCombination"])
+            .is_some_and(Value::to_bool)
+}
+
+/// `getChildChildTableName()`: the table the selector field of an intermediate record points to.
+pub(crate) fn child_child_table(child: &FormData, selector: &str) -> String {
+    let config = child.array(&["processedTca", "columns", selector, "config"]);
+    match string_of(&config, "type").as_str() {
+        "select" => string_of(&config, "foreign_table"),
+        "group" => trim_explode(",", &string_of(&config, "allowed"), true)
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
+        _ => String::new(),
+    }
 }
 
 impl FormEngine<'_, '_, '_> {
@@ -210,7 +246,9 @@ impl FormEngine<'_, '_, '_> {
                 return Err(Error::exception(
                     "UnexpectedValueException",
                     1443793404,
-                    format!("Inline field {field} of table {table} must have a foreign_table config"),
+                    format!(
+                        "Inline field {field} of table {table} must have a foreign_table config"
+                    ),
                 ));
             }
             // initializeMinMaxItems()
@@ -279,7 +317,9 @@ impl FormEngine<'_, '_, '_> {
                 .is_some_and(Value::to_bool);
             appearance.insert("showPossibleLocalizationRecords", show_possible);
             let mut enabled = Array::new();
-            for control in ["info", "new", "dragdrop", "sort", "hide", "delete", "localize"] {
+            for control in [
+                "info", "new", "dragdrop", "sort", "hide", "delete", "localize",
+            ] {
                 enabled.insert(control, true);
             }
             if let Some(Value::Array(configured)) = appearance.get(&Key::from("enabledControls")) {
@@ -289,12 +329,10 @@ impl FormEngine<'_, '_, '_> {
             }
             appearance.insert("enabledControls", enabled);
             config.insert("appearance", appearance);
-            if config.get(&Key::from("foreign_unique")).is_some_and(|v| !v.is_null())
-                || config.get(&Key::from("foreign_selector")).is_some_and(|v| !v.is_null())
+            if let Some(selector) =
+                self.selector_or_unique_configuration(&table, &field, &config)?
             {
-                return Err(Error::unsupported(
-                    "foreign_selector and foreign_unique of inline fields (IRRE)",
-                ));
+                config.insert("selectorOrUniqueConfiguration", selector);
             }
             r.set(&["processedTca", "columns", &field, "config"], config);
         }
@@ -343,50 +381,135 @@ impl FormEngine<'_, '_, '_> {
                 continue;
             }
             if r.filled(&["inlineResolveExistingChildren"]) {
-                self.resolve_related_records(r, &field)?;
-                if r
-                    .at(&[
-                        "processedTca",
-                        "columns",
-                        &field,
-                        "config",
-                        "selectorOrUniqueConfiguration",
-                    ])
-                    .is_some_and(|value| matches!(value, Value::Array(_)))
-                {
-                    return Err(Error::unsupported(
-                        "foreign_selector and foreign_unique of inline fields (IRRE)",
-                    ));
+                if r.at(&["defaultLanguageRow"]).is_some_and(|v| !v.is_null()) {
+                    self.resolve_child_overlays(r, &field)?;
+                } else {
+                    self.resolve_children(r, &field)?;
                 }
+                self.add_possible_records(r, &field)?;
             }
         }
         Ok(())
     }
 
-    /// `TcaInline::resolveRelatedRecords()` and `resolveRelatedRecordsOverlays()` up to the
-    /// list of related uids: compiling inline children (IRRE) is not ported.
-    fn resolve_related_records(&self, r: &mut FormData, field: &str) -> Result<(), Error> {
-        let config = r.array(&["processedTca", "columns", field, "config"]);
-        let overlay = r.at(&["defaultLanguageRow"]).is_some_and(|v| !v.is_null());
-        let uids = if !overlay || r.command() == "edit" {
-            let row = r.array(&["databaseRow"]);
-            let value = r.string(&["databaseRow", field]);
-            self.connected_record_uids(&config, &r.table(), &row, &value)?
-        } else {
-            Vec::new()
+    /// `TcaInlineConfiguration::addInlineSelectorAndUniqueConfiguration()`: the configuration of
+    /// the child field `foreign_selector` or `foreign_unique` points to.
+    fn selector_or_unique_configuration(
+        &self,
+        table: &str,
+        field: &str,
+        config: &Array,
+    ) -> Result<Option<Array>, Error> {
+        let setting = |name: &str| {
+            config
+                .get(&Key::from(name))
+                .filter(|v| !v.is_null())
+                .map(to_string)
         };
-        if r.filled(&["inlineCompileExistingChildren"]) && (overlay || !uids.is_empty()) {
-            return Err(Error::unsupported("inline children (IRRE)"));
+        let (unique, selector) = (setting("foreign_unique"), setting("foreign_selector"));
+        let Some(child_field) = unique.clone().or_else(|| selector.clone()) else {
+            return Ok(None);
+        };
+        let exception = |code: i64, message: String| {
+            Error::exception("UnexpectedValueException", code, message)
+        };
+        if selector.as_ref().is_some_and(|name| *name != child_field) {
+            return Err(exception(
+                1444995464,
+                format!(
+                    "Table {table} field {field}: If both foreign_unique and foreign_selector are set, they must point to the same field"
+                ),
+            ));
         }
-        if self.user(|user| user.workspace) != 0 {
-            return Err(Error::unsupported("inline relations in workspaces"));
+        let foreign_table = string_of(config, "foreign_table");
+        let child_config = self
+            .tca(&foreign_table)
+            .and_then(|tca| tca.array_at(&["columns", &child_field]).cloned())
+            .map(streamlined_field_configuration)
+            .filter(|config| ["select", "group"].contains(&string_of(config, "type").as_str()));
+        let Some(mut child_config) = child_config else {
+            return Err(exception(
+                1444996537,
+                format!(
+                    "Table {table} field {field} points in foreign_selector or foreign_unique to field {child_field} of table {foreign_table}, but this field is either not defined or is not of type select or group"
+                ),
+            ));
+        };
+        if let Some(selector) = &selector
+            && let Some(overrides) =
+                config.array_at(&["overrideChildTca", "columns", selector, "config"])
+        {
+            child_config = typo3_php::standard::array_replace_recursive(&child_config, overrides);
+        }
+        let (target, code) = if string_of(&child_config, "type") == "select" {
+            ("foreign_table", 1445078627)
+        } else {
+            ("allowed", 1445078628)
+        };
+        let Some(target_table) = child_config
+            .get(&Key::from(target))
+            .filter(|v| !v.is_null())
+            .cloned()
+        else {
+            return Err(exception(
+                code,
+                format!(
+                    "Table {table} field {field} points in foreign_selector or foreign_unique to field {child_field} of table {foreign_table}. This field is of type select and must define {target}"
+                ),
+            ));
+        };
+        let mut configuration = Array::new();
+        configuration.insert("config", child_config);
+        configuration.insert("fieldName", child_field);
+        configuration.insert("foreignTable", target_table);
+        configuration.insert("isSelector", selector.is_some());
+        configuration.insert("isUnique", unique.is_some());
+        Ok(Some(configuration))
+    }
+
+    /// `TcaInline::addForeignSelectorAndUniquePossibleRecords()`: the items of the select field
+    /// `foreign_selector` or `foreign_unique` points to.
+    fn add_possible_records(&self, r: &mut FormData, field: &str) -> Result<(), Error> {
+        let config = r.array(&["processedTca", "columns", field, "config"]);
+        let Some(Value::Array(selector)) = config.get(&Key::from("selectorOrUniqueConfiguration"))
+        else {
+            return Ok(());
+        };
+        let child_config = array_of(selector, "config");
+        let mut possible = Array::new();
+        if string_of(&child_config, "type") == "select" {
+            let child_field = string_of(selector, "fieldName");
+            let mut child = FormData {
+                data: super::initialize_result_array(),
+                site: r.site.clone(),
+            };
+            child.set(&["tableName"], string_of(&config, "foreign_table"));
+            child.set(&["command"], "new");
+            for key in [
+                "pageTsConfig",
+                "userTsConfig",
+                "databaseRow",
+                "inlineExpandCollapseStateArray",
+            ] {
+                child.set(&[key], r.at(&[key]).cloned().unwrap_or(Value::Null));
+            }
+            child.set(&["processedTca", "ctrl"], Array::new());
+            child.set(
+                &["processedTca", "columns", &child_field, "config"],
+                child_config,
+            );
+            self.tca_select_items(&mut child)?;
+            possible = child.array(&["processedTca", "columns", &child_field, "config", "items"]);
         }
         r.set(
-            &["databaseRow", field],
-            uids.iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(","),
+            &[
+                "processedTca",
+                "columns",
+                field,
+                "config",
+                "selectorOrUniquePossibleRecords",
+            ],
+            possible,
         );
         Ok(())
     }
@@ -402,7 +525,10 @@ impl FormEngine<'_, '_, '_> {
         let direct = trim_explode(",", value, false);
         let mut parent_uid = parent_row.get(&Key::from("uid")).map(to_int).unwrap_or(0);
         let mm = string_of(config, "MM");
-        let original = parent_row.get(&Key::from("t3ver_oid")).map(to_int).unwrap_or(0);
+        let original = parent_row
+            .get(&Key::from("t3ver_oid"))
+            .map(to_int)
+            .unwrap_or(0);
         if mm.is_empty() && original > 0 {
             parent_uid = original;
         }
@@ -421,7 +547,11 @@ impl FormEngine<'_, '_, '_> {
         let by_relation = config
             .get(&Key::from("MM"))
             .filter(|v| !v.is_null())
-            .or_else(|| config.get(&Key::from("foreign_field")).filter(|v| !v.is_null()))
+            .or_else(|| {
+                config
+                    .get(&Key::from("foreign_field"))
+                    .filter(|v| !v.is_null())
+            })
             .is_some_and(Value::to_bool);
         let mut resolved = Vec::new();
         for uid in uids {
@@ -629,9 +759,9 @@ impl FormEngine<'_, '_, '_> {
                 continue;
             }
             if r.at(&["defaultLanguageRow"]).is_some_and(|v| !v.is_null()) {
-                self.resolve_file_reference_overlays(r, &field)?;
+                self.resolve_child_overlays(r, &field)?;
             } else {
-                self.resolve_file_references(r, &field)?;
+                self.resolve_children(r, &field)?;
             }
             if configuration
                 .at(&["config", "selectorOrUniqueConfiguration"])
@@ -647,135 +777,127 @@ impl FormEngine<'_, '_, '_> {
         Ok(())
     }
 
-    /// `TcaFiles::resolveFileReferences()`.
-    fn resolve_file_references(&self, r: &mut FormData, field: &str) -> Result<(), Error> {
+    /// The table of the children of an inline or file field.
+    fn child_table(config: &Array) -> String {
+        if string_of(config, "type") == "file" {
+            "sys_file_reference".into()
+        } else {
+            string_of(config, "foreign_table")
+        }
+    }
+
+    /// The children of a record in an inline or file field.
+    fn child_uids(
+        &self,
+        config: &Array,
+        table: &str,
+        row: &Array,
+        field: &str,
+    ) -> Result<Vec<i64>, Error> {
+        let value = row.get(&Key::from(field)).cloned().unwrap_or(Value::Null);
+        if string_of(config, "type") == "file" {
+            let uid = row.get(&Key::from("uid")).cloned().unwrap_or(Value::Null);
+            self.file_reference_uids(config, table, &uid, &value)
+        } else {
+            self.connected_record_uids(config, table, row, &to_string(&value))
+        }
+    }
+
+    /// Compiles a child and adds it to the field; children that do not exist (deleted, with a
+    /// dangling relation) are left out.
+    fn add_child(
+        &self,
+        r: &mut FormData,
+        field: &str,
+        uid: i64,
+        default_language_in_localized_parent: bool,
+    ) -> Result<(), Error> {
+        match self.compile_child(r, field, uid, default_language_in_localized_parent) {
+            Ok(child) => {
+                let mut children = r.array(&["processedTca", "columns", field, "children"]);
+                children.push(child.data);
+                r.set(&["processedTca", "columns", field, "children"], children);
+                Ok(())
+            }
+            Err(Error::Exception { class, .. })
+                if class == crate::form_engine::exception::DATABASE_RECORD =>
+            {
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// `TcaInline::resolveRelatedRecords()` and `TcaFiles::resolveFileReferences()`.
+    fn resolve_children(&self, r: &mut FormData, field: &str) -> Result<(), Error> {
         let config = r.array(&["processedTca", "columns", field, "config"]);
-        let uid = r
-            .at(&["databaseRow", "uid"])
-            .cloned()
-            .unwrap_or(Value::Null);
-        let value = r
-            .at(&["databaseRow", field])
-            .cloned()
-            .unwrap_or(Value::Null);
-        let uids = self.file_reference_uids(&config, &r.table(), &uid, &value)?;
-        r.set(
-            &["databaseRow", field],
-            uids.iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        let uids = self.child_uids(&config, &r.table(), &r.array(&["databaseRow"]), field)?;
+        r.set(&["databaseRow", field], implode_uids(&uids));
+        let uids = self.substituted_workspace_uids(uids)?;
         if r.filled(&["inlineCompileExistingChildren"]) {
-            for child_uid in self.substituted_workspace_uids(uids)? {
-                match self.compile_file_reference(r, field, child_uid, false) {
-                    Ok(child) => {
-                        let mut children =
-                            r.array(&["processedTca", "columns", field, "children"]);
-                        children.push(child.data);
-                        r.set(&["processedTca", "columns", field, "children"], children);
-                    }
-                    Err(Error::Exception { class, .. })
-                        if class == crate::form_engine::exception::DATABASE_RECORD => {}
-                    Err(error) => return Err(error),
-                }
+            for uid in uids {
+                self.add_child(r, field, uid, false)?;
             }
         }
         Ok(())
     }
 
-    /// `TcaFiles::resolveFileReferenceOverlays()`: the references of a translated record, with
-    /// the not yet translated references of its default language record if configured.
-    fn resolve_file_reference_overlays(&self, r: &mut FormData, field: &str) -> Result<(), Error> {
+    /// `TcaInline::resolveRelatedRecordsOverlays()` and `TcaFiles::resolveFileReferenceOverlays()`:
+    /// the children of a translated record, with the not yet translated children of its default
+    /// language record if configured.
+    fn resolve_child_overlays(&self, r: &mut FormData, field: &str) -> Result<(), Error> {
         let config = r.array(&["processedTca", "columns", field, "config"]);
+        let table = r.table();
         let mut localized = Vec::new();
         if r.command() == "edit" {
-            let uid = r
-                .at(&["databaseRow", "uid"])
-                .cloned()
-                .unwrap_or(Value::Null);
-            let value = r
-                .at(&["databaseRow", field])
-                .cloned()
-                .unwrap_or(Value::Null);
-            localized = self.file_reference_uids(&config, &r.table(), &uid, &value)?;
+            localized = self.child_uids(&config, &table, &r.array(&["databaseRow"]), field)?;
         }
-        r.set(
-            &["databaseRow", field],
-            localized
-                .iter()
-                .map(i64::to_string)
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        r.set(&["databaseRow", field], implode_uids(&localized));
         let localized = self.substituted_workspace_uids(localized)?;
         if !r.filled(&["inlineCompileExistingChildren"]) {
             return Ok(());
         }
-        let default_uid = r
-            .at(&["defaultLanguageRow", "uid"])
-            .cloned()
-            .unwrap_or(Value::Null);
-        let default_value = r
-            .at(&["defaultLanguageRow", field])
-            .cloned()
-            .unwrap_or(Value::Null);
-        let mut default_uids = self.substituted_workspace_uids(self.file_reference_uids(
+        let mut default_uids = self.substituted_workspace_uids(self.child_uids(
             &config,
-            &r.table(),
-            &default_uid,
-            &default_value,
+            &table,
+            &r.array(&["defaultLanguageRow"]),
+            field,
         )?)?;
+        let child_table = Self::child_table(&config);
         let pointer = self
             .utility
-            .schema("sys_file_reference")
-            .and_then(|schema| schema.translation_origin_pointer_field())
-            .unwrap_or_default();
+            .schema(&child_table)
+            .and_then(|schema| schema.translation_origin_pointer_field());
         let show_possible = config
             .at(&["appearance", "showPossibleLocalizationRecords"])
             .is_some_and(Value::to_bool);
         for localized_uid in localized {
-            let localized_record =
-                match self.record_from_database("sys_file_reference", localized_uid) {
-                    Ok(record) => record,
-                    Err(Error::Exception { class, .. })
-                        if class == crate::form_engine::exception::DATABASE_RECORD =>
-                    {
-                        continue;
-                    }
-                    Err(error) => return Err(error),
-                };
-            let child = self.compile_file_reference(r, field, localized_uid, false)?;
+            let record = match self.record_from_database(&child_table, localized_uid) {
+                Ok(record) => record,
+                Err(Error::Exception { class, .. })
+                    if class == crate::form_engine::exception::DATABASE_RECORD =>
+                {
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
+            let child = self.compile_child(r, field, localized_uid, false)?;
             let mut children = r.array(&["processedTca", "columns", field, "children"]);
             children.push(child.data);
             r.set(&["processedTca", "columns", field, "children"], children);
-            if show_possible {
-                let origin = localized_record
+            if let Some(pointer) = &pointer
+                && show_possible
+            {
+                let origin = record
                     .get(&Key::from(pointer.as_str()))
                     .map(to_int)
                     .unwrap_or(0);
                 default_uids.retain(|uid| *uid != origin);
-                if let Some(workspace_uid) =
-                    self.substituted_workspace_uids(vec![origin])?.first()
-                {
-                    let workspace_uid = *workspace_uid;
-                    default_uids.retain(|uid| *uid != workspace_uid);
-                }
             }
         }
         if show_possible {
             for default_uid in default_uids {
-                match self.compile_file_reference(r, field, default_uid, true) {
-                    Ok(child) => {
-                        let mut children =
-                            r.array(&["processedTca", "columns", field, "children"]);
-                        children.push(child.data);
-                        r.set(&["processedTca", "columns", field, "children"], children);
-                    }
-                    Err(Error::Exception { class, .. })
-                        if class == crate::form_engine::exception::DATABASE_RECORD => {}
-                    Err(error) => return Err(error),
-                }
+                self.add_child(r, field, default_uid, true)?;
             }
         }
         Ok(())
@@ -817,21 +939,25 @@ impl FormEngine<'_, '_, '_> {
             handler.start(&value, "sys_file_reference", "", &uid, &table, &config)?;
             Ok(handler.value_array(false))
         })?;
-        Ok(uids.iter().map(|uid| to_int(&Value::from(uid.as_str()))).collect())
+        Ok(uids
+            .iter()
+            .map(|uid| to_int(&Value::from(uid.as_str())))
+            .collect())
     }
 
-    /// `TcaFiles::getSubstitutedWorkspacedUids()` in the live workspace.
+    /// `getSubstitutedWorkspacedUids()` in the live workspace.
     fn substituted_workspace_uids(&self, uids: Vec<i64>) -> Result<Vec<i64>, Error> {
         if self.user(|user| user.workspace) != 0 {
             return Err(Error::unsupported(
-                "file references in workspaces (getSubstitutedWorkspacedUids)",
+                "inline children in workspaces (getSubstitutedWorkspacedUids)",
             ));
         }
         Ok(uids)
     }
 
-    /// `TcaFiles::compileFileReference()`: a `FormDataCompiler` run of the child.
-    fn compile_file_reference(
+    /// `TcaInline::compileChild()` and `TcaFiles::compileFileReference()`: a `FormDataCompiler`
+    /// run of the child, with the combined record of `useCombination`.
+    fn compile_child(
         &self,
         r: &FormData,
         parent_field: &str,
@@ -862,10 +988,8 @@ impl FormEngine<'_, '_, '_> {
         ] {
             extra.insert(key, r.at(&[key]).cloned().unwrap_or(Value::Null));
         }
-        extra.insert(
-            "inlineParentConfig",
-            r.array(&["processedTca", "columns", parent_field, "config"]),
-        );
+        let parent_config = r.array(&["processedTca", "columns", parent_field, "config"]);
+        extra.insert("inlineParentConfig", parent_config.clone());
         extra.insert(
             "inlineParentUid",
             r.at(&["databaseRow", "uid"])
@@ -890,15 +1014,91 @@ impl FormEngine<'_, '_, '_> {
             "inlineTopMostParentFieldName",
             top_value("inlineTopMostParentFieldName", "field"),
         );
-        self.compile(super::CompilerInput {
-            table: "sys_file_reference".into(),
+        let child_table = Self::child_table(&parent_config);
+        let mut child = self.compile(super::CompilerInput {
+            table: child_table.clone(),
             vanilla_uid: Value::Int(child_uid),
             command: "edit".into(),
             return_url: r.at(&["returnUrl"]).filter(|v| !v.is_null()).map(to_string),
             default_values: None,
             override_values: None,
             extra,
+        })?;
+        if uses_combination(&parent_config) {
+            let mut extra = Array::new();
+            extra.insert(
+                "isInlineChildExpanded",
+                child.filled(&["isInlineChildExpanded"]),
+            );
+            let selector = string_of(&parent_config, "foreign_selector");
+            let uid = match child.at(&["databaseRow", &selector, "0"]) {
+                Some(Value::Array(item)) => item.get(&Key::from("uid")).map(to_int).unwrap_or(0),
+                Some(uid) => to_int(uid),
+                None => 0,
+            };
+            let combined = self.compile_child_child(&child, &selector, uid, extra);
+            match combined {
+                Ok(combined) => child.set(&["combinationChild"], combined.data),
+                Err((Error::Exception { class, .. }, table))
+                    if class == crate::form_engine::exception::DATABASE_RECORD =>
+                {
+                    let message = self.sl(
+                        "LLL:EXT:backend/Resources/Private/Language/locallang.xlf:formEngine.databaseRecordErrorInlineChildChild",
+                    )?;
+                    self.shell.flash_messages.enqueue(
+                        crate::data_handler::FLASH_MESSAGES,
+                        typo3_fluid_typo3::messaging::FlashMessage {
+                            message: crate::form_engine::sprintf(
+                                &message,
+                                &[
+                                    Value::from(table),
+                                    Value::Int(uid),
+                                    Value::from(child_table),
+                                    Value::Int(child_uid),
+                                ],
+                            ),
+                            title: String::new(),
+                            severity: typo3_fluid_typo3::messaging::Severity::Error,
+                            store_in_session: false,
+                        },
+                    );
+                }
+                Err((error, _)) => return Err(error),
+            }
+        }
+        Ok(child)
+    }
+
+    /// `compileChildChild()`: the record `uid` the intermediate record `child` combines, with
+    /// further input of the compiler; a failure comes with the table of the record.
+    pub(crate) fn compile_child_child(
+        &self,
+        child: &FormData,
+        selector: &str,
+        uid: i64,
+        mut extra: Array,
+    ) -> Result<FormData, (Error, String)> {
+        extra.insert("isInlineChild", true);
+        for key in [
+            "inlineStructure",
+            "inlineFirstPid",
+            "inlineTopMostParentUid",
+            "inlineTopMostParentTableName",
+            "inlineTopMostParentFieldName",
+        ] {
+            extra.insert(key, child.at(&[key]).cloned().unwrap_or(Value::Null));
+        }
+        let table = child_child_table(child, selector);
+        self.compile(super::CompilerInput {
+            table: table.clone(),
+            vanilla_uid: Value::Int(uid),
+            command: "edit".into(),
+            return_url: None,
+            default_values: None,
+            override_values: None,
+            extra,
         })
+        .map_err(|error| (error, table))
     }
 
     /// `TcaInputPlaceholders::getPlaceholderValue()`: a `__row|field|field...` placeholder
@@ -919,7 +1119,8 @@ impl FormEngine<'_, '_, '_> {
         let Some(value) = row.get(&Key::from(name.as_str())).cloned() else {
             return Ok(String::new());
         };
-        let Some(Value::Array(config)) = r.at(&["processedTca", "columns", name, "config"]).cloned()
+        let Some(Value::Array(config)) =
+            r.at(&["processedTca", "columns", name, "config"]).cloned()
         else {
             return Ok(to_string(&value));
         };
@@ -980,7 +1181,9 @@ impl FormEngine<'_, '_, '_> {
                 possible = self.possible_uids_by_language(
                     &possible,
                     &foreign_table,
-                    r.at(&["currentSysLanguage"]).cloned().unwrap_or(Value::Null),
+                    r.at(&["currentSysLanguage"])
+                        .cloned()
+                        .unwrap_or(Value::Null),
                 )?;
             }
             let uid = possible.get(&Key::Int(0)).map(to_int).unwrap_or(0);

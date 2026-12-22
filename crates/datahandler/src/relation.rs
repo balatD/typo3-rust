@@ -736,9 +736,17 @@ impl<'c, 'a> RelationHandler<'c, 'a> {
         let mut sorting_statement: Vec<String> = Vec::new();
         if !php::empty(get(config, "foreign_sortby")) {
             if !php::empty(get(config, "symmetric_sortby")) && !symmetric_field.is_empty() {
-                return Err(Error::unsupported("symmetric_sortby of inline relations"));
+                // sorted from the side the relation is seen from; the resolver applies it
+                let quote = |field: &str| self.ctx.db.connection.quote_identifier(field);
+                sorting_statement.push(format!(
+                    "CASE WHEN {} = {uid} THEN {} ELSE {} END",
+                    quote(&foreign_field),
+                    quote(&string_at(config, "foreign_sortby")),
+                    quote(&string_at(config, "symmetric_sortby")),
+                ));
+            } else {
+                sortby = string_at(config, "foreign_sortby");
             }
-            sortby = string_at(config, "foreign_sortby");
         } else if !php::empty(get(config, "foreign_default_sortby")) {
             sortby = string_at(config, "foreign_default_sortby");
         } else if let Some(field) = schema.sort_by_field() {

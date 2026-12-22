@@ -3,7 +3,7 @@
 //! backend layout restrictions of `tt_content` (`TcaTtContentCtypeItemsRestrictionByBackendLayout`,
 //! `TcaTtContentColPosItemsRestrictionByBackendLayout`), `TcaColumnsRemoveEmptyRelations`,
 //! `TcaTablePermission`, `SelectItemProcessor::groupAndSortItems()` and the items processors of
-//! the core TCA (`BackendLayoutView`).
+//! `BackendLayoutView`.
 
 use typo3_authentication::Permission;
 use typo3_backend_utility::php::{can_be_interpreted_as_integer, in_list};
@@ -11,21 +11,16 @@ use typo3_database::{Restriction, Restrictions};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
+mod processors;
 mod tree;
 
 use super::trim_explode;
 use crate::Error;
 use crate::form_engine::{FormData, FormEngine, array_of, filled, key_string, string_of};
+use crate::items_processor::ItemsProcessorContext;
 use crate::php::{to_int, to_string};
 
 const LANGUAGE_ALL: i64 = -1;
-
-/// What an items processor function gets besides the items.
-pub(crate) struct ItemsContext<'r> {
-    pub table: &'r str,
-    pub field: &'r str,
-    pub row: &'r Array,
-}
 
 fn is_divider(item: &Array) -> bool {
     matches!(item.get(&Key::from("value")), Some(Value::String(s)) if s == b"--div--")
@@ -59,39 +54,6 @@ impl FormEngine<'_, '_, '_> {
         match r.at(&["pageTsConfig", "TCEFORM.", &table, &format!("{field}.")]) {
             Some(Value::Array(config)) => config.clone(),
             _ => Array::new(),
-        }
-    }
-
-    /// `AbstractItemProvider::resolveItemsProcessorFunction()` for the items processors of the
-    /// core TCA.
-    fn resolve_items_processor_function(
-        &self,
-        r: &FormData,
-        field: &str,
-        items: Array,
-    ) -> Result<Array, Error> {
-        let config = r.array(&["processedTca", "columns", field, "config"]);
-        if filled(&config, "itemsProcessors") {
-            return Err(Error::unsupported(format!(
-                "itemsProcessors of the field {}.{field}",
-                r.table()
-            )));
-        }
-        let function = string_of(&config, "itemsProcFunc");
-        let row = r.array(&["databaseRow"]);
-        let context = ItemsContext {
-            table: &r.table(),
-            field,
-            row: &row,
-        };
-        match function.as_str() {
-            "TYPO3\\CMS\\Backend\\View\\BackendLayoutView->addBackendLayoutItems" => {
-                crate::form_engine::data::items::backend_layout_items(self, &context, items)
-            }
-            "TYPO3\\CMS\\Backend\\View\\BackendLayoutView->colPosListItemProcFunc" => {
-                col_pos_list_items(self, &context, items)
-            }
-            other => Err(Error::unsupported(format!("the itemsProcFunc {other}"))),
         }
     }
 
@@ -2183,21 +2145,47 @@ impl FormEngine<'_, '_, '_> {
 
     /// `TcaTablePermission`.
     pub(super) fn tca_table_permission(&self, r: &mut FormData) -> Result<(), Error> {
-        for (_, configuration) in r.array(&["processedTca", "columns"]).iter() {
-            if let Value::Array(configuration) = configuration
-                && configuration
-                    .at(&["config", "type"])
-                    .map(to_string)
-                    .as_deref()
-                    == Some("select")
-                && configuration
-                    .at(&["config", "renderType"])
-                    .map(to_string)
-                    .as_deref()
-                    == Some("tablePermission")
+        let table = r.table();
+        for (field, configuration) in r.array(&["processedTca", "columns"]).iter() {
+            let Value::Array(configuration) = configuration else {
+                continue;
+            };
+            let config = array_of(configuration, "config");
+            if string_of(&config, "type") != "select"
+                || string_of(&config, "renderType") != "tablePermission"
             {
-                return Err(Error::unsupported("table permission fields"));
+                continue;
             }
+            let select_field = string_of(&config, "selectFieldName");
+            if !self
+                .utility
+                .schema(&table)
+                .is_some_and(|schema| schema.has_field(&select_field))
+            {
+                return Err(Error::exception(
+                    "InvalidArgumentException",
+                    1720028589,
+                    format!(
+                        "renderType=\"tablePermission\" requires option \"selectFieldName\" to be set to an existing column of table {table}"
+                    ),
+                ));
+            }
+            let field = key_string(field);
+            let row = r.array(&["databaseRow"]);
+            let mut permissions = Array::new();
+            for (permission, field) in [("modify", &field), ("select", &select_field)] {
+                let mut tables = Array::new();
+                let mut seen: Vec<String> = Vec::new();
+                for table in Self::process_database_field_value(&row, field).values() {
+                    let name = to_string(table);
+                    if !seen.contains(&name) {
+                        seen.push(name);
+                        tables.push(table.clone());
+                    }
+                }
+                permissions.insert(permission, tables);
+            }
+            r.set(&["databaseRow", &field], permissions);
         }
         Ok(())
     }
@@ -2403,7 +2391,7 @@ fn determine_page_id(
 /// `BackendLayoutView::colPosListItemProcFunc()`.
 fn col_pos_list_items(
     engine: &FormEngine<'_, '_, '_>,
-    context: &ItemsContext<'_>,
+    context: &ItemsProcessorContext<'_>,
     items: Array,
 ) -> Result<Array, Error> {
     let Some(page_id) = determine_page_id(engine, context.table, context.row)? else {
@@ -2419,9 +2407,9 @@ fn col_pos_list_items(
 }
 
 /// `BackendLayoutView::addBackendLayoutItems()`.
-pub(crate) fn backend_layout_items(
+fn backend_layout_items(
     engine: &FormEngine<'_, '_, '_>,
-    context: &ItemsContext<'_>,
+    context: &ItemsProcessorContext<'_>,
     mut items: Array,
 ) -> Result<Array, Error> {
     let page_id = determine_page_id(engine, context.table, context.row)?.unwrap_or(0);

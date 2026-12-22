@@ -1,0 +1,14 @@
+{
+	"name": "typo3-rust/oracle-styleguide",
+	"type": "typo3-cms-extension",
+	"description": "TCA of EXT:styleguide reduced to what the FormEngine oracle records",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-styleguide": "*"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_oracle_styleguide"
+		}
+	}
+}

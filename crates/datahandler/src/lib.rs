@@ -45,6 +45,7 @@ pub mod schema;
 pub mod slug;
 pub mod softref;
 
+pub use check_value::{is_uuid, new_uuid};
 pub use context::{
     ContentElementRestrictions, Environment, FileResolver, FileStorages, ItemsContext,
     ItemsProcessor, LabelProvider, NoContentRestrictions, NoFiles, NoItemsProcessors, NoLabels,

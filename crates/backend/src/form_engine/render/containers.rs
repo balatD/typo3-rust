@@ -294,13 +294,7 @@ impl FormEngine<'_, '_, '_> {
             }
             result.merge(child, false);
         }
-        let mut variables = Array::new();
-        variables.insert("id", dom_id);
-        variables.insert("items", items);
-        variables.insert("defaultTabIndex", 1);
-        variables.insert("wrapContent", false);
-        variables.insert("storeLastActiveTab", true);
-        result.html = self.render_template("Form/Tabs", variables)?;
+        result.html = self.tab_menu(items, dom_id)?;
         Ok(result)
     }
 
@@ -569,19 +563,7 @@ impl FormEngine<'_, '_, '_> {
             (!type_setting.is_empty() && type_setting != "0" && field == type_field)
                 || string_of(&field_conf, "onChange") == "reload";
         if request_update {
-            let ask = {
-                let ctx = self.shell.scope.auth();
-                let mut user = self.shell.scope.user.borrow_mut();
-                user.as_mut()
-                    .expect("backend user")
-                    .js_confirmation(&ctx, 1)?
-            };
-            let mut reload = Array::new();
-            reload.insert("name", "typo3-backend-form-reload");
-            let mut reload_data = Array::new();
-            reload_data.insert("confirmation", ask);
-            reload.insert("data", reload_data);
-            change.insert("record_type_changed", reload);
+            change.insert("record_type_changed", self.reload_on_field_change()?);
         }
         parameters.insert("fieldChangeFunc", change);
         // fieldConf first, as upstream builds the array
@@ -646,7 +628,7 @@ fn render_field_group(fields: &[&String]) -> String {
 }
 
 /// `FormEngineUtility::overrideFieldConf()`.
-fn override_field_conf(config: Value, ts_config: &Array) -> Value {
+pub(crate) fn override_field_conf(config: Value, ts_config: &Array) -> Value {
     let Value::Array(mut config) = config else {
         return config;
     };
@@ -779,8 +761,7 @@ fn inline_field_should_be_skipped(data: &FormData) -> bool {
     )]
     .into_iter()
     .collect();
-    let parent =
-        crate::form_engine::inline::structure_level(&structure, -1).unwrap_or_default();
+    let parent = crate::form_engine::inline::structure_level(&structure, -1).unwrap_or_default();
     array_compare_complex(&parent, &search, "")
 }
 
