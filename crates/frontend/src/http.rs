@@ -124,6 +124,8 @@ pub struct Response {
     pub status: u16,
     pub headers: Headers,
     pub body: String,
+    /// The body of responses that are no text, instead of `body`.
+    pub binary_body: Option<Vec<u8>>,
 }
 
 impl Response {
@@ -133,6 +135,7 @@ impl Response {
             status,
             headers: Headers::default(),
             body: String::new(),
+            binary_body: None,
         }
     }
 

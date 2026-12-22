@@ -9,8 +9,11 @@
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
+mod http_client;
+
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -98,13 +101,14 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
     let database = config.instance.join("database.sqlite");
     let connection = typo3_database::Connection::open(&database.to_string_lossy())
         .map_err(|error| Error(format!("cannot open {}: {error:?}", database.display())))?;
-    let (instance, backend) = typo3_backend::snapshot::configurations(
+    let (instance, mut backend) = typo3_backend::snapshot::configurations(
         environment,
         &config.repository,
         &config.instance,
         connection,
         now(),
     );
+    backend.http_client = Some(Rc::new(http_client::UreqClient::default()));
     let mut fal = typo3_frontend::FalSettings {
         configuration: typo3_frontend::fal_configuration(
             &instance.system,
@@ -112,6 +116,7 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
             &backend.graphics,
         ),
         case_sensitive_file_system: backend.case_sensitive_file_system,
+        http_client: backend.http_client.clone(),
     };
     disable_missing_processor(&mut fal.configuration.graphics);
     let instance = Instance::boot(instance)
@@ -597,5 +602,9 @@ fn http_response(response: Response) -> HttpResponse {
             }
         }
     }
-    builder.body(Body::from(response.body)).unwrap_or_default()
+    let body = match response.binary_body {
+        Some(body) => Body::from(body),
+        None => Body::from(response.body),
+    };
+    builder.body(body).unwrap_or_default()
 }
