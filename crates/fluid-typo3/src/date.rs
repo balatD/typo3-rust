@@ -49,6 +49,19 @@ impl Object for PhpDateTime {
         }
     }
 
+    fn php_clone(&self) -> Option<Value> {
+        (!self.immutable).then(|| {
+            Value::object(PhpDateTime {
+                value: self.value.clone(),
+                immutable: false,
+            })
+        })
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn instance_of(&self, class: &str) -> bool {
         class.eq_ignore_ascii_case(self.class_name())
             || class.eq_ignore_ascii_case("DateTimeInterface")

@@ -95,7 +95,7 @@ pub fn get_by_path_from(subject: Value, path: &[u8]) -> Result<Value> {
                 subject = value;
                 continue;
             }
-            if let Some(value) = object.property(&name) {
+            if let Some(value) = object.read_property(&name)? {
                 subject = value;
                 continue;
             }

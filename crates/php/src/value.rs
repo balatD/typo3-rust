@@ -303,6 +303,11 @@ pub trait Object {
         None
     }
 
+    /// Reads a property from outside the class; a protected or private one throws an `Error`.
+    fn read_property(&self, name: &str) -> Result<Option<Value>, Error> {
+        Ok(self.property(name))
+    }
+
     /// All properties in declaration order, compared by `==` and `<` between objects of one class.
     fn properties(&self) -> Array {
         Array::new()
@@ -364,6 +369,11 @@ pub trait Object {
 
     /// `Countable::count()`, `None` for objects that are not countable.
     fn count(&self) -> Option<i64> {
+        None
+    }
+
+    /// `clone $object`, `None` for objects that never change, which can be shared.
+    fn php_clone(&self) -> Option<Value> {
         None
     }
 

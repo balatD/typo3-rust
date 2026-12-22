@@ -6,6 +6,7 @@ use std::fmt;
 pub struct Error {
     pub class: Cow<'static, str>,
     pub message: String,
+    pub code: i64,
 }
 
 impl Error {
@@ -22,7 +23,13 @@ impl Error {
         Self {
             class: class.into(),
             message: message.into(),
+            code: 0,
         }
+    }
+
+    pub fn with_code(mut self, code: i64) -> Self {
+        self.code = code;
+        self
     }
 
     /// Whether this is Symfony's `SyntaxError`, which TYPO3 treats as a non-matching condition.

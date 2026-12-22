@@ -149,7 +149,7 @@ impl Exception {
 
 impl From<typo3_php::Error> for Exception {
     fn from(error: typo3_php::Error) -> Self {
-        Self::new(error.class, error.message, 0)
+        Self::new(error.class, error.message, error.code)
     }
 }
 
