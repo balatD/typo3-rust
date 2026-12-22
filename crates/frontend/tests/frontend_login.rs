@@ -363,6 +363,7 @@ fn run_data_handler(instance: &Instance, step: &Json) {
         content_restrictions: &NoContentRestrictions,
         richtext: &NoRichtextProcessor,
         password_hashing: PhpArray::new(),
+        password_policies: PhpArray::new(),
         system_maintainers: Vec::new(),
         sites: Vec::new(),
         default_permissions: PhpArray::new(),
