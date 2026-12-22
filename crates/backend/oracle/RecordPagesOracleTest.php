@@ -92,6 +92,7 @@ final class RecordPagesOracleTest extends FunctionalTestCase
         'fileadmin/user_upload/sound.mp3' => "ID3\x03\x00\x00\x00\x00\x00\x00",
         'fileadmin/user_upload/missing.txt' => "Removed later\n",
         'fileadmin/documents/manual.txt' => "Manual\n",
+        'fileadmin/private/secret.txt' => "Secret\n",
     ];
 
     /**
@@ -296,6 +297,43 @@ final class RecordPagesOracleTest extends FunctionalTestCase
             'page.mod.web_list.deniedNewTables = pages',
         ])]];
 
+        // access.csv: pages the editor may not see, outside of the mounts, deleted or read-only
+        yield 'pages access editor' => [array_merge($start('editor'), [
+            ...$links,
+            $doktypes(['position' => $position(37)]),
+            $doktypes(['position' => $position(30)]),
+            $doktypes(['position' => $position(31)]),
+            $detail(['pageUid' => 30]),
+            $detail(['pageUid' => 31]),
+            $processed(30, ['title' => 'Invisible']),
+            $processed(31, ['title' => 'Outside']),
+            $newPages(30),
+            $newPages(31),
+            $newPages(37, $lines([['Below create', '1']])),
+            $newPages(1, $lines([['Between', '1']])),
+            $follow,
+            $page('/record/new-page', ['id' => 1]),
+            $page('/record/new-page', ['id' => 9]),
+            $page('/record/new-page', ['id' => 38]),
+            $page('/record/new-page', ['id' => 39]),
+            $page('/record/new-page', ['id' => 30]),
+            $page('/record/new-page', ['id' => 31]),
+        ])];
+        yield 'pages access reader' => [array_merge($start('reader'), [
+            ['GET', $https . '/typo3/ajax/context-menu?token={token:/typo3/ajax/context-menu}&table=pages&uid=6', []],
+            $links[1],
+            $page('/record/new-page', ['id' => 1]),
+            $doktypes(['position' => $position(1)]),
+            $steps(['position' => $position(1), 'doktype' => '1']),
+            $submit(['title' => 'By the reader'], ['position' => $position(1), 'doktype' => '1']),
+        ])];
+        yield 'pages access admin' => [array_merge($start('admin'), [
+            ...$links,
+            $page('/record/new-page', ['id' => 30]),
+            $newPages(30),
+            $doktypes(['position' => $position(31)]),
+        ])];
+
         $show = static fn(string $table, int|string $uid): array => $page('/record/info', ['table' => $table, 'uid' => $uid]);
         yield 'information admin' => [array_merge($start('admin'), [
             $show('pages', 1),
@@ -357,6 +395,36 @@ final class RecordPagesOracleTest extends FunctionalTestCase
             $show('_FILE', '1:/documents/manual.txt'),
             $show('_FOLDER', '1:/user_upload/'),
             $show('_FOLDER', '1:/documents/'),
+        ])];
+
+        yield 'information access editor' => [array_merge($start('editor'), [
+            $show('sys_file_collection', 1),
+            $show('sys_filemounts', 1),
+            $show('pages', 30),
+            $show('pages', 31),
+            $show('pages', 36),
+            $show('pages', 33),
+            $show('tt_content', 130),
+            $show('tt_content', 131),
+            $show('tt_content', 133),
+            $show('sys_category', 40),
+            $show('sys_category', 1),
+            $show('sys_file_metadata', 1),
+            $show('tt_content', 135),
+            $show('pages', 1),
+            $show('_FILE', '1:/private/secret.txt'),
+            $show('_FOLDER', '1:/private/'),
+            $show('_FILE', '1:/documents/manual.txt'),
+        ])];
+        yield 'information access reader' => [array_merge($start('reader'), [
+            $show('_FILE', '1:/user_upload/image.jpg'),
+            $show('sys_category', 1),
+            $show('tt_content', 1),
+        ])];
+        yield 'information access nofiles' => [array_merge($start('nofiles'), [
+            $show('_FILE', '1:/user_upload/image.jpg'),
+            $show('_FOLDER', '1:/user_upload/'),
+            $show('tt_content', 1),
         ])];
 
         $history = static fn(array|string $parameters, ?array $body = null): array => $page('/record/history', $parameters, $body);
@@ -448,6 +516,29 @@ final class RecordPagesOracleTest extends FunctionalTestCase
             $rollback('tt_content:2', 1, 'tt_content:2:subheader'),
             $rollback('pages:1', 14, 'ALL'),
         ])];
+        $accessElements = ['pages:30', 'pages:36', 'pages:31', 'pages:32', 'pages:33', 'pages:34', 'pages:35', 'tt_content:130', 'tt_content:131', 'tt_content:133', 'tt_content:134', 'tt_content:90', 'pages:9', 'pages:8', 'tt_content:80', 'sys_category:40', 'sys_category:1', 'sys_file_metadata:1', 'sys_file_collection:1', 'be_users:1'];
+        $accessHistory = array_map(static fn(string $element): array => $history(['element' => $element]), $accessElements);
+        // one modification per element, in the order of the elements after the 13 entries of setUp()
+        $accessRollbacks = array_map(static fn(int $index): array => $rollback($accessElements[$index], 14 + $index, $accessElements[$index]), array_keys($accessElements));
+        yield 'history access editor' => [array_merge($start('editor'), $accessHistory, [
+            $history(['historyEntry' => 14]),
+            $history(['element' => 'pages:1']),
+        ], $accessRollbacks), [], $accessElements];
+        yield 'history access reader' => [array_merge($start('reader'), [
+            $history(['element' => 'pages:6']),
+            $history(['element' => 'sys_category:1']),
+            $history(['element' => 'tt_content:80']),
+            $rollback('pages:8', 27, 'pages:8'),
+            $rollback('tt_content:80', 28, 'tt_content:80'),
+        ]), [], $accessElements];
+        yield 'history access admin' => [array_merge($start('admin'), [
+            $history(['element' => 'pages:8']),
+            $history(['element' => 'tt_content:80']),
+            $history(['element' => 'pages:30']),
+            $history(['element' => 'pages:33']),
+            $history(['element' => 'sys_category:40']),
+            $history(['element' => 'sys_file_collection:1']),
+        ]), [], $accessElements];
     }
 
     protected function setUp(): void
@@ -548,6 +639,30 @@ final class RecordPagesOracleTest extends FunctionalTestCase
     }
 
     /**
+     * Adds the pages and users of access.csv and a changed title to the history of each element.
+     */
+    private function importAccessData(array $changedElements): void
+    {
+        $this->importCSVDataSet(__DIR__ . '/RecordPagesFixtures/access.csv');
+        $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_history');
+        $connection->update('be_groups', ['file_mountpoints' => '1,2'], ['uid' => 1]);
+        foreach ($changedElements as $index => $element) {
+            [$table, $uid] = explode(':', $element);
+            $label = ['tt_content' => 'header', 'be_users' => 'realName'][$table] ?? 'title';
+            $connection->insert('sys_history', [
+                'tstamp' => 1700600000 + $index * 100,
+                'actiontype' => 2,
+                'usertype' => 'BE',
+                'userid' => 1,
+                'recuid' => (int)$uid,
+                'tablename' => $table,
+                'history_data' => json_encode(['oldRecord' => [$label => 'Before the change'], 'newRecord' => [$label => 'After the change']]),
+            ]);
+        }
+        $this->get(ReferenceIndex::class)->updateIndex(false);
+    }
+
+    /**
      * @param array<string, array<string, string>> $sheets
      */
     private static function flexForm(array $sheets): string
@@ -573,8 +688,11 @@ final class RecordPagesOracleTest extends FunctionalTestCase
 
     #[DataProvider('scenarios')]
     #[Test]
-    public function record(array $steps, array $tsConfig = []): void
+    public function record(array $steps, array $tsConfig = [], array $changedElements = []): void
     {
+        if (str_contains((string)$this->dataName(), ' access ')) {
+            $this->importAccessData($changedElements);
+        }
         $this->scenarioStart = time();
         self::$languageDomainCacheBust = $this->get(PackageDependentCacheIdentifier::class)
             ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString();
