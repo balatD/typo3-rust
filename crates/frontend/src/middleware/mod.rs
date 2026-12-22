@@ -8,6 +8,13 @@ mod prepare;
 mod redirect;
 mod site;
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use typo3_authentication::rate_limiter::LoginRateLimiter;
+use typo3_authentication::request_token::{TokenRequest, nonce_cookies, receive};
+use typo3_authentication::security::RequestToken;
+use typo3_authentication::{FrontendUser, LoginRequest};
 use typo3_core::php::trim;
 
 use crate::application::{Middleware, Next};
@@ -180,15 +187,23 @@ fn normalized_params<'a>(
     next(request)
 }
 
-/// `CacheDataCollectorAttribute`: a fresh collector per request; no cache entries are
-/// persisted, as the port has no page cache.
+/// `CacheDataCollectorAttribute`: writes the page cache entry once the response is complete,
+/// as the uncached content and outer middlewares may restrict its lifetime.
 fn cache_data_collector<'a>(
     scope: &Scope<'a>,
     request: FrontendRequest<'a>,
     next: Next<'_, 'a>,
 ) -> Result<Response, Error> {
-    scope.maximum_lifetime.set(None);
-    next(request)
+    let response = next(request)?;
+    if let Some((identifier, page)) = scope.cache_entry.take() {
+        scope.instance.page_cache.set(
+            identifier,
+            page,
+            &scope.cache_collector.borrow(),
+            scope.globals.exec_time,
+        );
+    }
+    Ok(response)
 }
 
 /// `EidHandler`: eID scripts are not ported.
@@ -237,21 +252,46 @@ fn maintenance_mode<'a>(
     next(request)
 }
 
-/// `RequestTokenMiddleware`: only requests carrying a request token are affected.
+/// `RequestTokenMiddleware`.
 fn request_token<'a>(
-    _scope: &Scope<'a>,
+    scope: &Scope<'a>,
     request: FrontendRequest<'a>,
     next: Next<'_, 'a>,
 ) -> Result<Response, Error> {
-    let in_body = request
+    let (secure, site_path) = request
+        .normalized_params
+        .as_ref()
+        .map(|params| (params.is_https, params.site_path.clone()))
+        .unwrap_or_default();
+    let parameter = request
         .server
         .parsed_body
         .as_ref()
-        .is_some_and(|body| body.contains_key("__RequestToken"));
-    if in_body || request.server.headers.has("X-TYPO3-RequestToken") {
-        return Err(Error::unsupported("request tokens"));
+        .and_then(|body| body.get(RequestToken::PARAM_NAME))
+        .filter(|value| !matches!(value, typo3_site::Value::Array(_)))
+        .map(typo3_site::Value::to_php_string)
+        .unwrap_or_default();
+    let encryption_key = &scope.instance.hash.encryption_key;
+    receive(
+        &mut scope.security.borrow_mut(),
+        &TokenRequest {
+            method: &request.server.method,
+            cookies: &request.server.cookie_params,
+            header: request.server.header_line(RequestToken::HEADER_NAME),
+            parameter,
+            secure,
+        },
+        encryption_key,
+        scope.globals.now,
+    );
+    let mut response = next(request)?;
+    let security = scope.security.borrow();
+    for cookie in nonce_cookies(&security, secure, &site_path, encryption_key) {
+        response
+            .headers
+            .add("Set-Cookie", vec![cookie.to_header(scope.globals.now)]);
     }
-    next(request)
+    Ok(response)
 }
 
 /// `BackendUserAuthenticator`: a backend user session of the cookie becomes the
@@ -284,7 +324,7 @@ fn backend_user_authentication<'a>(
                 .unwrap_or_default()
         };
         if header("HTTP_CACHE_CONTROL") == "no-cache" || header("HTTP_PRAGMA") == "no-cache" {
-            scope.caching_allowed.set(false);
+            scope.cache_instruction.disable_cache();
         }
     }
     let mut response = next(request)?;
@@ -360,6 +400,18 @@ fn initialize_backend_user(
 fn authentication_error(error: typo3_authentication::Error) -> Error {
     match error {
         typo3_authentication::Error::Unsupported(what) => Error::Unsupported(what),
+        typo3_authentication::Error::Status {
+            status,
+            title,
+            message,
+            code,
+            ..
+        } => Error::Status {
+            status,
+            title,
+            message,
+            code,
+        },
         other => Error::Engine(other.to_string()),
     }
 }
@@ -451,22 +503,94 @@ fn root_line_requires_preview(scope: &Scope<'_>, page_id: i64) -> Result<bool, E
     Ok(false)
 }
 
-/// `FrontendUserAuthenticator`: without a session cookie the user stays anonymous, which is
-/// the `frontend.user` aspect the application starts with.
+/// `FrontendUserAuthenticator`.
 fn frontend_user_authentication<'a>(
     scope: &Scope<'a>,
     request: FrontendRequest<'a>,
     next: Next<'_, 'a>,
 ) -> Result<Response, Error> {
-    let name = scope
-        .instance
-        .fe(&["cookieName"])
-        .map(crate::bridge::php_string)
-        .unwrap_or_else(|| "fe_typo_user".to_string());
-    if request.server.cookie_params.contains_key(&name) {
-        return Err(Error::unsupported("frontend user sessions"));
+    let params = request
+        .normalized_params
+        .clone()
+        .ok_or_else(|| Error::unsupported("request without normalized parameters"))?;
+    let remote_address = request
+        .server
+        .server_params
+        .get("REMOTE_ADDR")
+        .cloned()
+        .unwrap_or_default();
+    let query = crate::bridge::site_to_php_array(&request.server.query_params);
+    let body = request
+        .server
+        .parsed_body
+        .as_ref()
+        .map(crate::bridge::site_to_php_array);
+    let ctx = scope.auth(&remote_address);
+    let cookie_scope =
+        FrontendUser::cookie_scope(&ctx, &params.request_host_only, &params.site_path);
+    let login = LoginRequest {
+        cookies: &request.server.cookie_params,
+        query: &query,
+        body: body.as_ref(),
+        cookie_scope: cookie_scope.clone(),
+    };
+    let rate_limiter = ensure_login_rate_limit(scope, &login, &params.remote_address)?;
+    let mut user = FrontendUser::new(&ctx);
+    user.start(&ctx, &login).map_err(authentication_error)?;
+    user.fetch_group_data(&ctx).map_err(authentication_error)?;
+    let group_ids = user
+        .create_user_aspect(&ctx)
+        .map_err(authentication_error)?;
+    scope.context.borrow_mut().frontend_user.group_ids = group_ids;
+    if let Some(id) = rate_limiter.filter(|_| user.is_logged_in()) {
+        scope.instance.rate_limits.borrow_mut().remove(&id);
     }
-    next(request)
+    let user = Rc::new(RefCell::new(user));
+    *scope.frontend_user.borrow_mut() = Some(user.clone());
+
+    let mut response = next(request)?;
+
+    let mut user = user.borrow_mut();
+    user.store_session_data(&ctx)
+        .map_err(authentication_error)?;
+    if let Some(cookie) = user.response_cookie(&ctx, &cookie_scope, params.is_https) {
+        response
+            .headers
+            .add("Set-Cookie", vec![cookie.to_header(scope.globals.now)]);
+    }
+    if response.headers.has("Set-Cookie") && scope.globals.collect_garbage {
+        ctx.frontend_session_manager()
+            .collect_garbage()
+            .map_err(authentication_error)?;
+    }
+    Ok(response)
+}
+
+/// `ensureLoginRateLimit()`: the limiter id when a login is attempted.
+fn ensure_login_rate_limit(
+    scope: &Scope<'_>,
+    login: &LoginRequest<'_>,
+    remote_address: &str,
+) -> Result<Option<String>, Error> {
+    if !FrontendUser::is_active_login(login).map_err(authentication_error)? {
+        return Ok(None);
+    }
+    let instance = scope.instance;
+    let excluded = instance
+        .fe(&["loginRateLimitIpExcludeList"])
+        .map(crate::bridge::php_string)
+        .unwrap_or_default();
+    LoginRateLimiter {
+        login_type: "FE",
+        configuration: &instance.frontend,
+        system: &instance.system,
+        remote_address,
+        excluded: crate::cmp_ip(remote_address, trim(&excluded)),
+        now: scope.globals.microtime,
+        exception_code: 1616175847,
+    }
+    .consume(&mut instance.rate_limits.borrow_mut())
+    .map_err(authentication_error)
 }
 
 /// `CacheTimeout`: `config.cache_clearAtMidnight` limits the cache lifetime.
@@ -483,7 +607,10 @@ fn cache_timeout<'a>(
         let now = scope.globals.exec_time;
         let midnight = now - now.rem_euclid(86400) + 86400;
         if midnight > now {
-            crate::request_handler::restrict_lifetime(scope, midnight - now);
+            scope
+                .cache_collector
+                .borrow_mut()
+                .restrict_maximum_lifetime(midnight - now);
         }
     }
     Ok(response)

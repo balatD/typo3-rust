@@ -271,6 +271,7 @@ pub(crate) fn fal<'s>(shell: &'s Shell<'_, '_>) -> Result<BackendFal<'s>, Error>
         entry_script_url: format!("{}index.php", params.site_url),
         eid: false,
     });
+    fal.page_caches = Some(&shell.scope.instance.page_cache);
     fal.url_prefix = Some(params.site_path.clone());
     fal.translate = Some(Box::new(move |label: &str| {
         shell.sl(label).unwrap_or_default()

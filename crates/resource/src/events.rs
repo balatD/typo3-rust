@@ -6,7 +6,7 @@ use std::rc::Rc;
 use typo3_database::{Restriction, Row};
 
 use crate::file::{AnyFile, File};
-use crate::folder::Folder;
+use crate::folder::{FilterMode, Folder};
 use crate::processing::repository as processed_files;
 use crate::values::{int_at, string_at};
 use crate::{Error, Fal, index};
@@ -15,10 +15,30 @@ fn sanitize_svg() -> Error {
     Error::unsupported("sanitizing SVG files (SvgSanitizer)")
 }
 
-/// `FlushCacheTagForFile`/`FlushCacheTagForFolder` with `frontend.cache.autoTagging`: the port
-/// has no caches tagged with files to flush.
-fn auto_tagging(_fal: &Fal) -> Result<(), Error> {
-    Ok(())
+/// `FlushCacheTagForFile`/`FlushCacheTagForFolder` with `frontend.cache.autoTagging`.
+fn flush_files(fal: &Fal, uids: impl IntoIterator<Item = i64>) {
+    flush_tags(
+        fal,
+        uids.into_iter()
+            .map(|uid| format!("sys_file_{uid}"))
+            .collect(),
+    );
+}
+
+/// `FlushCacheTagForMetaData`.
+pub(crate) fn flush_metadata(fal: &Fal, file_uid: i64, metadata_uid: Option<i64>) {
+    let mut tags = vec![format!("sys_file_{file_uid}")];
+    tags.extend(metadata_uid.map(|uid| format!("sys_file_metadata_{uid}")));
+    flush_tags(fal, tags);
+}
+
+fn flush_tags(fal: &Fal, tags: Vec<String>) {
+    if let Some(caches) = fal
+        .page_caches
+        .filter(|_| fal.configuration.auto_tagging && !tags.is_empty())
+    {
+        caches.flush_by_tags(&tags);
+    }
 }
 
 /// `BeforeFileAddedEvent`: `SvgEventListener::beforeFileAdded()`.
@@ -39,7 +59,8 @@ pub fn after_file_contents_set(fal: &Fal, file: &AnyFile, _contents: &[u8]) -> R
     if crate::mime::is_svg_file(fal, file)? {
         return Err(sanitize_svg());
     }
-    auto_tagging(fal)
+    flush_files(fal, [file.uid()]);
+    Ok(())
 }
 
 /// `AfterFileAddedEvent`: `FileDeletionAspect::cleanupProcessedFilesPostFileAdd()`.
@@ -53,7 +74,8 @@ pub fn after_file_replaced(fal: &Fal, file: &AnyFile) -> Result<(), Error> {
     if let AnyFile::File(file) = file {
         cleanup_processed_files(fal, file)?;
     }
-    auto_tagging(fal)
+    flush_files(fal, [file.uid()]);
+    Ok(())
 }
 
 /// `AfterFileMovedEvent`: `FileDeletionAspect::cleanupProcessedFilesPostFileMove()`, cache tags.
@@ -63,14 +85,21 @@ pub fn after_file_moved(fal: &Fal, file: &AnyFile, original_folder: &Folder) -> 
     {
         cleanup_processed_files(fal, file)?;
     }
-    auto_tagging(fal)
+    flush_files(fal, [file.uid()]);
+    Ok(())
+}
+
+/// `AfterFileRenamedEvent`: cache tags.
+pub fn after_file_renamed(fal: &Fal, file: &AnyFile) {
+    flush_files(fal, [file.uid()]);
 }
 
 /// `AfterFileDeletedEvent`: `FileDeletionAspect::removeFromRepositoryAfterFileDeleted()`, cache
 /// tags.
 pub fn after_file_deleted(fal: &Fal, file: &AnyFile) -> Result<(), Error> {
     remove_from_repository(fal, file)?;
-    auto_tagging(fal)
+    flush_files(fal, [file.uid()]);
+    Ok(())
 }
 
 /// `FileDeletionAspect::removeFromRepository()`.
@@ -120,9 +149,9 @@ fn cleanup_processed_files(fal: &Fal, file: &Rc<File>) -> Result<(), Error> {
     Ok(())
 }
 
-/// `AfterFolderMovedEvent`: cache tags only.
-pub fn after_folder_moved(fal: &Fal, _source: &Folder, _target: &Folder) -> Result<(), Error> {
-    auto_tagging(fal)
+/// `BeforeFolderMovedEvent` for a folder with these files.
+pub fn before_folder_moved(fal: &Fal, files: impl IntoIterator<Item = i64>) {
+    flush_files(fal, files);
 }
 
 /// A message of the flash message queue (`FlashMessageService`).
@@ -139,7 +168,12 @@ pub struct FlashMessage {
 pub fn after_folder_renamed(fal: &Fal, folder: &Folder, source: &Folder) -> Result<(), Error> {
     synchronize_file_collections_after_rename(fal, folder, source)?;
     synchronize_filemounts_after_rename(fal, folder, source)?;
-    auto_tagging(fal)
+    if fal.page_caches.is_some() && fal.configuration.auto_tagging {
+        let mode = FilterMode::UseOwnAndStorageFilters;
+        let files = folder.files(fal, 0, 0, mode, true, "", false)?;
+        flush_files(fal, files.values().map(|file| file.uid()));
+    }
+    Ok(())
 }
 
 /// `SynchronizeFolderRelations::synchronizeFileCollectionsAfterRename()`.

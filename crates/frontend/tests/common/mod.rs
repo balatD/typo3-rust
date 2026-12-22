@@ -343,7 +343,10 @@ pub fn run(
     let globals = RequestGlobals {
         exec_time: scenario["execTime"].as_i64().unwrap(),
         sim_access_time: scenario["simAccessTime"].as_i64().unwrap(),
-        request_id: request_id(scenario["response"]["body"].as_str().unwrap()),
+        ..RequestGlobals::at(
+            scenario["execTime"].as_i64().unwrap(),
+            request_id(scenario["response"]["body"].as_str().unwrap()),
+        )
     };
     let request = ServerRequest::get(scenario["url"].as_str().unwrap())?;
     Application::new(&instance).handle(request, globals)

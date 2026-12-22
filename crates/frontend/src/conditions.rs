@@ -94,6 +94,7 @@ pub(crate) fn context(
     page: &typo3_page::Context,
     system: &Array,
     backend_user: Option<&typo3_authentication::BackendUser>,
+    frontend_user: Option<&typo3_authentication::FrontendUser>,
 ) -> Rc<Context> {
     let visibility = page.visibility;
     let language = &page.language;
@@ -105,15 +106,7 @@ pub(crate) fn context(
             include_deleted_records: visibility.include_deleted_records,
             include_scheduled_records: visibility.include_scheduled_records,
         },
-        frontend_user: UserAspect {
-            group_ids: page
-                .frontend_user
-                .group_ids
-                .iter()
-                .map(|id| Value::Int(*id))
-                .collect(),
-            ..UserAspect::default()
-        },
+        frontend_user: frontend_user_aspect(page, frontend_user),
         backend_user: backend_user_aspect(backend_user),
         workspace: WorkspaceAspect {
             id: page.workspace.id,
@@ -148,14 +141,40 @@ pub(crate) fn request_environment(
     instance: &Instance,
     page: &typo3_page::Context,
     backend_user: Option<&typo3_authentication::BackendUser>,
+    frontend_user: Option<&typo3_authentication::FrontendUser>,
 ) -> Environment {
     environment(
         &instance.application_context,
         &instance.system,
         &instance.env,
         &instance.packages,
-        context(page, &instance.system, backend_user),
+        context(page, &instance.system, backend_user, frontend_user),
     )
+}
+
+/// The `frontend.user` aspect: the groups of the context and the user.
+fn frontend_user_aspect(
+    page: &typo3_page::Context,
+    user: Option<&typo3_authentication::FrontendUser>,
+) -> UserAspect {
+    let group_ids = &page.frontend_user.group_ids;
+    let is_logged_in = user.is_some_and(|user| user.is_logged_in());
+    UserAspect {
+        id: user.map_or(0, |user| user.user_id()),
+        username: user
+            .and_then(|user| user.user_field("username"))
+            .map(crate::bridge::php_string)
+            .unwrap_or_default(),
+        is_logged_in,
+        is_admin: false,
+        group_ids: group_ids.iter().map(|id| Value::Int(*id)).collect(),
+        group_names: user
+            .map(|user| user.group_names())
+            .unwrap_or_default()
+            .into_iter()
+            .collect(),
+        is_user_or_group_set: is_logged_in || *group_ids != [0, -1],
+    }
 }
 
 /// The `backend.user` aspect (`UserAspect` of a `BackendUserAuthentication`).
@@ -225,6 +244,7 @@ fn normalized_params(
 /// `IncludeTreeConditionMatcherVisitor` with the variables of
 /// `prepareConditionMatcherVariables()`. Root lines are given in PHP iteration order:
 /// `full_root_line` from the page up, `local_root_line` from the local root down.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn matcher(
     environment: &Environment,
     request: &FrontendRequest<'_>,
@@ -232,6 +252,7 @@ pub(crate) fn matcher(
     page: &Record,
     full_root_line: &[Record],
     local_root_line: &[Record],
+    frontend_user: Option<&typo3_authentication::FrontendUser>,
 ) -> Result<ConditionMatcher, Error> {
     let site = Rc::new(match request.site {
         Some(site) => SiteObject::new(site.clone()),
@@ -281,7 +302,10 @@ pub(crate) fn matcher(
             .as_ref()
             .map(|params| normalized_params(params, request.server.header_line("Accept-Encoding"))),
         routing: request.page_arguments.clone(),
-        frontend_user: None,
+        frontend_user: frontend_user.map(|user| typo3_condition::objects::FrontendUser {
+            user: user.user.clone().map_or(Value::Null, Value::Array),
+            session: Some(user.session.data().clone()),
+        }),
     };
     let mut variables = Array::new();
     variables.insert("request", Value::object(RequestWrapper::new(Some(wrapped))));

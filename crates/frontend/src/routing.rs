@@ -1,7 +1,6 @@
 //! The `typo3-routing` environment and request of a frontend request.
 
 use crate::Error;
-use crate::conditions;
 use crate::pipeline::{FrontendRequest, Scope};
 
 /// Runs `f` with the routing environment of the request: the instance's sites, database and
@@ -11,12 +10,8 @@ pub(crate) fn with_environment<R>(
     f: impl FnOnce(typo3_routing::Environment<'_>) -> R,
 ) -> R {
     let context = scope.context.borrow().clone();
-    let condition_environment = conditions::request_environment(
-        scope.instance,
-        &context,
-        scope.backend_user.borrow().as_ref(),
-    );
-    let evaluator = typo3_condition::routing_evaluator(&condition_environment);
+    let conditions = scope.condition_environment();
+    let evaluator = typo3_condition::routing_evaluator(&conditions);
     let environment = typo3_routing::Environment {
         connection: &scope.instance.connection,
         tca: &scope.instance.tca,

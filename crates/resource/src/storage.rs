@@ -1205,8 +1205,21 @@ impl ResourceStorage {
                 public_url = Some(format!("{}?{}", request.entry_script_url, query.join("&")));
             }
         }
-        // `AddCacheTagEvent` of `frontend.cache.autoTagging` collects tags for the page cache, which
-        // the port does not have.
+        if let Some(add_cache_tag) = &fal.add_cache_tag
+            && fal.configuration.auto_tagging
+        {
+            let file = match resource {
+                UrlResource::File(file) => Some((*file).clone()),
+                UrlResource::Processed(file) => Some(file.original_file()),
+                UrlResource::Folder(_) => None,
+            };
+            if let Some(file) = file {
+                add_cache_tag(&format!("sys_file_{}", file.uid()));
+                if let Some(uid) = file.metadata(fal)?.get(&values::key("uid")) {
+                    add_cache_tag(&format!("sys_file_metadata_{}", values::string(uid)));
+                }
+            }
+        }
         Ok(public_url)
     }
 
@@ -1880,6 +1893,9 @@ impl ResourceStorage {
             Err(error) if error.is(class::RUNTIME) => {}
             Err(error) => return Err(error),
         }
+        if self.listeners.get() {
+            events::after_file_renamed(fal, &file);
+        }
         Ok(file)
     }
 
@@ -2056,6 +2072,9 @@ impl ResourceStorage {
             .map_or_else(|| folder.name().to_string(), str::to_string);
         let sanitized = driver.sanitize_file_name(fal, &name)?;
         let files = self.all_file_objects_in_folder(fal, folder)?;
+        if self.listeners.get() {
+            events::before_folder_moved(fal, files.iter().map(|(_, file)| file.uid()));
+        }
         let mappings = if Rc::ptr_eq(&source_storage, &self.rc()) {
             if self.is_within_folder(
                 fal,
@@ -2103,12 +2122,7 @@ impl ResourceStorage {
             )?;
             index::indexer::update_index_entry(fal, &self.rc(), file, false)?;
         }
-        let moved =
-            self.get_folder(fal, &lookup(folder.identifier()).unwrap_or_default(), false)?;
-        if self.listeners.get() {
-            events::after_folder_moved(fal, folder, &moved)?;
-        }
-        Ok(moved)
+        self.get_folder(fal, &lookup(folder.identifier()).unwrap_or_default(), false)
     }
 
     pub fn copy_folder(

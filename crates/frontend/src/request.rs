@@ -1,13 +1,17 @@
 //! What `ContentObjectRenderer` reads from the PSR-7 request, the DI container and PHP
 //! globals, as explicit input.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
+use typo3_authentication::FrontendUser;
+use typo3_authentication::security::{RequestToken, SecurityAspect};
 use typo3_typoscript::TypoScriptArray;
 
-use crate::renderer::ContentObjectRenderer;
+use crate::page_cache::{CacheDataCollector, CacheInstruction};
+use crate::renderer::{ContentObjectRenderer, RendererState};
 use crate::{Array, Error, Value};
 
 /// `frontend.page.information`. Root lines are keyed like upstream: the local root line
@@ -149,6 +153,8 @@ pub struct NotCachedElement {
     pub content: String,
     /// The function name of `postUserFuncInt`; empty otherwise.
     pub post_user_func: String,
+    /// `cObjData`: the renderer the element is rendered with.
+    pub(crate) state: RendererState,
 }
 
 /// `frontend.page.parts`.
@@ -194,6 +200,8 @@ pub type LabelResolver = Rc<dyn Fn(&str, Option<&SiteLanguage>) -> Result<Value,
 pub struct Request {
     /// `$GLOBALS['EXEC_TIME']`.
     pub exec_time: i64,
+    /// `time()` while the page is rendered.
+    pub now: i64,
     pub page: PageInformation,
     /// The setup of `frontend.typoscript`, `None` if it has none.
     pub setup: Option<TypoScriptArray>,
@@ -225,8 +233,14 @@ pub struct Request {
     pub debugger_stylesheet_echoed: bool,
     pub register_stack: RegisterStack,
     pub page_parts: PageParts,
-    /// Tags `addPageCacheTags` passed to `frontend.cache.collector`.
-    pub cache_tags: Vec<String>,
+    /// `frontend.cache.collector`.
+    pub cache_collector: Rc<RefCell<CacheDataCollector>>,
+    /// `frontend.cache.instruction`.
+    pub cache_instruction: CacheInstruction,
+    /// `frontend.user`; `None` outside of the request pipeline.
+    pub frontend_user: Option<Rc<RefCell<FrontendUser>>>,
+    /// The `security` aspect with the nonces of the request.
+    pub security: Option<Rc<RefCell<SecurityAspect>>>,
     pub user_functions: UserFunctions,
     pub labels: Option<LabelResolver>,
     /// Database, sites, routing and Fluid; `None` renders without an instance.
@@ -250,6 +264,16 @@ impl std::fmt::Debug for Request {
 }
 
 impl Request {
+    /// A request token of `scope` with `params`, signed with the nonce of the request
+    /// (`$token->toHashSignedJwt(SecurityAspect::provideIn($context)->provideNonce())`).
+    pub fn request_token(&self, scope: &str, params: typo3_php::Array) -> Option<String> {
+        let mut security = self.security.as_ref()?.borrow_mut();
+        let mut token = RequestToken::create(scope, self.now);
+        token.params = params;
+        let nonce = security.nonce_pool.provide_signing_secret(self.now);
+        Some(token.to_hash_signed_jwt(&nonce))
+    }
+
     /// The language attribute, falling back to the site's default language.
     pub(crate) fn site_language(&self) -> Option<&SiteLanguage> {
         self.language

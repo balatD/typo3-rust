@@ -2,6 +2,8 @@
 
 use typo3_core::php::{trim, trim_explode, trim_explode_limit};
 
+use crate::bridge::php_string;
+use crate::fluid::{from_php_array, from_php_value};
 use crate::php;
 use crate::renderer::ContentObjectRenderer;
 use crate::{Array, Error, Value};
@@ -64,7 +66,10 @@ impl<'r> ContentObjectRenderer<'r> {
                     .collect();
                 let page = &self.request.page;
                 match parts.first().map(String::as_str) {
-                    Some("fe_user") => return Err(Error::unsupported("getData TSFE:fe_user")),
+                    Some("fe_user") => {
+                        parts.remove(0);
+                        result = self.frontend_user_value(&parts)?;
+                    }
                     Some("linkVars") => return Err(Error::unsupported("getData TSFE:linkVars")),
                     Some("id") => result = Value::Int(page.id),
                     Some("contentPid") => result = Value::Int(page.content_from_pid),
@@ -268,7 +273,7 @@ impl<'r> ContentObjectRenderer<'r> {
                     result = get_global(&parts[1].replace('.', "|"), &settings);
                 }
             }
-            "session" => return Err(Error::unsupported("getData session:")),
+            "session" => result = self.session_value(&key)?,
             "context" => {
                 let parts = trim_explode_limit(":", &key, true, 2);
                 let Some(property) = parts.get(1) else {
@@ -369,6 +374,58 @@ impl<'r> ContentObjectRenderer<'r> {
     }
 
     /// `PageLayoutResolver::getLayoutIdentifierForPage()` for the current page.
+    /// `getValueFromRecursiveData()` on the frontend user: its record, configuration and
+    /// session data; other properties of the object are not ported.
+    fn frontend_user_value(&self, parts: &[String]) -> Result<Value, Error> {
+        let Some(user) = &self.request.frontend_user else {
+            return Err(Error::unsupported("getData TSFE:fe_user without a user"));
+        };
+        let user = user.borrow();
+        let start = match parts.first().map(String::as_str) {
+            Some("user") => user
+                .user
+                .as_ref()
+                .map_or(Value::Null, |record| Value::Array(from_php_array(record))),
+            Some("uc") => Value::Array(from_php_array(&user.uc)),
+            Some("userId") => Value::Int(user.user_id()),
+            Some("userName") => user
+                .user_field("username")
+                .map_or(Value::Null, |name| Value::String(php_string(name))),
+            other => {
+                return Err(Error::unsupported(format!(
+                    "getData TSFE:fe_user|{}",
+                    other.unwrap_or_default()
+                )));
+            }
+        };
+        Ok(recursive_value(&parts[1..], start))
+    }
+
+    /// The `session` data type.
+    fn session_value(&self, key: &str) -> Result<Value, Error> {
+        let Some(user) = &self.request.frontend_user else {
+            return Err(Error::unsupported("getData session: without a user"));
+        };
+        let mut parts = trim_explode("|", key, true).into_iter();
+        let name = parts.next().unwrap_or_default();
+        let mut value = user
+            .borrow()
+            .session
+            .get(name)
+            .map_or(Value::Null, from_php_value);
+        for part in parts {
+            value = match value {
+                Value::Array(array) => array.get(part).cloned().unwrap_or(Value::Null),
+                _ => return Ok(Value::from("")),
+            };
+        }
+        Ok(if value.is_scalar() {
+            value
+        } else {
+            Value::from("")
+        })
+    }
+
     fn page_layout(&self) -> String {
         let page = &self.request.page;
         let mut selected = match page.page_record.get("backend_layout") {

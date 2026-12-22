@@ -422,6 +422,7 @@ pub(crate) fn with_environment<R>(
             .system_information
             .timezone
             .clone(),
+        page_caches: Some(&scope.instance.page_cache),
     };
     f(&environment, &user)
 }

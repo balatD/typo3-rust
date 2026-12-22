@@ -363,6 +363,7 @@ impl ContentObjectRenderer<'_> {
             )
             .into());
         }
+        self.tag_linked_page(&page)?;
         let link_text = self.parse_fallback_link_text(link_text, &string(&page, "title"))?;
         result = result
             .with_configuration(&conf)

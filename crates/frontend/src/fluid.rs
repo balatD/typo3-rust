@@ -175,10 +175,13 @@ impl FluidServices {
             flash_messages: Rc::new(typo3_fluid_typo3::messaging::FlashMessageService::new()),
             exec_time: request.exec_time,
             timezone: "UTC".into(),
-            frontend_user: typo3_fluid_typo3::FrontendUser {
-                id: 0,
-                group_ids: services.context.frontend_user.group_ids.clone(),
-                group_names: Vec::new(),
+            frontend_user: {
+                let user = request.frontend_user.as_ref().map(|user| user.borrow());
+                typo3_fluid_typo3::FrontendUser {
+                    id: user.as_ref().map_or(0, |user| user.user_id()),
+                    group_ids: services.context.frontend_user.group_ids.clone(),
+                    group_names: user.map(|user| user.group_names()).unwrap_or_default(),
+                }
             },
             backend_user: None,
             backend_uri_builder: None,
@@ -483,6 +486,9 @@ pub(crate) fn to_fluid_error(error: Error) -> typo3_fluid::Exception {
         Error::Unsupported(what) => typo3_fluid_typo3::unsupported(what),
         Error::Exception { code, message } => {
             typo3_fluid::Exception::new("Exception", message, code as i64)
+        }
+        Error::Status { message, code, .. } => {
+            typo3_fluid::Exception::new("Exception", message, code)
         }
         Error::Engine(message) => typo3_fluid::Exception::new("Error", message, 0),
         Error::NotUtf8 => typo3_fluid_typo3::unsupported("byte strings that are not UTF-8"),

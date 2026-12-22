@@ -71,6 +71,11 @@ pub struct Instance {
     pub routing: typo3_routing::Configuration,
     pub(crate) locales: typo3_localization::Locales,
     pub(crate) hash: typo3_authentication::security::HashService,
+    /// The page cache; the backend flushes it.
+    pub page_cache: crate::PageCache,
+    /// The login rate limiter storage (the "ratelimiter" cache).
+    pub(crate) rate_limits: std::cell::RefCell<typo3_authentication::rate_limiter::Storage>,
+    user_functions: std::cell::RefCell<crate::UserFunctions>,
 }
 
 impl Instance {
@@ -208,6 +213,9 @@ impl Instance {
             routing,
             locales,
             hash,
+            page_cache: crate::PageCache::default(),
+            rate_limits: Default::default(),
+            user_functions: Default::default(),
         })
     }
 
@@ -220,6 +228,15 @@ impl Instance {
     /// fail as unsupported.
     pub fn set_fal(&self, settings: crate::fal::FalSettings) {
         *self.fal_settings.borrow_mut() = Some(Rc::new(settings));
+    }
+
+    /// The Rust functions `USER` content objects and stdWrap call instead of PHP code.
+    pub fn set_user_functions(&self, functions: crate::UserFunctions) {
+        *self.user_functions.borrow_mut() = functions;
+    }
+
+    pub(crate) fn user_functions(&self) -> crate::UserFunctions {
+        self.user_functions.borrow().clone()
     }
 
     /// The Fluid services all requests share.

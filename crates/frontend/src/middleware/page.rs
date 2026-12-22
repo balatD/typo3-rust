@@ -114,10 +114,10 @@ pub(super) fn page_argument_validator<'a>(
             })
             .is_some_and(Value::truthy);
         if no_cache {
-            scope.caching_allowed.set(false);
+            scope.cache_instruction.disable_cache();
         }
     }
-    if !scope.caching_allowed.get() && !page_not_found_on_error {
+    if !scope.cache_instruction.is_caching_allowed() && !page_not_found_on_error {
         return next(request);
     }
     match validate_cache_hash(&arguments, &request.server.uri, &instance.routing)
@@ -125,7 +125,7 @@ pub(super) fn page_argument_validator<'a>(
     {
         CacheHashValidation::Valid => next(request),
         CacheHashValidation::CachingDisabled => {
-            scope.caching_allowed.set(false);
+            scope.cache_instruction.disable_cache();
             next(request)
         }
         CacheHashValidation::Redirect { location } => {

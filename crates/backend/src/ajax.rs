@@ -376,8 +376,7 @@ pub(crate) fn language_domain_action(
     Ok(response)
 }
 
-/// `ClearCacheController::flushCacheGroupPagesAction()`/`flushCacheGroupAllAction()`: the
-/// port keeps no caches, so `DataHandler::clear_cacheCmd()` only writes its log entry.
+/// `ClearCacheController::flushCacheGroupPagesAction()`/`flushCacheGroupAllAction()`.
 pub(crate) fn clear_cache_action(
     scope: &Scope<'_>,
     request: &BackendRequest,
@@ -475,10 +474,15 @@ pub(crate) fn clear_page_cache_action(
     Ok(json_response(&Value::Array(body)))
 }
 
-/// The log entry of `DataHandler::clear_cacheCmd()`.
+/// `DataHandler::clear_cacheCmd()`.
 fn clear_cache_command(scope: &Scope<'_>, command: Value) -> Result<(), Error> {
     let user = scope.user.borrow();
     let user = user.as_ref().expect("backend user");
+    typo3_datahandler::cache::flush_by_command(
+        user,
+        &to_string(&command),
+        &scope.instance.page_cache,
+    );
     let data: Array = [
         (
             "username",

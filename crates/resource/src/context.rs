@@ -83,6 +83,9 @@ impl Default for Aspects {
 /// `getLanguageOverlay()` of `PageRepository`), provided by the frontend.
 pub type MetadataOverlay<'a> = Box<dyn Fn(&Array) -> Result<Option<Array>, Error> + 'a>;
 
+/// Receives a cache tag.
+pub type AddCacheTag<'a> = Box<dyn Fn(&str) + 'a>;
+
 /// `LanguageService::sL()` of the host.
 pub type Translate<'a> = Box<dyn Fn(&str) -> String + 'a>;
 
@@ -137,6 +140,10 @@ pub struct Fal<'a> {
     pub var_path: String,
     /// The `groupIds` of the `frontend.user` aspect (`FrontendRestrictionContainer`).
     pub frontend_user_groups: Vec<i64>,
+    /// The page cache `frontend.cache.autoTagging` flushes when files change.
+    pub page_caches: Option<&'a dyn typo3_core::PageCaches>,
+    /// Receives the cache tags of the files whose public URL is used (`AddCacheTagEvent`).
+    pub add_cache_tag: Option<AddCacheTag<'a>>,
     pub(crate) state: RefCell<State>,
 }
 
@@ -192,6 +199,8 @@ impl<'a> Fal<'a> {
                 format!("{}/var", environment.project_path)
             },
             frontend_user_groups: vec![0, -1],
+            page_caches: None,
+            add_cache_tag: None,
             state: RefCell::new(State::default()),
         }
     }

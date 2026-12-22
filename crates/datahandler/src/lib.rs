@@ -25,6 +25,7 @@
 //! Only the live workspace is supported: commands and data in a workspace end with
 //! [`Error::Unsupported`], like everything else this port does not provide.
 
+pub mod cache;
 mod check_value;
 mod cmdmap;
 pub mod context;

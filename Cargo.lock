@@ -1241,6 +1241,7 @@ dependencies = [
  "typo3-condition",
  "typo3-core",
  "typo3-database",
+ "typo3-datahandler",
  "typo3-fluid",
  "typo3-fluid-typo3",
  "typo3-html",

@@ -1,0 +1,20 @@
+{
+	"name": "typo3tests/rust-oracle-login",
+	"type": "typo3-cms-extension",
+	"description": "Frontend login and page cache fixtures for the Rust port oracle.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_oracle_login"
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3\\CMS\\RustOracleLogin\\": "Classes/"
+		}
+	}
+}

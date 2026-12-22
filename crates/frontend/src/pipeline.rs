@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use typo3_authentication::FrontendUser;
 use typo3_page::{Globals, PageRepository, Record};
 use typo3_page_renderer::PageRenderer;
 use typo3_routing::PageArguments;
@@ -15,6 +16,7 @@ use crate::NormalizedParams;
 use crate::application::RequestGlobals;
 use crate::http::ServerRequest;
 use crate::instance::Instance;
+use crate::page_cache::{CacheDataCollector, CacheInstruction, CachedPage};
 
 /// The `routing` attribute before `PageResolver`: `SiteRouteResult`.
 #[derive(Debug, Clone)]
@@ -51,6 +53,9 @@ pub(crate) struct FrontendRequest<'a> {
     pub page_arguments: Option<PageArguments>,
     pub page_information: Option<Rc<PageInformation>>,
     pub typoscript: Option<Rc<FrontendTypoScript>>,
+    /// The page cache identifier, and the page if it was in the cache.
+    pub page_cache_identifier: String,
+    pub cached_page: Option<Rc<CachedPage>>,
 }
 
 impl<'a> FrontendRequest<'a> {
@@ -64,6 +69,8 @@ impl<'a> FrontendRequest<'a> {
             page_arguments: None,
             page_information: None,
             typoscript: None,
+            page_cache_identifier: String::new(),
+            cached_page: None,
         }
     }
 
@@ -81,21 +88,24 @@ pub(crate) struct Scope<'a> {
     pub instance: &'a Instance,
     pub globals: RequestGlobals,
     pub context: RefCell<typo3_page::Context>,
-    pub caching_allowed: Cell<bool>,
-    /// The lifetime restrictions of the cache data collector, in seconds.
-    pub maximum_lifetime: Cell<Option<i64>>,
+    pub cache_instruction: CacheInstruction,
+    pub cache_collector: Rc<RefCell<CacheDataCollector>>,
+    /// The deferred page cache entry with its identifier.
+    pub cache_entry: RefCell<Option<(String, CachedPage)>>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     /// `$GLOBALS['BE_USER']` when a backend user previews the frontend.
     pub backend_user: RefCell<Option<typo3_authentication::BackendUser>>,
+    /// The `frontend.user` attribute once the authentication middleware has set it.
+    pub frontend_user: RefCell<Option<Rc<RefCell<FrontendUser>>>>,
     /// The `security` aspect and form protection state the authentication context needs.
-    pub security: RefCell<typo3_authentication::security::SecurityAspect>,
+    pub security: Rc<RefCell<typo3_authentication::security::SecurityAspect>>,
     pub form_protection_token: RefCell<Option<String>>,
     /// The `frontend.preview` aspect: a backend user sees a hidden page.
     pub preview: Cell<bool>,
 }
 
 impl<'a> Scope<'a> {
-    /// The authentication context of a backend user previewing the frontend.
+    /// The authentication context of the request.
     pub fn auth(&self, remote_address: &'a str) -> typo3_authentication::Context<'_> {
         let instance = self.instance;
         typo3_authentication::Context {
@@ -112,7 +122,7 @@ impl<'a> Scope<'a> {
             tca: &instance.tca,
             application_context: &instance.application_context,
             exec_time: self.globals.exec_time,
-            now: self.globals.exec_time,
+            now: self.globals.now,
             remote_address,
             log_ip: String::new(),
             security: &self.security,
@@ -126,6 +136,17 @@ impl<'a> Scope<'a> {
             .borrow()
             .as_ref()
             .is_some_and(typo3_authentication::BackendUser::is_logged_in)
+    }
+
+    /// The conditions environment with the current context and users.
+    pub fn condition_environment(&self) -> typo3_condition::Environment {
+        let frontend_user = self.frontend_user.borrow().clone();
+        crate::conditions::request_environment(
+            self.instance,
+            &self.context.borrow(),
+            self.backend_user.borrow().as_ref(),
+            frontend_user.as_ref().map(|user| user.borrow()).as_deref(),
+        )
     }
 
     /// The `$GLOBALS` values `PageRepository` and `RootlineUtility` read.

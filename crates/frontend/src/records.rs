@@ -607,6 +607,7 @@ impl ContentObjectRenderer<'_> {
                 records.push(record_to_array(&row));
             }
         }
+        self.tag_records(table, &records);
         Ok(records)
     }
 

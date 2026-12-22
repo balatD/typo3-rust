@@ -109,7 +109,7 @@ impl<'a> DataHandler<'a> {
         self.log_ip = ip.to_string();
     }
 
-    fn ctx(&self) -> Ctx<'a> {
+    pub(crate) fn ctx(&self) -> Ctx<'a> {
         let mut ctx = Ctx::new(self.env, self.user);
         ctx.log_ip = self.log_ip.clone();
         ctx
@@ -1359,66 +1359,6 @@ impl<'c, 'a> Instance<'c, 'a> {
     pub fn auto_version_id(&self, table: &str, id: &Value) -> Option<i64> {
         php::path(&self.s.auto_version_id_map, &[table, &php::string(id)])
             .map(|value| php::int(&Value::from(php::trim(&php::string(value)))))
-    }
-
-    /// `processClearCacheQueue()`: there are no page caches; the cache commands of the page
-    /// TSconfig are logged like upstream does it.
-    pub fn process_clear_cache_queue(&mut self) -> Result<(), Error> {
-        let queue = std::mem::take(&mut *self.ctx.clear_cache.borrow_mut());
-        let mut commands: Vec<String> = Vec::new();
-        for (table, uids) in &queue.records {
-            for uid in php::unique(uids.iter().map(i64::to_string).collect()) {
-                let uid: i64 = uid.parse().unwrap_or(0);
-                if uid <= 0 || !self.ctx.db.schema.has(table) {
-                    continue;
-                }
-                let pids = match queue
-                    .pids_of_deleted_records
-                    .iter()
-                    .find(|(t, u, _)| t == table && *u == uid)
-                {
-                    Some((_, _, pids)) => pids.clone(),
-                    None => vec![
-                        self.ctx
-                            .db
-                            .real_page_id(table, &Value::Int(uid), &Value::Null)?
-                            .unwrap_or(0),
-                    ],
-                };
-                for pid in pids {
-                    let ts_config = self.ctx.tcemain(pid)?;
-                    if let Some(command) = get(&ts_config, "clearCacheCmd")
-                        .map(php::string)
-                        .filter(|c| !c.is_empty())
-                    {
-                        commands.extend(php::unique(php::trim_explode(",", &command, true)));
-                    }
-                }
-            }
-        }
-        for command in php::unique(commands) {
-            let username = self
-                .ctx
-                .user_field("username")
-                .cloned()
-                .unwrap_or(Value::Null);
-            let data = log_data(&[
-                ("username", username),
-                ("command", Value::from(command.as_str())),
-            ]);
-            log::write_log_entry(
-                self.ctx,
-                log_type::CACHE,
-                1,
-                log_error::MESSAGE,
-                "User {username} has cleared the cache (cacheCmd={command})",
-                &data,
-                "",
-                0,
-                -1,
-            )?;
-        }
-        Ok(())
     }
 
     /// `getCopyHeader()`.

@@ -141,7 +141,9 @@ pub fn create_metadata_record(
     fal.connection
         .insert_typed("sys_file_metadata", &values::array_to_row(&record))?;
     let mut record = record;
-    record.insert("uid", fal.connection.last_insert_id().to_string());
+    let uid = fal.connection.last_insert_id();
+    record.insert("uid", uid.to_string());
+    crate::events::flush_metadata(fal, file_uid, Some(uid));
     Ok(record)
 }
 
@@ -230,6 +232,7 @@ pub fn update(
     )?;
     let record = typo3_php::array::array_merge(&[&from_database, &changed]);
     after_updated(fal, file_uid, int_at(&from_database, "uid"), &record)?;
+    crate::events::flush_metadata(fal, file_uid, Some(int_at(&from_database, "uid")));
     Ok(record)
 }
 
@@ -256,5 +259,6 @@ pub fn remove_by_file_uid(fal: &Fal, file_uid: i64) -> Result<(), Error> {
     let mut identifiers = Row::new();
     identifiers.insert("file".into(), file_uid.into());
     fal.connection.delete("sys_file_metadata", &identifiers)?;
+    crate::events::flush_metadata(fal, file_uid, None);
     Ok(())
 }

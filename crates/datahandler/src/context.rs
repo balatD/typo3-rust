@@ -223,6 +223,8 @@ pub struct Environment<'a> {
     pub default_permissions: Array,
     /// The time zone of dates (`date_default_timezone_get()`).
     pub timezone: String,
+    /// The page caches changed records flush; `None` without a frontend.
+    pub page_caches: Option<&'a dyn typo3_core::PageCaches>,
 }
 
 /// `cache.runtime` entries of the DataHandler: nested element calls and elements to be deleted.

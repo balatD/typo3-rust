@@ -196,7 +196,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         self.process_remap_stack()?;
         if self.outermost {
             crate::refindex::update(self.ctx)?;
-            self.process_clear_cache_queue()?;
+            self.ctx.process_clear_cache_queue()?;
             self.ctx.runtime.borrow_mut().nested_element_calls.clear();
         }
         Ok(())
