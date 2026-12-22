@@ -3,7 +3,7 @@
 //! [`list::DatabaseRecordList`]. Also the column selector (`ColumnSelectorController`) and the
 //! preview links of records (`PreviewUriBuilder::createForRecordPreview()`).
 
-mod list;
+pub(crate) mod list;
 pub(crate) mod translation;
 
 use std::rc::Rc;

@@ -270,11 +270,18 @@ fn flatten_file(
     fal: &BackendFal<'_>,
     file: &Rc<typo3_resource::File>,
 ) -> Result<Value, Error> {
-    if file.is_image(&fal.fal).map_err(fal_error)? {
-        return Err(Error::unsupported(
-            "the preview of an image after a file command (thumbUrl)",
-        ));
-    }
+    let thumb_url = if file.is_image(&fal.fal).map_err(fal_error)? {
+        file.process(
+            &fal.fal,
+            typo3_resource::processing::CONTEXT_IMAGE_PREVIEW,
+            &Array::new(),
+        )
+        .and_then(|processed| processed.public_url(&fal.fal))
+        .map_err(fal_error)?
+        .unwrap_or_default()
+    } else {
+        String::new()
+    };
     let mut array = file.to_array(&fal.fal).map_err(fal_error)?;
     array.insert(
         "date",
@@ -293,7 +300,7 @@ fn flatten_file(
             .and_then(|icon| icon.render(None))
             .map_err(crate::view::fluid_error)?,
     );
-    array.insert("thumbUrl", "");
+    array.insert("thumbUrl", thumb_url);
     array.insert(
         "path",
         file.parent_folder(&fal.fal)

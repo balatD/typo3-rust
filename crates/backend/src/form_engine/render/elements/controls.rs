@@ -37,8 +37,23 @@ impl FormEngine<'_, '_, '_> {
                 _ => "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.browse_elements".into(),
             },
         };
-        if data.filled(&["isInlineChild"]) && data.filled(&["inlineParentUid"]) {
-            return Err(Error::unsupported("element browsers of inline children"));
+        let mut object_prefix = String::new();
+        if data.filled(&["isInlineChild"])
+            && data.filled(&["inlineParentUid"])
+            && data
+                .at(&["inlineParentConfig", "foreign_table"])
+                .is_some_and(|value| matches!(value, Value::String(s) if s.as_slice() == table.as_bytes()))
+            && data
+                .at(&["inlineParentConfig", "foreign_unique"])
+                .is_some_and(|value| matches!(value, Value::String(s) if s.as_slice() == field.as_bytes()))
+        {
+            object_prefix = format!(
+                "{}-{table}",
+                crate::form_engine::inline::dom_object_id_prefix(
+                    &data.array(&["inlineStructure"]),
+                    &data.string(&["inlineFirstPid"])
+                )
+            );
         }
         let mode = if kind == "group" {
             if data.string(&["inlineParentConfig", "type"]) == "file"
@@ -58,7 +73,7 @@ impl FormEngine<'_, '_, '_> {
         attributes.set("data-mode", mode);
         attributes.set("data-field-reference", element_name.as_str());
         attributes.set("data-allowed-types", allowed);
-        attributes.set("data-irre-object-id", "");
+        attributes.set("data-irre-object-id", object_prefix);
         attributes.set("data-use-events", "true");
         if let Some(entry_point) =
             self.element_browser_entry_point(data, &table, &field, &config)?
@@ -317,11 +332,108 @@ impl FormEngine<'_, '_, '_> {
         Err(Error::unsupported("the field control editPopup"))
     }
 
+    /// `AddRecord`.
     pub(in super::super) fn add_record_control(
         &self,
-        _data: &FormData,
+        data: &FormData,
     ) -> Result<Option<ControlResult>, Error> {
-        Err(Error::unsupported("the field control addRecord"))
+        let options = data.array(&["renderData", "fieldControlOptions"]);
+        let config = data.array(&["parameterArray", "fieldConf", "config"]);
+        let item_name = data.string(&["parameterArray", "itemFormElName"]);
+        let title = options
+            .get(&Key::from("title"))
+            .filter(|v| !v.is_null())
+            .map(to_string)
+            .unwrap_or_else(|| {
+                "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.createNew".into()
+            });
+        let set_value = options
+            .get(&Key::from("setValue"))
+            .filter(|v| !v.is_null())
+            .map(to_string)
+            .unwrap_or_else(|| "append".into());
+        let kind = string_of(&config, "type");
+        let table = if let Some(table) = options.get(&Key::from("table")).filter(|v| !v.is_null()) {
+            to_string(table)
+        } else if kind == "group" && crate::form_engine::filled(&config, "allowed") {
+            trim_explode(",", &string_of(&config, "allowed"), true)
+                .pop()
+                .unwrap_or_default()
+        } else if kind == "select" && crate::form_engine::filled(&config, "foreign_table") {
+            string_of(&config, "foreign_table")
+        } else {
+            String::new()
+        };
+        if table.is_empty() || table == "0" {
+            return Ok(None);
+        }
+        let own_table = data.table();
+        let uid = data.string(&["databaseRow", "uid"]);
+        let field = data.string(&["fieldName"]);
+        let prefix = format!("data[{own_table}][{uid}][{field}]");
+        let flex_form_path = match item_name.strip_prefix(&prefix) {
+            Some(rest) if rest.len() >= 2 => rest[1..rest.len() - 1].replace("][", "/"),
+            Some(_) => String::new(),
+            None => String::new(),
+        };
+        // resolvePid()
+        let pid = match options.get(&Key::from("pid")).filter(|v| !v.is_null()) {
+            Some(pid) => {
+                let pid = to_string(pid);
+                if pid == "###SITEROOT###" {
+                    match data.site.as_ref() {
+                        crate::page_context::BackendSite::Site(site) => site.root_page_id.to_string(),
+                        _ => pid,
+                    }
+                } else {
+                    pid
+                }
+            }
+            None if self
+                .utility
+                .schema(&table)
+                .is_some_and(|schema| schema.root_level() == 1) =>
+            {
+                "0".into()
+            }
+            None => data.string(&["effectivePid"]),
+        };
+        if pid.starts_with("###") {
+            return Err(Error::unsupported("TSconfig markers as pid of addRecord"));
+        }
+        let mut params = Array::new();
+        params.insert("table", table.as_str());
+        params.insert("pid", pid.as_str());
+        params.insert("setValue", set_value.as_str());
+        let mut p = Array::new();
+        p.insert("params", params);
+        p.insert("table", own_table.as_str());
+        p.insert("field", field.as_str());
+        p.insert(
+            "uid",
+            data.at(&["databaseRow", "uid"]).cloned().unwrap_or(Value::Null),
+        );
+        p.insert("flexFormPath", flex_form_path.as_str());
+        p.insert(
+            "returnUrl",
+            data.at(&["returnUrl"]).cloned().unwrap_or(Value::Null),
+        );
+        let mut parameters = Array::new();
+        parameters.insert("P", p);
+        let id = crate::form_engine::unique_id("t3js-formengine-fieldcontrol-");
+        let mut attributes = Attributes::default();
+        attributes.set("id", id.as_str());
+        attributes.set("href", self.uri("wizard_add", &parameters)?);
+        let mut result = NodeResult::default();
+        let mut instruction = module("@typo3/backend/form-engine/field-control/add-record.js");
+        instruction.instance(vec![Value::from(format!("#{id}"))]);
+        result.module(instruction);
+        Ok(Some(ControlResult {
+            icon_identifier: "actions-plus".into(),
+            title,
+            link_attributes: attributes,
+            result,
+        }))
     }
 
     pub(in super::super) fn list_module_control(

@@ -83,7 +83,7 @@ pub fn nl2br(text: &str) -> String {
     String::from_utf8_lossy(&typo3_php::string::nl2br(text.as_bytes())).into_owned()
 }
 
-/// `GeneralUtility::fixed_lgd_cs()` with the ellipsis as append string.
+/// `GeneralUtility::fixed_lgd_cs()` with its default append string `...`.
 pub fn fixed_lgd_cs(text: &str, chars: i64) -> String {
     let length = typo3_php::string::mb_strlen(text.as_bytes()) as i64;
     if chars == 0 || length <= chars.abs() {
@@ -91,11 +91,11 @@ pub fn fixed_lgd_cs(text: &str, chars: i64) -> String {
     }
     if chars > 0 {
         let cropped = typo3_php::string::mb_substr(text.as_bytes(), 0, Some(chars as usize));
-        format!("{}…", String::from_utf8_lossy(&cropped))
+        format!("{}...", String::from_utf8_lossy(&cropped))
     } else {
         let start = (length + chars).max(0) as usize;
         let cropped = typo3_php::string::mb_substr(text.as_bytes(), start, None);
-        format!("…{}", String::from_utf8_lossy(&cropped))
+        format!("...{}", String::from_utf8_lossy(&cropped))
     }
 }
 

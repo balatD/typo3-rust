@@ -81,6 +81,8 @@ fn boot(environment: &Json, scenario: &Json, directory: &Path) -> (Instance, Bac
         std::fs::write(site.join("config.yaml"), yaml.as_str().unwrap()).unwrap();
     }
     std::fs::create_dir_all(directory.join("typo3temp")).unwrap();
+    // the functional test instance has an empty default storage
+    std::fs::create_dir_all(directory.join("fileadmin")).unwrap();
     for (file, content) in environment["files"].as_object().into_iter().flatten() {
         let path = directory.join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

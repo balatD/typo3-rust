@@ -111,6 +111,9 @@ pub(crate) fn dispatch(
         {
             crate::file_list::handle_request(scope, request)
         }
+        "TYPO3\\CMS\\Filelist\\Controller\\File\\EditFileController::mainAction" => {
+            crate::edit_file::main_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::mainAction" => {
             crate::file_controller::main_action(scope, request)
         }
@@ -200,6 +203,24 @@ pub(crate) fn dispatch(
         }
         "TYPO3\\CMS\\Backend\\Controller\\FormSelectTreeAjaxController::fetchDataAction" => {
             crate::form_select_tree_ajax::fetch_data_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormFilesAjaxController::createAction" => {
+            crate::form_files_ajax::create_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormFilesAjaxController::detailsAction" => {
+            crate::form_files_ajax::details_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\FormFilesAjaxController::expandOrCollapseAction" => {
+            crate::form_files_ajax::expand_or_collapse_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\ImageManipulationController::getWizardContent" => {
+            crate::image_manipulation::get_wizard_content(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\File\\ImageProcessController::process" => {
+            crate::image_manipulation::process(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\ElementBrowserController::mainAction" => {
+            crate::element_browser::main_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\ClipboardController::processRequest" => {
             crate::clipboard::process_request(scope, request)

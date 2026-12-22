@@ -91,6 +91,12 @@ pub(crate) struct DatabaseRecordList<'h, 's, 'a> {
     system_languages: HashMap<i64, IndexMap<i64, SystemLanguage>>,
     /// The flash messages `getTablesToRender()` adds (title, message).
     pub messages: Vec<(String, String)>,
+    pub display_record_download: bool,
+    /// The route `listURL()` builds on (`buildUriFromRequest()`) and `setOverrideUrlParameters()`.
+    pub route: String,
+    pub override_url_parameters: Array,
+    /// `ElementBrowserRecordList` with its relating table and field.
+    pub element_browser: Option<(String, String)>,
 }
 
 fn key_string(key: &Key) -> String {
@@ -159,7 +165,51 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             show_localize_column: HashMap::new(),
             system_languages: HashMap::new(),
             messages: Vec::new(),
+            display_record_download: true,
+            route: "records".into(),
+            override_url_parameters: Array::new(),
+            element_browser: None,
         }
+    }
+
+    /// `setIsEditable()`.
+    pub fn set_is_editable(&mut self, editable: bool) {
+        self.editable = editable;
+    }
+
+    /// `ElementBrowserRecordList::setRelatingTableAndField()`.
+    pub fn set_relating_table_and_field(&mut self, table: &str, field: &str) {
+        let mut relating = (String::new(), String::new());
+        if let Some(schema) = self.utility.schema(table) {
+            relating.0 = table.to_string();
+            if schema.field(field).is_some() {
+                relating.1 = field.to_string();
+            }
+        }
+        self.element_browser = Some(relating);
+    }
+
+    /// `isRowListingConditionFulfilled()`.
+    fn is_row_listing_condition_fulfilled(&self) -> Result<bool, Error> {
+        let Some((table, field)) = &self.element_browser else {
+            return Ok(true);
+        };
+        if field.is_empty() || table.is_empty() {
+            return Ok(true);
+        }
+        let schema = self.schema(table)?;
+        let field = schema.field(field).expect("relating field");
+        if field.config("filter").is_some_and(Value::to_bool) {
+            return Err(Error::unsupported(
+                "filters of relating fields in the record browser",
+            ));
+        }
+        if field.config("type").map(to_string).as_deref() == Some("file") {
+            return Err(Error::unsupported(
+                "file fields relating to the record browser",
+            ));
+        }
+        Ok(true)
     }
 
     fn sl(&self, label: &str) -> Result<String, Error> {
@@ -1127,7 +1177,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 ),
             );
         }
-        self.shell.uri("records", &parameters)
+        for (key, value) in self.override_url_parameters.iter() {
+            parameters.insert(key.clone(), value.clone());
+        }
+        self.shell.uri(&self.route, &parameters)
     }
 
     /// `getTable()`.
@@ -1257,6 +1310,9 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             }
             let mut records = Vec::new();
             for row in rows {
+                if !self.is_row_listing_condition_fulfilled()? {
+                    continue;
+                }
                 let uid = get_int(&row, "uid");
                 current_ids.push(uid);
                 if manual_sorting {
@@ -1332,6 +1388,9 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                             .map(to_int)
                             .unwrap_or(0);
                         if !self.user(|user| user.check_language_access(language)) {
+                            continue;
+                        }
+                        if !self.is_row_listing_condition_fulfilled()? {
                             continue;
                         }
                         current_ids.push(get_int(translation_row, "uid"));
@@ -1478,7 +1537,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         table: &str,
         total_items: i64,
     ) -> Result<Option<GenericButton>, Error> {
-        if self.show_only_translated_records {
+        if !self.display_record_download || self.show_only_translated_records {
             return Ok(None);
         }
         let mut render = true;
@@ -2362,6 +2421,9 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         code: &str,
         record: &Array,
     ) -> Result<String, Error> {
+        if self.element_browser.is_some() {
+            return self.link_wrap_items_of_element_browser(table, uid, code, record);
+        }
         let original = code.to_string();
         let mut code = if code.is_empty() {
             format!(
@@ -2443,6 +2505,36 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             }
         }
         Ok(code)
+    }
+
+    /// `ElementBrowserRecordList::linkWrapItems()`.
+    fn link_wrap_items_of_element_browser(
+        &self,
+        table: &str,
+        uid: i64,
+        code: &str,
+        record: &Array,
+    ) -> Result<String, Error> {
+        let code = if code.is_empty() {
+            format!(
+                "<i>[{}]</i>",
+                htmlspecialchars(&self.sl(&format!("{CORE}labels.no_title"))?)
+            )
+        } else {
+            typo3_backend_utility::record::get_record_title_prep(&self.utility, code, 0)
+        };
+        let title =
+            typo3_backend_utility::record::get_record_title(&self.utility, table, record, false, true)?;
+        let label = htmlspecialchars(&self.sl(
+            "LLL:EXT:backend/Resources/Private/Language/locallang_browse_links.xlf:addToList",
+        )?);
+        Ok(format!(
+            "<span data-uid=\"{}\" data-table=\"{}\" data-title=\"{}\"><a href=\"#\" data-close=\"0\" title=\"{label}\">{}</a><a href=\"#\" data-close=\"1\" title=\"{label}\">{code}</a></span>",
+            htmlspecialchars(&uid.to_string()),
+            htmlspecialchars(table),
+            htmlspecialchars(&title),
+            self.render_icon("actions-plus")?
+        ))
     }
 
     /// `makeCheckbox()`.

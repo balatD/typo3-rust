@@ -9,6 +9,7 @@
 //! of [`FormData`].
 
 pub(crate) mod data;
+pub(crate) mod inline;
 pub(crate) mod render;
 pub(crate) mod result;
 
@@ -36,6 +37,8 @@ pub(crate) struct FormEngine<'h, 's, 'a> {
     pub code_editor_registrations: std::cell::Cell<usize>,
     /// The `RteHtmlParser` of the request (a shared service upstream).
     pub rte_parser: RefCell<Option<typo3_html::RteHtmlParser>>,
+    /// The FAL of the request (`ResourceFactory` and the processed files), created on first use.
+    fal: std::cell::OnceCell<crate::fal::BackendFal<'h>>,
 }
 
 impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
@@ -46,7 +49,17 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
             tca: RefCell::new(HashMap::new()),
             code_editor_registrations: std::cell::Cell::new(0),
             rte_parser: RefCell::new(None),
+            fal: std::cell::OnceCell::new(),
         }
+    }
+
+    /// The FAL of the request.
+    pub fn fal(&self) -> Result<&crate::fal::BackendFal<'h>, Error> {
+        if let Some(fal) = self.fal.get() {
+            return Ok(fal);
+        }
+        let fal = crate::fal::fal(self.shell)?;
+        Ok(self.fal.get_or_init(|| fal))
     }
 
     /// `$GLOBALS['TCA'][$table]` as PHP array.

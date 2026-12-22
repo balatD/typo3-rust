@@ -41,6 +41,7 @@ pub struct QueryBuilder<'a> {
     from: Vec<(String, String)>,
     joins: Vec<Join>,
     conditions: Vec<String>,
+    group_by: Vec<String>,
     order_by: Vec<String>,
     max_results: Option<u64>,
     first_result: u64,
@@ -59,6 +60,7 @@ impl<'a> QueryBuilder<'a> {
             from: Vec::new(),
             joins: Vec::new(),
             conditions: Vec::new(),
+            group_by: Vec::new(),
             order_by: Vec::new(),
             max_results: None,
             first_result: 0,
@@ -238,6 +240,14 @@ impl<'a> QueryBuilder<'a> {
         self
     }
 
+    /// `groupBy()`/`addGroupBy()`: columns are appended.
+    pub fn group_by(&mut self, fields: &[&str]) -> &mut Self {
+        for field in fields {
+            self.group_by.push(self.connection.quote_identifier(field));
+        }
+        self
+    }
+
     /// `orderBy()`/`addOrderBy()`: orderings are appended.
     pub fn order_by(&mut self, field: &str, order: Order) -> &mut Self {
         let direction = if order == Order::Asc { "ASC" } else { "DESC" };
@@ -346,6 +356,9 @@ impl<'a> QueryBuilder<'a> {
         }
         if !condition.is_empty() {
             sql.push_str(&format!(" WHERE {condition}"));
+        }
+        if !self.group_by.is_empty() {
+            sql.push_str(&format!(" GROUP BY {}", self.group_by.join(", ")));
         }
         if !self.order_by.is_empty() {
             sql.push_str(&format!(" ORDER BY {}", self.order_by.join(", ")));

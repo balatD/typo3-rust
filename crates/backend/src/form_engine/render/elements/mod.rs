@@ -3,6 +3,7 @@
 mod check;
 mod controls;
 mod group;
+mod image_manipulation;
 mod input;
 mod wizards;
 

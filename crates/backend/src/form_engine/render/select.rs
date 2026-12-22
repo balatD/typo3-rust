@@ -55,8 +55,32 @@ impl FormEngine<'_, '_, '_> {
 
     /// `SelectSingleElement`.
     pub(super) fn select_single_element(&self, data: &FormData) -> Result<NodeResult, Error> {
+        let table = data.table();
+        let field = data.string(&["fieldName"]);
+        let mut class_list = vec!["form-select", "form-control-adapt"];
+        let mut unique_ids: Vec<i64> = Vec::new();
         if data.filled(&["isInlineChild"]) && data.filled(&["inlineParentUid"]) {
-            return Err(Error::unsupported("select fields of inline children"));
+            let parent_is = |key: &str, expected: &str| {
+                data.at(&["inlineParentConfig", key])
+                    .is_some_and(|value| matches!(value, Value::String(s) if s.as_slice() == expected.as_bytes()))
+            };
+            if parent_is("foreign_table", &table) && parent_is("foreign_unique", &field) {
+                class_list.push("t3js-inline-unique");
+                let object_name = crate::form_engine::inline::dom_object_id_prefix(
+                    &data.array(&["inlineStructure"]),
+                    &data.string(&["inlineFirstPid"]),
+                );
+                if let Some(Value::Array(used)) =
+                    data.at(&["inlineData", "unique", &format!("{object_name}-{table}"), "used"])
+                {
+                    unique_ids.extend(used.values().map(to_int));
+                }
+            }
+            if parent_is("foreign_table", &table)
+                && (parent_is("foreign_field", &field) || parent_is("symmetric_field", &field))
+            {
+                unique_ids.push(data.int(&["inlineParentUid"]));
+            }
         }
         let config = data.array(&["parameterArray", "fieldConf", "config"]);
         let items = config.array_at(&["items"]).cloned().unwrap_or_default();
@@ -96,7 +120,7 @@ impl FormEngine<'_, '_, '_> {
                     groups.push((None, Vec::new()));
                 }
                 groups.last_mut().unwrap().0 = Some(label);
-            } else {
+            } else if selected || !unique_ids.contains(&to_int(&raw_value)) {
                 let icon = match item.get(&Key::from("icon")) {
                     Some(icon) if icon.to_bool() => {
                         self.select_icon_html(&to_string(icon), &label)?
@@ -165,7 +189,7 @@ impl FormEngine<'_, '_, '_> {
                 "data-formengine-validation-rules".into(),
                 validation_data(&config, self.timezone_offset()),
             ),
-            ("class".into(), "form-select form-control-adapt".into()),
+            ("class".into(), class_list.join(" ")),
         ];
         if size != 0 {
             attributes.push(("size".into(), size.to_string()));

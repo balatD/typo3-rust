@@ -302,36 +302,43 @@ fn trim_explode_limit(delimiter: &str, text: &str, limit: usize) -> Vec<String> 
     out
 }
 
-/// `RecordFieldPreviewProcessor::prepareFiles()`: thumbnails need FAL, which is not ported.
+/// `RecordFieldPreviewProcessor::prepareFiles()` of the `LazyFileReferenceCollection` of a file
+/// field.
 fn prepare_files(
     controller: &Controller<'_, '_, '_>,
     record: &Record,
     field: &str,
 ) -> Result<String, Error> {
-    let references = controller
-        .shell
-        .scope
-        .instance
-        .connection
-        .fetch_all(
-            "SELECT COUNT(*) AS \"count\" FROM \"sys_file_reference\" WHERE \"tablenames\" = :table AND \"fieldname\" = :field AND \"uid_foreign\" = :uid AND \"deleted\" = 0",
-            &[
-                (":table".into(), typo3_database::Value::Text(record.table.clone())),
-                (":field".into(), typo3_database::Value::Text(field.to_string())),
-                (":uid".into(), typo3_database::Value::Int(record.uid())),
-            ],
-        )
-        .map_err(typo3_authentication::database::database_error)?
-        .first()
-        .and_then(|row| row.get("count"))
-        .map(typo3_database::Value::as_int)
-        .unwrap_or(0);
-    if references > 0 {
-        return Err(Error::unsupported(
-            "thumbnails of file references in content previews",
-        ));
+    let fal = controller.fal()?;
+    let references =
+        crate::thumbnails::record_file_references(fal, &record.table, &record.row, field)?;
+    let mut thumbnails = Vec::new();
+    for reference in references {
+        if reference
+            .property(&fal.fal, "hidden")
+            .map_err(crate::fal::fal_error)?
+            .to_bool()
+        {
+            continue;
+        }
+        thumbnails.push(crate::thumbnails::preview_thumbnail(
+            controller.shell,
+            fal,
+            &reference,
+        )?);
     }
-    Ok(String::new())
+    if thumbnails.is_empty() {
+        return Ok(String::new());
+    }
+    let elements: String = thumbnails
+        .iter()
+        .map(|thumbnail| {
+            format!(
+                "<div class=\"preview-thumbnails-element\"><div class=\"preview-thumbnails-element-image\">{thumbnail}</div></div>"
+            )
+        })
+        .collect();
+    Ok(format!("<div class=\"preview-thumbnails\">{elements}</div>"))
 }
 
 /// The shortcut list of `CType=shortcut`.
