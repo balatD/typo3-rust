@@ -718,6 +718,10 @@ fn encode_json(value: &Value, flags: u32, depth: usize, out: &mut Vec<u8>) -> bo
             json_line_break(flags, depth, out);
             out.push(if is_list { b']' } else { b'}' });
         }
+        Value::Object(object) if object.instance_of("BackedEnum") => {
+            let value = object.property("value").unwrap_or(Value::Null);
+            return encode_json(&value, flags, depth, out);
+        }
         Value::Object(object) => {
             let properties = object.public_properties();
             out.push(b'{');
