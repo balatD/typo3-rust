@@ -59,6 +59,8 @@ pub struct BackendConfiguration {
     /// Whether FAL treats the file system as case sensitive although the host's is not (the
     /// recordings come from Linux).
     pub case_sensitive_file_system: bool,
+    /// The HTTP client of the host, for the lookups of online media.
+    pub http_client: Option<std::rc::Rc<dyn typo3_resource::online_media::HttpClient>>,
 }
 
 /// The runtime the system information toolbar item describes: PHP upstream, recorded by the
