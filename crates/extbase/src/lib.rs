@@ -1,0 +1,28 @@
+//! Extbase, ported from `typo3/sysext/extbase`, for extensions whose classes are written in Rust.
+//!
+//! PHP classes do not run. An [`Extension`] declares its classes under their PHP names (models as
+//! [`reflection::ClassSchema`], controllers, repositories, validators, …), everything else of it
+//! (TCA, TypoScript, FlexForms, templates, plugin registration) comes from its files. A class
+//! that is not declared answers [`Error::Unsupported`].
+//!
+//! A host (frontend or backend) implements [`HostServices`] and creates one [`Extbase`] for each
+//! request; it stands for the DI container and holds the singletons.
+
+pub mod configuration;
+mod container;
+pub mod domain;
+pub mod domain_object;
+pub mod error;
+mod exception;
+mod extension;
+pub mod mvc;
+pub mod persistence;
+pub mod property;
+pub mod reflection;
+mod service;
+pub mod validation;
+
+pub use container::Extbase;
+pub use exception::{Error, Exception, Result};
+pub use extension::{EventListener, Extension, Registry, ViewHelperFactory};
+pub use service::HostServices;

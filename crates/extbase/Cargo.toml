@@ -1,0 +1,19 @@
+[package]
+name = "typo3-extbase"
+description = "Extbase of TYPO3, for extensions whose classes are declared in Rust"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-fluid = { path = "../fluid" }
+typo3-fluid-typo3 = { path = "../fluid-typo3" }
+typo3-page = { path = "../page" }
+typo3-php = { path = "../php" }
+typo3-resource = { path = "../resource" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

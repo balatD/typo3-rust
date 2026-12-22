@@ -1,0 +1,89 @@
+//! The error type of the crate: a thrown PHP exception or something the port does not do.
+
+use std::borrow::Cow;
+use std::fmt;
+
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// A thrown exception by class name, code and message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exception {
+    pub class: Cow<'static, str>,
+    pub code: i64,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Error {
+    Exception(Exception),
+    /// The hosts answer it with status 501.
+    Unsupported(String),
+}
+
+impl Error {
+    pub fn new(class: impl Into<Cow<'static, str>>, code: i64, message: impl Into<String>) -> Self {
+        Error::Exception(Exception {
+            class: class.into(),
+            code,
+            message: message.into(),
+        })
+    }
+
+    pub fn unsupported(what: impl Into<String>) -> Self {
+        Error::Unsupported(what.into())
+    }
+
+    /// The code of the exception, 0 for unsupported things.
+    pub fn code(&self) -> i64 {
+        match self {
+            Error::Exception(exception) => exception.code,
+            Error::Unsupported(_) => 0,
+        }
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Exception(e) => write!(f, "{} (#{}): {}", e.class, e.code, e.message),
+            Error::Unsupported(what) => write!(f, "not supported by the Rust port: {what}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+fn from_parts(class: Cow<'static, str>, code: i64, message: String) -> Error {
+    if class == typo3_fluid_typo3::UNSUPPORTED {
+        Error::Unsupported(message)
+    } else {
+        Error::new(class, code, message)
+    }
+}
+
+impl From<typo3_php::Error> for Error {
+    fn from(error: typo3_php::Error) -> Self {
+        from_parts(error.class, error.code, error.message)
+    }
+}
+
+impl From<typo3_fluid::Exception> for Error {
+    fn from(error: typo3_fluid::Exception) -> Self {
+        from_parts(error.class, error.code, error.message)
+    }
+}
+
+impl From<Error> for typo3_php::Error {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Exception(e) => typo3_php::Error::new(e.class, e.message).with_code(e.code),
+            Error::Unsupported(what) => typo3_php::Error::new(typo3_fluid_typo3::UNSUPPORTED, what),
+        }
+    }
+}
+
+impl From<Error> for typo3_fluid::Exception {
+    fn from(error: Error) -> Self {
+        typo3_php::Error::from(error).into()
+    }
+}

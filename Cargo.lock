@@ -1563,6 +1563,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-extbase"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde_json",
+ "typo3-core",
+ "typo3-database",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
+ "typo3-page",
+ "typo3-php",
+ "typo3-resource",
+]
+
+[[package]]
 name = "typo3-fluid"
 version = "0.1.0"
 dependencies = [
