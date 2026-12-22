@@ -83,7 +83,7 @@ impl ViewHelper for Bytes {
                 Some("fluid"),
                 None,
                 typo3_localization::LocaleArgument::Locale(&locale),
-                crate::view_helpers::translate::typoscript_request(request.as_deref()),
+                crate::view_helpers::translate::typoscript_request(request.as_deref(), ""),
             )
             .map_err(crate::view_helpers::translate::localization_error)?
             .unwrap_or_default()

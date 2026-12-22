@@ -3,23 +3,26 @@
 use typo3_fluid::error::MISSING_ARGUMENT_EXCEPTION;
 use typo3_fluid::view_helper::ArgumentDefinitions;
 use typo3_fluid::{Exception, Invocation, ViewHelper};
-use typo3_localization::extbase::{self, TypoScriptRequest};
+use typo3_localization::extbase::TypoScriptRequest;
 use typo3_localization::{LocaleArgument, domain};
 use typo3_php::format::{FormatArguments, sprintf};
 use typo3_php::{Array, Value, Warnings};
 
 use super::{arg, class, request, services, string};
 use crate::Result;
-use crate::context::Request;
+use crate::context::{Request, extbase_of};
 
-/// The request parts the localization reads (`frontend.typoscript`, no Extbase plugin).
-pub(crate) fn typoscript_request(request: Option<&Request>) -> Option<TypoScriptRequest<'_>> {
+/// The request parts the localization reads (`frontend.typoscript` and the Extbase plugin).
+pub(crate) fn typoscript_request<'a>(
+    request: Option<&'a Request>,
+    plugin_name: &'a str,
+) -> Option<TypoScriptRequest<'a>> {
     request.map(|request| TypoScriptRequest {
         setup: request
             .typoscript
             .as_ref()
             .map(|typoscript| &*typoscript.setup),
-        plugin_name: "",
+        plugin_name,
     })
 }
 
@@ -112,6 +115,7 @@ impl ViewHelper for Translate {
             ));
         }
         let request = request(this);
+        let extbase = extbase_of(&this.rendering_context());
         if domain_argument.to_bool() {
             extension_name = domain_argument;
         } else if !extension_name.to_bool() {
@@ -149,6 +153,8 @@ impl ViewHelper for Translate {
                     extension_name = Value::from(possible_domain);
                     id = possible_id.to_string();
                 }
+            } else if let Some(extbase) = &extbase {
+                extension_name = Value::from(extbase.extension_name.as_str());
             } else if !crate::php::php_empty(&default) {
                 return handle_default_value(&default, arguments.as_ref());
             }
@@ -178,13 +184,16 @@ impl ViewHelper for Translate {
                 .locales
                 .create_locale(&string(key)?, None),
         };
-        let value = match extbase::translate(
+        let value = match typo3_localization::extbase::translate(
             &services.localization,
             &id,
             extension_name.as_deref(),
             arguments.as_ref(),
             LocaleArgument::Locale(&locale),
-            typoscript_request(request.as_deref()),
+            typoscript_request(
+                request.as_deref(),
+                extbase.as_ref().map_or("", |extbase| &extbase.plugin_name),
+            ),
         ) {
             Ok(value) => value,
             Err(typo3_localization::Error::Exception {
@@ -198,6 +207,27 @@ impl ViewHelper for Translate {
             None => handle_default_value(&default, arguments.as_ref()),
         }
     }
+}
+
+/// `LocalizationUtility::translate($key, $extensionName, $arguments, null, $request)`.
+pub fn translate(
+    services: &crate::Services,
+    request: Option<&Request>,
+    key: &str,
+    extension_name: &str,
+    plugin_name: &str,
+    arguments: Option<&Array>,
+) -> Result<Option<String>> {
+    let locale = services.locale_from_request(request);
+    typo3_localization::extbase::translate(
+        &services.localization,
+        key,
+        Some(extension_name),
+        arguments,
+        LocaleArgument::Locale(&locale),
+        typoscript_request(request, plugin_name),
+    )
+    .map_err(localization_error)
 }
 
 /// `handleDefaultValue()`.

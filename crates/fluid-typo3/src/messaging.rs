@@ -133,6 +133,36 @@ pub struct FlashMessage {
     pub store_in_session: bool,
 }
 
+impl FlashMessage {
+    /// `json_encode($message)`.
+    fn to_json(&self) -> Value {
+        let data: Array = [
+            ("severity", Value::Int(self.severity.value())),
+            ("title", Value::from(self.title.as_str())),
+            ("message", Value::from(self.message.as_str())),
+            ("storeInSession", Value::Bool(self.store_in_session)),
+        ]
+        .into_iter()
+        .collect();
+        Value::from(typo3_php::format::json_encode(&Value::Array(data), 0))
+    }
+
+    /// `createFromArray(json_decode($json, true))`.
+    fn from_json(json: &str) -> Self {
+        let data: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+        let text = |name: &str| data[name].as_str().unwrap_or_default().to_string();
+        Self {
+            message: text("message"),
+            title: text("title"),
+            severity: data["severity"]
+                .as_i64()
+                .and_then(Severity::try_from)
+                .unwrap_or(Severity::Ok),
+            store_in_session: data["storeInSession"].as_bool().unwrap_or(false),
+        }
+    }
+}
+
 pub const FLASH_MESSAGE_CLASS: &str = "TYPO3\\CMS\\Core\\Messaging\\FlashMessage";
 
 impl Object for FlashMessage {
@@ -171,15 +201,64 @@ impl Object for FlashMessage {
     }
 }
 
+/// The session of the user, where queues keep the messages for the next request.
+pub trait FlashMessageSession {
+    /// `getSessionData()`: the stored messages as `json_encode()` wrote them.
+    fn session_data(&self, identifier: &str) -> Value;
+
+    /// `setAndSaveSessionData()`.
+    fn save_session_data(&self, identifier: &str, messages: Value) -> Result<()>;
+}
+
 /// `FlashMessageService` with its queues by identifier.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct FlashMessageService {
     queues: RefCell<IndexMap<String, Vec<FlashMessage>>>,
+    session: Option<Rc<dyn FlashMessageSession>>,
 }
 
 impl FlashMessageService {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// A service for a user with a session. Without one, messages for the session stay in
+    /// memory until [`FlashMessageService::take_all`].
+    pub fn with_session(session: Rc<dyn FlashMessageSession>) -> Self {
+        Self {
+            session: Some(session),
+            ..Self::default()
+        }
+    }
+
+    /// `FlashMessageQueue::enqueue()`.
+    pub fn add_message(&self, identifier: &str, message: FlashMessage) -> Result<()> {
+        let session = self.session.as_ref().filter(|_| message.store_in_session);
+        let Some(session) = session else {
+            self.enqueue(identifier, message);
+            return Ok(());
+        };
+        let mut messages = match session.session_data(identifier) {
+            Value::Array(messages) => messages,
+            _ => Array::new(),
+        };
+        messages.push(message.to_json());
+        session.save_session_data(identifier, Value::Array(messages))
+    }
+
+    /// `FlashMessageQueue::getAllMessagesAndFlush()`.
+    pub fn get_all_messages_and_flush(&self, identifier: &str) -> Result<Vec<FlashMessage>> {
+        let mut messages = Vec::new();
+        if let Some(session) = &self.session {
+            if let Value::Array(stored) = session.session_data(identifier) {
+                for json in stored.values() {
+                    messages.push(FlashMessage::from_json(&crate::php::value_to_string(json)?));
+                }
+            }
+            session.save_session_data(identifier, Value::Null)?;
+        }
+        messages.extend(self.take_all(identifier));
+        Ok(messages)
     }
 
     /// `getMessageQueueByIdentifier($identifier)->enqueue($message)`.

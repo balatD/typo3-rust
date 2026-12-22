@@ -9,7 +9,7 @@ use typo3_php::{Array, Key, Object, Value};
 
 use super::{arg, arg_default, arg_required, class, request, services, string};
 use crate::Result;
-use crate::context::{ROUTE_NOT_FOUND_EXCEPTION, Request};
+use crate::context::{ROUTE_NOT_FOUND_EXCEPTION, Request, extbase_of};
 use crate::php::{hsc, php_empty, url_scheme};
 
 /// Implements the tag-based boilerplate for a ViewHelper with a `tag: TagBased` field.
@@ -1130,7 +1130,12 @@ impl ViewHelper for UriResource {
                 if has_protocol_and_scheme(&path) || matches!(kind, "EXT" | "PKG" | "FAL" | "URI") {
                     path
                 } else {
-                    let extension = this.argument("extensionName");
+                    let mut extension = this.argument("extensionName");
+                    if let Some(extbase) = extbase_of(&this.rendering_context())
+                        && extension.is_null()
+                    {
+                        extension = Value::from(extbase.extension_name.as_str());
+                    }
                     if extension.is_null() {
                         return Err(super::runtime(
                             format!(

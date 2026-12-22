@@ -13,6 +13,9 @@ use crate::Result;
 use crate::context::{Request, Services};
 use crate::messaging::Severity;
 
+pub use image::location_header_url;
+pub use translate::translate;
+
 mod asset;
 mod backend;
 mod be;

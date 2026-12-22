@@ -9,6 +9,7 @@ use typo3_php::{Array, Value};
 use super::link::tag_based;
 use super::{arg, arg_default, arg_required, class, services, string};
 use crate::Result;
+use crate::context::extbase_of;
 use crate::icon::IconSize;
 use crate::messaging::{SEVERITY_CLASS, Severity};
 use crate::php::hsc;
@@ -422,6 +423,11 @@ impl ViewHelper for PageRenderer {
         if let Value::Array(labels) = this.argument("addJsInlineLabels")
             && !labels.is_empty()
         {
+            if extbase_of(&this.rendering_context()).is_some() {
+                return Err(crate::unsupported(
+                    "addJsInlineLabels of f:be.pageRenderer in Extbase views",
+                ));
+            }
             if services.backend_user.is_none() {
                 return Err(Exception::new(
                     "TypeError",

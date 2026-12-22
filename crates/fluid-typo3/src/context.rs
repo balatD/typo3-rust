@@ -46,7 +46,7 @@ pub struct FrontendTypoScript {
 }
 
 /// The PSR-7 request of the rendering context (`ServerRequestInterface` attribute), which
-/// also stands for `$GLOBALS['TYPO3_REQUEST']`. Extbase requests are not ported.
+/// also stands for `$GLOBALS['TYPO3_REQUEST']`. Extbase requests have an [`ExtbaseAttribute`].
 #[derive(Debug, Clone)]
 pub struct Request {
     pub application_type: ApplicationType,
@@ -456,6 +456,11 @@ impl RenderingContextFactory {
         &self.services
     }
 
+    /// The ViewHelpers of the rendering contexts, to add those of extensions.
+    pub fn registry(&self) -> &ViewHelperRegistry {
+        &self.registry
+    }
+
     /// `create($templatePathsArray, $request)`.
     pub fn create(&self, paths: &TemplatePathsArray, request: Option<Request>) -> RenderingContext {
         let context = RenderingContext::new(self.registry.clone());
@@ -527,6 +532,22 @@ impl RenderingContextFactory {
         }
         real
     }
+}
+
+/// Attribute of a rendering context whose request is an Extbase one: what the ViewHelpers here
+/// read of it. The Extbase crate sets it and registers the ViewHelpers that need more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtbaseAttribute {
+    /// `getControllerExtensionName()`, e.g. "BlogExample".
+    pub extension_name: String,
+    pub plugin_name: String,
+    /// The flash message queue of the plugin.
+    pub flash_message_queue: String,
+}
+
+/// The [`ExtbaseAttribute`] of a rendering context with an Extbase request.
+pub fn extbase_of(context: &RenderingContext) -> Option<Rc<ExtbaseAttribute>> {
+    context.attribute::<ExtbaseAttribute>()
 }
 
 /// The request attribute of a rendering context.

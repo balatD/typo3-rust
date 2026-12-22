@@ -11,6 +11,7 @@ use typo3_php::{Array, Key, Value};
 
 use super::{arg, arg_default, arg_required, class, request, services, string};
 use crate::Result;
+use crate::context::extbase_of;
 use crate::messaging::FlashMessageRenderer;
 
 /// `f:cObject`: the path checks of the ViewHelper, rendering by the frontend's content object
@@ -340,7 +341,12 @@ impl ViewHelper for FlashMessages {
     }
 
     fn render(&self, this: &Invocation) -> Result<Value> {
-        let queue = this.argument("queueIdentifier");
+        let mut queue = this.argument("queueIdentifier");
+        if let Some(extbase) = extbase_of(&this.rendering_context())
+            && queue.is_null()
+        {
+            queue = Value::from(extbase.flash_message_queue.as_str());
+        }
         if queue.is_null() {
             return Err(super::runtime(
                 "ViewHelper f:flashMessages needs an extbase Request object to resolve the Queue identifier magically. When not in extbase context, set attribute \"queueIdentifier\".",
@@ -348,7 +354,9 @@ impl ViewHelper for FlashMessages {
             ));
         }
         let services = services(this)?;
-        let messages = services.flash_messages.take_all(&string(&queue)?);
+        let messages = services
+            .flash_messages
+            .get_all_messages_and_flush(&string(&queue)?)?;
         if messages.is_empty() {
             return Ok(Value::from(""));
         }

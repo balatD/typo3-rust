@@ -212,7 +212,7 @@ pub(crate) fn image_uri(
 }
 
 /// `GeneralUtility::locationHeaderUrl()`.
-pub(crate) fn location_header_url(path: &str, request: Option<&Request>) -> String {
+pub fn location_header_url(path: &str, request: Option<&Request>) -> String {
     if path.starts_with("//") {
         return path.to_string();
     }
