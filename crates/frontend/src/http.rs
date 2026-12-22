@@ -1,6 +1,8 @@
 //! The PSR-7 messages of the frontend application: the incoming server request and the
 //! response with TYPO3's header semantics (`TYPO3\CMS\Core\Http\Message`).
 
+use std::path::PathBuf;
+
 use indexmap::IndexMap;
 use typo3_site::uri::Uri;
 use typo3_site::value::Array;
@@ -124,6 +126,8 @@ pub struct Response {
     pub status: u16,
     pub headers: Headers,
     pub body: String,
+    /// The file streamed as body instead of `body` (`SelfEmittableLazyOpenStream`).
+    pub file: Option<PathBuf>,
 }
 
 impl Response {
@@ -133,6 +137,7 @@ impl Response {
             status,
             headers: Headers::default(),
             body: String::new(),
+            file: None,
         }
     }
 

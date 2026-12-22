@@ -18,6 +18,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::{ConnectInfo, Request, State};
+use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::Response as HttpResponse;
 use indexmap::IndexMap;
@@ -583,6 +584,19 @@ fn header_name(name: &str) -> String {
 }
 
 fn http_response(response: Response) -> HttpResponse {
+    let body = match &response.file {
+        Some(file) => match std::fs::read(file) {
+            Ok(content) => Body::from(content),
+            Err(error) => {
+                return http_response(error_response(
+                    500,
+                    "Oops, an error occurred!",
+                    &error.to_string(),
+                ));
+            }
+        },
+        None => Body::from(response.body),
+    };
     let mut builder = HttpResponse::builder()
         .status(StatusCode::from_u16(response.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));
     if let Some(headers) = builder.headers_mut() {
@@ -596,6 +610,10 @@ fn http_response(response: Response) -> HttpResponse {
                 }
             }
         }
+        // PHP's `default_mimetype`
+        headers
+            .entry(CONTENT_TYPE)
+            .or_insert(HeaderValue::from_static("text/html; charset=UTF-8"));
     }
-    builder.body(Body::from(response.body)).unwrap_or_default()
+    builder.body(body).unwrap_or_default()
 }
