@@ -21,11 +21,13 @@ mod file_controller;
 mod file_list;
 mod file_tree;
 mod form_engine;
-mod form_files_ajax;
+mod form_flex_ajax;
+mod form_inline_ajax;
 mod form_select_tree_ajax;
 pub mod http;
 mod image_manipulation;
 mod instance;
+mod items_processor;
 mod localization;
 mod middleware;
 pub mod module;
@@ -57,3 +59,4 @@ pub use application::{
     Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,
 };
 pub use instance::{Backend, BackendConfiguration, SystemInformation};
+pub use items_processor::{ItemsProcessor, ItemsProcessorContext};

@@ -996,6 +996,10 @@ pub(crate) fn record_preview_uri(
             "record previews configured by TCEMAIN.preview",
         ));
     }
+    if table != "pages" && table != "tt_content" {
+        // isPreviewable(): other records need that configuration
+        return Ok(None);
+    }
     let root_line =
         typo3_authentication::user::be_root_line(&shell.scope.auth(), root_page_id, "", &[])?;
     let current = root_line.first().cloned().unwrap_or_default();

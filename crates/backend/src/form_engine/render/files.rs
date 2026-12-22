@@ -8,14 +8,14 @@ use typo3_php::{Array, Key, Value};
 use typo3_resource::imaging::CropVariantCollection;
 use typo3_resource::processing::CONTEXT_IMAGE_CROP_SCALE_MASK;
 
-use super::{
-    NodeResult, field_change_func, implode_attributes, json, module, validation_data,
-};
+use super::{NodeResult, implode_attributes, json, module, validation_data};
 use crate::Error;
 use crate::fal::fal_error;
 use crate::form_engine::data::trim_explode;
-use crate::form_engine::inline::{dom_object_id_prefix, form_prefix, structure_level};
-use crate::form_engine::{FormData, FormEngine, key_string};
+use crate::form_engine::inline::{
+    dom_object_id_prefix, flex_form_parts, form_prefix, structure_level,
+};
+use crate::form_engine::{FormData, FormEngine};
 use crate::php::{htmlspecialchars, to_int, to_string};
 
 const FILE_REFERENCE_TABLE: &str = "sys_file_reference";
@@ -63,7 +63,7 @@ fn value_at(array: &Array, keys: &[&str]) -> Value {
 impl FormEngine<'_, '_, '_> {
     /// `AbstractContainer::renderFieldInformation()`/`renderFieldWizard()` with the defaults of
     /// the container and the configuration of `ctrl.container` of the TCA.
-    fn container_expansion_with_defaults(
+    pub(super) fn container_expansion_with_defaults(
         &self,
         data: &FormData,
         kind: &str,
@@ -111,13 +111,22 @@ impl FormEngine<'_, '_, '_> {
         new_item.insert("field", field.as_str());
         new_item.insert("config", config.clone());
         let item_name = data.string(&["parameterArray", "itemFormElName"]);
-        if item_name.contains("[data]") {
-            return Err(Error::unsupported("file fields in flex forms"));
+        if let Some(path) = flex_form_parts(&item_name) {
+            new_item.insert("flexform", path);
+            if let Some(identifier) = data
+                .at(&[
+                    "processedTca",
+                    "columns",
+                    &field,
+                    "config",
+                    "dataStructureIdentifier",
+                ])
+                .filter(|v| !v.is_null())
+            {
+                config.insert("dataStructureIdentifier", identifier.clone());
+            }
         }
         let mut structure = data.array(&["inlineStructure"]);
-        if structure.array_at(&["stable"]).is_some_and(|s| !s.is_empty()) {
-            return Err(Error::unsupported("file fields of inline children"));
-        }
         let mut stable = structure.array_at(&["stable"]).cloned().unwrap_or_default();
         stable.push(new_item);
         structure.insert("stable", stable);
@@ -289,17 +298,7 @@ impl FormEngine<'_, '_, '_> {
                 config.get(&Key::from("maxitems")).map(to_int).unwrap_or(0).to_string(),
             ),
         ];
-        let change_items: Array = field_change_func(data)
-            .iter()
-            .filter(|(key, _)| key_string(key) != "TBE_EDITOR_fieldChanged")
-            .map(|(_, value)| value.clone())
-            .collect();
-        if !change_items.is_empty() {
-            web_component.push((
-                "data-formengine-on-field-change".into(),
-                super::json_attribute(&Value::Array(change_items)),
-            ));
-        }
+        web_component.extend(super::inline::on_children_change_attributes(data));
         let mut variables = Array::new();
         variables.insert("formFieldIdentifier", identifier.as_str());
         variables.insert("formFieldName", form_field_name.as_str());
@@ -963,8 +962,7 @@ impl FormEngine<'_, '_, '_> {
             if !hidden_field.is_empty()
                 && let Some(field) = schema.field(&hidden_field)
                 && enabled("hide")
-                && (!typo3_backend_utility::php::get(&field.configuration, "exclude")
-                    .is_some_and(Value::to_bool)
+                && (!field.supports_access_control()
                     || self.user(|user| {
                         user.check(
                             "non_exclude_fields",

@@ -1,11 +1,12 @@
-//! The select elements: `SelectSingleElement`, `SelectMultipleSideBySideElement` and
-//! `CategoryElement`; `SelectCheckBoxElement`, `SelectSingleBoxElement` and
-//! `SelectTreeElement` are not ported.
+//! The select elements: `SelectSingleElement`, `SelectMultipleSideBySideElement`,
+//! `SelectCheckBoxElement`, `SelectTreeElement`, `TablePermissionElement` and `CategoryElement`;
+//! `SelectSingleBoxElement` is not ported.
 
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value, Warnings};
 
 use super::elements::{expansion, standard_wizards};
+use super::flex::{FlexFormPosition, flag, implode_item_values};
 use super::{
     NodeResult, field_change_func, implode_attributes, json_attribute, module,
     on_field_change_attributes, on_field_change_items, validation_data,
@@ -13,6 +14,8 @@ use super::{
 use crate::Error;
 use crate::form_engine::{FormData, FormEngine, string_of, unique_id};
 use crate::php::{htmlspecialchars, to_int, to_string};
+
+const LABELS: &str = "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:";
 
 /// An option group of a select field: label, whether it is the default group, and its options.
 type OptionGroup = (Option<String>, bool, Vec<(String, Array)>);
@@ -70,9 +73,12 @@ impl FormEngine<'_, '_, '_> {
                     &data.array(&["inlineStructure"]),
                     &data.string(&["inlineFirstPid"]),
                 );
-                if let Some(Value::Array(used)) =
-                    data.at(&["inlineData", "unique", &format!("{object_name}-{table}"), "used"])
-                {
+                if let Some(Value::Array(used)) = data.at(&[
+                    "inlineData",
+                    "unique",
+                    &format!("{object_name}-{table}"),
+                    "used",
+                ]) {
                     unique_ids.extend(used.values().map(to_int));
                 }
             }
@@ -384,21 +390,51 @@ impl FormEngine<'_, '_, '_> {
                 selectable_html.push("</optgroup>".into());
             }
         }
-        if config
-            .get(&Key::from("multiSelectFilterItems"))
-            .is_some_and(|v| matches!(v, Value::Array(a) if a.len() > 1))
-        {
-            return Err(Error::unsupported("multiSelectFilterItems"));
+        let mut filter_options = Vec::new();
+        let filter_items = crate::form_engine::array_of(&config, "multiSelectFilterItems");
+        if filter_items.len() > 1 {
+            for item in filter_items.values() {
+                let text = |index: i64| match item {
+                    Value::Array(item) => item
+                        .get(&Key::Int(index))
+                        .map(to_string)
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                let value = self.sl(&text(0))?;
+                let label = match text(1) {
+                    label if label.trim().is_empty() => value.clone(),
+                    label => self.sl(&label)?,
+                };
+                filter_options.push(format!(
+                    "<option value=\"{}\">{}</option>",
+                    htmlspecialchars(&value),
+                    htmlspecialchars(&label)
+                ));
+            }
         }
         let filter_id = unique_id("tceforms-multiselect-filter-");
         let available_id = unique_id("tceforms-multiselect-");
         let filter_label = htmlspecialchars(&self.translate("labels.filter_items", "core.core")?);
-        let filter_html = [
-            "<div class=\"form-wizards-item-filter\">".to_string(),
-            format!("<input type=\"search\" id=\"{filter_id}\" placeholder=\"{filter_label}\" aria-label=\"{filter_label}\" autocomplete=\"off\" class=\"t3js-formengine-multiselect-filter-textfield form-control\" value=\"\">"),
-            "</div>".into(),
-        ]
-        .join("\n");
+        let mut filter = format!(
+            "<input type=\"search\" id=\"{filter_id}\" placeholder=\"{filter_label}\" aria-label=\"{filter_label}\" autocomplete=\"off\" class=\"t3js-formengine-multiselect-filter-textfield form-control\" value=\"\">"
+        );
+        if !filter_options.is_empty() {
+            filter = [
+                "<div class=\"t3js-formengine-multiselect-filter-container form-multigroup-wrap\">",
+                "<div class=\"form-multigroup-item\">",
+                "<select class=\"form-select t3js-formengine-multiselect-filter-dropdown\">",
+                &filter_options.join("\n"),
+                "</select>",
+                "</div>",
+                "<div class=\"form-multigroup-item\">",
+                &filter,
+                "</div>",
+                "</div>",
+            ]
+            .join("\n");
+        }
+        let filter_html = format!("<div class=\"form-wizards-item-filter\">\n{filter}\n</div>");
         let multiple_attribute = if max_items != 1 && size != 1 {
             " multiple=\"multiple\""
         } else {
@@ -597,9 +633,275 @@ impl FormEngine<'_, '_, '_> {
     }
 
     /// `SelectCheckBoxElement`.
-    pub(super) fn select_check_box_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported(
-            "select fields with the render type selectCheckBox",
+    pub(super) fn select_check_box_element(&self, data: &FormData) -> Result<NodeResult, Error> {
+        let config = data.array(&["parameterArray", "fieldConf", "config"]);
+        let read_only = crate::form_engine::filled(&config, "readOnly");
+        let expand_all = config
+            .at(&["appearance", "expandAll"])
+            .is_some_and(Value::to_bool);
+        let items = crate::form_engine::array_of(&config, "items");
+        let mut result = NodeResult::default();
+        if items.is_empty() {
+            return Ok(result);
+        }
+        let name = data.string(&["parameterArray", "itemFormElName"]);
+        let mut selected: Vec<String> = data
+            .array(&["parameterArray", "itemFormElValue"])
+            .values()
+            .map(to_string)
+            .collect();
+        let id = unique_id("formengine-select-checkbox-");
+        /// Icon and title of the header, the rows of the items.
+        #[derive(Default)]
+        struct Group {
+            header: Option<(String, String)>,
+            rows: Vec<String>,
+        }
+        let mut groups: Vec<(usize, Group)> = Vec::new();
+        let mut current = 0;
+        let mut counter = 0;
+        for item in items.values() {
+            let Value::Array(item) = item else { continue };
+            let value = string_of(item, "value");
+            let label = string_of(item, "label");
+            let icon = string_of(item, "icon");
+            if value == "--div--" {
+                let icon = if icon.is_empty() || icon == "empty-empty" {
+                    String::new()
+                } else {
+                    self.select_icon_html(&icon, "")?
+                };
+                current += 1;
+                groups.push((
+                    current,
+                    Group {
+                        header: Some((icon, label)),
+                        rows: Vec::new(),
+                    },
+                ));
+                continue;
+            }
+            let help = match item.get(&Key::from("description")).filter(|v| v.to_bool()) {
+                Some(Value::Array(help)) => self.wrap_in_help(help)?,
+                Some(description) => {
+                    let mut help = Array::new();
+                    help.insert("description", to_string(description));
+                    self.wrap_in_help(&help)?
+                }
+                None => String::new(),
+            };
+            let checked = selected.iter().position(|selected| *selected == value);
+            if let Some(index) = checked {
+                selected.remove(index);
+            }
+            let item_id = format!("{id}-item-{counter}");
+            let mut attributes = Array::new();
+            attributes.insert("type", "checkbox");
+            attributes.insert(
+                "class",
+                "form-check-input t3js-multi-record-selection-check",
+            );
+            attributes.insert("id", item_id.as_str());
+            attributes.insert("name", format!("{name}[{counter}]"));
+            attributes.insert("value", value);
+            if checked.is_some() {
+                attributes.insert("checked", "checked");
+            }
+            if read_only {
+                attributes.insert("disabled", "disabled");
+            } else {
+                for (name, value) in on_field_change_attributes("click", &field_change_func(data)) {
+                    attributes.insert(name, value);
+                }
+            }
+            let icon = if icon.is_empty() || icon == "0" {
+                "empty-empty".to_string()
+            } else {
+                icon
+            };
+            if groups.is_empty() {
+                groups.push((current, Group::default()));
+            }
+            let group = &mut groups.last_mut().expect("a group").1;
+            group.rows.extend([
+                "<tr data-multi-record-selection-element=\"true\">".to_string(),
+                "<td class=\"col-checkbox\">".into(),
+                "<span class=\"form-check form-check-type-toggle\">".into(),
+                format!(
+                    "<input {}>",
+                    typo3_page_renderer::util::implode_attributes(&attributes, true, true)
+                ),
+                "</span>".into(),
+                "</td>".into(),
+                "<td class=\"col-title\">".into(),
+                format!("<label class=\"label-block nowrap-disabled\" for=\"{item_id}\">"),
+                format!(
+                    "<span class=\"inline-icon\">{}</span>",
+                    self.select_icon_html(&icon, "")?
+                ),
+                htmlspecialchars_compat(&self.debug_label(
+                    &label,
+                    item.get(&Key::from("value")).unwrap_or(&Value::Null),
+                )),
+                "</label>".into(),
+                "</td>".into(),
+                format!("<td class=\"text-end\">{help}</td>"),
+                "</tr>".into(),
+            ]);
+            counter += 1;
+        }
+        let information = self.element_information(data, Array::new(), &mut result)?;
+        let wizard = self.element_wizard(data, standard_wizards(), &mut result)?;
+        let mut html = vec![
+            format!(
+                "<div class=\"formengine-field-item t3js-formengine-field-item\" data-formengine-validation-rules=\"{}\">",
+                htmlspecialchars(&validation_data(&config, self.timezone_offset()))
+            ),
+            information,
+            "<div class=\"form-wizards-wrap\">".into(),
+            "<div class=\"form-wizards-item-element\">".into(),
+        ];
+        if !read_only {
+            html.push(format!(
+                "<input type=\"hidden\" class=\"select-checkbox\" name=\"{}\" value=\"\">",
+                htmlspecialchars(&name)
+            ));
+        }
+        for (index, group) in groups {
+            let group_id = format!("{id}-group-{index}");
+            let collapse_id = format!("{group_id}-collapse");
+            html.push(format!(
+                "<div id=\"{group_id}\" class=\"panel panel-default\" data-multi-record-selection-identifier=\"{group_id}\">"
+            ));
+            if let Some((icon, title)) = &group.header {
+                html.extend([
+                    "<div class=\"panel-heading\" role=\"tab\">".to_string(),
+                    "<div class=\"panel-heading-row\">".into(),
+                    format!(
+                        "<button type=\"button\" class=\"panel-button{}\" aria-expanded=\"{expand_all}\"",
+                        if expand_all { "" } else { " collapsed" }
+                    ),
+                    format!(
+                        " aria-controls=\"{collapse_id}\" data-bs-target=\"#{collapse_id}\" data-bs-toggle=\"collapse\">"
+                    ),
+                    "<div class=\"panel-icon\">".into(),
+                    icon.clone(),
+                    "</div>".into(),
+                    "<div class=\"panel-title\">".into(),
+                    htmlspecialchars(title),
+                    "</div>".into(),
+                    "<span class=\"caret\"></span>".into(),
+                    "</button>".into(),
+                    "</div>".into(),
+                    "</div>".into(),
+                ]);
+            }
+            if !group.rows.is_empty() {
+                if group.header.is_some() {
+                    html.push(format!(
+                        "<div id=\"{collapse_id}\" class=\"panel-collapse collapse {}\" role=\"tabpanel\">",
+                        if expand_all { "show" } else { "" }
+                    ));
+                }
+                html.push("<div class=\"table-fit\">".into());
+                html.push("<table class=\"table table-hover\">".into());
+                if !read_only {
+                    html.extend([
+                        "<thead>".to_string(),
+                        "<tr>".into(),
+                        format!(
+                            "<th class=\"col-checkbox\">{}</th>",
+                            self.record_selection_check_actions()?
+                        ),
+                        format!(
+                            "<th class=\"col-title\" colspan=\"2\">{}</th>",
+                            htmlspecialchars(&self.sl(&format!("{LABELS}labels.th.name"))?)
+                        ),
+                        "</tr>".into(),
+                        "</thead>".into(),
+                    ]);
+                    result.module(module("@typo3/backend/multi-record-selection.js"));
+                }
+                html.push(format!("<tbody>{}</tbody>", group.rows.join("\n")));
+                html.push("</table>".into());
+                html.push("</div>".into());
+                if group.header.is_some() {
+                    html.push("</div>".into());
+                }
+            }
+            html.push("</div>".into());
+        }
+        html.push("</div>".into());
+        if !read_only && !wizard.is_empty() && wizard != "0" {
+            html.push("<div class=\"form-wizards-item-bottom\">".into());
+            html.push(wizard);
+            html.push("</div>".into());
+        }
+        html.push("</div>".into());
+        html.push("</div>".into());
+        result.html = self.wrap_with_fieldset_and_legend(data, &html.join("\n"))?;
+        Ok(result)
+    }
+
+    /// `SelectCheckBoxElement::wrapInHelp()`.
+    fn wrap_in_help(&self, help: &Array) -> Result<String, Error> {
+        if help.is_empty() {
+            return Ok(String::new());
+        }
+        let mut html =
+            "<button type=\"button\" class=\"help-link btn btn-link\" data-bs-content=\"<p></p>\""
+                .to_string();
+        let mut accessible = Vec::new();
+        for name in ["title", "description"] {
+            if let Some(text) = help.get(&Key::from(name)).filter(|v| !v.is_null()) {
+                let text = htmlspecialchars(&to_string(text));
+                html.push_str(&format!(" data-{name}=\"{text}\""));
+                accessible.push(text);
+            }
+        }
+        Ok(format!(
+            "{html}><abbr class=\"help-teaser help-teaser-icon\">{}</abbr><span class=\"visually-hidden\">{}</span></button>",
+            self.icon_html("actions-system-help-open")?,
+            accessible.join(": ")
+        ))
+    }
+
+    /// `SelectCheckBoxElement::getRecordSelectionCheckActions()`.
+    fn record_selection_check_actions(&self) -> Result<String, Error> {
+        let label = |name: &str| -> Result<String, Error> {
+            Ok(htmlspecialchars(&self.sl(&format!("{LABELS}{name}"))?))
+        };
+        let mut items = String::new();
+        for (action, icon, name, disabled) in [
+            (
+                "check-all",
+                "actions-selection-elements-all",
+                "labels.checkAll",
+                " disabled",
+            ),
+            (
+                "check-none",
+                "actions-selection-elements-none",
+                "labels.uncheckAll",
+                " disabled",
+            ),
+            (
+                "toggle",
+                "actions-selection-elements-invert",
+                "labels.toggleSelection",
+                "",
+            ),
+        ] {
+            let title = label(name)?;
+            items.push_str(&format!(
+                "\n                    <li>\n                        <button type=\"button\" class=\"dropdown-item\"{disabled} data-multi-record-selection-check-action=\"{action}\" title=\"{title}\">\n                            <span class=\"dropdown-item-columns\">\n                                <span class=\"dropdown-item-column dropdown-item-column-icon\" aria-hidden=\"true\">\n                                    {}\n                                </span>\n                                <span class=\"dropdown-item-column dropdown-item-column-title\">\n                                    {title}\n                                </span>\n                            </span>\n                        </button>\n                    </li>",
+                self.icon_html(icon)?
+            ));
+        }
+        Ok(format!(
+            "\n            <div class=\"dropdown\">\n                <button type=\"button\" class=\"dropdown-toggle dropdown-toggle-link t3js-multi-record-selection-check-actions-toggle\" data-bs-toggle=\"dropdown\" data-bs-boundary=\"window\" aria-expanded=\"false\" aria-label=\"{}\">\n                    {}\n                </button>\n                <ul class=\"dropdown-menu t3js-multi-record-selection-check-actions\">{items}\n                </ul>\n            </div>",
+            label("labels.openSelectionOptions")?,
+            self.icon_html("actions-selection")?
         ))
     }
 
@@ -611,9 +913,324 @@ impl FormEngine<'_, '_, '_> {
     }
 
     /// `SelectTreeElement`.
-    pub(super) fn select_tree_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported(
-            "select fields with the render type selectTree",
+    pub(super) fn select_tree_element(&self, data: &FormData) -> Result<NodeResult, Error> {
+        let name = data.string(&["parameterArray", "itemFormElName"]);
+        let id = typo3_datahandler::php::md5(name.as_bytes());
+        let config = data.array(&["parameterArray", "fieldConf", "config"]);
+        let read_only = crate::form_engine::filled(&config, "readOnly");
+        let appearance = |key: &str| {
+            config
+                .at(&["treeConfig", "appearance", key])
+                .is_some_and(Value::to_bool)
+        };
+        let size = config.get(&Key::from("size")).map(to_int).unwrap_or(0);
+        let height = if size > 0 { size.max(5) } else { 15 } * 20;
+        let tree_wrapper = format!("tree_{id}");
+        let field_id = format!("tree_record_{id}");
+        let position = FlexFormPosition::of(data);
+        let mut result = NodeResult::default();
+        let information = self.element_information(data, Array::new(), &mut result)?;
+        let wizard = self.element_wizard(data, standard_wizards(), &mut result)?;
+        let exclusive_keys = if crate::form_engine::filled(&config, "exclusiveKeys") {
+            string_of(&config, "exclusiveKeys")
+        } else {
+            String::new()
+        };
+        let values = |key: &str| json_attribute(&data.at(&[key]).cloned().unwrap_or(Value::Null));
+        let mut html = vec![
+            "<div class=\"formengine-field-item t3js-formengine-field-item\">".to_string(),
+            information,
+            "<div class=\"form-control-wrap\">".into(),
+            "<div class=\"form-wizards-wrap\">".into(),
+            "<div class=\"form-wizards-item-element\">".into(),
+            "<div class=\"typo3-tceforms-tree\">".into(),
+            format!("<input class=\"treeRecord\" type=\"hidden\" id=\"{field_id}\""),
+        ];
+        for (attribute, value) in [
+            (
+                "data-formengine-validation-rules",
+                validation_data(&config, self.timezone_offset()),
+            ),
+            ("data-relatedfieldname", name.clone()),
+            ("data-tablename", data.table()),
+            ("data-fieldname", data.string(&["fieldName"])),
+            ("data-uid", data.int(&["vanillaUid"]).to_string()),
+            ("data-recordtypevalue", data.string(&["recordTypeValue"])),
+            (
+                "data-datastructureidentifier",
+                position.data_structure_identifier,
+            ),
+            ("data-flexformsheetname", position.sheet),
+            ("data-flexformfieldname", position.field),
+            ("data-flexformcontainername", position.container),
+            (
+                "data-flexformcontaineridentifier",
+                position.container_identifier,
+            ),
+            ("data-flexformcontainerfieldname", position.container_field),
+            (
+                "data-flexformsectioncontainerisnew",
+                flag(position.is_new_container).into(),
+            ),
+            ("data-command", data.command()),
+            ("data-read-only", i64::from(read_only).to_string()),
+            ("data-tree-exclusive-keys", format!("{exclusive_keys},")),
+            (
+                "data-tree-expand-up-to-level",
+                if appearance("expandAll") { "999" } else { "1" }.into(),
+            ),
+            (
+                "data-tree-show-toolbar",
+                flag(appearance("showHeader")).into(),
+            ),
+            ("name", name.clone()),
+            ("id", format!("treeinput{id}")),
+            ("value", implode_item_values(data)),
+            ("data-overridevalues", values("overrideValues")),
+            ("data-defaultvalues", values("defaultValues")),
+        ] {
+            html.push(format!(" {attribute}=\"{}\"", htmlspecialchars(&value)));
+        }
+        html.extend([
+            "/>".to_string(),
+            "</div>".into(),
+            format!(
+                "<div id=\"{tree_wrapper}\" class=\"tree-element\" style=\"height: {height}px;\"></div>"
+            ),
+            "</div>".into(),
+        ]);
+        if !read_only && !wizard.is_empty() && wizard != "0" {
+            html.push("<div class=\"form-wizards-item-bottom\">".into());
+            html.push(wizard);
+            html.push("</div>".into());
+        }
+        html.extend(["</div>".to_string(), "</div>".into(), "</div>".into()]);
+        result.html = self.wrap_with_fieldset_and_legend(data, &html.join("\n"))?;
+        let changes = field_change_func(data);
+        let change_items: Array = ["TBE_EDITOR_fieldChanged", "alert"]
+            .into_iter()
+            .filter_map(|key| changes.get(&Key::from(key)))
+            .filter(|change| change.to_bool())
+            .cloned()
+            .collect();
+        let mut instruction = typo3_page_renderer::JavaScriptModuleInstruction::create(
+            "@typo3/backend/form-engine/element/select-tree-element.js",
+            Some("SelectTreeElement"),
+        );
+        instruction.instance(vec![
+            Value::from(tree_wrapper),
+            Value::from(field_id),
+            Value::Null,
+            Value::Array(change_items),
+        ]);
+        result.module(instruction);
+        Ok(result)
+    }
+
+    /// `TablePermissionElement`: none, select or modify for each table of a backend user group.
+    pub(super) fn table_permission_element(&self, data: &FormData) -> Result<NodeResult, Error> {
+        const TCA: &str = "LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:";
+        const PERMISSIONS: [&str; 3] = ["none", "select", "modify"];
+        let config = data.array(&["parameterArray", "fieldConf", "config"]);
+        let read_only = crate::form_engine::filled(&config, "readOnly");
+        let tables = crate::form_engine::array_of(&config, "items");
+        let mut result = NodeResult::default();
+        if tables.is_empty() {
+            return Ok(result);
+        }
+        let name = data.string(&["parameterArray", "itemFormElName"]);
+        let field = data.string(&["fieldName"]);
+        let select_field = string_of(&config, "selectFieldName");
+        let allowed = |permission: &str| -> Vec<String> {
+            data.array(&["parameterArray", "itemFormElValue", permission])
+                .values()
+                .map(to_string)
+                .collect()
+        };
+        let (modify, select) = (allowed("modify"), allowed("select"));
+        let id = unique_id("formengine-table-permission-");
+        let mut rows = Vec::new();
+        for table in tables.values() {
+            let Value::Array(table) = table else { continue };
+            let value = string_of(table, "value");
+            let current = if modify.contains(&value) {
+                "modify"
+            } else if select.contains(&value) {
+                "select"
+            } else {
+                "none"
+            };
+            let label_id = format!("{id}-{value}-label");
+            rows.push(format!(
+                "<tr role=\"radiogroup\" aria-labelledby=\"{label_id}\">"
+            ));
+            for permission in PERMISSIONS {
+                let input_id = format!("{id}[{value}][{permission}]");
+                let mut attributes = Array::new();
+                attributes.insert("type", "radio");
+                attributes.insert(
+                    "class",
+                    "form-check-input t3js-table-permissions-item t3js-multi-record-selection-check",
+                );
+                attributes.insert("value", permission);
+                attributes.insert("name", format!("{id}[{value}]"));
+                attributes.insert("id", input_id.as_str());
+                attributes.insert("data-table", value.as_str());
+                if permission == current {
+                    attributes.insert("checked", "checked");
+                }
+                if read_only {
+                    attributes.insert("disabled", "disabled");
+                }
+                let label = self.sl(&format!(
+                    "{TCA}be_groups.tables_modify.permissions.{permission}"
+                ))?;
+                rows.extend([
+                    "<td class=\"col-radiogroup\">".to_string(),
+                    format!(
+                        "<div class=\"form-check form-check-inline\" data-multi-record-selection-identifier=\"{id}-{permission}\" data-multi-record-selection-element=\"true\">"
+                    ),
+                    format!(
+                        "<input {}>",
+                        typo3_page_renderer::util::implode_attributes(&attributes, true, true)
+                    ),
+                    format!(
+                        "<label class=\"form-check-label\" for=\"{input_id}\">{}</label>",
+                        htmlspecialchars(&label)
+                    ),
+                    "</div>".into(),
+                    "</td>".into(),
+                ]);
+            }
+            let icon = match string_of(table, "icon") {
+                icon if icon.is_empty() || icon == "0" => "empty-empty".to_string(),
+                icon => icon,
+            };
+            let title = self.sl(&string_of(table, "label"))?;
+            rows.extend([
+                "<td class=\"col-title col-border-left\">".to_string(),
+                format!("<label class=\"label-block nowrap-disabled\" id=\"{label_id}\">"),
+                format!("<span>{}</span>", self.select_icon_html(&icon, "")?),
+                htmlspecialchars(&self.debug_label(&title, &Value::from(value))),
+                "</label>".into(),
+                "</td>".into(),
+                "</tr>".into(),
+            ]);
+        }
+        let modify_name = htmlspecialchars(&name);
+        let select_name = htmlspecialchars(&name.replace(&field, &select_field));
+        let information = self.element_information(data, Array::new(), &mut result)?;
+        let mut html = vec![
+            format!(
+                "<typo3-formengine-element-tablepermission modifyStateFieldName=\"{modify_name}\" selectStateFieldName=\"{select_name}\">"
+            ),
+            format!(
+                "<div class=\"formengine-field-item t3js-formengine-field-item\" data-formengine-validation-rules=\"{}\">",
+                htmlspecialchars(&validation_data(&config, self.timezone_offset()))
+            ),
+            information,
+        ];
+        if !read_only {
+            for (name, tables) in [(&modify_name, &modify), (&select_name, &select)] {
+                html.push(format!(
+                    "<input type=\"hidden\" name=\"{name}\" value=\"{}\">",
+                    tables.join(",")
+                ));
+            }
+        }
+        html.extend([
+            format!("<div id=\"{id}\">"),
+            "<div class=\"table-fit\">".into(),
+            "<table class=\"table table-hover\">".into(),
+            "<thead>".into(),
+            "<tr>".into(),
+        ]);
+        for permission in PERMISSIONS {
+            html.push(format!(
+                "<th data-multi-record-selection-identifier=\"{id}-{permission}\">"
+            ));
+            html.push(self.table_permission_check_actions(permission == "none", read_only)?);
+            html.push("</th>".into());
+        }
+        html.extend([
+            format!(
+                "<th class=\"col-title col-border-left\">{}</th>",
+                htmlspecialchars(&self.sl(&format!("{LABELS}labels.th.name"))?)
+            ),
+            "</tr>".into(),
+            "</thead>".into(),
+            format!("<tbody>{}</tbody>", rows.join("\n")),
+            "</table>".into(),
+            "</div>".into(),
+            "</div>".into(),
+            "</div>".into(),
+            "</typo3-formengine-element-tablepermission>".into(),
+        ]);
+        if !read_only {
+            result.module(module(
+                "@typo3/backend/form-engine/element/table-permission-element.js",
+            ));
+            result.module(module("@typo3/backend/multi-record-selection.js"));
+        }
+        let mut legend = htmlspecialchars(&self.sl(&format!("{TCA}be_groups.tables_modify"))?);
+        if self.utility.shall_display_debug_information() {
+            legend.push_str(&format!(" <code>[{select_field}, {field}]</code>"));
+        }
+        result.html = [
+            "<fieldset>",
+            &format!("<legend class=\"form-label t3js-formengine-label\">{legend}</legend>"),
+            &html.join("\n"),
+            "</fieldset>",
+        ]
+        .join("\n");
+        Ok(result)
+    }
+
+    /// `TablePermissionElement::getRecordSelectionCheckActions()`.
+    fn table_permission_check_actions(
+        &self,
+        only_all: bool,
+        read_only: bool,
+    ) -> Result<String, Error> {
+        let mut items = Vec::new();
+        for (action, icon, name, disabled) in [
+            (
+                "check-all",
+                "actions-selection-elements-all",
+                "labels.checkAll",
+                " disabled",
+            ),
+            (
+                "check-none",
+                "actions-selection-elements-none",
+                "labels.uncheckAll",
+                " disabled",
+            ),
+            (
+                "toggle",
+                "actions-selection-elements-invert",
+                "labels.toggleSelection",
+                "",
+            ),
+        ] {
+            let title = self.sl(&format!("{LABELS}{name}"))?;
+            items.push(format!(
+                "\n                <li>\n                    <button type=\"button\" class=\"dropdown-item\"{disabled} data-multi-record-selection-check-action=\"{action}\" title=\"{title}\">\n                        <span class=\"dropdown-item-columns\">\n                            <span class=\"dropdown-item-column dropdown-item-column-icon\" aria-hidden=\"true\">\n                                {}\n                            </span>\n                            <span class=\"dropdown-item-column dropdown-item-column-title\">\n                                {title}\n                            </span>\n                        </span>\n                    </button>\n                </li>",
+                self.icon_html(icon)?
+            ));
+            if only_all {
+                break;
+            }
+        }
+        Ok(format!(
+            "\n            <div class=\"dropdown\">\n                <button type=\"button\" class=\"dropdown-toggle dropdown-toggle-link t3js-multi-record-selection-check-actions-toggle\" data-bs-toggle=\"dropdown\" data-bs-boundary=\"window\" aria-expanded=\"false\" {}>\n                    <core:icon identifier=\"actions-selection\" size=\"small\" />\n                    {}\n                </button>\n                <ul class=\"dropdown-menu t3js-multi-record-selection-check-actions\">\n                    {}\n                </ul>\n            </div>",
+            if read_only {
+                " disabled=\"disabled\""
+            } else {
+                ""
+            },
+            self.icon_html("actions-selection")?,
+            items.join("\n")
         ))
     }
 
@@ -637,9 +1254,7 @@ impl FormEngine<'_, '_, '_> {
         let height = if size > 0 { size.max(5) } else { 15 };
         let tree_wrapper = format!("tree_{id}");
         let field_id = format!("tree_record_{id}");
-        if data.string(&["processedTca", "columns", &field, "config", "type"]) == "flex" {
-            return Err(Error::unsupported("category fields in flex forms"));
-        }
+        let position = FlexFormPosition::of(data);
         let mut result = NodeResult::default();
         let information = self.element_information(data, Array::new(), &mut result)?;
         let mut wizard = self.element_wizard(
@@ -650,35 +1265,22 @@ impl FormEngine<'_, '_, '_> {
         if !read_only && !wizard.is_empty() && wizard != "0" {
             wizard = format!("<div class=\"form-wizards-item-bottom\">{wizard}</div>");
         }
-        let value = match data.at(&["parameterArray", "itemFormElValue"]) {
-            Some(Value::Array(values)) => {
-                values.values().map(to_string).collect::<Vec<_>>().join(",")
-            }
-            _ => String::new(),
-        };
-        let bool_string = |value: bool| {
-            if value {
-                "1".to_string()
-            } else {
-                String::new()
-            }
-        };
         let mut attributes = Array::new();
         attributes.insert("id", field_id.as_str());
         attributes.insert("type", "hidden");
         attributes.insert("class", "treeRecord");
         attributes.insert("name", name.as_str());
-        attributes.insert("value", value);
+        attributes.insert("value", implode_item_values(data));
         attributes.insert("data-uid", data.int(&["vanillaUid"]).to_string());
         attributes.insert("data-command", data.command());
         attributes.insert("data-fieldname", field.as_str());
         attributes.insert("data-tablename", table.as_str());
-        attributes.insert("data-read-only", bool_string(read_only));
-        attributes.insert("data-tree-show-toolbar", bool_string(show_header));
+        attributes.insert("data-read-only", flag(read_only));
+        attributes.insert("data-tree-show-toolbar", flag(show_header));
         attributes.insert("data-recordtypevalue", data.string(&["recordTypeValue"]));
         attributes.insert("data-relatedfieldname", name.as_str());
-        attributes.insert("data-flexformsheetname", "");
-        attributes.insert("data-flexformfieldname", "");
+        attributes.insert("data-flexformsheetname", position.sheet);
+        attributes.insert("data-flexformfieldname", position.field);
         attributes.insert(
             "data-tree-exclusive-keys",
             config
@@ -686,19 +1288,28 @@ impl FormEngine<'_, '_, '_> {
                 .map(to_string)
                 .unwrap_or_default(),
         );
-        attributes.insert("data-flexformcontainername", "");
-        attributes.insert("data-datastructureidentifier", "");
+        attributes.insert("data-flexformcontainername", position.container);
+        attributes.insert(
+            "data-datastructureidentifier",
+            position.data_structure_identifier,
+        );
         attributes.insert(
             "data-tree-expand-up-to-level",
             if expanded { "999" } else { "1" },
         );
-        attributes.insert("data-flexformcontainerfieldname", "");
-        attributes.insert("data-flexformcontaineridentifier", "");
+        attributes.insert("data-flexformcontainerfieldname", position.container_field);
+        attributes.insert(
+            "data-flexformcontaineridentifier",
+            position.container_identifier,
+        );
         attributes.insert(
             "data-formengine-validation-rules",
             validation_data(&config, self.timezone_offset()),
         );
-        attributes.insert("data-flexformsectioncontainerisnew", "");
+        attributes.insert(
+            "data-flexformsectioncontainerisnew",
+            flag(position.is_new_container),
+        );
         attributes.insert(
             "data-overridevalues",
             json_attribute(&data.at(&["overrideValues"]).cloned().unwrap_or(Value::Null)),

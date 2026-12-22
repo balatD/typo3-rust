@@ -59,6 +59,8 @@ pub struct BackendConfiguration {
     /// Whether FAL treats the file system as case sensitive although the host's is not (the
     /// recordings come from Linux).
     pub case_sensitive_file_system: bool,
+    /// Rust handlers by the `itemsProcFunc` reference they replace.
+    pub items_processors: HashMap<String, crate::items_processor::ItemsProcessor>,
 }
 
 /// The runtime the system information toolbar item describes: PHP upstream, recorded by the

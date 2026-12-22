@@ -1,11 +1,11 @@
-//! `EvaluateDisplayConditions` for the columns of a record (`displayCond`). Conditions of flex
-//! form sheets, fields and section containers are not ported: records with flex fields fail
-//! earlier in `TcaFlexPrepare`.
+//! `EvaluateDisplayConditions` for the columns of a record and the sheets, fields and section
+//! containers of flex forms (`displayCond`).
 
 use typo3_backend_utility::php::can_be_interpreted_as_integer;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value, Warnings};
 
+use super::flex::is_section;
 use super::{trim_explode, trim_explode_limit};
 use crate::Error;
 use crate::form_engine::{FormData, FormEngine, key_string, string_of};
@@ -28,43 +28,56 @@ impl FormEngine<'_, '_, '_> {
     pub(super) fn evaluate_display_conditions(&self, r: &mut FormData) -> Result<(), Error> {
         let row = r.array(&["databaseRow"]);
         let columns = r.array(&["processedTca", "columns"]);
-        for (name, configuration) in columns.iter() {
-            let Value::Array(configuration) = configuration else {
-                continue;
-            };
-            if configuration
+        let is_flex = |configuration: &Array| {
+            configuration
                 .at(&["config", "type"])
                 .map(to_string)
                 .as_deref()
                 == Some("flex")
+        };
+        let find = |field: &str| Ok(row.get(&Key::from(field)).cloned().unwrap_or(Value::Null));
+        let mut parsed: Vec<(Vec<String>, Array)> = Vec::new();
+        for (name, configuration) in columns.iter() {
+            if let Value::Array(configuration) = configuration
+                && let Some(condition) = configuration
+                    .get(&Key::from("displayCond"))
+                    .filter(|v| !v.is_null())
             {
-                return Err(Error::unsupported("display conditions of flex form fields"));
+                parsed.push((
+                    vec![key_string(name)],
+                    parse_condition_recursive(condition, &row, &find)?,
+                ));
             }
-            let Some(condition) = configuration.get(&Key::from("displayCond")) else {
-                continue;
-            };
-            if condition.is_null() {
-                continue;
-            }
-            let parsed = parse_condition_recursive(condition, &row)?;
-            r.set(
-                &["processedTca", "columns", &key_string(name), "displayCond"],
-                parsed,
-            );
         }
-        for (name, configuration) in r.array(&["processedTca", "columns"]).iter() {
-            let Value::Array(configuration) = configuration else {
-                continue;
-            };
-            let Some(Value::Array(condition)) = configuration.get(&Key::from("displayCond")) else {
-                continue;
-            };
-            let name = key_string(name);
-            if !self.evaluate_condition_recursive(condition)? {
-                r.unset(&["processedTca", "columns", &name]);
-            } else {
-                r.unset(&["processedTca", "columns", &name, "displayCond"]);
+        for (name, configuration) in columns.iter() {
+            if let Value::Array(configuration) = configuration
+                && is_flex(configuration)
+            {
+                let name = key_string(name);
+                let sheets = configuration
+                    .array_at(&["config", "ds", "sheets"])
+                    .cloned()
+                    .unwrap_or_default();
+                parse_flex_conditions(&name, &sheets, &row, &mut parsed)?;
             }
+        }
+        // the parents come first: what is below a removed field or sheet is gone
+        for (path, condition) in parsed {
+            let mut keys = vec!["processedTca", "columns"];
+            keys.extend(path.iter().map(String::as_str));
+            if r.at(&keys).is_none() {
+                continue;
+            }
+            // the condition of a sheet is part of its root element
+            let condition_key: &[&str] = if path.len() == SHEET_PATH_LENGTH {
+                &["ROOT", "displayCond"]
+            } else {
+                &["displayCond"]
+            };
+            if self.evaluate_condition_recursive(&condition)? {
+                keys.extend(condition_key);
+            }
+            r.unset(&keys);
         }
         Ok(())
     }
@@ -126,20 +139,259 @@ impl FormEngine<'_, '_, '_> {
                 }
             }
             "USER" => {
-                return Err(Error::unsupported(format!(
-                    "the display condition user function {}",
-                    string_of(condition, "function")
-                )));
+                let parameter = condition
+                    .at(&["parameters", "0"])
+                    .map(to_string)
+                    .unwrap_or_default();
+                match string_of(condition, "function").trim_start_matches('\\') {
+                    "TYPO3\\CMS\\Core\\Hooks\\TcaDisplayConditions->isExtensionInstalled" => {
+                        self.shell.scope.instance.packages.is_active(&parameter)
+                    }
+                    "TYPO3\\CMS\\Core\\Hooks\\TcaDisplayConditions->isRecordCurrentUser" => {
+                        let uid = condition.at(&["record", "uid"]).map(to_int).unwrap_or(0);
+                        let is_current = uid == self.user(|user| user.user_id().unwrap_or(0));
+                        is_current == (parameter.is_empty() || parameter.to_lowercase() == "true")
+                    }
+                    function => {
+                        return Err(Error::unsupported(format!(
+                            "the display condition user function {function}"
+                        )));
+                    }
+                }
             }
             _ => false,
         })
     }
 }
 
-/// `parseConditionRecursive()` without flex form context.
-fn parse_condition_recursive(condition: &Value, row: &Array) -> Result<Array, Error> {
+/// The path of a flex form sheet: field, `config`, `ds`, `sheets` and its name.
+const SHEET_PATH_LENGTH: usize = 5;
+
+/// The field value a condition refers to (`findFieldValue()`).
+type FindFieldValue<'f> = &'f dyn Fn(&str) -> Result<Value, Error>;
+
+/// The conditions in the data structure of a flex form field: first those of the sheets, then
+/// those of their fields, then those of the fields in section containers.
+fn parse_flex_conditions(
+    name: &str,
+    sheets: &Array,
+    row: &Array,
+    parsed: &mut Vec<(Vec<String>, Array)>,
+) -> Result<(), Error> {
+    let values = row.array_at(&[name, "data"]).cloned().unwrap_or_default();
+    let elements_of = |sheet: &Value| match sheet {
+        Value::Array(sheet) => sheet.array_at(&["ROOT", "el"]).cloned().unwrap_or_default(),
+        _ => Array::new(),
+    };
+    // "sheet.field" with the names it consists of
+    let mut sheet_fields: Vec<(String, String, String)> = Vec::new();
+    for (sheet, configuration) in sheets.iter() {
+        let sheet = key_string(sheet);
+        for (field, element) in elements_of(configuration).iter() {
+            if matches!(element, Value::Array(element) if is_section(element)) {
+                continue;
+            }
+            let field = key_string(field);
+            let combined = format!("{sheet}.{field}");
+            if let Some((_, other_sheet, other_field)) =
+                sheet_fields.iter().find(|(key, _, _)| *key == combined)
+            {
+                return Err(runtime(
+                    1481483061,
+                    format!(
+                        "Ambiguous sheet name and field name combination: Sheet \"{other_sheet}\" with field name \"{other_field}\" overlaps with sheet \"{sheet}\" and field name \"{field}\". Do not do that."
+                    ),
+                ));
+            }
+            sheet_fields.push((combined, sheet.clone(), field));
+        }
+    }
+    let field_value = |sheet: &str, field: &str| {
+        values
+            .at(&[sheet, "lDEF", field, "vDEF"])
+            .filter(|v| !v.is_null())
+            .cloned()
+    };
+    let parent_value = |field: &str| {
+        field
+            .strip_prefix("parentRec.")
+            .map(|field| row.get(&Key::from(field)).cloned().unwrap_or(Value::Null))
+    };
+    let sheet_field = |given: &str| sheet_fields.iter().find(|(key, _, _)| key == given);
+    let base: Vec<String> = [name, "config", "ds", "sheets"].map(str::to_string).into();
+    let path = |parts: &[&str]| -> Vec<String> {
+        base.iter()
+            .cloned()
+            .chain(parts.iter().map(|part| part.to_string()))
+            .collect()
+    };
+    let condition_of = |element: &Array| {
+        element
+            .get(&Key::from("displayCond"))
+            .filter(|v| !v.is_null())
+            .cloned()
+    };
+    let mut of_fields = Vec::new();
+    let mut of_containers = Vec::new();
+    for (sheet, configuration) in sheets.iter() {
+        let sheet = key_string(sheet);
+        if let Value::Array(configuration) = configuration
+            && let Some(root) = configuration.array_at(&["ROOT"])
+            && let Some(condition) = condition_of(root)
+        {
+            let find = |given: &str| {
+                if let Some(value) = parent_value(given) {
+                    return Ok(value);
+                }
+                let (other_sheet, field) = sheet_field(given)
+                    .map(|(_, sheet, field)| (sheet.as_str(), field.as_str()))
+                    .unwrap_or_default();
+                if other_sheet == sheet {
+                    return Err(runtime(
+                        1481485705,
+                        format!(
+                            "Configuring displayCond to \"{given}\" on flex form sheet \"{sheet}\" referencing a value from the same sheet does not make sense."
+                        ),
+                    ));
+                }
+                field_value(other_sheet, field).ok_or_else(|| {
+                    runtime(
+                        1481488492,
+                        format!(
+                            "Flex form displayCond on sheet \"{sheet}\" references field \"{field}\" of sheet \"{other_sheet}\", but that field does not exist in current data structure"
+                        ),
+                    )
+                })
+            };
+            parsed.push((
+                path(&[&sheet]),
+                parse_condition_recursive(&condition, row, &find)?,
+            ));
+        }
+        let elements = elements_of(configuration);
+        for (field, element) in elements.iter() {
+            let Value::Array(element) = element else {
+                continue;
+            };
+            let field = key_string(field);
+            if let Some(condition) = condition_of(element) {
+                let find = |given: &str| {
+                    if let Some(value) = parent_value(given) {
+                        return Ok(value);
+                    }
+                    if elements.contains_key(&Key::from(given)) {
+                        return field_value(&sheet, given).ok_or_else(|| {
+                            runtime(
+                                1481492953,
+                                format!(
+                                    "Flex form displayCond on field \"{field}\" on flex form sheet \"{sheet}\" references field \"{given}\", but a field value does not exist in this sheet"
+                                ),
+                            )
+                        });
+                    }
+                    match sheet_field(given) {
+                        Some((_, sheet, field)) => {
+                            Ok(field_value(sheet, field).unwrap_or(Value::Null))
+                        }
+                        None => Err(runtime(
+                            1481496170,
+                            format!(
+                                "Flex form displayCond on field \"{field}\" on flex form sheet \"{sheet}\" references a field or field / sheet combination \"{given}\" that might be defined in given data structure but is not found in data values."
+                            ),
+                        )),
+                    }
+                };
+                of_fields.push((
+                    path(&[&sheet, "ROOT", "el", &field]),
+                    parse_condition_recursive(&condition, row, &find)?,
+                ));
+            }
+            if !is_section(element) {
+                continue;
+            }
+            let children = element.array_at(&["children"]).cloned().unwrap_or_default();
+            for (identifier, container) in children.iter() {
+                let identifier = key_string(identifier);
+                let Value::Array(container) = container else {
+                    continue;
+                };
+                let container_elements = container.array_at(&["el"]).cloned().unwrap_or_default();
+                let container_values = values
+                    .array_at(&[&sheet, "lDEF", &field, "el", &identifier])
+                    .cloned()
+                    .unwrap_or_default();
+                let container_type = container_values
+                    .keys()
+                    .next()
+                    .map(key_string)
+                    .unwrap_or_default();
+                for (element_name, element) in container_elements.iter() {
+                    let Value::Array(element) = element else {
+                        continue;
+                    };
+                    let Some(condition) = condition_of(element) else {
+                        continue;
+                    };
+                    let element_name = key_string(element_name);
+                    let find = |given: &str| {
+                        if let Some(value) = parent_value(given) {
+                            return Ok(value);
+                        }
+                        let local = given
+                            .strip_prefix(&format!("{sheet}."))
+                            .filter(|local| container_elements.contains_key(&Key::from(*local)))
+                            .unwrap_or(given);
+                        if container_elements.contains_key(&Key::from(local)) {
+                            return Ok(container_values
+                                .at(&[&container_type, "el", local, "vDEF"])
+                                .cloned()
+                                .unwrap_or(Value::Null));
+                        }
+                        if elements.contains_key(&Key::from(given)) {
+                            return Ok(field_value(&sheet, given).unwrap_or(Value::Null));
+                        }
+                        match sheet_field(given) {
+                            Some((_, sheet, field)) => {
+                                Ok(field_value(sheet, field).unwrap_or(Value::Null))
+                            }
+                            None => Err(runtime(
+                                1481634649,
+                                format!(
+                                    "Flex form displayCond on section container field \"{element_name}\" of container type \"{container_type}\" on flex form sheet \"{sheet}\" references a field or field / sheet combination \"{given}\" that might be defined in given data structure but is not found in data values."
+                                ),
+                            )),
+                        }
+                    };
+                    of_containers.push((
+                        path(&[
+                            &sheet,
+                            "ROOT",
+                            "el",
+                            &field,
+                            "children",
+                            &identifier,
+                            "el",
+                            &element_name,
+                        ]),
+                        parse_condition_recursive(&condition, row, &find)?,
+                    ));
+                }
+            }
+        }
+    }
+    parsed.extend(of_fields);
+    parsed.extend(of_containers);
+    Ok(())
+}
+
+/// `parseConditionRecursive()`.
+fn parse_condition_recursive(
+    condition: &Value,
+    row: &Array,
+    find: FindFieldValue<'_>,
+) -> Result<Array, Error> {
     match condition {
-        Value::String(_) => parse_single_condition_string(&to_string(condition), row),
+        Value::String(_) => parse_single_condition_string(&to_string(condition), row, find),
         Value::Array(groups) => {
             let mut condition_array = Array::new();
             for (operator, grouped) in groups.iter() {
@@ -169,9 +421,13 @@ fn parse_condition_recursive(condition: &Value, row: &Array) -> Result<Array, Er
                     if (key == "AND" || key == "OR") && matches!(single, Value::Array(_)) {
                         let mut wrapped = Array::new();
                         wrapped.insert(key.as_str(), single.clone());
-                        subs.push(parse_condition_recursive(&Value::Array(wrapped), row)?);
+                        subs.push(parse_condition_recursive(
+                            &Value::Array(wrapped),
+                            row,
+                            find,
+                        )?);
                     } else {
-                        subs.push(parse_condition_recursive(single, row)?);
+                        subs.push(parse_condition_recursive(single, row, find)?);
                     }
                 }
                 condition_array = Array::new();
@@ -190,8 +446,12 @@ fn parse_condition_recursive(condition: &Value, row: &Array) -> Result<Array, Er
     }
 }
 
-/// `parseSingleConditionString()` without flex form context.
-fn parse_single_condition_string(condition: &str, row: &Array) -> Result<Array, Error> {
+/// `parseSingleConditionString()`.
+fn parse_single_condition_string(
+    condition: &str,
+    row: &Array,
+    find: FindFieldValue<'_>,
+) -> Result<Array, Error> {
     let parts = trim_explode_limit(":", condition, false, 4);
     let part = |index: usize| parts.get(index).cloned();
     let empty = |index: usize| part(index).is_none_or(|p| p.is_empty() || p == "0");
@@ -279,12 +539,7 @@ fn parse_single_condition_string(condition: &str, row: &Array) -> Result<Array, 
                     ));
                 }
             }
-            named.insert(
-                "fieldValue",
-                row.get(&Key::from(field.as_str()))
-                    .cloned()
-                    .unwrap_or(Value::Null),
-            );
+            named.insert("fieldValue", find(&field)?);
         }
         "HIDE_FOR_NON_ADMINS" => {}
         "REC" => {
