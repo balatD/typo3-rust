@@ -1,0 +1,8 @@
+<f:form action="info" arguments="{a: 1}" name="plain" class="form" enctype="multipart/form-data" novalidate="1">
+<f:form.textfield name="title" value="A &quot;title&quot;" />
+</f:form>
+<f:form action="list" method="GET" pageUid="2" section="top" fieldNamePrefix="own" hiddenFieldClassName="hidden" additionalParams="{x: 'y'}">
+<f:form.textfield name="title" />
+</f:form>
+<f:form actionUri="/somewhere" requestToken="oracle/scope"><f:form.submit value="Send" /></f:form>
+<f:form action="info" requestToken="true" extensionName="BlogExample" pluginName="Blogs"><f:form.button>Go</f:form.button></f:form>

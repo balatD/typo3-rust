@@ -1,0 +1,17 @@
+<section class="{settings.class}" data-initialized="{settings.initialized}">
+<f:for each="{items}" as="item" key="key"><p>{key}: {item}</p>
+</f:for>
+<f:link.action action="info">info</f:link.action>
+<f:link.action action="info" arguments="{a: 1, b: 'x y'}" class="link" title="T">arguments</f:link.action>
+<f:link.action action="index" controller="Other" section="top">other</f:link.action>
+<f:link.action action="second" controller="Other" pluginName="Second" pageUid="2">second on page 2</f:link.action>
+<f:link.action action="info" pageUid="3">restricted</f:link.action>
+<f:link.action action="info" pageUid="4711">missing</f:link.action>
+<f:link.action action="info" absolute="1" language="1" noCache="1">absolute</f:link.action>
+<f:link.action action="info" format="txt" additionalParams="{foo: 'bar'}">format</f:link.action>
+<f:link.action action="info" addQueryString="untrusted" argumentsToBeExcludedFromQueryString="{0: 'cHash'}">query</f:link.action>
+<f:link.action action="info" pageType="98">type</f:link.action>
+<i>{f:uri.action(action: 'info')}</i>
+<i>{f:uri.action(action: 'info', pageUid: 4711)}</i>
+<img src="{f:uri.resource(path: 'Icons/Extension.svg', extensionName: 'Extbase')}" alt="">
+</section>

@@ -8,6 +8,7 @@ use typo3_php::Value;
 
 use crate::configuration::ConfigurationManager;
 use crate::domain_object::DomainObject;
+use crate::mvc::CacheService;
 use crate::persistence::PersistenceManager;
 use crate::property::PropertyMapper;
 use crate::reflection::ClassSchema;
@@ -24,6 +25,7 @@ pub struct Extbase {
     persistence_manager: OnceCell<PersistenceManager>,
     property_mapper: OnceCell<PropertyMapper>,
     validator_resolver: OnceCell<ValidatorResolver>,
+    cache_service: CacheService,
     reported_error: RefCell<Option<Error>>,
 }
 
@@ -37,6 +39,7 @@ impl Extbase {
             persistence_manager: OnceCell::new(),
             property_mapper: OnceCell::new(),
             validator_resolver: OnceCell::new(),
+            cache_service: CacheService::default(),
             reported_error: RefCell::new(None),
         })
     }
@@ -96,6 +99,10 @@ impl Extbase {
     pub fn validator_resolver(&self) -> &ValidatorResolver {
         self.validator_resolver
             .get_or_init(|| ValidatorResolver::new(self.this.clone()))
+    }
+
+    pub fn cache_service(&self) -> &CacheService {
+        &self.cache_service
     }
 
     /// Keeps the first error of a place that cannot return one: `foreach`, `count()` and string

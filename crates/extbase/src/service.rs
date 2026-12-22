@@ -8,10 +8,66 @@ use typo3_fluid_typo3::RenderingContextFactory;
 use typo3_fluid_typo3::context::Request;
 use typo3_fluid_typo3::resource::FalProvider;
 use typo3_page::{Context, Globals};
-use typo3_php::Array;
 use typo3_php::datetime::TimeZone;
+use typo3_php::{Array, Value};
 
-use crate::Result;
+use crate::reflection::RateLimit;
+use crate::{Error, Result};
+
+/// What the request handling reads of the PSR-7 request besides [`Request`].
+#[derive(Debug, Clone, Default)]
+pub struct HttpRequest {
+    /// "GET", "POST", ...
+    pub method: String,
+    /// `PageArguments::getArguments()` of a frontend request.
+    pub page_arguments: Array,
+    /// The form field names of uploaded files, e.g. "tx_blog_list[file]".
+    pub uploaded_files: Vec<String>,
+}
+
+/// A response that ends the request (`PropagateResponseException`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Propagation {
+    /// The given response.
+    Response {
+        status: u16,
+        headers: Vec<(String, String)>,
+        body: Vec<u8>,
+    },
+    /// `ErrorController::pageNotFoundAction()` with this message.
+    PageNotFound(String),
+    /// `ErrorController::accessDeniedAction()` with this message.
+    AccessDenied(String),
+}
+
+/// The class of the exception [`HostServices::propagate`] returns.
+pub const PROPAGATE_RESPONSE: &str = "TYPO3\\CMS\\Core\\Http\\PropagateResponseException";
+
+const PAGE_NOT_FOUND: &str = "TYPO3\\CMS\\Core\\Error\\Http\\PageNotFoundException";
+const BAD_REQUEST: &str = "TYPO3\\CMS\\Core\\Error\\Http\\BadRequestException";
+
+/// The status and title of a `StatusException` Extbase throws; the host answers it with an
+/// error page.
+pub fn status_of_exception(class: &str) -> Option<(u16, &'static str)> {
+    match class {
+        PAGE_NOT_FOUND => Some((404, "Page Not Found (404)")),
+        BAD_REQUEST => Some((400, "Bad Request (400)")),
+        _ => None,
+    }
+}
+
+/// The class of [`status_of_exception`] for a status.
+pub fn exception_of_status(status: u16) -> &'static str {
+    match status {
+        404 => PAGE_NOT_FOUND,
+        400 => BAD_REQUEST,
+        _ => "Exception",
+    }
+}
+
+fn unsupported<T>(what: &str) -> Result<T> {
+    Err(Error::unsupported(format!("{what} in this host")))
+}
 
 /// The services and global state of one request, implemented by the frontend and the backend.
 /// What belongs to a single plugin (its configuration and content object) is passed to
@@ -50,4 +106,57 @@ pub trait HostServices {
 
     /// `date_default_timezone_get()`.
     fn timezone(&self) -> TimeZone;
+
+    fn http(&self) -> Result<HttpRequest> {
+        unsupported("the HTTP request")
+    }
+
+    /// `FlexFormTools::convertFlexFormContentToArray()`.
+    fn flex_form(&self, xml: &str) -> Result<Array> {
+        let _ = xml;
+        unsupported("flex forms")
+    }
+
+    /// `ContentObjectRenderer::stdWrapValue()` on the page record: a value with the TypoScript
+    /// of its `stdWrap` properties.
+    fn std_wrap_value(&self, value: &Value, configuration: &Array) -> Result<Value> {
+        let _ = (value, configuration);
+        unsupported("stdWrap")
+    }
+
+    /// `BackendUserAuthentication::getPagePermsClause(Permission::PAGE_SHOW)`.
+    fn page_show_clause(&self) -> Result<String> {
+        unsupported("page permissions")
+    }
+
+    /// `RateLimiterFactory::createRequestBasedLimiter()` with `consume()`: whether the client
+    /// may run the action once more.
+    fn consume_rate_limit(&self, id: &str, limit: &RateLimit) -> Result<bool> {
+        let _ = (id, limit);
+        unsupported("rate limits")
+    }
+
+    /// A request token of the scope, signed with a nonce of the client.
+    fn request_token(&self, scope: &str, parameters: Array) -> Result<String> {
+        let _ = (scope, parameters);
+        unsupported("request tokens")
+    }
+
+    /// Keeps the response for the end of the request; the exception to return.
+    fn propagate(&self, response: Propagation, code: i64) -> Error {
+        let _ = (response, code);
+        Error::unsupported("responses that end the request in this host")
+    }
+
+    /// `BackendUtility::getPagesTSconfig()`.
+    fn page_ts_config(&self, page: i64) -> Result<Array> {
+        let _ = page;
+        unsupported("page TSconfig")
+    }
+
+    /// `CacheManager::flushCachesInGroupByTags('pages', $tags)`.
+    fn flush_page_cache(&self, tags: &[String]) -> Result<()> {
+        let _ = tags;
+        unsupported("the page cache")
+    }
 }

@@ -16,13 +16,18 @@ pub mod error;
 mod exception;
 mod extension;
 pub mod mvc;
+pub mod pagination;
 pub mod persistence;
 pub mod property;
 pub mod reflection;
 mod service;
 pub mod validation;
+mod view_helpers;
 
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result};
-pub use extension::{EventListener, Extension, Registry, ViewHelperFactory};
-pub use service::HostServices;
+pub use extension::{AuthorizationCallback, EventListener, Extension, Registry, ViewHelperFactory};
+pub use service::{
+    HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation, exception_of_status,
+    status_of_exception,
+};

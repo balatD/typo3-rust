@@ -1,0 +1,15 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" xmlns:core="http://typo3.org/ns/TYPO3/CMS/Core/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Module" />
+<f:section name="Content">
+    <h1>{settings.title}</h1>
+    <f:for each="{items}" as="item" key="key"><p>{key}: {item}</p></f:for>
+    <f:link.action action="info" arguments="{key: 'b'}" class="btn">info</f:link.action>
+    <f:link.action action="show" controller="Second">show</f:link.action>
+    <core:icon identifier="actions-document-open" />
+    <f:be.menus.actionMenu>
+        <f:be.menus.actionMenuItem label="Index &" controller="Backend\Module" action="index" />
+        <f:be.menus.actionMenuItem label="Second" controller="Second" action="show" />
+    </f:be.menus.actionMenu>
+    <p><f:translate key="hello" /></p>
+</f:section>
+</html>

@@ -7,11 +7,14 @@ version.workspace = true
 
 [dependencies]
 indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-authentication = { path = "../authentication" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-fluid = { path = "../fluid" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-page = { path = "../page" }
+typo3-page-renderer = { path = "../page-renderer" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource" }
 

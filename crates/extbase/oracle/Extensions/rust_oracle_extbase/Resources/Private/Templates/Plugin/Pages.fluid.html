@@ -1,0 +1,4 @@
+<ol start="{paginator.keyOfFirstPaginatedItem}"><f:for each="{paginator.paginatedItems}" as="item"><li>{item}</li></f:for></ol>
+<p>{paginator.currentPageNumber}/{paginator.numberOfPages} {paginator.keyOfLastPaginatedItem} {paginator.totalNumberOfItems} {paginator.numberOfItemsOnCurrentPage}</p>
+<p>{simple.previousPageNumber}|{simple.nextPageNumber}|{simple.firstPageNumber}|{simple.lastPageNumber}|{simple.startRecordNumber}|{simple.endRecordNumber}|<f:for each="{simple.allPageNumbers}" as="page">{page},</f:for></p>
+<p>{sliding.previousPageNumber}|{sliding.nextPageNumber}|{sliding.displayRangeStart}|{sliding.displayRangeEnd}|<f:if condition="{sliding.hasLessPages}">less</f:if>|<f:if condition="{sliding.hasMorePages}">more</f:if>|{sliding.maximumNumberOfLinks}|<f:for each="{sliding.allPageNumbers}" as="page">{page},</f:for></p>

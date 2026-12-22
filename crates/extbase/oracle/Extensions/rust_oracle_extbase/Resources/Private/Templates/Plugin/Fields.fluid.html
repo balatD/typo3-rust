@@ -1,0 +1,19 @@
+<f:form.textfield name="title" value="A title" required="1" type="email" placeholder="P" />
+<f:form.textarea name="text" value="<b>x</b>" rows="3" />
+<f:form.hidden name="hidden" value="h" />
+<f:form.password name="secret" value="s" />
+<f:form.checkbox name="check" value="1" checked="1" />
+<f:form.checkbox name="check" value="2" multiple="1" />
+<f:form.radio name="radio" value="1" />
+<f:form.radio name="radio" value="2" checked="1" />
+<f:form.button name="button" type="button" value="v">Button</f:form.button>
+<f:form.submit name="send" value="Send" />
+<f:form.upload name="file" />
+<f:form.upload name="files" multiple="1" />
+<f:form.select name="single" options="{options}" value="b" prependOptionLabel="Choose" prependOptionValue="0" />
+<f:form.select name="number" options="{options}" value="3" required="1" size="2" />
+<f:form.select name="many" options="{options}" value="{0: 'a', 1: 3}" multiple="1" />
+<f:form.select name="all" options="{options}" multiple="1" selectAllByDefault="1" />
+<f:form.select name="nested" value="x" optionsAfterContent="1" options="{z: 'Last'}"><f:form.select.optgroup label="Group"><f:form.select.option value="x">X</f:form.select.option></f:form.select.optgroup></f:form.select>
+<f:form.validationResults><f:if condition="{validationResults.flattenedErrors}"><f:else>no errors</f:else></f:if></f:form.validationResults>
+<f:form.validationResults for="blog.title" as="results">{results.flattenedErrors -> f:count()}</f:form.validationResults>

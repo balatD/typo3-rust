@@ -1,10 +1,13 @@
-//! `Core\Bootstrap`: the entry points of plugins and backend modules. Not ported yet.
+//! `Core\Bootstrap`: the entry points of plugins and backend modules.
 
 use std::rc::Rc;
 
-use typo3_php::Array;
+use typo3_php::array::ArrayPath;
+use typo3_php::{Array, Value};
 
-use super::Response;
+use super::request_builder::build;
+use super::{Dispatcher, ModuleRenderer, Request, Response};
+use crate::configuration::{ConfigurationType, array_at, text};
 use crate::{Error, Extbase, Result};
 
 /// The content object a plugin runs in.
@@ -17,29 +20,140 @@ pub struct PluginContent {
     pub cached: bool,
 }
 
+/// What a plugin answers.
+pub struct PluginOutcome {
+    /// `None` when the action did not run because it is not cacheable. The host applies status
+    /// and headers.
+    pub response: Option<Response>,
+    /// `convertToUserIntObject()`: the host replaces the output by an uncached object, which
+    /// runs the plugin (again).
+    pub convert_to_user_int: bool,
+}
+
+/// The `module` and `route` attributes of a backend request.
+#[derive(Debug, Clone, Default)]
+pub struct BackendModule {
+    pub extension_name: String,
+    pub identifier: String,
+    /// `getControllerActions()`: `className`, `alias` and `actions` by controller class.
+    pub controller_actions: Array,
+    /// The controller and action of the route.
+    pub controller: Option<String>,
+    pub action: Option<String>,
+}
+
 pub struct Bootstrap;
 
+/// `initialize()`.
+fn initialize(extbase: &Extbase, configuration: &Array, record: Option<&Array>) -> Result<()> {
+    for (name, code) in [("extensionName", 1290623020), ("pluginName", 1290623027)] {
+        if text(configuration.at(&[name])).is_empty() {
+            return Err(Error::new(
+                "RuntimeException",
+                code,
+                format!("Invalid configuration: \"{name}\" is not set"),
+            ));
+        }
+    }
+    extbase
+        .configuration_manager()
+        .set_configuration(configuration, record)
+}
+
+fn framework(extbase: &Extbase) -> Result<Array> {
+    extbase
+        .configuration_manager()
+        .get_configuration(ConfigurationType::Framework, None, None)
+}
+
+/// `isExtbaseRequestCacheable()`.
+fn is_cacheable(extbase: &Extbase, request: &Request) -> Result<bool> {
+    let actions = array_at(
+        &framework(extbase)?,
+        &[
+            "controllerConfiguration",
+            &request.controller_class,
+            "nonCacheableActions",
+        ],
+    );
+    Ok(!actions
+        .values()
+        .any(|action| action.as_str() == Some(&request.action_name)))
+}
+
+/// `clearCacheOnError()`.
+fn clear_cache_on_error(extbase: &Extbase) -> Result<()> {
+    let framework = framework(extbase)?;
+    let automatic = framework.at(&["persistence", "enableAutomaticCacheClearing"]);
+    if automatic.and_then(Value::as_str) != Some("1") {
+        return Ok(());
+    }
+    match extbase.services().request().page_id {
+        Some(page) => extbase
+            .services()
+            .flush_page_cache(&[format!("pageId_{page}")]),
+        None => Ok(()),
+    }
+}
+
+/// `resetSingletons()` and the page cache of the changed records.
+fn finish(extbase: &Extbase) -> Result<()> {
+    match extbase.persistence_manager().persist_all() {
+        // Without persistence nothing was changed: every change answers `Unsupported` itself.
+        Ok(()) | Err(Error::Unsupported(_)) => {}
+        Err(error) => return Err(error),
+    }
+    extbase.cache_service().flush(extbase)
+}
+
 impl Bootstrap {
-    /// `run()` for the frontend. `None` when a cached content object has to be converted to a
-    /// `USER_INT` because the action is not cacheable. The host applies status and headers.
+    /// `run()` for the frontend.
     pub fn run(
         extbase: &Rc<Extbase>,
         configuration: &Array,
         content: &PluginContent,
-    ) -> Result<Option<Response>> {
-        let _ = (extbase, configuration, content);
-        Err(Error::unsupported("Extbase plugins"))
+    ) -> Result<PluginOutcome> {
+        initialize(extbase, configuration, Some(&content.data))?;
+        let request = build(extbase, None)?;
+        if content.cached && !is_cacheable(extbase, &request)? {
+            return Ok(PluginOutcome {
+                response: None,
+                convert_to_user_int: true,
+            });
+        }
+        let response = Dispatcher::dispatch(extbase, request)?;
+        if response.status == 400 {
+            clear_cache_on_error(extbase)?;
+        }
+        finish(extbase)?;
+        Ok(PluginOutcome {
+            convert_to_user_int: content.cached && response.status >= 300,
+            response: Some(response),
+        })
     }
 
     /// `handleBackendRequest()` for a backend module.
     pub fn handle_backend_request(
         extbase: &Rc<Extbase>,
-        extension_name: &str,
-        module: &str,
+        module: &BackendModule,
+        render: ModuleRenderer<'_>,
     ) -> Result<Response> {
-        let _ = extbase;
-        Err(Error::unsupported(format!(
-            "the Extbase module {module} of {extension_name}"
-        )))
+        let configuration: Array = [
+            ("extensionName", module.extension_name.as_str()),
+            ("pluginName", module.identifier.as_str()),
+        ]
+        .into_iter()
+        .collect();
+        initialize(extbase, &configuration, None)?;
+        let request = build(extbase, Some(module))?;
+        let mut response = Dispatcher::dispatch(extbase, request)?;
+        if let Some(view) = response.module.take() {
+            response.body = render(extbase, &view)?;
+            if let Some(error) = extbase.take_reported_error() {
+                return Err(error);
+            }
+        }
+        finish(extbase)?;
+        Ok(response)
     }
 }

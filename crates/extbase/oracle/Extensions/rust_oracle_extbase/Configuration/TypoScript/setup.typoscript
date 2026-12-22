@@ -1,0 +1,28 @@
+config {
+  disableAllHeaderCode = 1
+  additionalHeaders.10.header = X-Oracle: extbase
+}
+
+page = PAGE
+page {
+  5 = TEXT
+  5.data = date:U
+  5.wrap = <time>|</time>
+  10 = EXTBASEPLUGIN
+  10.extensionName = RustOracleExtbase
+  10.pluginName = Main
+}
+
+type98 = PAGE
+type98.typeNum = 98
+type98.10 < page.10
+
+plugin.tx_rustoracleextbase {
+  settings {
+    class = extension
+    nested.a = 1
+    nested.b = 2
+  }
+  view.formatToPageTypeMapping.txt = 98
+}
+plugin.tx_rustoracleextbase_main.settings.class = plugin

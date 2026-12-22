@@ -7,7 +7,7 @@ use std::rc::Rc;
 use typo3_fluid::{ViewHelper, ViewHelperRegistry};
 
 use crate::domain_object::BackedEnum;
-use crate::mvc::Controller;
+use crate::mvc::{ActionArguments, ActionContext, Controller};
 use crate::persistence::RepositoryDefinition;
 use crate::property::TypeConverter;
 use crate::reflection::ClassSchema;
@@ -18,6 +18,9 @@ pub type ViewHelperFactory = Rc<dyn Fn() -> Rc<dyn ViewHelper>>;
 
 /// A PSR-14 event listener: gets the event object, which it downcasts to the event it expects.
 pub type EventListener = Rc<dyn Fn(&mut dyn Any, &Extbase) -> Result<()>>;
+
+/// The method of a service class that decides about an action with `#[Authorize]`.
+pub type AuthorizationCallback = Rc<dyn Fn(&ActionContext, &ActionArguments) -> Result<bool>>;
 
 /// The Rust classes of an extension. Its functions for TypoScript and TCA (`userFunc`,
 /// `itemsProcFunc`) take types of the hosts and are registered with them.
@@ -32,6 +35,7 @@ pub struct Extension {
     type_converters: Vec<(String, Rc<dyn TypeConverter>)>,
     view_helpers: Vec<(String, ViewHelperFactory)>,
     event_listeners: Vec<(String, EventListener)>,
+    authorizations: Vec<(String, AuthorizationCallback)>,
 }
 
 impl Extension {
@@ -100,6 +104,18 @@ impl Extension {
             .push((class.to_owned(), Rc::new(listener)));
         self
     }
+
+    /// The callback `[$class, $method]` of `#[Authorize]`.
+    pub fn authorization(
+        mut self,
+        class: &str,
+        method: &str,
+        callback: impl Fn(&ActionContext, &ActionArguments) -> Result<bool> + 'static,
+    ) -> Self {
+        self.authorizations
+            .push((format!("{class}::{method}"), Rc::new(callback)));
+        self
+    }
 }
 
 /// Classes by name; PHP class names ignore ASCII case.
@@ -150,6 +166,7 @@ pub struct Registry {
     type_converters: Table<Rc<dyn TypeConverter>>,
     view_helpers: Vec<(String, ViewHelperFactory)>,
     event_listeners: Table<EventListener>,
+    authorizations: Table<AuthorizationCallback>,
 }
 
 impl Registry {
@@ -165,6 +182,7 @@ impl Registry {
             type_converters: Table::new("type converter"),
             view_helpers: Vec::new(),
             event_listeners: Table::new("event listener"),
+            authorizations: Table::new("authorization callback"),
         };
         for extension in std::iter::once(crate::domain::extension()).chain(extensions) {
             registry.add(extension);
@@ -201,6 +219,9 @@ impl Registry {
         self.view_helpers.extend(extension.view_helpers);
         for (class, listener) in extension.event_listeners {
             self.event_listeners.insert(&class, listener);
+        }
+        for (name, callback) in extension.authorizations {
+            self.authorizations.insert(&name, callback);
         }
     }
 
@@ -248,8 +269,14 @@ impl Registry {
         self.event_listeners.get(class)
     }
 
-    /// Makes the ViewHelpers of the extensions known to the template engine.
+    pub(crate) fn authorization(&self, class: &str, method: &str) -> Result<AuthorizationCallback> {
+        self.authorizations.get(&format!("{class}::{method}"))
+    }
+
+    /// Makes the ViewHelpers of Extbase and the extensions known to the template engine. The
+    /// hosts call it for the views of every request, also outside of plugins.
     pub fn register_view_helpers(&self, registry: &ViewHelperRegistry) {
+        crate::view_helpers::register(registry);
         for (class, factory) in &self.view_helpers {
             let factory = factory.clone();
             registry.register(class, move || factory());
