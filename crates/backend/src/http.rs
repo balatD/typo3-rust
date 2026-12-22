@@ -90,5 +90,6 @@ pub fn server_request(
         cookie_params: incoming.cookies.clone(),
         query_params,
         parsed_body,
+        uploaded_files: Vec::new(),
     })
 }

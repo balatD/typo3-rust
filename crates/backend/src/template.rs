@@ -735,7 +735,13 @@ pub(crate) struct ModuleTemplate<'h, 's, 'a> {
     /// Whether the view shares the icon instances the controller created (as upstream, where the
     /// view exists from the start of the action).
     pub shared_icons: bool,
+    /// The queue the module layout shows (`setFlashMessageQueue()`).
+    pub flash_message_queue: String,
+    /// Adds attributes to the rendering context of the view.
+    pub prepare_context: Option<PrepareContext>,
 }
+
+type PrepareContext = Box<dyn Fn(&typo3_fluid::RenderingContext) -> Result<(), Error>>;
 
 impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
     /// `ModuleTemplateFactory::create()` with `setUpBasicPageRendererForBackend()`.
@@ -759,6 +765,8 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             ui_block: false,
             layout: "wide",
             shared_icons: false,
+            flash_message_queue: crate::data_handler::FLASH_MESSAGES.to_string(),
+            prepare_context: None,
         })
     }
 
@@ -868,6 +876,9 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
         } else {
             shell.view()?
         };
+        if let Some(prepare) = &self.prepare_context {
+            prepare(&view.rendering_context())?;
+        }
         let environment = ButtonEnvironment {
             icons: scope.backend.icon_factory.clone(),
             renderer: shell.renderer.clone(),
@@ -972,7 +983,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             ("uiBlock", Value::Bool(self.ui_block)),
             (
                 "flashMessageQueueIdentifier",
-                Value::from("core.template.flashMessages"),
+                Value::from(self.flash_message_queue.as_str()),
             ),
             ("formTag", Value::from(self.form_tag.as_str())),
         ] {
@@ -1315,9 +1326,10 @@ pub(crate) fn record_type_label(
         let foreign_table = schema
             .field(local)
             .and_then(|field| match field.kind().as_str() {
-                "select" | "category" => Some(
-                    typo3_backend_utility::php::get_string(&field.configuration, "foreign_table"),
-                ),
+                "select" | "category" => Some(typo3_backend_utility::php::get_string(
+                    &field.configuration,
+                    "foreign_table",
+                )),
                 "group" => Some(
                     typo3_backend_utility::php::trim_explode(
                         ",",

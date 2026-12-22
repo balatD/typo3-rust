@@ -1,0 +1,478 @@
+//! Extbase modules in the backend: `Bootstrap::handleBackendRequest()` and what Extbase needs of
+//! its host.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use typo3_authentication::rate_limiter;
+use typo3_core::{PageCaches, Tca};
+use typo3_database::Connection;
+use typo3_extbase::configuration::current_page_id;
+use typo3_extbase::mvc::{
+    BackendModule, Bootstrap, ModuleView, attach_request, flash_message_queue,
+};
+use typo3_extbase::reflection::RateLimit;
+use typo3_extbase::{Extbase, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation};
+use typo3_fluid_typo3::RenderingContextFactory;
+use typo3_fluid_typo3::messaging::{FlashMessageService, FlashMessageSession};
+use typo3_fluid_typo3::resource::FalProvider;
+use typo3_frontend::{PageCache, Response};
+use typo3_page::{Context, DateTimeAspect, Globals, VisibilityAspect, WorkspaceAspect};
+use typo3_php::datetime::TimeZone;
+use typo3_php::{Array, Value};
+
+use crate::Error;
+use crate::application::{BackendRequest, Scope};
+use crate::php::{can_be_interpreted_as_integer, path, to_int, to_string};
+use crate::shell::Shell;
+use crate::template::ModuleTemplate;
+
+fn module_of(scope: &Scope<'_>, request: &BackendRequest) -> Option<BackendModule> {
+    let module = scope.backend.modules.module(request.module.as_deref()?)?;
+    let action = request.route.as_ref()?.route.action.clone();
+    let (controller, action) = action.unzip();
+    Some(BackendModule {
+        extension_name: module.extension_name.clone(),
+        identifier: module.identifier.clone(),
+        controller_actions: module.controller_actions.clone(),
+        controller,
+        action,
+    })
+}
+
+/// Whether an extension brings the controllers of the requested module.
+pub(crate) fn is_registered(scope: &Scope<'_>, request: &BackendRequest) -> bool {
+    let registry = &scope.instance.extbase().registry;
+    module_of(scope, request).is_some_and(|module| {
+        module
+            .controller_actions
+            .keys()
+            .any(|class| registry.has_class(&to_string(&class.to_value())))
+    })
+}
+
+/// The session data of the backend user as far as Extbase changes it; written once the module
+/// has run, as the user belongs to the request.
+#[derive(Default)]
+struct SessionData {
+    data: RefCell<Array>,
+    changes: RefCell<Array>,
+}
+
+impl FlashMessageSession for SessionData {
+    fn session_data(&self, identifier: &str) -> Value {
+        let data = self.data.borrow();
+        data.get(&identifier.into()).cloned().unwrap_or(Value::Null)
+    }
+
+    fn save_session_data(&self, identifier: &str, messages: Value) -> typo3_fluid::Result<()> {
+        self.data.borrow_mut().insert(identifier, messages.clone());
+        self.changes.borrow_mut().insert(identifier, messages);
+        Ok(())
+    }
+}
+
+/// The backend as host of Extbase, for one request.
+struct Host {
+    connection: Rc<Connection>,
+    tca: Rc<Tca>,
+    context: Context,
+    globals: Globals,
+    conf_vars: Array,
+    persistence_classes: Array,
+    typoscript: Rc<Array>,
+    request: typo3_fluid_typo3::Request,
+    http: HttpRequest,
+    fluid: Rc<RenderingContextFactory>,
+    page_show_clause: String,
+    system: Array,
+    rate_limits: Rc<RefCell<rate_limiter::Storage>>,
+    page_cache: PageCache,
+    remote_address: String,
+    now: i64,
+    propagated: Rc<RefCell<Option<Propagation>>>,
+}
+
+fn to_extbase_error(error: Error) -> typo3_extbase::Error {
+    match error {
+        Error::Exception {
+            class,
+            code,
+            message,
+        }
+        | Error::Status {
+            class,
+            code,
+            message,
+            ..
+        } => typo3_extbase::Error::new(class, code, message),
+        Error::Engine(message) => typo3_extbase::Error::new(typo3_php::Error::ERROR, 0, message),
+        Error::Unsupported(what) => typo3_extbase::Error::unsupported(what),
+    }
+}
+
+fn frontend_error(error: typo3_frontend::Error) -> Error {
+    match error {
+        typo3_frontend::Error::Exception { code, message } => {
+            Error::exception("Exception", code as i64, message)
+        }
+        typo3_frontend::Error::Unsupported(what) => Error::unsupported(what),
+        error => Error::engine(error.to_string()),
+    }
+}
+
+fn from_extbase_error(error: typo3_extbase::Error) -> Error {
+    match error {
+        typo3_extbase::Error::Exception(exception) => {
+            match typo3_extbase::status_of_exception(&exception.class) {
+                Some((status, title)) => Error::Status {
+                    class: exception.class.into_owned(),
+                    status,
+                    title: title.into(),
+                    message: exception.message,
+                    code: exception.code,
+                },
+                None => Error::exception(&exception.class, exception.code, exception.message),
+            }
+        }
+        typo3_extbase::Error::Unsupported(what) => Error::unsupported(what),
+    }
+}
+
+impl HostServices for Host {
+    fn connection(&self) -> Rc<Connection> {
+        self.connection.clone()
+    }
+
+    fn tca(&self) -> Rc<Tca> {
+        self.tca.clone()
+    }
+
+    fn context(&self) -> Context {
+        self.context.clone()
+    }
+
+    fn globals(&self) -> Globals {
+        self.globals
+    }
+
+    fn configuration_variables(&self) -> Array {
+        self.conf_vars.clone()
+    }
+
+    fn persistence_classes(&self) -> Array {
+        self.persistence_classes.clone()
+    }
+
+    fn typoscript_setup(&self) -> typo3_extbase::Result<Rc<Array>> {
+        Ok(self.typoscript.clone())
+    }
+
+    fn request(&self) -> typo3_fluid_typo3::Request {
+        self.request.clone()
+    }
+
+    fn fluid(&self) -> Rc<RenderingContextFactory> {
+        self.fluid.clone()
+    }
+
+    fn files(&self) -> typo3_extbase::Result<Rc<dyn FalProvider>> {
+        Err(typo3_extbase::Error::unsupported(
+            "files in Extbase modules",
+        ))
+    }
+
+    fn now(&self) -> i64 {
+        self.now
+    }
+
+    fn timezone(&self) -> TimeZone {
+        TimeZone::Utc
+    }
+
+    fn http(&self) -> typo3_extbase::Result<HttpRequest> {
+        Ok(self.http.clone())
+    }
+
+    fn page_show_clause(&self) -> typo3_extbase::Result<String> {
+        Ok(self.page_show_clause.clone())
+    }
+
+    fn consume_rate_limit(&self, id: &str, limit: &RateLimit) -> typo3_extbase::Result<bool> {
+        rate_limiter::RequestRateLimiter {
+            id,
+            limit: limit.limit,
+            interval: &limit.interval,
+            policy: &limit.policy,
+            system: &self.system,
+            remote_address: &self.remote_address,
+            now: self.now as f64,
+        }
+        .consume(&mut self.rate_limits.borrow_mut())
+        .map_err(to_extbase_error)
+    }
+
+    fn propagate(&self, response: Propagation, code: i64) -> typo3_extbase::Error {
+        *self.propagated.borrow_mut() = Some(response);
+        typo3_extbase::Error::new(PROPAGATE_RESPONSE, code, "")
+    }
+
+    fn flush_page_cache(&self, tags: &[String]) -> typo3_extbase::Result<()> {
+        self.page_cache.flush_by_tags(tags);
+        Ok(())
+    }
+}
+
+/// The `Context` of a backend request.
+fn context(scope: &Scope<'_>) -> Context {
+    let user = scope.user.borrow();
+    Context {
+        date: DateTimeAspect {
+            timestamp: scope.globals.exec_time,
+        },
+        visibility: VisibilityAspect {
+            include_hidden_pages: true,
+            include_hidden_content: true,
+            include_scheduled_records: true,
+            ..VisibilityAspect::default()
+        },
+        workspace: WorkspaceAspect {
+            id: user.as_ref().map_or(0, |user| user.workspace),
+        },
+        ..Context::default()
+    }
+}
+
+/// `Bootstrap::handleBackendRequest()`.
+pub(crate) fn handle_request(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    let module = module_of(scope, request)
+        .ok_or_else(|| Error::unsupported("an Extbase route without module"))?;
+    let shell = Shell::new(scope, request)?;
+    let instance = scope.instance;
+    let settings = instance.extbase();
+    let session = Rc::new(SessionData::default());
+    let queue_messages = Rc::new(FlashMessageService::with_session(session.clone()));
+    let services = crate::view::view_services(&shell, shell.renderer.clone(), queue_messages);
+    let view_request = crate::view::fluid_request(request);
+    let flag = |name: &str| path(&instance.frontend, &[name]).is_some_and(Value::to_bool);
+    let globals = Globals {
+        sim_exec_time: scope.globals.exec_time,
+        sim_access_time: scope.globals.access_time(),
+        enable_mount_pids: flag("enable_mount_pids"),
+        hide_pages_if_not_translated_by_default: flag("hidePagesIfNotTranslatedByDefault"),
+    };
+    let context = context(scope);
+    let (typoscript, page_show_clause) = {
+        let user = scope.user.borrow();
+        if let Some(user) = user.as_ref() {
+            *session.data.borrow_mut() = user.session.data().clone();
+        }
+        let typoscript = typo3_frontend::backend_typoscript_setup(
+            instance,
+            &request.server,
+            &request.normalized_params,
+            &context,
+            globals,
+            user.as_ref(),
+            current_page_id(&view_request),
+        )
+        .map_err(frontend_error)?;
+        let clause = user
+            .as_ref()
+            .map(|user| user.page_perms_clause(typo3_authentication::Permission::PAGE_SHOW));
+        (typoscript, clause.unwrap_or_else(|| "1=0".into()))
+    };
+    let propagated = Rc::new(RefCell::new(None));
+    let uploaded_files = &scope.globals.uploaded_files;
+    let host = Host {
+        connection: instance.connection.clone(),
+        tca: scope.backend.tca.clone(),
+        context,
+        globals,
+        conf_vars: [
+            ("SYS", instance.system.clone()),
+            ("FE", instance.frontend.clone()),
+            ("BE", instance.backend.clone()),
+            ("EXTCONF", settings.extension_configuration.clone()),
+        ]
+        .into_iter()
+        .collect(),
+        persistence_classes: settings.persistence_classes.clone(),
+        typoscript,
+        request: view_request,
+        http: HttpRequest {
+            method: request.server.method.clone(),
+            page_arguments: Array::new(),
+            uploaded_files: uploaded_files
+                .iter()
+                .map(|(name, _)| name.clone())
+                .collect(),
+        },
+        fluid: Rc::new(crate::view::view_factory(&shell, services)),
+        page_show_clause,
+        system: instance.system.clone(),
+        rate_limits: instance.rate_limits.clone(),
+        page_cache: instance.page_cache.clone(),
+        remote_address: request.normalized_params.remote_address.clone(),
+        now: scope.globals.now,
+        propagated: propagated.clone(),
+    };
+    let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
+    let result = Bootstrap::handle_backend_request(&extbase, &module, &|extbase, view| {
+        render_module(&shell, extbase, view)
+    });
+    let result = match extbase.take_reported_error() {
+        Some(error) => Err(error),
+        None => result,
+    };
+    for (key, value) in session.changes.borrow().iter() {
+        let mut user = scope.user.borrow_mut();
+        if let Some(user) = user.as_mut() {
+            let key = to_string(&key.to_value());
+            user.set_and_save_session_data(&scope.auth(), &key, value.clone())?;
+        }
+    }
+    match result {
+        Ok(response) => {
+            let mut html = Response::new(response.status);
+            for (name, value) in response.headers {
+                html.headers.add(&name, vec![value]);
+            }
+            html.body = body(response.body)?;
+            Ok(html)
+        }
+        Err(typo3_extbase::Error::Exception(exception))
+            if exception.class == PROPAGATE_RESPONSE =>
+        {
+            propagated_response(scope, request, propagated.borrow_mut().take())
+        }
+        Err(error) => Err(from_extbase_error(error)),
+    }
+}
+
+/// Whether the site of the page (`SiteResolver`) handles errors of this status.
+fn has_error_handler(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    status: u16,
+) -> Result<bool, Error> {
+    let id = path(&request.query, &["id"])
+        .or_else(|| path(request.body.as_ref()?, &["id"]))
+        .filter(|id| can_be_interpreted_as_integer(&to_string(id)))
+        .map_or(0, to_int);
+    if id <= 0 {
+        return Ok(false);
+    }
+    let root_line = typo3_authentication::user::be_root_line(&scope.auth(), id, "", &[])?;
+    let root_line: Vec<i64> = root_line
+        .iter()
+        .filter_map(|page| page.get(&"uid".into()).map(to_int))
+        .collect();
+    Ok(scope
+        .instance
+        .sites()
+        .by_page_id(id, &root_line)
+        .is_ok_and(|site| {
+            site.error_handlers.contains_key(&i64::from(status))
+                || site.error_handlers.contains_key(&0)
+        }))
+}
+
+fn body(body: Vec<u8>) -> Result<String, Error> {
+    String::from_utf8(body).map_err(|_| Error::unsupported("module responses that are not UTF-8"))
+}
+
+/// The response a controller ended the request with (`ResponsePropagation`).
+fn propagated_response(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    response: Option<Propagation>,
+) -> Result<Response, Error> {
+    let error_page = |status, title: &str, text: &str, message: String| {
+        if has_error_handler(scope, request, status)? {
+            return Err(Error::unsupported(
+                "the page error handlers of a site in backend modules",
+            ));
+        }
+        if request
+            .server
+            .header_line("Accept")
+            .contains("application/json")
+        {
+            return Err(Error::unsupported("error responses of modules as JSON"));
+        }
+        let content = crate::view::error_page(
+            scope.instance,
+            scope.backend,
+            &scope.globals.request_id,
+            scope.globals.exec_time,
+            title,
+            &format!("{text} Reason: {message}"),
+            0,
+            status,
+        )?;
+        // the styles of the error page
+        scope.nonce.borrow_mut().consume();
+        scope.error_page_policy.set(true);
+        Ok(Response::html(&content, status, &[]))
+    };
+    match response {
+        Some(Propagation::Response {
+            status,
+            headers,
+            body: content,
+        }) => {
+            let mut response = Response::new(status);
+            for (name, value) in headers {
+                response.headers.add(&name, vec![value]);
+            }
+            response.body = body(content)?;
+            Ok(response)
+        }
+        Some(Propagation::PageNotFound(message)) => error_page(
+            404,
+            "Page Not Found",
+            "The page did not exist or was inaccessible.",
+            message,
+        ),
+        Some(Propagation::AccessDenied(message)) => error_page(
+            403,
+            "Access Denied",
+            "You do not have the necessary permissions to access this resource.",
+            message,
+        ),
+        None => Err(Error::unsupported("a propagated response without content")),
+    }
+}
+
+/// `ModuleTemplate::renderResponse()` for the view of a controller.
+fn render_module(
+    shell: &Shell<'_, '_>,
+    extbase: &Rc<Extbase>,
+    view: &ModuleView,
+) -> typo3_extbase::Result<Vec<u8>> {
+    let module = shell.request.module.as_deref().unwrap_or_default();
+    let mut template = ModuleTemplate::new(shell, module).map_err(to_extbase_error)?;
+    template.set_title(&view.title, &view.title_context);
+    if view.shows_flash_messages {
+        let queue = flash_message_queue(extbase, view.request())?;
+        let fluid = extbase.services().fluid();
+        let messages = &fluid.services().flash_messages;
+        for message in messages.get_all_messages_and_flush(&queue)? {
+            shell.flash_messages.enqueue(&queue, message);
+        }
+        template.flash_message_queue = queue;
+    }
+    let request = view.request().clone();
+    let extbase = extbase.clone();
+    template.prepare_context = Some(Box::new(move |context| {
+        attach_request(&extbase, &request, context).map_err(from_extbase_error)
+    }));
+    let response = template
+        .render_response(Some(&view.template), None, view.variables.clone())
+        .map_err(to_extbase_error)?;
+    Ok(response.body.into_bytes())
+}

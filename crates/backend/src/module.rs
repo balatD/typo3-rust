@@ -31,6 +31,46 @@ pub struct Module {
     pub aliases: Vec<String>,
     inherit_navigation_component: bool,
     pub show_submodule_overview: bool,
+    /// `ExtbaseModule::getExtensionName()`, empty for other modules.
+    pub extension_name: String,
+    /// `ExtbaseModule::getControllerActions()`.
+    pub controller_actions: Array,
+}
+
+/// `ExtbaseModule::sanitizeExtensionName()`: "blog_example" becomes "BlogExample".
+fn extension_name(name: &str) -> String {
+    name.split(['_', ' '])
+        .map(|word| {
+            String::from_utf8_lossy(&typo3_php::string::ucfirst(word.as_bytes())).into_owned()
+        })
+        .collect()
+}
+
+/// `ExtbaseModule::sanitizeControllerActions()`.
+fn controller_actions(configuration: &Array) -> Array {
+    configuration
+        .iter()
+        .map(|(class, actions)| {
+            let class = key_string(class);
+            let actions = match actions {
+                Value::Array(actions) => actions.clone(),
+                actions => {
+                    typo3_backend_utility::php::trim_explode(",", &to_string(actions), false)
+                        .into_iter()
+                        .collect()
+                }
+            };
+            let alias = typo3_extbase::mvc::extension_service::controller_alias(&class);
+            let controller: Array = [
+                ("actions", Value::Array(actions)),
+                ("alias", Value::from(alias)),
+                ("className", Value::from(class.as_str())),
+            ]
+            .into_iter()
+            .collect();
+            (class, controller)
+        })
+        .collect()
 }
 
 impl Module {
@@ -130,6 +170,10 @@ impl Module {
             show_submodule_overview: get("showSubmoduleOverview")
                 .filter(|value| !value.is_null())
                 .is_some_and(Value::to_bool),
+            extension_name: get("extensionName")
+                .map(|name| extension_name(&to_string(name)))
+                .unwrap_or_default(),
+            controller_actions: controller_actions(&array("controllerActions")),
         }
     }
 

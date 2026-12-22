@@ -201,48 +201,8 @@ pub(crate) fn create_backend_view_keeping_icons(
     page_renderer: Rc<RefCell<PageRenderer>>,
     packages: &[String],
 ) -> Result<TemplateView, Error> {
-    let scope = shell.scope;
-    let instance = scope.instance;
-    let backend = scope.backend;
-    let request = shell.request;
-    let (user, groups) = {
-        let user = scope.user.borrow();
-        match user.as_ref() {
-            Some(user) => (
-                user.user.clone(),
-                user.user_groups_uid
-                    .iter()
-                    .filter_map(|uid| user.user_groups.get(uid).cloned())
-                    .collect(),
-            ),
-            None => (None, Vec::new()),
-        }
-    };
-    let services = Rc::new(Services {
-        environment: instance.environment.clone(),
-        packages: instance.packages.clone(),
-        configuration: configuration(instance, backend),
-        tca: backend.tca.clone(),
-        localization: backend.localization.clone(),
-        resources: backend.resources.clone(),
-        icon_factory: backend.icon_factory.clone(),
-        page_renderer,
-        page_titles: Rc::new(RefCell::new(PageTitleProviderManager::new(
-            instance.packages.is_active("seo"),
-        ))),
-        flash_messages: shell.flash_messages.clone(),
-        exec_time: scope.globals.exec_time,
-        timezone: backend.configuration.system_information.timezone.clone(),
-        frontend_user: Default::default(),
-        backend_user: user.map(|user| ViewBackendUser {
-            user,
-            user_groups: groups,
-        }),
-        backend_uri_builder: Some(Rc::new(shell.uri.clone())),
-        link_factory: None,
-        content_object_renderer: None,
-        connection: Some(instance.connection.clone()),
-    });
+    let instance = shell.scope.instance;
+    let services = view_services(shell, page_renderer, shell.flash_messages.clone());
     let mut paths = TemplatePathsArray::default();
     for (index, package) in packages.iter().enumerate() {
         let Some(package) = instance
@@ -269,8 +229,78 @@ pub(crate) fn create_backend_view_keeping_icons(
             .partial_root_paths
             .push((index, format!("{}Resources/Private/Partials", package.path)));
     }
+    let factory = view_factory(shell, services);
+    let context = factory.create(&paths, Some(fluid_request(shell.request)));
+    Ok(TemplateView::new(Some(context)))
+}
+
+/// `RenderingContextFactory` with the ViewHelpers of the extensions.
+pub(crate) fn view_factory(
+    shell: &crate::shell::Shell<'_, '_>,
+    services: Rc<Services>,
+) -> typo3_fluid_typo3::RenderingContextFactory {
     let factory = typo3_fluid_typo3::RenderingContextFactory::new(services);
-    let fluid_request = typo3_fluid_typo3::Request {
+    let extensions = shell.scope.instance.extbase();
+    extensions
+        .registry
+        .register_view_helpers(factory.registry());
+    factory
+}
+
+/// The services of the views of a logged-in user.
+pub(crate) fn view_services(
+    shell: &crate::shell::Shell<'_, '_>,
+    page_renderer: Rc<RefCell<PageRenderer>>,
+    flash_messages: Rc<typo3_fluid_typo3::messaging::FlashMessageService>,
+) -> Rc<Services> {
+    let scope = shell.scope;
+    let instance = scope.instance;
+    let backend = scope.backend;
+    let (user, groups) = {
+        let user = scope.user.borrow();
+        match user.as_ref() {
+            Some(user) => (
+                user.user.clone(),
+                user.user_groups_uid
+                    .iter()
+                    .filter_map(|uid| user.user_groups.get(uid).cloned())
+                    .collect(),
+            ),
+            None => (None, Vec::new()),
+        }
+    };
+    Rc::new(Services {
+        environment: instance.environment.clone(),
+        packages: instance.packages.clone(),
+        configuration: configuration(instance, backend),
+        tca: backend.tca.clone(),
+        localization: backend.localization.clone(),
+        resources: backend.resources.clone(),
+        icon_factory: backend.icon_factory.clone(),
+        page_renderer,
+        page_titles: Rc::new(RefCell::new(PageTitleProviderManager::new(
+            instance.packages.is_active("seo"),
+        ))),
+        flash_messages,
+        exec_time: scope.globals.exec_time,
+        timezone: backend.configuration.system_information.timezone.clone(),
+        frontend_user: Default::default(),
+        backend_user: user.map(|user| ViewBackendUser {
+            user,
+            user_groups: groups,
+        }),
+        backend_uri_builder: Some(Rc::new(shell.uri.clone())),
+        link_factory: None,
+        content_object_renderer: None,
+        connection: Some(instance.connection.clone()),
+    })
+}
+
+/// The request the ViewHelpers see.
+pub(crate) fn fluid_request(
+    request: &crate::application::BackendRequest,
+) -> typo3_fluid_typo3::Request {
+    typo3_fluid_typo3::Request {
         application_type: typo3_fluid_typo3::ApplicationType::Backend,
         uri: request.server.uri.to_string(),
         query_params: request.query.clone(),
@@ -293,7 +323,5 @@ pub(crate) fn create_backend_view_keeping_icons(
             .as_ref()
             .and_then(|result| result.route.module.clone()),
         typoscript: None,
-    };
-    let context = factory.create(&paths, Some(fluid_request));
-    Ok(TemplateView::new(Some(context)))
+    }
 }

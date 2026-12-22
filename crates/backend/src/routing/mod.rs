@@ -52,6 +52,8 @@ pub struct ModuleRoute {
     pub target: String,
     pub access: Option<String>,
     pub package_name: String,
+    /// The controller alias and action of a route of an Extbase module.
+    pub action: Option<(String, String)>,
 }
 
 /// A backend route with the options TYPO3 sets.
@@ -72,6 +74,8 @@ pub struct Route {
     pub inherit_access_from_module: Option<String>,
     pub request_page_context: bool,
     pub package_name: String,
+    /// The controller alias and action of an Extbase module.
+    pub action: Option<(String, String)>,
 }
 
 impl Route {
@@ -107,6 +111,7 @@ impl Route {
             inherit_access_from_module: definition.inherit_access_from_module.map(str::to_string),
             request_page_context: definition.request_page_context,
             package_name: package.to_string(),
+            action: None,
         }
     }
 
@@ -130,6 +135,7 @@ impl Route {
             inherit_access_from_module: None,
             request_page_context: false,
             package_name: route.package_name.clone(),
+            action: route.action.clone(),
         }
     }
 
@@ -370,7 +376,7 @@ pub(crate) fn generate_url(
         };
         match parameters.get(&Key::from(name.as_str())) {
             Some(value) if !value.is_null() => {
-                path = path.replace(&placeholder, &encode_path_segment(&to_string(value)));
+                path = path.replace(&placeholder, &to_string(value));
             }
             _ if *optional => {
                 path = path
@@ -390,7 +396,7 @@ pub(crate) fn generate_url(
         }
     }
     let base = context.base_url.trim_end_matches('/');
-    let mut url = format!("{base}{path}");
+    let mut url = format!("{base}{}", encode_path(&path));
     let mut extra = Array::new();
     for (key, value) in parameters.iter() {
         if !variables.iter().any(|(name, _)| *name == key_string(key)) {
@@ -427,7 +433,7 @@ pub(crate) fn generate_url(
 }
 
 /// `rawurlencode()` with the characters Symfony keeps in paths decoded.
-fn encode_path_segment(value: &str) -> String {
+fn encode_path(value: &str) -> String {
     let mut encoded = rawurlencode(value);
     for (from, to) in [
         ("%2F", "/"),

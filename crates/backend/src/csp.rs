@@ -349,6 +349,10 @@ pub(crate) fn backend_policy(scope: &Scope<'_>, reporting_url: &Option<String>) 
             }
         }
     }
+    if scope.error_page_policy.get() {
+        policy.inherit("style-src-elem");
+        policy.append("style-src-elem", &[NONCE_PROXY]);
+    }
     if policy.directives.is_empty() {
         return String::new();
     }

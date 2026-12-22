@@ -38,7 +38,7 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/BackendModulesOracleTest.php
  */
-final class BackendModulesOracleTest extends FunctionalTestCase
+class BackendModulesOracleTest extends FunctionalTestCase
 {
     use SiteBasedTestTrait;
 
@@ -56,7 +56,9 @@ final class BackendModulesOracleTest extends FunctionalTestCase
         ],
     ];
 
-    private const PASSWORD = 'password';
+    protected const FIXTURE = 'backend-modules.json';
+
+    protected const PASSWORD = 'password';
 
     /**
      * Files of the instance the scenarios read (relative to the public path).
@@ -237,7 +239,7 @@ final class BackendModulesOracleTest extends FunctionalTestCase
                 'method' => $method,
                 'url' => $url,
                 'headers' => $options['headers'] ?? [],
-                'server' => [],
+                'server' => $options['server'] ?? [],
                 'cookies' => $jar,
                 'body' => $body,
                 'template' => $template,
@@ -271,7 +273,7 @@ final class BackendModulesOracleTest extends FunctionalTestCase
         );
         $root = rtrim(ORIGINAL_ROOT, '/');
         $json = str_replace([Environment::getProjectPath(), $root], ['/instance', '/repository'], $json);
-        file_put_contents(__DIR__ . '/../tests/fixtures/backend-modules.json', $json . "\n");
+        file_put_contents(__DIR__ . '/../tests/fixtures/' . static::FIXTURE, $json . "\n");
     }
 
     /**
@@ -523,7 +525,7 @@ final class BackendModulesOracleTest extends FunctionalTestCase
         ];
     }
 
-    private function environment(): array
+    protected function environment(): array
     {
         $packages = [];
         foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {

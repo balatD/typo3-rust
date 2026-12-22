@@ -136,6 +136,10 @@ pub fn configurations(
                 target: string(&route["options"]["target"]),
                 access: route["options"]["access"].as_str().map(str::to_string),
                 package_name: string(&route["options"]["packageName"]),
+                action: route["options"]["controller"]
+                    .as_str()
+                    .zip(route["options"]["action"].as_str())
+                    .map(|(controller, action)| (controller.to_string(), action.to_string())),
             })
         })
         .collect();
@@ -175,6 +179,20 @@ pub fn configurations(
         system_information: system_information(&environment["systemInformation"]),
     };
     (instance, backend)
+}
+
+/// The extensions and plugin registrations of a snapshot for [`Instance::set_extbase`].
+///
+/// [`Instance::set_extbase`]: typo3_frontend::Instance::set_extbase
+pub fn extbase(
+    environment: &Json,
+    extensions: impl IntoIterator<Item = typo3_extbase::Extension>,
+) -> typo3_frontend::ExtbaseSettings {
+    typo3_frontend::ExtbaseSettings::new(
+        extensions,
+        object_array(&environment["confVars"]["EXTCONF"]),
+        object_array(&environment["persistenceClasses"]),
+    )
 }
 
 /// The recorded `systemInformation`, the port's own values when the snapshot has none.

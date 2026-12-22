@@ -116,6 +116,8 @@ pub(crate) struct Scope<'a> {
     pub typo3_request: Cell<bool>,
     pub form_protection_token: RefCell<Option<String>>,
     pub nonce: RefCell<ConsumableNonce>,
+    /// Whether an error page added its policy mutation to the `PolicyRegistry`.
+    pub error_page_policy: Cell<bool>,
     /// `$_SERVER['REMOTE_ADDR']`.
     pub remote_address: String,
     /// `NormalizedParams::getRemoteAddress()` of the request.
@@ -199,6 +201,7 @@ impl<'i> Application<'i> {
             typo3_request: Cell::new(false),
             form_protection_token: RefCell::new(None),
             nonce: RefCell::new(ConsumableNonce::new(globals.request_id.nonce.clone())),
+            error_page_policy: Cell::new(false),
             remote_address,
             request_remote_address: normalized_params.remote_address.clone(),
             globals,

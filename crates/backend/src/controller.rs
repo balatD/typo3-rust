@@ -337,6 +337,11 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\RecordListController::toggleRecordVisibilityAction" => {
             crate::simple_data_handler::toggle_record_visibility_action(scope, request)
         }
+        "TYPO3\\CMS\\Extbase\\Core\\Bootstrap::handleBackendRequest"
+            if crate::extbase::is_registered(scope, request) =>
+        {
+            crate::extbase::handle_request(scope, request)
+        }
         _ if request.module.is_some() => {
             let module = request.module.clone().unwrap_or_default();
             let data = crate::modules::module_data_of(request);

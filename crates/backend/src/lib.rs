@@ -16,6 +16,7 @@ mod edit_document;
 mod edit_file;
 mod element_browser;
 mod element_information;
+mod extbase;
 mod fal;
 mod file_context_menu;
 mod file_controller;
