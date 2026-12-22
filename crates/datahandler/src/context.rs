@@ -216,6 +216,8 @@ pub struct Environment<'a> {
     /// `$GLOBALS['TYPO3_CONF_VARS'][BE|FE]['passwordHashing']` by mode (`BE`, `FE`); missing modes
     /// use the default (Argon2id).
     pub password_hashing: Array,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']['passwordPolicies']`.
+    pub password_policies: Array,
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']['systemMaintainers']`.
     pub system_maintainers: Vec<i64>,
     pub sites: Vec<Site>,

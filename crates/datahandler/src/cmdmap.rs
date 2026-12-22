@@ -656,7 +656,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             }
         }
         if string_at(config, "type") == "uuid" && !php::string(&value).is_empty() {
-            value = Value::from(crate::check_value::new_uuid());
+            value = Value::from(crate::check_value::new_uuid(config));
         }
         Ok(value)
     }
@@ -793,7 +793,7 @@ impl<'c, 'a> Instance<'c, 'a> {
     }
 
     fn register_db_list_value(&mut self, table: &str, uid: i64, field: &str, value: Value) {
-        let mut tables = self.register_db_list.clone();
+        let mut tables = self.s.register_db_list.clone();
         let mut records = array_at(&tables, table).cloned().unwrap_or_default();
         let mut fields = array_at(&records, &uid.to_string())
             .cloned()
@@ -801,7 +801,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         fields.insert(field, value);
         records.insert(uid, fields);
         tables.insert(table, records);
-        self.register_db_list = tables;
+        self.s.register_db_list = tables;
     }
 
     /// `copyRecord_processManyToMany()`.
@@ -2611,7 +2611,7 @@ impl<'c, 'a> Instance<'c, 'a> {
 
     /// `remapListedDBRecords()`.
     pub fn remap_listed_db_records(&mut self) -> Result<(), Error> {
-        let list = self.register_db_list.clone();
+        let list = self.s.register_db_list.clone();
         for (table, records) in list.iter() {
             let table = php::key_string(table);
             let Value::Array(records) = records else {

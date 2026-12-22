@@ -413,6 +413,10 @@ pub(crate) fn with_environment<R>(
         content_restrictions: &services,
         richtext: &richtext,
         password_hashing,
+        password_policies: match scope.sys(&["passwordPolicies"]) {
+            Some(Value::Array(policies)) => policies.clone(),
+            _ => Array::new(),
+        },
         system_maintainers,
         sites: sites(shell),
         default_permissions,
