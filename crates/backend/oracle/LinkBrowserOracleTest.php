@@ -247,6 +247,7 @@ final class LinkBrowserOracleTest extends FunctionalTestCase
             $popup($headerLink, 't3://file?uid=1 - - - - - image.jpg'),
             $popup($headerLink, 't3://file?uid=3', '&viewMode=list'),
             $popup($headerLink, 't3://file?uid=4', '&viewMode=tiles'),
+            $popup($headerLink, 't3://file?uid=4', '&act=url'),
             $popup($headerLink, 't3://file?uid=999'),
             $popup($headerLink, 't3://folder?storage=1&identifier=%2Fuser_upload%2Fsub%2F'),
             $popup($headerLink, 't3://folder?storage=1&identifier=%2Fdocuments%2F'),
