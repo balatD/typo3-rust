@@ -38,7 +38,7 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   "Editors": Layout, Records, Preview, Media and the user modules, mount point "Home", English and
   German, some content types), both with the password `password`. The backend shell works: topbar
   with toolbar items, module menu, page tree with filter and context menu, user settings, system
-  information, the clear cache actions (they only write the log entry, the port has no caches yet).
+  information, the clear cache actions, which flush the page cache of the frontend.
 - Page module (Content > Layout): rendered like upstream: document header with view
   modes, language selector, view, edit and clear cache buttons, page info boxes, the backend layout
   of the page (default layout, `backend_layout` records, `mod.web_layout.BackendLayouts`), content
@@ -68,6 +68,13 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   edit, rename, replace and upload files (`file_*` routes), file metadata editing and
   localization answer with status 501.
 - With a backend login, the frontend shows hidden pages with the preview badge.
+- Frontend login: the page "Login" (<http://127.0.0.1:8080/login>) has a plain HTML form for the
+  user `member` with the password `password`. Logged in, the menu shows the page "Members" and
+  "About us" an additional element. The request token of the form comes from the user function
+  `LoginForm->requestToken` of the sitepackage; the server registers its Rust counterpart
+  (`src/demo.rs`), as PHP functions do not run.
+- Pages are cached in memory until their records change in the backend, their cache is cleared or
+  the server restarts.
 
 `--repository <checkout>` sets the checkout the snapshot's `/repository` paths refer to (default:
 the one the binary was built from). Use `--release`: password hashing (Argon2) is slow in
