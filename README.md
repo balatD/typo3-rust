@@ -1,166 +1,101 @@
-# TYPO3 CMS
+<p align="center">
+  <img src="docs/images/readme-header.svg" alt="TYPO3 Rust: an experimental port of TYPO3 CMS to Rust" width="100%">
+</p>
 
-TYPO3 is an open source PHP based web content management system released
-under the GNU GPL. TYPO3 is copyright © 1999-2026 by Kasper Skårhøj.
+<p align="center">
+  <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
+  <img src="https://img.shields.io/badge/progress-~48%25-ffb066" alt="Progress: about 48 percent">
+  <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
+  <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
+  <img src="https://img.shields.io/badge/database-SQLite-003b57?logo=sqlite" alt="Database: SQLite">
+  <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue" alt="License: GPL-2.0-or-later">
+</p>
 
-This document provides a basic introduction to TYPO3.
+<p align="center">
+  <a href="#progress">Progress</a> ·
+  <a href="#try-it">Try it</a> ·
+  <a href="docs/Status.md">What is open</a> ·
+  <a href="docs/PhpEmulation.md">PHP emulation</a> ·
+  <a href="docs/Building.md">Building and testing</a> ·
+  <a href="PORTING.md">Porting log</a>
+</p>
 
-## Getting Started
+> [!WARNING]
+> **This is an experiment. Do not use it in production.**
+> The project exists only to learn more about Rust and TYPO3 at the same time. It is incomplete,
+> has had no security audit and gets no support or updates.
+> It is not an official TYPO3 project and is not affiliated with the TYPO3 Association or TYPO3 GmbH.
 
-TYPO3 requires a web server with PHP and a database.
-The backend is accessed via a supported browser.
+> [!NOTE]
+> **Coded entirely with AI, reviewed manually.**
+> All Rust code in this repository was written by AI and manually reviewed by
+> [balatD](https://github.com/balatD).
 
-Please see the [Installation Guide](https://docs.typo3.org/installation)
-in order to set up a basic TYPO3 installation on your web server.
+TYPO3 Rust is a fork of [TYPO3 CMS](https://typo3.org) that rewrites it in Rust, one subsystem at a
+time. The original PHP code stays in the repository as the reference: its answers are recorded, and
+the Rust code has to give the same ones, down to the HTML, the HTTP headers and the database rows.
 
-## What is TYPO3?
+Whatever is not ported yet answers with status 501 and says so instead of guessing.
 
-TYPO3 is a free and open source Content Management Framework. It is
-released under the GNU General Public License. It can run on several web
-servers, such as Apache, nginx or IIS, on top of many operating systems,
-among them Linux, Microsoft Windows, FreeBSD or macOS.
+## Progress
 
-TYPO3 was initially authored by Kasper Skårhøj and is now further
-developed by a community of contributors and the [TYPO3 Core Development
-Team](https://typo3.org/community/teams/typo3-development/).
+**Overall: about 48%**
 
-To get more info about the GPL license, visit
-https://opensource.org/licenses/gpl-license
+`███████████████████░░░░░░░░░░░░░░░░░░░░░`
 
-## What is a Content Management Framework?
+| Area | Progress | Works | Open |
+|---|---|---|---|
+| **Frontend rendering** | `████████░░` 82% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links | website login and page cache (in progress), GIFBUILDER, Extbase plugins, some content objects |
+| **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
+| **Saving records** | `████████░░` 85% | create, edit, copy, move, translate, delete, history log, reference index, permissions | workspaces, hooks of extensions |
+| **Backend** | `██████░░░░` 60% | login, page tree, Layout, Records and Media modules, edit forms, link browser, clipboard | page wizard, record history, nested records and flex forms (in progress), more modules |
+| **Extbase and plugins** | `░░░░░░░░░░` 5% | form and link ViewHelpers | controllers, persistence, validation |
+| **System extensions** | `░░░░░░░░░░` 5% | filelist, rte_ckeditor, fluid_styled_content | form, install, workspaces, scheduler, redirects, search and more |
 
-A Content Management Framework is more than just a content management
-system, due to the separation of the streamlined core and optional
-plugins (extensions). TYPO3 has an open API that allows you to extend
-the frontend (website) and/or backend (administration) functionality.
+The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
+[porting log](PORTING.md) has the recorded cases per subsystem.
 
-The concept of extensions makes TYPO3 capable of being developed and
-used in almost any way you can imagine, either by using any of the many
-extensions which are available for download, or by writing your own.
+<p align="center">
+  <img src="docs/images/backend-layout.png" alt="Layout module of the backend with the page tree and content elements with image previews" width="100%">
+</p>
 
-## TYPO3 System requirements
+## PHP, emulated
 
-TYPO3 is based upon PHP and uses a database management system like
-MySQL.
+TYPO3 relies on many habits of PHP. To give the same answers, the port rebuilds them in Rust: loose
+comparison, ordered arrays, `serialize()`, `preg_match()`, date formats and more. No PHP runs in the
+server, so **existing TYPO3 extensions do not work**. See [PHP emulation](docs/PhpEmulation.md).
 
-For more specific information regarding requirements see the file
-[INSTALL.md](INSTALL.md#server-system-requirements) in this folder.
+## Try it
 
-## TYPO3 resources
+You need Rust (edition 2024, built with 1.96), Docker and Git. PHP runs only in Docker, and only
+to create the demo data.
 
-Here is an overview of the most important TYPO3 resources to help you
-get started:
+```bash
+git clone https://github.com/balatD/typo3-rust.git
+cd typo3-rust
+Build/Scripts/runTests.sh -b docker -s composer -- install
+Build/Scripts/rustFunctionalOracle.sh crates/server/demo/DemoInstanceTest.php
+cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127.0.0.1:8080
+```
 
-### Get more information
+| | Address | Login |
+|---|---|---|
+| Website | <http://127.0.0.1:8080/> | none |
+| Backend | <http://127.0.0.1:8080/typo3/> | `admin` / `password` or `editor` / `password` |
 
-* https://typo3.org/ is the main project website. It provides up-to-date
-  official news, information about events and the TYPO3 community.
+These logins are for the local demo only. Keep the server on `127.0.0.1`.
 
-* https://docs.typo3.org/: TYPO3 is one of the most thoroughly
-  documented OpenSource products around, with manuals covering basic
-  tutorials, TypoScript, administration, development, core structure,
-  etc. You should make the time to locate the various documents, and
-  read those that apply to the work you want to do.
+## Documentation
 
-* https://get.typo3.org/ is the platform where you can download TYPO3
-  and find all release notes and change logs of TYPO3 releases.
+- [Status](docs/Status.md): what is open and what is limited
+- [PHP emulation](docs/PhpEmulation.md): which parts of PHP are rebuilt, and where
+- [Building and testing](docs/Building.md): crates, builds, tests and recordings
+- [Porting log](PORTING.md): every subsystem with its recorded cases and known gaps
+- [Demo server](crates/server/README.md): the demo instance and the server options
 
-* https://extensions.typo3.org/ is the platform where you can search for
-  and download TYPO3 extensions.
+## License
 
-### Chat with us
-
-The TYPO3 community is using a tool called Slack to openly communicate
-with each other and with the public. Several TYPO3 teams use Slack as a
-way to communicate internally and most channels are a welcome place for
-you to join and get yourself involved.
-
-* Register: https://typo3.community/meet/slack/
-* Slack: https://typo3.slack.com/
-
-### Exchange information, ask questions, get help
-
-Slack is nice for short discussions, but when asking questions, most
-answers are lost in the noise after a few minutes.
-
-#### StackOverflow
-
-**To let everyone profit from an answer, we recommend to ask questions
-on StackOverflow**. If you like, you can then post a link into the
-corresponding Slack channel to raise attention. And please, do not
-forget to tag your questions correctly with `typo3` (and possibly other
-tags like `typo3-9.5.x`, `Fluid` or `Extbase`).
-
-* [StackOverflow questions tagged "TYPO3"](https://stackoverflow.com/questions/tagged/typo3)
-
-#### Official meet the TYPO3 Community overview:
-
-Visit https://typo3.org/community/meet/
-
-## Contributing
-
-If you want to contribute to the TYPO3 source code, take a look at our
-Contributors Walkthrough and Review System:
-
-* https://docs.typo3.org/core-contribution
-* https://review.typo3.org/
-
-> Please use the [TYPO3 Slack chat](#chat-with-us), if you need help in
-> setting up your contribution environment. The community is very
-> helpful and get you up and running! (Please post your questions in
-> Slack Channel `#typo3-cms-coredev` regarding contribution support)
-
-The [repository at GitHub](https://github.com/typo3/typo3) is a
-synchronized mirror of the primary TYPO3 core git repository:
-
-* https://git.typo3.org/typo3/typo3
-
-If you want to file a bug report, take a look at:
-
-* [https://forge.typo3.org](https://forge.typo3.org/projects/typo3cms-core/issues)
-
-## Security
-
-If you learn about a potential security issue in the TYPO3 core or in
-an extension, please always contact the TYPO3 Security Team via security@typo3.org.
-Please always include the version number where you've discovered the issue.
-If we can confirm a problem in a third-party extension, we will inform the
-author immediately.
-
-If you discover a security problem in your own extension, please inform
-the TYPO3 Security Team as well. They can help you to fix it, and they
-may want to issue an advisory once it is fixed.
-
-For more details see [TYPO3 Security Team](https://typo3.org/community/teams/security/).
-
-## Final notes
-
-TYPO3 is said to be one of the most sophisticated PHP / Internet related
-applications available, and the more you play with it, the more you will
-agree.
-
-Due to the advanced level of the code and functionality, a degree of
-study, time and perseverance is required to fully understand it, and get
-the best from it. You should keep trying, as we say it's definitely
-worth it. TYPO3 is the Enterprise Content Management System "for all".
-
-The GPL license allows for developments that are based upon TYPO3 to
-also be freely available under the GPL. Please remember this, because
-TYPO3 is about "Inspiring People To Share". If you are making money with
-TYPO3 you can donate or become a member of the
-[TYPO3 Association](https://typo3.org/association).
-
-By becoming a supporting member, individuals and organisations mainly
-fund core development of TYPO3. The decision about what the funds are
-used for, is made by all members of the Association and the TYPO3
-Association Board. The decisions will be made transparent to the community
-and especially the supporting members. Your funds will also serve for
-other purposes as laid out in the bylaws.
-
-* [Donate to TYPO3](https://typo3.org/donate)
-* [Become a member of the TYPO3 Association](
-  https://typo3.org/membership)
-
-## Copyleft
-
-This document is a part of the TYPO3 project.
+GPL-2.0-or-later, like TYPO3. The port is a derivative work of TYPO3, copyright © 1999-2026 by
+Kasper Skårhøj and the TYPO3 contributors. Some ported libraries keep their own license, so a built
+binary is distributable under GPL-3.0-or-later; see the [porting log](PORTING.md).
+TYPO3 is a trademark of the TYPO3 Association.
