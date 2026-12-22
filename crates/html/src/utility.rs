@@ -153,7 +153,11 @@ pub fn is_valid_url(url: &[u8]) -> Result<bool, crate::Error> {
             .iter()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
     {
-        let _ = host;
+        let is_http = matches!(&scheme.to_ascii_lowercase()[..], b"http" | b"https");
+        if is_http && host.is_ascii() && !host.starts_with(b"[") {
+            // `filter_var()` refuses such hosts of these schemes.
+            return Ok(false);
+        }
         return Err(crate::Error::unsupported(
             "idn_to_ascii() (ext-intl) in GeneralUtility::isValidUrl()",
         ));
@@ -238,12 +242,10 @@ pub fn valid_email(email: &[u8]) -> bool {
         || local.split('.').all(atom);
     let domain_valid = (domain.starts_with('[') && domain.ends_with(']'))
         || domain.split('.').all(|label| {
-            !label.is_empty()
+            (1..=63).contains(&label.len())
                 && !label.starts_with('-')
                 && !label.ends_with('-')
-                && label
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+                && label.chars().all(|c| c.is_alphanumeric() || c == '-')
         });
     local_valid && domain_valid
 }

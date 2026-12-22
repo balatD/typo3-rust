@@ -6,10 +6,12 @@ use std::rc::{Rc, Weak};
 use indexmap::IndexMap;
 use typo3_php::{Array, Object, Value, Warnings, compare};
 
-use super::{DOMAIN_OBJECT_INTERFACE, string};
+use super::string;
 use crate::persistence::{LazyLoadingProxy, ObjectStorage, date_of};
 use crate::reflection::{ClassSchema, Visibility};
 use crate::{Error, Extbase, Result};
+
+const CONTROLLER_INTERFACE: &str = "TYPO3\\CMS\\Extbase\\Mvc\\Controller\\ControllerInterface";
 
 /// An object of a declared model class.
 ///
@@ -28,7 +30,7 @@ pub struct DomainObject {
 
 impl DomainObject {
     pub(crate) fn instantiate(schema: Rc<ClassSchema>, extbase: Weak<Extbase>) -> Result<Rc<Self>> {
-        if !schema.is_a(DOMAIN_OBJECT_INTERFACE) {
+        if schema.is_a(CONTROLLER_INTERFACE) {
             return Err(Error::unsupported(format!(
                 "objects of the class {}",
                 schema.class_name()

@@ -42,6 +42,19 @@ impl Error {
     }
 }
 
+/// Whether a class extends PHP's `Error`: `catch (\Exception)` does not catch it.
+pub(crate) fn is_php_error(class: &str) -> bool {
+    matches!(
+        class,
+        typo3_php::Error::ERROR
+            | typo3_php::Error::TYPE_ERROR
+            | typo3_php::Error::VALUE_ERROR
+            | typo3_php::Error::ARGUMENT_COUNT_ERROR
+            | typo3_php::Error::ARITHMETIC_ERROR
+            | typo3_php::Error::DIVISION_BY_ZERO_ERROR
+    )
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -70,6 +83,26 @@ impl From<typo3_php::Error> for Error {
 impl From<typo3_fluid::Exception> for Error {
     fn from(error: typo3_fluid::Exception) -> Self {
         from_parts(error.class, error.code, error.message)
+    }
+}
+
+impl From<typo3_localization::Error> for Error {
+    fn from(error: typo3_localization::Error) -> Self {
+        match error {
+            typo3_localization::Error::Exception {
+                class,
+                code,
+                message,
+            } => Error::new(class, code, message),
+            typo3_localization::Error::Php(error) => error.into(),
+            typo3_localization::Error::Unsupported(what) => Error::Unsupported(what),
+        }
+    }
+}
+
+impl From<typo3_resource::Error> for Error {
+    fn from(error: typo3_resource::Error) -> Self {
+        typo3_fluid_typo3::resource::fluid_error(error).into()
     }
 }
 
