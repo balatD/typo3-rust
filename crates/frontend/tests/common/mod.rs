@@ -297,9 +297,10 @@ pub fn request_id(body: &str) -> RequestId {
     }
 }
 
-/// The version suffix of files written to `typo3temp/` is their modification time.
+/// The version suffix of files written to `typo3temp/` and of file icons in the checkout is
+/// their modification time.
 pub fn normalize(body: &str) -> String {
-    Regex::new(r"(typo3temp/assets/(?:css|js)/[0-9a-f]{32}\.(?:css|js)\?)[0-9]+")
+    Regex::new(r"(typo3temp/assets/(?:css|js)/[0-9a-f]{32}\.(?:css|js)\?|/Icons/FileIcons/[a-z0-9]+\.gif\?)[0-9]+")
         .unwrap()
         .replace_all(body, "${1}<mtime>")
         .into_owned()
