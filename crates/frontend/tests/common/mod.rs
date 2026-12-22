@@ -256,6 +256,7 @@ pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instan
             &section("GFX"),
         ),
         case_sensitive_file_system: true,
+        http_client: None,
     };
     fal.configuration.graphics.host_binary_path = host_binary_path;
     let instance = Instance::boot(InstanceConfiguration {

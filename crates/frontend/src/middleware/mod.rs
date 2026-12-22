@@ -3,6 +3,7 @@
 //! them, from the outermost to the innermost.
 
 pub(crate) mod csp;
+mod eid;
 mod page;
 mod prepare;
 mod redirect;
@@ -47,7 +48,7 @@ pub(crate) const STACK: &[Middleware] = &[
     Middleware {
         identifier: "typo3/cms-frontend/eid",
         package: None,
-        process: eid,
+        process: eid::handler,
     },
     Middleware {
         identifier: "typo3/cms-frontend/maintenance-mode",
@@ -204,28 +205,6 @@ fn cache_data_collector<'a>(
         );
     }
     Ok(response)
-}
-
-/// `EidHandler`: eID scripts are not ported.
-fn eid<'a>(
-    _scope: &Scope<'a>,
-    request: FrontendRequest<'a>,
-    next: Next<'_, 'a>,
-) -> Result<Response, Error> {
-    let body = request
-        .server
-        .parsed_body
-        .as_ref()
-        .and_then(|body| body.get("eID"));
-    let eid = body
-        .filter(|value| !value.is_null())
-        .or_else(|| request.server.query_params.get("eID"))
-        .filter(|value| !value.is_null());
-    match eid {
-        None => next(request),
-        Some(typo3_site::Value::String(eid)) => Err(Error::unsupported(format!("eID \"{eid}\""))),
-        Some(_) => Ok(Response::new(400)),
-    }
 }
 
 /// `MaintenanceMode`.

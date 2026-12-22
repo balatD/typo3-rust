@@ -409,6 +409,7 @@ pub(crate) fn generate_url(
             ("%3B", ";"),
             ("%2C", ","),
             ("%2A", "*"),
+            ("%252F", "%2F"),
         ] {
             decoded = decoded.replace(from, to);
         }
@@ -439,6 +440,7 @@ fn encode_path_segment(value: &str) -> String {
         ("%21", "!"),
         ("%2A", "*"),
         ("%7C", "|"),
+        ("%252F", "%2F"),
     ] {
         encoded = encoded.replace(from, to);
     }

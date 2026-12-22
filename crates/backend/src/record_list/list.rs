@@ -97,6 +97,8 @@ pub(crate) struct DatabaseRecordList<'h, 's, 'a> {
     pub override_url_parameters: Array,
     /// `ElementBrowserRecordList` with its relating table and field.
     pub element_browser: Option<(String, String)>,
+    /// The uid of the record of the current link (`$currentLink`).
+    pub current_link: Option<i64>,
 }
 
 fn key_string(key: &Key) -> String {
@@ -169,6 +171,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             route: "records".into(),
             override_url_parameters: Array::new(),
             element_browser: None,
+            current_link: None,
         }
     }
 
@@ -1759,7 +1762,13 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             self.id = pid;
             self.module_page_id = Some(original_id);
         }
-        let mut classes = vec!["t3js-entity".to_string()];
+        let mut classes = Vec::new();
+        if self.current_link == Some(uid)
+            && typo3_backend_utility::php::in_list(&self.table_list, table)
+        {
+            classes.push("active".to_string());
+        }
+        classes.push("t3js-entity".into());
         if self.is_record_in_orphaned_language(table, record)? {
             classes.push("outdated".into());
         }

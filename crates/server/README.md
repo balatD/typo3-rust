@@ -32,8 +32,8 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   processed with GraphicsMagick or ImageMagick as `GFX` of the snapshot configures them; if the
   binary is not found on the host (as on macOS without them), the server starts with
   `processor_enabled = false` like an upstream instance without a processor and the pages show
-  the original files. The click-enlarge popups (`eID=tx_cms_showpic`) and relations of the
-  Record API answer with status 501.
+  the original files. The click-enlarge popups (`eID=tx_cms_showpic`) and the files of
+  non-public storages (`eID=dumpFile`) are served.
 - Backend: <http://127.0.0.1:8080/typo3/>, users `admin` (administrator) and `editor` (group
   "Editors": Layout, Records, Preview, Media and the user modules, mount point "Home", English and
   German, some content types), both with the password `password`. The backend shell works: topbar
@@ -61,12 +61,13 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   supported by the Rust port yet" (status 501).
 - Media module (Media, `media_management`): the folder tree of the storages with filter, the file
   list in tile and list view with sorting, search, column selection and pagination, the clipboard,
-  the context menu of files and folders, and the file commands (`tce_file`, the AJAX file process
-  of the drag uploader, rename, delete, copy, move, new folder, file exists check). Uploads of
-  `multipart/form-data` requests go through `typo3temp/var/transient/` like PHP's upload directory.
-  The editor sees only the file mount "User uploads". Thumbnails of images, the pages to create,
-  edit, rename, replace and upload files (`file_*` routes), file metadata editing and
-  localization answer with status 501.
+  the context menu of files and folders, the file commands (`tce_file`, the AJAX file process
+  of the drag uploader, rename, delete, copy, move, new folder, file exists check), the file
+  editor, thumbnails, metadata editing, downloads as ZIP archive and YouTube and Vimeo videos by
+  URL. Uploads of `multipart/form-data` requests go through `typo3temp/var/transient/` like PHP's
+  upload directory. The editor sees only the file mount "User uploads". Adding a video and its
+  preview image are the only requests the server sends to the network (`src/http_client.rs`, with
+  TYPO3's default `HTTP` settings); without network the video gets its id as name and no preview.
 - With a backend login, the frontend shows hidden pages with the preview badge.
 - Frontend login: the page "Login" (<http://127.0.0.1:8080/login>) has a plain HTML form for the
   user `member` with the password `password`. Logged in, the menu shows the page "Members" and

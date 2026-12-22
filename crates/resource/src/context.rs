@@ -134,6 +134,8 @@ pub struct Fal<'a> {
     pub translate: Option<Translate<'a>>,
     /// The backend `UriBuilder` of the host, for the processing URLs of deferred images.
     pub backend_uri_builder: Option<BackendUriBuilder<'a>>,
+    /// The HTTP client of the host, for the lookups of online media.
+    pub http_client: Option<Rc<dyn crate::online_media::HttpClient>>,
     /// The flash messages FAL adds to the queue (`FlashMessageService`).
     pub flash_messages: RefCell<Vec<crate::events::FlashMessage>>,
     /// `Environment::getVarPath()`.
@@ -192,6 +194,7 @@ impl<'a> Fal<'a> {
             url_prefix_active: Cell::new(false),
             translate: None,
             backend_uri_builder: None,
+            http_client: None,
             flash_messages: RefCell::new(Vec::new()),
             var_path: if environment.project_path == environment.public_path {
                 format!("{}/typo3temp/var", environment.public_path)

@@ -30,6 +30,7 @@ pub enum IncludeKind {
     ExtensionStatic,
     DefaultTypoScript,
     DefaultTypoScriptMagicKey,
+    TsConfig,
 }
 
 pub type IncludeId = usize;
@@ -506,6 +507,27 @@ impl LineStreamTreeBuilder<'_> {
         }
         Ok(())
     }
+}
+
+/// The tree of `TsConfigTreeBuilder::getPagesTsConfigTree()` for the collected sources: name,
+/// path of the file (empty for database fields) and content.
+pub(crate) fn ts_config_tree(
+    context: &Context,
+    sources: &[(String, String, String)],
+) -> Result<IncludeTree, Error> {
+    let lines = LineStreamTreeBuilder {
+        context,
+        tree_type: TreeType::Tsconfig,
+        enable_magic_includes: true,
+    };
+    let mut tree = IncludeTree::new();
+    for (name, path, content) in sources {
+        let node = tree.add(IncludeKind::TsConfig, name.clone(), path.clone());
+        tree.nodes[node].lines = Some(tokenize(content)?);
+        lines.build(&mut tree, node)?;
+        tree.add_child(ROOT_INCLUDE, node);
+    }
+    Ok(tree)
 }
 
 /// `preg_replace('#([:/])[^:/]+$#', '$1', $name)`.

@@ -102,14 +102,11 @@ impl Processor {
                 Ok(!folder.has_file(fal, &task.target_file_name(fal)?)?)
             }
             Processor::OnlineMediaPreview => {
-                if task.task_type() != "Image"
-                    || !crate::online_media::is_online_media(fal, task.source_file())
-                {
+                if task.task_type() != "Image" {
                     return Ok(false);
                 }
-                Err(Error::unsupported(
-                    "previews of online media (YouTube, Vimeo: OnlineMediaHelper::getPreviewImage())",
-                ))
+                let preview = crate::online_media::preview_image(fal, task.source_file())?;
+                Ok(preview.is_some_and(|path| fal.fs().file_exists(&path)))
             }
             Processor::LocalImage => Ok(task.task_type() == "Image"),
         }
@@ -120,9 +117,10 @@ impl Processor {
         match self {
             Processor::Svg => process_svg(fal, task),
             Processor::DeferredBackend => process_deferred(fal, task),
-            Processor::OnlineMediaPreview => Err(Error::unsupported(
-                "previews of online media (YouTube, Vimeo)",
-            )),
+            Processor::OnlineMediaPreview => {
+                let preview = crate::online_media::preview_image(fal, task.source_file())?;
+                process_task_with_local_file(fal, task, preview.as_deref())
+            }
             Processor::LocalImage => {
                 if check_for_existing_target_file(fal, task)? {
                     return Ok(());

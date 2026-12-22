@@ -430,6 +430,20 @@ impl ContentObjectService for Callbacks {
     }
 }
 
+/// The configuration of a link as TypoScript; `queryParameters` are PHP values, which the
+/// renderer takes apart from it.
+fn link_configuration(
+    renderer: &mut crate::ContentObjectRenderer<'_>,
+    configuration: &PhpArray,
+) -> TypoScriptArray {
+    let mut configuration = configuration.clone();
+    renderer.link_query_parameters = match configuration.remove(&"queryParameters".into()) {
+        Some(PhpValue::Array(parameters)) => Some(crate::bridge::php_to_site_array(&parameters)),
+        _ => None,
+    };
+    typoscript_from_php(&configuration)
+}
+
 impl LinkFactory for Callbacks {
     fn create(
         &self,
@@ -438,7 +452,7 @@ impl LinkFactory for Callbacks {
         _request: &typo3_fluid_typo3::Request,
     ) -> typo3_fluid::Result<Option<LinkResult>> {
         self.with_renderer(|renderer| {
-            let configuration = typoscript_from_php(configuration);
+            let configuration = link_configuration(renderer, configuration);
             Ok(renderer
                 .create_link_result(link_text, &configuration)?
                 .map(|result| LinkResult {
@@ -456,7 +470,8 @@ impl LinkFactory for Callbacks {
         _request: Option<&typo3_fluid_typo3::Request>,
     ) -> typo3_fluid::Result<String> {
         self.with_renderer(|renderer| {
-            renderer.typo_link(content, &typoscript_from_php(configuration))
+            let configuration = link_configuration(renderer, configuration);
+            renderer.typo_link(content, &configuration)
         })
     }
 
@@ -465,7 +480,10 @@ impl LinkFactory for Callbacks {
         configuration: &PhpArray,
         _request: Option<&typo3_fluid_typo3::Request>,
     ) -> typo3_fluid::Result<String> {
-        self.with_renderer(|renderer| renderer.create_url(&typoscript_from_php(configuration)))
+        self.with_renderer(|renderer| {
+            let configuration = link_configuration(renderer, configuration);
+            renderer.create_url(&configuration)
+        })
     }
 }
 

@@ -114,6 +114,18 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Filelist\\Controller\\File\\EditFileController::mainAction" => {
             crate::edit_file::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Filelist\\Controller\\FileDownloadController::handleRequest" => {
+            crate::file_download::handle_request(scope, request)
+        }
+        "TYPO3\\CMS\\Filelist\\Controller\\FileUpdateOnlineMediaController::handleRequest" => {
+            crate::online_media::update_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\OnlineMediaController::mainAction" => {
+            crate::online_media::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\OnlineMediaController::createAction" => {
+            crate::online_media::create_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::mainAction" => {
             crate::file_controller::main_action(scope, request)
         }
@@ -221,6 +233,15 @@ pub(crate) fn dispatch(
         }
         "TYPO3\\CMS\\Backend\\Controller\\ElementBrowserController::mainAction" => {
             crate::element_browser::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\LinkBrowserController::mainAction" => {
+            crate::link_browser::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\LinkBrowserController::encodeTypoLink" => {
+            crate::link_browser::encode_typo_link(request)
+        }
+        "TYPO3\\CMS\\RteCKEditor\\Controller\\BrowseLinksController::mainAction" => {
+            crate::link_browser::browse_links_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\ClipboardController::processRequest" => {
             crate::clipboard::process_request(scope, request)

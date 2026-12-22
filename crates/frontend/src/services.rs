@@ -32,6 +32,7 @@ pub struct Services {
     pub connection: Rc<Connection>,
     pub tca: Rc<Tca>,
     pub sites: Rc<Sites>,
+    pub set_registry: Rc<typo3_site::SetRegistry>,
     pub routing: typo3_routing::Configuration,
     /// The `Context` singleton as the request handler sees it.
     pub context: Context,
@@ -60,6 +61,8 @@ pub struct Services {
     pub(crate) lock_root_paths: Vec<String>,
     /// The runtime cache of menus (`isSubMenu()` decisions).
     pub(crate) menu_cache: RefCell<std::collections::HashMap<String, bool>>,
+    /// The page TSconfig of the current page, created on first use.
+    pub(crate) page_ts_config: OnceCell<Rc<typo3_typoscript::TypoScriptArray>>,
     /// The TCA schemata of records created during the request.
     pub(crate) schemata: crate::record::Schemata,
     /// What the Fluid views of all requests share; `None` renders without Fluid.
@@ -90,6 +93,7 @@ impl Services {
             connection: instance.connection.clone(),
             tca: instance.shared_tca.clone(),
             sites: instance.sites.clone(),
+            set_registry: instance.set_registry.clone(),
             routing: instance.routing.clone(),
             conditions: request.conditions,
             context: request.context,
@@ -115,6 +119,7 @@ impl Services {
                 _ => Vec::new(),
             },
             menu_cache: RefCell::new(std::collections::HashMap::new()),
+            page_ts_config: OnceCell::new(),
             schemata: crate::record::Schemata::default(),
             fluid_instance: instance.fluid().ok(),
             fluid: OnceCell::new(),

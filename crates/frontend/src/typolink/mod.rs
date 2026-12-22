@@ -2,7 +2,9 @@
 //! `LinkFactory`, `LinkResult`, `TypoLinkCodecService` and the link builders of
 //! `typo3/sysext/frontend/Classes/Typolink`.
 
+pub(crate) mod link_vars;
 mod page;
+mod record;
 
 use indexmap::IndexMap;
 use typo3_php::{Array as PhpArray, Key, Value as PhpValue};
@@ -128,6 +130,33 @@ impl LinkResult {
         attributes.into_iter().collect()
     }
 
+    /// `getJson()`, which the string cast of `adapt($result, STRING_CAST_JSON)` gives.
+    pub fn json(&self) -> String {
+        let string = |value: &str| {
+            if php_empty(value) {
+                PhpValue::Null
+            } else {
+                PhpValue::from(value)
+            }
+        };
+        let attribute = |name: &str| string(&self.attribute(name).unwrap_or_default());
+        let additional: PhpArray = self
+            .attributes()
+            .iter()
+            .filter(|(name, _)| !matches!(name.as_str(), "href" | "target" | "class" | "title"))
+            .map(|(name, value)| (name.as_str(), value.as_str()))
+            .collect();
+        let mut result = PhpArray::new();
+        result.insert("href", string(&self.url));
+        result.insert("target", string(&self.target));
+        result.insert("class", attribute("class"));
+        result.insert("title", attribute("title"));
+        result.insert("linkText", string(self.link_text.as_deref().unwrap_or("")));
+        result.insert("additionalAttributes", additional);
+        let json = typo3_php::format::json_encode(&PhpValue::Array(result), 0);
+        String::from_utf8_lossy(&json.unwrap_or_default()).into_owned()
+    }
+
     /// `getHtml()`.
     pub fn html(&self) -> String {
         let mut safe: IndexMap<String, String> = IndexMap::new();
@@ -237,9 +266,7 @@ impl ContentObjectRenderer<'_> {
         match conf.get("returnLast") {
             Some(ArrayValue::Value(last)) if last == "url" => return Ok(result.url),
             Some(ArrayValue::Value(last)) if last == "target" => return Ok(result.target),
-            Some(ArrayValue::Value(last)) if last == "result" => {
-                return Err(Error::unsupported("typolink.returnLast = result"));
-            }
+            Some(ArrayValue::Value(last)) if last == "result" => return Ok(result.json()),
             _ => {}
         }
         let wrap = self
@@ -289,6 +316,7 @@ impl ContentObjectRenderer<'_> {
         link_text: &str,
         conf: &TypoScriptArray,
     ) -> Result<LinkResult, LinkError> {
+        let query_parameters = self.link_query_parameters.take();
         let mut conf = conf.clone();
         let parameter = if let Some(properties) = conf.get("parameter.").cloned() {
             let mut parts = decode(&conf_string(&conf, "parameter"));
@@ -320,7 +348,8 @@ impl ContentObjectRenderer<'_> {
                 link_text,
             ));
         };
-        let mut result = self.build_link_result(link_text, details, &target, &conf)?;
+        let mut result =
+            self.build_link_result(link_text, details, &target, &conf, query_parameters)?;
         result = self.add_additional_anchor_tag_attributes(result, &conf)?;
         if !rel.is_empty() {
             result = result.with_attribute("rel", Some(&rel));
@@ -401,6 +430,7 @@ impl ContentObjectRenderer<'_> {
         mut details: PhpArray,
         target: &str,
         conf: &TypoScriptArray,
+        query_parameters: Option<typo3_site::Array>,
     ) -> Result<LinkResult, LinkError> {
         let kind = details
             .get(&Key::from("type"))
@@ -419,13 +449,17 @@ impl ContentObjectRenderer<'_> {
                 .strip_prefix("TYPO3\\CMS\\Frontend\\Typolink\\")
                 .unwrap_or("");
             return match short {
-                "PageLinkBuilder" => self.build_page_link(&details, conf, link_text),
+                "PageLinkBuilder" => {
+                    self.build_page_link(&details, conf, link_text, query_parameters)
+                }
                 "ExternalUrlLinkBuilder" => self.build_url_link(&details, conf, link_text),
                 "EmailLinkBuilder" => self.build_email_link(&details, conf, link_text),
                 "TelephoneLinkBuilder" => Ok(build_telephone_link(&details, conf, link_text)),
                 "LegacyLinkBuilder" => self.build_legacy_link(&details, conf, link_text),
                 "FileOrFolderLinkBuilder" => self.build_file_link(&details, conf, link_text),
-                "DatabaseRecordLinkBuilder" => self.build_record_link(&details, conf, link_text),
+                "DatabaseRecordLinkBuilder" => {
+                    self.build_record_link(&details, conf, link_text, query_parameters)
+                }
                 _ => Err(Error::unsupported(format!("the typolink builder {builder}")).into()),
             };
         }
@@ -889,17 +923,6 @@ impl ContentObjectRenderer<'_> {
             .with_configuration(conf)
             .with_target(&target)
             .with_link_text(&link_text))
-    }
-
-    /// `DatabaseRecordLinkBuilder::buildLink()`.
-    fn build_record_link(
-        &mut self,
-        details: &PhpArray,
-        _conf: &TypoScriptArray,
-        _link_text: &str,
-    ) -> Result<LinkResult, LinkError> {
-        let _ = details;
-        Err(Error::unsupported("record links (DatabaseRecordLinkBuilder)").into())
     }
 }
 

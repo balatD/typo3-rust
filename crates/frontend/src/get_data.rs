@@ -70,7 +70,7 @@ impl<'r> ContentObjectRenderer<'r> {
                         parts.remove(0);
                         result = self.frontend_user_value(&parts)?;
                     }
-                    Some("linkVars") => return Err(Error::unsupported("getData TSFE:linkVars")),
+                    Some("linkVars") => result = Value::String(self.link_vars()),
                     Some("id") => result = Value::Int(page.id),
                     Some("contentPid") => result = Value::Int(page.content_from_pid),
                     Some("rootLine") => {

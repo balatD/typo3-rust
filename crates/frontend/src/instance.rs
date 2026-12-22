@@ -64,7 +64,7 @@ pub struct Instance {
     fal_settings: std::cell::RefCell<Option<Rc<crate::fal::FalSettings>>>,
     /// The sites and invalid sites, as `SiteFinder` knows them.
     pub sites: Rc<Sites>,
-    pub set_registry: SetRegistry,
+    pub set_registry: Rc<SetRegistry>,
     pub(crate) typoscript_context: TypoScriptContext,
     pub(crate) resources: Rc<SystemResources>,
     /// The routing configuration (encryption key, cHash settings) of `TYPO3_CONF_VARS`.
@@ -207,7 +207,7 @@ impl Instance {
             fluid: std::cell::OnceCell::new(),
             fal_settings: std::cell::RefCell::new(None),
             sites: Rc::new(sites),
-            set_registry,
+            set_registry: Rc::new(set_registry),
             typoscript_context,
             resources,
             routing,
@@ -284,7 +284,7 @@ impl Instance {
 
 /// `Environment::getConfigPath()`: "typo3conf" below the public path in classic mode, "config"
 /// below the project path in composer mode.
-fn config_path(environment: &Environment) -> String {
+pub(crate) fn config_path(environment: &Environment) -> String {
     if environment.project_path == environment.public_path {
         format!("{}/typo3conf", environment.public_path)
     } else {

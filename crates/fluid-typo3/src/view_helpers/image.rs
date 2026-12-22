@@ -1251,15 +1251,16 @@ impl ViewHelper for LinkFile {
         let Some(public_url) = file.public_url(&fal).map_err(fluid_error)? else {
             return Ok(Value::from(""));
         };
-        if public_url.contains("dumpFile") {
-            return Err(crate::unsupported(
-                "file dump URLs of f:link.file (non-public storages)",
-            ));
-        }
         let download = this.argument("download").to_bool();
         let filename = self.alternative_filename(this, &file)?;
+        let dump = public_url.contains("dumpFile");
+        let public_url = if dump {
+            file_dump_url(&fal, &file, download, &filename)?
+        } else {
+            public_url
+        };
         let mut tag = self.tag.tag();
-        if download {
+        if download && !dump {
             tag.add_attribute("download", &Value::from(filename), true)?;
         }
         tag.add_attribute("href", &Value::from(public_url), true)?;
@@ -1275,6 +1276,43 @@ impl ViewHelper for LinkFile {
         tag.force_closing_tag(true);
         Ok(Value::String(tag.render()))
     }
+}
+
+/// `createFileDumpUrl()`.
+fn file_dump_url(fal: &Fal, file: &Resource, download: bool, filename: &str) -> Result<String> {
+    let Some(request) = &fal.request else {
+        return Err(crate::unsupported("file dump URLs without request"));
+    };
+    let kind = match file {
+        Resource::File(_) => "f",
+        Resource::Reference(_) => "r",
+        _ => "p",
+    };
+    let mut parameters = Array::new();
+    parameters.insert("eID", "dumpFile");
+    parameters.insert("t", kind);
+    parameters.insert(kind, file.uid());
+    if download {
+        parameters.insert("dl", 1);
+    }
+    if !filename.is_empty() {
+        parameters.insert("fn", filename);
+    }
+    let values: Vec<String> = parameters.values().map(string).collect::<Result<_>>()?;
+    let token = typo3_resource::hash::hmac_sha3_256(
+        &format!(
+            "{}resourceStorageDumpFile",
+            fal.configuration.encryption_key
+        ),
+        &values.join("|"),
+    );
+    parameters.insert("token", token.as_str());
+    let query = typo3_php::url::http_build_query(&parameters, true);
+    Ok(format!(
+        "{}?{}",
+        request.entry_script_url,
+        String::from_utf8_lossy(&query)
+    ))
 }
 
 impl LinkFile {

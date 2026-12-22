@@ -46,6 +46,7 @@ mod normalized_params;
 mod page_cache;
 mod page_information;
 mod page_layout;
+mod page_ts_config;
 mod parse_func;
 pub mod php;
 mod pipeline;
