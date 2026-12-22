@@ -105,11 +105,46 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         connection,
         now(),
     );
+    let mut fal = typo3_frontend::FalSettings {
+        configuration: typo3_frontend::fal_configuration(
+            &instance.system,
+            &instance.backend,
+            &backend.graphics,
+        ),
+        case_sensitive_file_system: backend.case_sensitive_file_system,
+    };
+    disable_missing_processor(&mut fal.configuration.graphics);
     let instance = Instance::boot(instance)
         .map_err(|error| Error(format!("instance does not boot: {error}")))?;
+    instance.set_fal(fal);
     let backend = Backend::boot(&instance, backend)
         .map_err(|error| Error(format!("backend does not boot: {error}")))?;
     Ok((instance, backend))
+}
+
+/// Without the configured GraphicsMagick or ImageMagick binary on this host, images are not
+/// processed, as upstream with `GFX/processor_enabled = false`: the frontend shows the
+/// original files.
+fn disable_missing_processor(graphics: &mut typo3_resource::config::Graphics) {
+    if !graphics.processor_enabled {
+        return;
+    }
+    let binary = if graphics.processor == "GraphicsMagick" {
+        "gm"
+    } else {
+        "convert"
+    };
+    let directory = graphics
+        .host_binary_path
+        .as_deref()
+        .unwrap_or(&graphics.processor_path);
+    if !Path::new(directory).join(binary).is_file() {
+        eprintln!(
+            "{}{binary} not found: image processing disabled (GFX/processor_enabled = false)",
+            directory
+        );
+        graphics.processor_enabled = false;
+    }
 }
 
 /// The directories public files are served from: `Resources/Public/` of the packages (also

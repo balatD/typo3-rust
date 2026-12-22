@@ -109,10 +109,120 @@ pub fn database(environment: &Json, scenario: &Json) -> Connection {
     connection
 }
 
+/// Fake image processing binaries: they log their arguments and write the output (and print
+/// the output) the real binary produced in the recording, call by call.
+const FAKE_BINARY: &str = r#"#!/bin/sh
+dir=$(dirname "$0")
+name=$(basename "$0")
+n=$(cat "$dir/counter")
+echo $((n + 1)) > "$dir/counter"
+for argument in "$name" "$@"; do printf '%s\0' "$argument"; done > "$dir/calls/$n.argv"
+eval "last=\${$#}"
+if [ -f "$dir/recorded/$n.out" ]; then cp "$dir/recorded/$n.out" "$last"; fi
+if [ -f "$dir/recorded/$n.stdout" ]; then cat "$dir/recorded/$n.stdout"; fi
+exit $(cat "$dir/recorded/$n.status" 2>/dev/null || echo 127)
+"#;
+
+/// The files of `fileadmin/` the scenario recorded, with their modification time.
+pub fn provide_files(scenario: &Json, directory: &Path) {
+    let Some(files) = scenario["files"].as_object() else {
+        return;
+    };
+    for (target, file) in files {
+        let path = directory.join(target);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        match file["source"].as_str() {
+            Some(source) => {
+                std::fs::copy(repository_root().join(source), &path).expect("fixture file");
+            }
+            None => std::fs::write(
+                &path,
+                typo3_php::base64::base64_decode(
+                    file["content"].as_str().unwrap_or_default().as_bytes(),
+                ),
+            )
+            .unwrap(),
+        }
+        let mtime = file["mtime"].as_u64().unwrap_or(0);
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(mtime))
+            .unwrap();
+    }
+}
+
+/// Fake binaries in `directory/oracle-fake/` that replay the recorded executions; their path.
+pub fn fake_binaries(scenario: &Json, directory: &Path) -> Option<String> {
+    Some(replay_executions(
+        scenario["executions"].as_array()?,
+        directory,
+    ))
+}
+
+/// Prepares the fake binaries for the recorded executions of the next call; their path.
+pub fn replay_executions(executions: &[Json], directory: &Path) -> String {
+    use std::os::unix::fs::PermissionsExt;
+    let fake = directory.join("oracle-fake");
+    let _ = std::fs::remove_dir_all(fake.join("calls"));
+    let _ = std::fs::remove_dir_all(fake.join("recorded"));
+    std::fs::create_dir_all(fake.join("calls")).unwrap();
+    std::fs::create_dir_all(fake.join("recorded")).unwrap();
+    std::fs::write(fake.join("counter"), "0").unwrap();
+    for binary in ["gm", "convert", "identify", "composite"] {
+        let path = fake.join(binary);
+        std::fs::write(&path, FAKE_BINARY).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let recorded = fake.join("recorded");
+    for (n, execution) in executions.iter().enumerate() {
+        std::fs::write(
+            recorded.join(format!("{n}.status")),
+            execution["status"].to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            recorded.join(format!("{n}.stdout")),
+            execution["stdout"].as_str().unwrap_or_default(),
+        )
+        .unwrap();
+        if let Some(output) = execution["output"].as_str() {
+            std::fs::write(
+                recorded.join(format!("{n}.out")),
+                typo3_php::base64::base64_decode(output.as_bytes()),
+            )
+            .unwrap();
+        }
+    }
+    format!("{}/", fake.display())
+}
+
+/// The arguments the fake binaries got, with the instance directory as `/instance`.
+pub fn fake_executions(directory: &Path) -> Vec<Vec<String>> {
+    let fake = directory.join("oracle-fake");
+    let count: usize = std::fs::read_to_string(fake.join("counter"))
+        .ok()
+        .and_then(|n| n.trim().parse().ok())
+        .unwrap_or(0);
+    let prefix = format!("{}/", directory.display());
+    (0..count)
+        .map(|n| {
+            let argv = std::fs::read(fake.join(format!("calls/{n}.argv"))).unwrap_or_default();
+            argv.split(|b| *b == 0)
+                .filter(|argument| !argument.is_empty())
+                .map(|argument| String::from_utf8_lossy(argument).replace(&prefix, "/instance/"))
+                .collect()
+        })
+        .collect()
+}
+
 /// An instance of the oracle's environment with the scenario's database and site files; the
-/// instance directory (sites, `typo3temp/`) lives in `directory`.
+/// instance directory (sites, `typo3temp/`, `fileadmin/`) lives in `directory`.
 pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instance {
     let root = repository_root().to_string_lossy().into_owned();
+    provide_files(scenario, directory);
+    let host_binary_path = fake_binaries(scenario, directory);
     for (file, content) in scenario["sites"].as_object().expect("sites") {
         let path = directory.join("typo3conf/sites").join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -133,7 +243,22 @@ pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instan
         });
     }
     let confvars = &environment["confVars"];
-    Instance::boot(InstanceConfiguration {
+    let section = |name: &str| {
+        confvars[name]
+            .as_object()
+            .map(php_array)
+            .unwrap_or_default()
+    };
+    let mut fal = typo3_frontend::FalSettings {
+        configuration: typo3_frontend::fal_configuration(
+            &section("SYS"),
+            &section("BE"),
+            &section("GFX"),
+        ),
+        case_sensitive_file_system: true,
+    };
+    fal.configuration.graphics.host_binary_path = host_binary_path;
+    let instance = Instance::boot(InstanceConfiguration {
         environment: Environment {
             project_path: string(&environment["projectPath"]),
             public_path: string(&environment["publicPath"]),
@@ -152,7 +277,9 @@ pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instan
         env: HashMap::new(),
         boot_time: scenario["execTime"].as_i64().expect("exec time"),
     })
-    .expect("instance boots")
+    .expect("instance boots");
+    instance.set_fal(fal);
+    instance
 }
 
 /// The random parts of a request (`RequestId`), as far as the recorded response shows them.

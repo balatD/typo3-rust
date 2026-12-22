@@ -1,0 +1,35 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Default" />
+<f:section name="Header">
+    <h2>{data.header}</h2>
+</f:section>
+<f:section name="Footer" />
+<f:section name="Main">
+    <div class="view-helpers">
+        <f:for each="{files}" as="file" iteration="iterator">
+            <div class="file-{iterator.cycle}">
+                <f:image image="{file}" width="160" />
+                <f:image image="{file}" maxWidth="80" alt="" class="small" data="{index: iterator.index}" />
+                <f:image image="{file}" width="120c" height="60c" title="Cropped" />
+                <f:image image="{file}" width="100" crop="{default: {cropArea: {x: 0.1, y: 0.1, width: 0.5, height: 0.5}, focusArea: {x: 0.2, y: 0.2, width: 0.1, height: 0.1}}}" />
+                <f:image image="{file}" crop="false" maxHeight="40" />
+                <f:image image="{file}" width="90" fileExtension="png" />
+                <img src="{f:uri.image(image: file, width: '50')}" srcset="{f:image.srcset(image: file, srcset: '60w, 120w')}" alt="" />
+                <f:media file="{file}" width="70" loading="lazy" decoding="async" />
+                <f:link.file file="{file}" download="1" filename="download-{iterator.cycle}" class="download" />
+                <f:link.file file="{file}">Open {file.name}</f:link.file>
+                <span>{file.properties.title}|{file.title}|{file.alternative}|{file.extension}|{file.size}|{file.type}|{file.publicUrl}|{file.originalFile.uid}</span>
+            </div>
+        </f:for>
+        <f:image src="3" width="60" />
+        <f:image src="fileadmin/images/small.jpg" />
+        <f:image src="1:/images/portrait.jpg" maxWidth="50" absolute="1" />
+        <f:image src="46" treatIdAsReference="1" width="40" />
+        <f:image src="t3://file?uid=2" height="30" />
+        <span class="uri">{f:uri.image(src: '3', width: '20', absolute: 1)}</span>
+        <span class="density">{f:image.srcset(image: files.0, srcset: '1x, 2x', referenceWidth: 30)}</span>
+        <f:media file="{files.1}" width="40" alt="Media alt" title="Media title" />
+        <p class="record">{record.image}|{record.image -> f:count()}|<f:for each="{record.image}" as="reference">{reference.uid}:{reference.title}:{reference.alternative}:{reference.publicUrl};</f:for>|{record.image.0.originalFile.name}</p>
+    </div>
+</f:section>
+</html>

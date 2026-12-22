@@ -71,10 +71,9 @@ fn process_file_references(
                 }
             }
             ArrayValue::Value(field) => {
-                let services = renderer.services()?;
                 let table = renderer.current_table().to_string();
                 let record = renderer.data.clone();
-                let files = crate::files::file_references(&services, &table, field, &record)?;
+                let files = crate::files::file_references(renderer, &table, field, &record)?;
                 *current = PhpValue::Array(files.into_iter().collect());
             }
         }

@@ -1218,6 +1218,7 @@ dependencies = [
  "typo3-page",
  "typo3-page-renderer",
  "typo3-php",
+ "typo3-resource",
  "typo3-routing",
  "typo3-site",
 ]
@@ -1247,6 +1248,7 @@ dependencies = [
  "typo3-page",
  "typo3-page-renderer",
  "typo3-php",
+ "typo3-resource",
  "typo3-routing",
  "typo3-site",
  "typo3-typoscript",

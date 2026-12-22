@@ -1,0 +1,103 @@
+"pages"
+,"uid","pid","sorting","title","slug","doktype","sys_language_uid","l10n_parent","l10n_source","media","tstamp","crdate"
+,30,10,256,"Media","/storage/media",1,0,0,0,0,1733400000,1733300000
+,31,10,512,"Gallery","/storage/gallery",1,0,0,0,0,1733400000,1733300000
+,32,10,768,"Downloads","/storage/downloads",1,0,0,0,0,1733400000,1733300000
+,33,10,1024,"View helpers","/storage/view-helpers",1,0,0,0,2,1733400000,1733300000
+,130,10,256,"Medien","/storage/medien",1,1,30,30,0,1733400000,1733300000
+,132,10,768,"Dateien","/storage/dateien",1,1,32,32,0,1733400000,1733300000
+,133,10,1024,"Ansichtshelfer","/storage/ansichtshelfer",1,1,33,33,1,1733400000,1733300000
+"tt_content"
+,"uid","pid","sorting","CType","header","header_link","bodytext","colPos","sys_language_uid","l18n_parent","l10n_source","frame_class","imageorient","imagecols","imagewidth","imageheight","imageborder","image_zoom","uploads_description","uploads_type","filelink_size","filelink_sorting","filelink_sorting_direction","target","assets","image","media","tstamp","crdate"
+,301,30,256,"textmedia","Above center","","<p>Gallery above, centered.</p>",0,0,0,0,"default",0,2,0,0,0,0,0,0,0,"","","",3,0,0,1733400000,1733300000
+,302,30,512,"textmedia","Above right","","<p>One small image.</p>",0,0,0,0,"default",1,1,0,0,0,0,0,0,0,"","","",1,0,0,1733400000,1733300000
+,303,30,768,"textmedia","Above left","","<p>A cropped image.</p>",0,0,0,0,"default",2,1,0,0,0,0,0,0,0,"","","",1,0,0,1733400000,1733300000
+,304,30,1024,"textmedia","Below center","","<p>Three columns with border.</p>",0,0,0,0,"default",8,3,0,0,1,0,0,0,0,"","","",3,0,0,1733400000,1733300000
+,305,30,1280,"textmedia","Below right","","<p>Two columns.</p>",0,0,0,0,"default",9,2,0,0,0,0,0,0,0,"","","",2,0,0,1733400000,1733300000
+,306,30,1536,"textmedia","Below left","","<p>More columns than media.</p>",0,0,0,0,"default",10,4,0,0,0,0,0,0,0,"","","",2,0,0,1733400000,1733300000
+,307,30,1792,"textmedia","In text right","","<p>Text with an image of a fixed width.</p>",0,0,0,0,"default",17,1,150,0,0,0,0,0,0,"","","",1,0,0,1733400000,1733300000
+,308,30,2048,"textmedia","In text left","","<p>Text with images of a fixed height.</p>",0,0,0,0,"default",18,2,0,80,0,0,0,0,0,"","","",2,0,0,1733400000,1733300000
+,309,30,2304,"textmedia","In text right, no wrap","","<p>Text beside the image.</p>",0,0,0,0,"default",25,1,0,0,0,0,0,0,0,"","","",1,0,0,1733400000,1733300000
+,310,30,2560,"textmedia","In text left, no wrap","","",0,0,0,0,"default",26,1,0,0,0,0,0,0,0,"","","",1,0,0,1733400000,1733300000
+,311,30,2816,"textmedia","Media files","","<p>Video, audio and online media.</p>",0,0,0,0,"default",0,2,0,0,0,0,0,0,0,"","","",4,0,0,1733400000,1733300000
+,312,30,3072,"textmedia","Zoom and links","","<p>Click to enlarge.</p>",0,0,0,0,"default",0,2,0,0,0,1,0,0,0,"","","",2,0,0,1733400000,1733300000
+,321,31,256,"image","Image grid","","",0,0,0,0,"default",0,4,0,0,0,0,0,0,0,"","","",0,5,0,1733400000,1733300000
+,322,31,512,"textpic","Text and picture","","<p>A portrait with a focus area.</p>",0,0,0,0,"default",17,1,0,0,0,0,0,0,0,"","","",0,1,0,1733400000,1733300000
+,323,31,768,"image","Equal width","","",0,0,0,0,"default",0,2,100,0,1,0,0,0,0,"","","",0,2,0,1733400000,1733300000
+,324,31,1024,"textpic","Zoomed picture","","<p>Click the picture.</p>",0,0,0,0,"default",18,1,0,0,0,1,0,0,0,"","","",0,1,0,1733400000,1733300000
+,331,32,256,"uploads","Plain list","","",0,0,0,0,"default",0,0,0,0,0,0,0,0,0,"","","",0,0,3,1733400000,1733300000
+,332,32,512,"uploads","With icons","","",0,0,0,0,"default",0,0,0,0,0,0,1,1,1,"","","",0,0,3,1733400000,1733300000
+,333,32,768,"uploads","With thumbnails","","",0,0,0,0,"default",0,0,0,0,0,0,1,2,1,"","","_blank",0,0,3,1733400000,1733300000
+,334,32,1024,"uploads","Sorted by title","","",0,0,0,0,"default",0,0,0,0,0,0,0,0,0,"title","desc","",0,0,4,1733400000,1733300000
+,335,32,1280,"text","File links","t3://file?uid=10","<p>The <a href=""t3://file?uid=10"">report</a>, the <a href=""t3://file?uid=11"" target=""_blank"">notes</a> and the <a href=""t3://folder?storage=1&amp;identifier=%2Fdocuments%2F"">documents folder</a>.</p>",0,0,0,0,"default",0,0,0,0,0,0,0,0,0,"","","",0,0,0,1733400000,1733300000
+,341,33,256,"rust_images","View helpers","","",0,0,0,0,"default",0,0,0,0,0,0,0,0,0,"","","",0,2,0,1733400000,1733300000
+,1301,30,256,"textmedia","Oben mittig","","<p>Galerie oben mittig.</p>",0,1,301,301,"default",0,2,0,0,0,0,0,0,0,"","","",2,0,0,1733400000,1733300000
+,1331,32,256,"uploads","Einfache Liste","","",0,1,331,331,"default",0,0,0,0,0,0,0,0,0,"","","",0,0,3,1733400000,1733300000
+,1332,32,512,"uploads","Mit Symbolen","","",0,1,332,332,"default",0,0,0,0,0,0,1,1,1,"","","",0,0,3,1733400000,1733300000
+,1341,33,256,"rust_images","Ansichtshelfer","","",0,1,341,341,"default",0,0,0,0,0,0,0,0,0,"","","",0,2,0,1733400000,1733300000
+"sys_file_reference"
+,"uid","pid","uid_local","uid_foreign","tablenames","fieldname","sorting_foreign","title","description","alternative","link","crop","autoplay","sys_language_uid","l10n_parent","hidden"
+,1,30,1,301,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,2,30,2,301,"tt_content","assets",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,3,30,3,301,"tt_content","assets",3,\NULL,\NULL,\NULL,"","",0,0,0,0
+,4,30,4,302,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,5,30,1,303,"tt_content","assets",1,\NULL,\NULL,\NULL,"","{""default"":{""cropArea"":{""x"":0.1,""y"":0.2,""width"":0.5,""height"":0.6},""selectedRatio"":""NaN"",""focusArea"":null}}",0,0,0,0
+,6,30,1,304,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,7,30,2,304,"tt_content","assets",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,8,30,5,304,"tt_content","assets",3,\NULL,\NULL,\NULL,"","",0,0,0,0
+,9,30,2,305,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,10,30,3,305,"tt_content","assets",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,11,30,4,306,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,12,30,5,306,"tt_content","assets",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,13,30,2,307,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,14,30,1,308,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,15,30,3,308,"tt_content","assets",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,16,30,1,309,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,17,30,2,310,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,18,30,6,311,"tt_content","assets",1,\NULL,\NULL,\NULL,"","",1,0,0,0
+,19,30,9,311,"tt_content","assets",2,"A sound","Some audio",\NULL,"","",0,0,0,0
+,20,30,7,311,"tt_content","assets",3,"A clip",\NULL,\NULL,"","",0,0,0,0
+,21,30,8,311,"tt_content","assets",4,\NULL,\NULL,\NULL,"","",1,0,0,0
+,22,30,1,312,"tt_content","assets",1,\NULL,"Zoom me",\NULL,"","",0,0,0,0
+,23,30,2,312,"tt_content","assets",2,"Go to content","Linked image",\NULL,"t3://page?uid=2","",0,0,0,0
+,24,31,1,321,"tt_content","image",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,25,31,2,321,"tt_content","image",2,"Reference title","Reference description
+on two lines","Reference alt","","",0,0,0,0
+,26,31,3,321,"tt_content","image",3,\NULL,\NULL,\NULL,"","",0,0,0,0
+,27,31,4,321,"tt_content","image",4,\NULL,\NULL,\NULL,"","",0,0,0,1
+,28,31,5,321,"tt_content","image",5,\NULL,\NULL,\NULL,"","",0,0,0,0
+,29,31,2,322,"tt_content","image",1,\NULL,\NULL,\NULL,"","{""default"":{""cropArea"":{""x"":0,""y"":0.25,""width"":1,""height"":0.5},""selectedRatio"":""NaN"",""focusArea"":{""x"":0.3,""y"":0.4,""width"":0.2,""height"":0.1}}}",0,0,0,0
+,30,31,1,323,"tt_content","image",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,31,31,2,323,"tt_content","image",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,32,31,1,324,"tt_content","image",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,33,32,10,331,"tt_content","media",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,34,32,11,331,"tt_content","media",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,35,32,1,331,"tt_content","media",3,\NULL,\NULL,\NULL,"","",0,0,0,0
+,36,32,10,332,"tt_content","media",1,\NULL,"Description of the reference",\NULL,"","",0,0,0,0
+,37,32,11,332,"tt_content","media",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,38,32,3,332,"tt_content","media",3,"Logo",\NULL,\NULL,"","",0,0,0,0
+,39,32,1,333,"tt_content","media",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,40,32,2,333,"tt_content","media",2,"Portrait title",\NULL,\NULL,"","",0,0,0,0
+,41,32,11,333,"tt_content","media",3,\NULL,\NULL,\NULL,"","",0,0,0,0
+,42,32,10,334,"tt_content","media",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,43,32,11,334,"tt_content","media",2,"B notes",\NULL,\NULL,"","",0,0,0,0
+,44,32,1,334,"tt_content","media",3,\NULL,\NULL,\NULL,"","",0,0,0,0
+,45,32,2,334,"tt_content","media",4,"Z portrait",\NULL,\NULL,"","",0,0,0,0
+,46,33,1,341,"tt_content","image",1,\NULL,\NULL,\NULL,"","{""default"":{""cropArea"":{""x"":0.2,""y"":0.1,""width"":0.6,""height"":0.8},""selectedRatio"":""NaN"",""focusArea"":null}}",0,0,0,0
+,47,33,3,341,"tt_content","image",2,"The logo",\NULL,"Logo alternative","","",0,0,0,0
+,48,33,2,33,"pages","media",1,\NULL,\NULL,\NULL,"","",0,0,0,0
+,49,33,1,33,"pages","media",2,"Page image",\NULL,\NULL,"","",0,0,0,0
+,101,30,1,1301,"tt_content","assets",1,"Team (Verweis)",\NULL,\NULL,"","",0,1,1,0
+,102,30,2,1301,"tt_content","assets",2,\NULL,\NULL,\NULL,"","",0,1,2,0
+,133,32,10,1331,"tt_content","media",1,\NULL,\NULL,\NULL,"","",0,1,33,0
+,134,32,11,1331,"tt_content","media",2,\NULL,\NULL,\NULL,"","",0,1,34,0
+,135,32,1,1331,"tt_content","media",3,\NULL,\NULL,\NULL,"","",0,1,35,0
+,136,32,10,1332,"tt_content","media",1,\NULL,"Beschreibung des Verweises",\NULL,"","",0,1,36,0
+,137,32,11,1332,"tt_content","media",2,\NULL,\NULL,\NULL,"","",0,1,37,0
+,138,32,3,1332,"tt_content","media",3,"Logo DE",\NULL,\NULL,"","",0,1,38,0
+,50,32,2,336,"tt_content","media",1,"Own reference",\NULL,\NULL,"","",0,0,0,0
+,51,32,10,1,"sys_file_collection","files",1,"Collected report",\NULL,\NULL,"","",0,0,0,0
+,52,32,3,1,"sys_file_collection","files",2,\NULL,\NULL,\NULL,"","",0,0,0,0
+,146,33,1,1341,"tt_content","image",1,\NULL,\NULL,\NULL,"","",0,1,46,0
+,147,33,3,1341,"tt_content","image",2,"Das Logo",\NULL,"Logo-Alternative","","",0,1,47,0
+,148,33,1,133,"pages","media",1,"Seitenbild",\NULL,\NULL,"","",0,1,49,0

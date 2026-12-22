@@ -321,6 +321,23 @@ pub trait ContentObjectRenderer {
     /// `f:render.record`: `cObjGetSingle()` of the TypoScript object named like the table,
     /// with the record's data (`getRawRecord()->toArray(true)`).
     fn render_record(&self, request: &Request, table: &str, data: &Array) -> Result<String>;
+
+    /// `ce:link.clickEnlarge`: `imageLinkWrap($content, $image, $configuration)` on a renderer
+    /// started with the page record (or `data` of the template), the image as current file;
+    /// `configuration` is the TypoScript array.
+    fn image_link_wrap(
+        &self,
+        request: &Request,
+        data: Option<&Array>,
+        content: &str,
+        image: &Value,
+        configuration: &Array,
+    ) -> Result<String> {
+        let _ = (request, data, content, image, configuration);
+        Err(crate::unsupported(
+            "imageLinkWrap() of the content object renderer",
+        ))
+    }
 }
 
 /// The services of the instance and the current request that TYPO3's ViewHelpers use; upstream

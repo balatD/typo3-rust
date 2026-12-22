@@ -119,7 +119,7 @@ impl<'r> ContentObjectRenderer<'r> {
                 }
             }
             "field" => result = get_global(&key, field_array),
-            "file" => return Err(Error::unsupported("getData file:")),
+            "file" => result = self.file_data_key(&key)?,
             "asset" | "path" => return Err(Error::unsupported(format!("getData {kind}:"))),
             "parameters" => result = self.parameters.get(&key).cloned().unwrap_or(Value::Null),
             "register" => {

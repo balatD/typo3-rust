@@ -7,6 +7,7 @@
 //! State that is global in PHP (`$GLOBALS`, the singletons, their runtime caches) lives in
 //! [`Fal`]; every operation takes it as first argument.
 
+pub mod collection;
 pub mod config;
 pub mod context;
 #[cfg(feature = "datahandler")]

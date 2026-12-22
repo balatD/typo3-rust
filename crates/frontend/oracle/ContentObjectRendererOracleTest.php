@@ -101,9 +101,34 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
     private const EXEC_TIME = 1733400000;
     private const USER = 'TYPO3\\CMS\\RustOracle\\Frontend\\OracleUserFunctions->';
 
+    /** Wrappers of the image processing binaries that log their arguments and keep their output. */
+    private const PROCESSOR_PATH = '/tmp/typo3-cobject-oracle-processor/';
+    private const BINARIES = ['gm', 'convert', 'identify', 'composite'];
+    private const MTIME = 1733300000;
+
+    /** The files of `fileadmin/` in the order they are indexed (sys_file uid 1, 2, …). */
+    private const FILES = [
+        'images/team.jpg' => 'typo3/sysext/frontend/Tests/Functional/Fixtures/Images/team-t3board10.jpg',
+        'images/portrait.jpg' => 'typo3/sysext/frontend/Tests/Functional/Fixtures/Images/kasper-skarhoj1.jpg',
+        'images/logo.png' => 'typo3/sysext/frontend/Tests/Functional/Fixtures/Images/typo3-logo.png',
+        'images/small.jpg' => 'typo3/sysext/core/Tests/Functional/Imaging/Fixtures/file.jpg',
+        'images/sub/small.gif' => 'typo3/sysext/core/Tests/Functional/Imaging/Fixtures/file.gif',
+        'documents/notes.txt' => ['content' => "Notes of the oracle\n"],
+    ];
+
+    /** The metadata of the default language by sys_file uid. */
+    private const METADATA = [
+        1 => ['title' => 'The team', 'description' => 'The team at work', 'alternative' => 'Team photo'],
+        2 => ['title' => 'Portrait'],
+        6 => ['title' => 'Notes'],
+    ];
+
     protected array $configurationToUseInTestInstance = [
         'SYS' => ['caching' => ['cacheConfigurations' => ['hash' => ['backend' => NullBackend::class]]]],
+        'GFX' => ['processor' => 'ImageMagick', 'processor_path' => self::PROCESSOR_PATH],
     ];
+
+    private array $database = [];
 
     private array $requests = [];
     private array $confs = [];
@@ -127,6 +152,9 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         $context->setAspect('visibility', new VisibilityAspect(false, true));
         $context->setAspect('frontend.user', new UserAspect(new FrontendUserAuthentication(), [0, -2]));
         $context->setAspect('language', new LanguageAspect(1, 1, LanguageAspect::OVERLAYS_MIXED, [0]));
+        $this->provideFiles();
+        $this->createWrappers();
+        $this->database = $this->fileTables();
 
         foreach ($this->caseDefinitions() as $case) {
             // The port works on UTF-8 strings; byte strings cannot be passed in.
@@ -159,6 +187,8 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
                 'publicPath' => Environment::getPublicPath(),
             ],
             'instance' => $this->instance(),
+            'database' => $this->database,
+            'files' => $this->fileList(),
             'requests' => $this->requests,
             'confs' => $this->confs,
             'rows' => $this->rows,
@@ -168,7 +198,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION;
         $sections = [];
         foreach ($result as $name => $section) {
-            if ($name === 'environment' || $name === 'instance') {
+            if (in_array($name, ['environment', 'instance', 'database', 'files'], true)) {
                 $sectionFlags = $name === 'instance' ? (($flags & ~JSON_THROW_ON_ERROR) | JSON_PARTIAL_OUTPUT_ON_ERROR) : $flags;
                 $sections[] = json_encode($name, $flags) . ': ' . json_encode($section, $sectionFlags);
                 continue;
@@ -217,7 +247,12 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'confVars' => [
                 'FE' => $GLOBALS['TYPO3_CONF_VARS']['FE'],
                 'SYS' => $GLOBALS['TYPO3_CONF_VARS']['SYS'],
-                'BE' => ['lockRootPath' => $GLOBALS['TYPO3_CONF_VARS']['BE']['lockRootPath'] ?? []],
+                'BE' => [
+                    'lockRootPath' => $GLOBALS['TYPO3_CONF_VARS']['BE']['lockRootPath'] ?? [],
+                    'fileDenyPattern' => $GLOBALS['TYPO3_CONF_VARS']['BE']['fileDenyPattern'] ?? null,
+                    'fileadminDir' => $GLOBALS['TYPO3_CONF_VARS']['BE']['fileadminDir'] ?? null,
+                ],
+                'GFX' => $GLOBALS['TYPO3_CONF_VARS']['GFX'],
             ],
         ];
     }
@@ -265,6 +300,11 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         }
         if ($case['unsupported'] ?? false) {
             $record['unsupported'] = true;
+        }
+        // FAL in the frontend reads the request of $GLOBALS['TYPO3_REQUEST']
+        if ($case['globalRequest'] ?? false) {
+            $record['globalRequest'] = true;
+            $GLOBALS['TYPO3_REQUEST'] = $request;
         }
         foreach (['content', 'object', 'key', 'default', 'listNum', 'delimiter', 'labels', 'seconds'] as $field) {
             if (array_key_exists($field, $case)) {
@@ -314,6 +354,11 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         } finally {
             ob_end_clean();
             restore_error_handler();
+            unset($GLOBALS['TYPO3_REQUEST']);
+        }
+        $executions = $this->executions();
+        if ($executions !== []) {
+            $record['executions'] = $executions;
         }
 
         $stack = $request->getAttribute('frontend.register.stack');
@@ -780,6 +825,242 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         yield from $this->checkIfCases();
         yield from $this->linkCases();
         yield from $this->parseFuncCases();
+        yield from $this->fileCases();
+    }
+
+    /**
+     * The files of `fileadmin/` with a fixed modification time, their storage and index with
+     * metadata (German for one file), references of a record in the database and of the row
+     * of the cases (uid 42).
+     */
+    private function provideFiles(): void
+    {
+        $root = rtrim(ORIGINAL_ROOT, '/');
+        $fileadmin = $this->instancePath . '/fileadmin/';
+        \TYPO3\CMS\Core\Utility\GeneralUtility::rmdir($fileadmin, true);
+        foreach (self::FILES as $target => $source) {
+            \TYPO3\CMS\Core\Utility\GeneralUtility::mkdir_deep(dirname($fileadmin . $target));
+            if (is_array($source)) {
+                file_put_contents($fileadmin . $target, $source['content']);
+            } else {
+                copy($root . '/' . $source, $fileadmin . $target);
+            }
+            touch($fileadmin . $target, self::MTIME);
+        }
+        $pool = $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class);
+        $pool->getConnectionForTable('sys_file_storage')->insert('sys_file_storage', [
+            'uid' => 1,
+            'pid' => 0,
+            'name' => 'fileadmin',
+            'driver' => 'Local',
+            'configuration' => '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><T3FlexForms><data><sheet index="sDEF"><language index="lDEF">'
+                . '<field index="basePath"><value index="vDEF">fileadmin/</value></field>'
+                . '<field index="pathType"><value index="vDEF">relative</value></field>'
+                . '<field index="caseSensitive"><value index="vDEF">1</value></field>'
+                . '</language></sheet></data></T3FlexForms>',
+            'is_default' => 1,
+            'is_browsable' => 1,
+            'is_public' => 1,
+            'is_writable' => 1,
+            'is_online' => 1,
+            'auto_extract_metadata' => 0,
+        ]);
+        foreach (array_keys(self::FILES) as $target) {
+            $this->get(\TYPO3\CMS\Core\Resource\ResourceFactory::class)->retrieveFileOrFolderObject('fileadmin/' . $target);
+        }
+        $connection = $pool->getConnectionForTable('sys_file_metadata');
+        foreach (self::METADATA as $file => $fields) {
+            $connection->update('sys_file_metadata', $fields, ['file' => $file, 'sys_language_uid' => 0]);
+        }
+        $row = $connection->select(['*'], 'sys_file_metadata', ['file' => 2, 'sys_language_uid' => 0])->fetchAssociative();
+        $connection->insert('sys_file_metadata', array_replace($row, [
+            'uid' => 102,
+            'sys_language_uid' => 1,
+            'l10n_parent' => $row['uid'],
+            'title' => 'Porträt',
+        ]));
+        $this->importCSVDataSet(__DIR__ . '/ContentFixtures/cobject-files.csv');
+        // Indexing left the files with the metadata before these changes in the runtime cache
+        $this->get(\TYPO3\CMS\Core\Cache\CacheManager::class)->getCache('runtime')->flush();
+    }
+
+    /** The tables of FAL and the content of the cases before the cases run. */
+    private function fileTables(): array
+    {
+        $connection = $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class)
+            ->getConnectionByName(\TYPO3\CMS\Core\Database\ConnectionPool::DEFAULT_CONNECTION_NAME);
+        $tables = [];
+        foreach (['sys_file_storage', 'sys_file', 'sys_file_metadata', 'sys_file_reference', 'tt_content', 'sys_file_collection', 'sys_category', 'sys_category_record_mm'] as $table) {
+            $queryBuilder = $connection->createQueryBuilder();
+            $queryBuilder->getRestrictions()->removeAll();
+            $tables[$table] = $queryBuilder->select('*')->from($table)->executeQuery()->fetchAllAssociative();
+        }
+        return $tables;
+    }
+
+    private function fileList(): array
+    {
+        $files = [];
+        foreach (self::FILES as $target => $source) {
+            $files['fileadmin/' . $target] = is_array($source)
+                ? ['content' => base64_encode($source['content']), 'mtime' => self::MTIME]
+                : ['source' => $source, 'mtime' => self::MTIME];
+        }
+        return $files;
+    }
+
+    private function createWrappers(): void
+    {
+        $path = self::PROCESSOR_PATH;
+        \TYPO3\CMS\Core\Utility\GeneralUtility::rmdir($path, true);
+        \TYPO3\CMS\Core\Utility\GeneralUtility::mkdir_deep($path . 'calls/');
+        file_put_contents($path . 'counter', '0');
+        $script = <<<'SH'
+            #!/bin/sh
+            dir=$(dirname "$0")
+            name=$(basename "$0")
+            n=$(cat "$dir/counter")
+            echo $((n + 1)) > "$dir/counter"
+            for argument in "$name" "$@"; do printf '%s\0' "$argument"; done > "$dir/calls/$n.argv"
+            "/usr/bin/$name" "$@" > "$dir/calls/$n.stdout" 2> "$dir/calls/$n.stderr"
+            status=$?
+            echo "$status" > "$dir/calls/$n.status"
+            cat "$dir/calls/$n.stdout"
+            eval "last=\${$#}"
+            if [ -f "$last" ]; then cp "$last" "$dir/calls/$n.out"; fi
+            exit $status
+            SH;
+        foreach (self::BINARIES as $binary) {
+            file_put_contents($path . $binary, $script . "\n");
+            chmod($path . $binary, 0755);
+        }
+    }
+
+    /** The executions of the wrappers since the last call, with the output files they wrote. */
+    private function executions(): array
+    {
+        $path = self::PROCESSOR_PATH;
+        $executions = [];
+        $count = (int)@file_get_contents($path . 'counter');
+        for ($n = 0; $n < $count; $n++) {
+            $argv = explode("\0", rtrim((string)file_get_contents($path . 'calls/' . $n . '.argv'), "\0"));
+            $output = is_file($path . 'calls/' . $n . '.out') ? (string)file_get_contents($path . 'calls/' . $n . '.out') : null;
+            $executions[] = [
+                'argv' => $argv,
+                'status' => (int)trim((string)file_get_contents($path . 'calls/' . $n . '.status')),
+                'stdout' => (string)file_get_contents($path . 'calls/' . $n . '.stdout'),
+                'output' => $output === null ? null : base64_encode($output),
+            ];
+        }
+        if ($count > 0) {
+            \TYPO3\CMS\Core\Utility\GeneralUtility::rmdir($path . 'calls', true);
+            \TYPO3\CMS\Core\Utility\GeneralUtility::mkdir_deep($path . 'calls/');
+            file_put_contents($path . 'counter', '0');
+        }
+        return $executions;
+    }
+
+    /**
+     * FILES, IMAGE, IMG_RESOURCE, getData file: and typolink to files and folders with the files
+     * of `fileadmin/` (uids: 1 team.jpg, 2 portrait.jpg, 3 logo.png, 4 small.jpg, 5 sub/small.gif,
+     * 6 notes.txt; references 1, 2 of record 1 and 3, 4 (hidden), 5 of the row of the cases).
+     */
+    private function fileCases(): \Generator
+    {
+        $name = "renderObj = TEXT\nrenderObj.data = file:current:name\nrenderObj.wrap = |,";
+        $objects = [
+            'FILES references by uid' => ['FILES', "references = 1,5,999\n" . $name],
+            'FILES references of a record' => ['FILES', "references.table = tt_content\nreferences.uid = 1\nreferences.fieldName = image\nrenderObj = TEXT\nrenderObj.data = file:current:title\nrenderObj.wrap = [|]"],
+            'FILES references of the current record' => ['FILES', "references.fieldName = image\nrenderObj = TEXT\nrenderObj.data = file:current:uid\nrenderObj.wrap = |,"],
+            'FILES references without fieldName' => ['FILES', "references.table = tt_content\n" . $name],
+            'FILES files' => ['FILES', "files = 3,1,999\nrenderObj = TEXT\nrenderObj.data = file:current:uid\nrenderObj.wrap = |,"],
+            'FILES files stdWrap' => ['FILES', "files.data = register:NUM\n" . $name],
+            'FILES folder' => ['FILES', "folders = 1:/images/\n" . $name],
+            'FILES folder recursive' => ['FILES', "folders = 1:/images/\nfolders.recursive = 1\nsorting = name\nrenderObj = TEXT\nrenderObj.data = file:current:identifier\nrenderObj.wrap = |,"],
+            'FILES missing folder' => ['FILES', "folders = 1:/missing/,1:/documents/\n" . $name],
+            'FILES sorting descending' => ['FILES', "files = 1,2,3,4\nsorting = name\nsorting.direction = desc\n" . $name],
+            'FILES sorting by size' => ['FILES', "files = 1,2,3,4\nsorting = size\n" . $name],
+            'FILES sorting by title' => ['FILES', "references = 1,2,5\nsorting = title\n" . $name],
+            'FILES begin and maxItems' => ['FILES', "files = 1,2,3,4\nbegin = 1\nmaxItems = 2\n" . $name],
+            'FILES collections' => ['FILES', "collections = 1,2,3,4,5,999\nrenderObj = TEXT\nrenderObj.data = file:current:title // file:current:name\nrenderObj.wrap = |,"],
+            'FILES collections sorted' => ['FILES', "collections.field = int\ncollections.wrap = 1,|\nsorting = name\n" . $name],
+            'FILES collection of an unknown type' => ['FILES', "collections = 6\n" . $name],
+            'FILES begin beyond' => ['FILES', "files = 1,2\nbegin = 5\n" . $name],
+            'FILES option split' => ['FILES', "files = 1,2,3,4\nrenderObj = TEXT\nrenderObj.data = file:current:name\nrenderObj.wrap = <first>|</first> |*| <mid>|</mid> |*| <last>|</last>"],
+            'FILES registers' => ['FILES', "files = 1,2,3\nmaxItems = 2\nrenderObj = TEXT\nrenderObj.data = register:FILE_NUM_CURRENT\nrenderObj.wrap = |/{register:FILES_COUNT},\nrenderObj.insertData = 1"],
+            'FILES stdWrap' => ['FILES', "files = 1\nrenderObj = TEXT\nrenderObj.value = x\nstdWrap.wrap = <div>|</div>"],
+            'FILES if' => ['FILES', "files = 1\nif.isTrue = 0\n" . $name],
+            'FILES no files' => ['FILES', "files = 999\n" . $name . "\nstdWrap.wrap = <div>|</div>"],
+            'FILES file properties' => ['FILES', "files = 1,6\nrenderObj = COA\nrenderObj.wrap = <p>|</p>\nrenderObj.10 = TEXT\nrenderObj.10.data = file:current:size\nrenderObj.20 = TEXT\nrenderObj.20.data = file:current:sha1\nrenderObj.20.noTrimWrap = | ||\nrenderObj.30 = TEXT\nrenderObj.30.data = file:current:extension\nrenderObj.30.noTrimWrap = | ||\nrenderObj.40 = TEXT\nrenderObj.40.data = file:current:mimetype\nrenderObj.40.noTrimWrap = | ||\nrenderObj.50 = TEXT\nrenderObj.50.data = file:current:publicUrl\nrenderObj.50.noTrimWrap = | ||\nrenderObj.60 = TEXT\nrenderObj.60.data = file:current:title\nrenderObj.60.noTrimWrap = | ||\nrenderObj.70 = TEXT\nrenderObj.70.data = file:current:width\nrenderObj.70.noTrimWrap = | ||\nrenderObj.80 = TEXT\nrenderObj.80.data = file:current:originalUid\nrenderObj.80.noTrimWrap = | [|]|"],
+            'FILES reference properties' => ['FILES', "references = 1,2\nrenderObj = COA\nrenderObj.wrap = <p>|</p>\nrenderObj.10 = TEXT\nrenderObj.10.data = file:current:title\nrenderObj.20 = TEXT\nrenderObj.20.data = file:current:description\nrenderObj.20.noTrimWrap = | ||\nrenderObj.30 = TEXT\nrenderObj.30.data = file:current:alternative\nrenderObj.30.noTrimWrap = | ||\nrenderObj.40 = TEXT\nrenderObj.40.data = file:current:link\nrenderObj.40.noTrimWrap = | ||\nrenderObj.50 = TEXT\nrenderObj.50.data = file:current:uid\nrenderObj.50.noTrimWrap = | ||\nrenderObj.60 = TEXT\nrenderObj.60.data = file:current:originalUid\nrenderObj.60.noTrimWrap = | ||\nrenderObj.70 = TEXT\nrenderObj.70.data = file:current:name\nrenderObj.70.noTrimWrap = | ||"],
+            'FILES contents' => ['FILES', "files = 6\nrenderObj = TEXT\nrenderObj.data = file:current:contents"],
+            'FILES nested IMAGE' => ['FILES', "references = 1,2\nrenderObj = IMAGE\nrenderObj.file.import.data = file:current:uid\nrenderObj.file.treatIdAsReference = 1\nrenderObj.file.width = 60\nrenderObj.altText.data = file:current:alternative"],
+            'FILES nested IMAGE cropVariant' => ['FILES', "references = 1\nrenderObj = IMAGE\nrenderObj.file.import.data = file:current:uid\nrenderObj.file.treatIdAsReference = 1\nrenderObj.file.width = 60\nrenderObj.file.cropVariant = wide"],
+            'IMAGE by uid' => ['IMAGE', "file = 1\nfile.width = 100"],
+            'IMAGE by path' => ['IMAGE', "file = fileadmin/images/logo.png"],
+            'IMAGE by combined identifier' => ['IMAGE', "file = 1:/images/portrait.jpg\nfile.maxW = 50\naltText = Alt\ntitleText = Title"],
+            'IMAGE reference' => ['IMAGE', "file = 5\nfile.treatIdAsReference = 1\nfile.width = 80"],
+            'IMAGE reference with crop' => ['IMAGE', "file = 1\nfile.treatIdAsReference = 1\nfile.width = 80"],
+            'IMAGE missing path' => ['IMAGE', "file = fileadmin/images/missing.jpg"],
+            'IMAGE missing uid' => ['IMAGE', "file = 999"],
+            'IMAGE not an image' => ['IMAGE', "file = 6"],
+            'IMAGE params useAlt' => ['IMAGE', "file = 3\nparams = class=\"x\"\naltText = Alt\nemptyTitleHandling = useAlt"],
+            'IMAGE keepEmpty' => ['IMAGE', "file = 3\nemptyTitleHandling = keepEmpty\nparams = data-x"],
+            'IMAGE crop numbers' => ['IMAGE', "file = 1\nfile.crop = 10,20,300,200\nfile.width = 150"],
+            'IMAGE crop json' => ['IMAGE', "file = 1\nfile.crop = {\"default\":{\"cropArea\":{\"x\":0.1,\"y\":0.1,\"width\":0.5,\"height\":0.5}}}"],
+            'IMAGE crop stdWrap' => ['IMAGE', "file = 2\nfile.crop.wrap = 0,0,|\nfile.crop.value = 100,100\nfile.width = 40"],
+            'IMAGE ext' => ['IMAGE', "file = 4\nfile.ext = png\nfile.width = 50"],
+            'IMAGE minW maxH' => ['IMAGE', "file = 3\nfile.minW = 300\nfile.maxH = 80"],
+            'IMAGE noScale' => ['IMAGE', "file = 2\nfile.width = 100\nfile.noScale = 1"],
+            'IMAGE params of processing' => ['IMAGE', "file = 4\nfile.params = -rotate 90"],
+            'IMAGE linkWrap' => ['IMAGE', "file = 3\nlinkWrap = <a href=\"#{1}\">|</a>"],
+            'IMAGE wrap and stdWrap' => ['IMAGE', "file = 3\nwrap = <p>|</p>\nstdWrap.wrap = <div>|</div>"],
+            'IMAGE layout' => ['IMAGE', "file = 3\nlayoutKey = custom\nlayout.custom.element = <picture>###SOURCECOLLECTION###<img src=\"###SRC###\" ###ALTPARAMS###></picture>\nlayout.custom.source = <source srcset=\"###SRC###\" media=\"###MEDIAQUERY###\">\nsourceCollection.small.maxW = 100\nsourceCollection.small.mediaQuery = (max-width: 400px)\nsourceCollection.retina.maxW = 100\nsourceCollection.retina.pixelDensity = 2\nsourceCollection.retina.mediaQuery = (min-resolution: 2dppx)"],
+            'IMAGE if' => ['IMAGE', "file = 3\nif.isTrue = 0"],
+            'IMAGE imageLinkWrap typolink' => ['IMAGE', "file = 2\nfile.width = 40\nimageLinkWrap = 1\nimageLinkWrap.enable = 1\nimageLinkWrap.file.override = 2\nimageLinkWrap.typolink.parameter = https://example.com/"],
+            'IMAGE imageLinkWrap showpic' => ['IMAGE', "file = 2\nfile.width = 40\nimageLinkWrap = 1\nimageLinkWrap.enable = 1\nimageLinkWrap.file.override = 2\nimageLinkWrap.width = 200m\nimageLinkWrap.bodyTag = <body>\nimageLinkWrap.title = Big"],
+            'IMAGE imageLinkWrap directImageLink' => ['IMAGE', "file = 2\nfile.width = 40\nimageLinkWrap = 1\nimageLinkWrap.enable = 1\nimageLinkWrap.file.override = 2\nimageLinkWrap.directImageLink = 1\nimageLinkWrap.width = 100"],
+            'IMAGE imageLinkWrap popup' => ['IMAGE', "file = 2\nfile.width = 40\nimageLinkWrap = 1\nimageLinkWrap.enable = 1\nimageLinkWrap.file.override = 2\nimageLinkWrap.JSwindow = 1\nimageLinkWrap.JSwindow.expand = 20,30\nimageLinkWrap.JSwindow.params = status=1,menubar=,resizable=1\nimageLinkWrap.width = 150"],
+            'IMAGE imageLinkWrap disabled' => ['IMAGE', "file = 3\nimageLinkWrap = 1\nimageLinkWrap.enable = 0"],
+            'IMG_RESOURCE crop scaling' => ['IMG_RESOURCE', "file = 1\nfile.width = 60c\nfile.height = 60c"],
+            'IMG_RESOURCE import' => ['IMG_RESOURCE', "file = logo.png\nfile.import = fileadmin/images/\nfile.import.override = logo.png\nfile.width = 30"],
+            'IMG_RESOURCE stdWrap' => ['IMG_RESOURCE', "file = 4\nstdWrap.wrap = url(|)"],
+            'IMG_RESOURCE missing' => ['IMG_RESOURCE', "file = fileadmin/missing.png"],
+            'IMG_RESOURCE empty' => ['IMG_RESOURCE', ''],
+            'IMG_RESOURCE sample and frame' => ['IMG_RESOURCE', "file = 1\nfile.width = 50\nfile.sample = 1\nfile.frame = 0"],
+            'IMG_RESOURCE stripProfile' => ['IMG_RESOURCE', "file = 4\nfile.width = 70\nfile.stripProfile = 0"],
+            'IMG_RESOURCE GIFBUILDER' => ['IMG_RESOURCE', "file = GIFBUILDER\nfile.XY = 10,10", true],
+        ];
+        foreach ($objects as $caseName => $definition) {
+            $extra = ['globalRequest' => true];
+            if (!empty($definition[2])) {
+                $extra['unsupported'] = true;
+            }
+            yield ['name' => 'file cObject ' . $caseName, 'call' => 'cObjGetSingle', 'object' => $definition[0], 'conf' => self::ts($definition[1])] + $extra;
+        }
+        foreach (['file:1:name', 'file:1:size', 'file:1:title', 'file:2:title', 'file:1:width', 'file:999:name', 'file:current:name', 'file:1:publicUrl', 'file:1:originalUid', 'file:1:uid', 'file:6:contents', 'file:x:name', 'file : 1 : extension', 'file:1:mimetype', 'file:1:sha1'] as $key) {
+            yield ['name' => 'file getData ' . $key, 'call' => 'getData', 'key' => $key, 'globalRequest' => true];
+        }
+        $links = [
+            'file' => "typolink.parameter = t3://file?uid=1",
+            'file by identifier' => "typolink.parameter = t3://file?identifier=1:/images/logo.png",
+            'missing file' => "typolink.parameter = t3://file?uid=999",
+            'folder' => "typolink.parameter = t3://folder?storage=1&identifier=/images/",
+            'missing folder' => "typolink.parameter = t3://folder?storage=1&identifier=/missing/",
+            'file path' => "typolink.parameter = fileadmin/images/logo.png",
+            'folder path' => "typolink.parameter = fileadmin/images/",
+            'file with fragment target and class' => "typolink.parameter = t3://file?uid=2#part _blank image-link \"Portrait\"",
+            'file absolute' => "typolink.parameter = t3://file?uid=3\ntypolink.forceAbsoluteUrl = 1",
+            'file target of the configuration' => "typolink.parameter = t3://file?uid=3\ntypolink.fileTarget = _self",
+            'file url only' => "typolink.parameter = t3://file?uid=3\ntypolink.returnLast = url",
+            'legacy file uid' => "typolink.parameter = file:2",
+            'legacy combined identifier' => "typolink.parameter = 1:/images/logo.png",
+            'legacy missing file uid' => "typolink.parameter = file:999",
+        ];
+        foreach ($links as $caseName => $typoScript) {
+            yield self::stdWrap('file typolink ' . $caseName, '', self::ts($typoScript), ['globalRequest' => true]);
+            yield self::stdWrap('file typolink ' . $caseName . ' with text', 'Text', self::ts($typoScript), ['globalRequest' => true]);
+        }
     }
 
     /**
@@ -812,10 +1093,10 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'external download name' => ['Text', 'typolink.parameter = https://typo3.org/file.pdf - - - - - name.pdf'],
             'domain without scheme' => ['Text', "typolink.parameter = www.typo3.org"],
             // Paths go through ResourceFactory::retrieveFileOrFolderObject(): FAL.
-            'relative path' => ['Text', "typolink.parameter = /some/path", [], true],
-            'relative path absolute' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1", [], true],
-            'relative path absolute scheme' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http", [], true],
-            'relative path global absolute' => ['Text', "typolink.parameter = /some/path", $absolute, true],
+            'relative path' => ['Text', "typolink.parameter = /some/path"],
+            'relative path absolute' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1"],
+            'relative path absolute scheme' => ['Text', "typolink.parameter = /some/path\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http"],
+            'relative path global absolute' => ['Text', "typolink.parameter = /some/path", $absolute],
             'external absolute' => ['Text', "typolink.parameter = https://typo3.org/\ntypolink.forceAbsoluteUrl = 1\ntypolink.forceAbsoluteUrl.scheme = http"],
             'mailto' => ['', "typolink.parameter = mailto:info@example.com"],
             'mailto text' => ['Write us', "typolink.parameter = mailto:info@example.com"],
@@ -1403,7 +1684,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'reference coa' => ['< lib.coa', "20.wrap = <b>|</b>"],
             'reference plugin value' => ['< plugin.tx_oracle', ''],
             'CONTENT without records' => ['CONTENT', "table = tt_content"],
-            'unsupported IMAGE' => ['IMAGE', "file = foo.jpg", true],
+            'unsupported IMAGE' => ['IMAGE', "file = foo.jpg"],
             'HMENU without pages' => ['HMENU', "1 = TMENU"],
             'FLUIDTEMPLATE missing file' => ['FLUIDTEMPLATE', "file = foo.html"],
             'unknown object' => ['NOPE', 'value = x'],
@@ -1548,7 +1829,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'bools' => [true, false, null], 'emptyArray' => [], 'one' => ['x'],
         ]];
         foreach (['file:current:uid', 'path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'asset:foo.css', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'tsfe:fe_user|uid'] as $key) {
-            yield ['name' => 'getData unsupported ' . $key, 'call' => 'getData', 'key' => $key, 'unsupported' => true];
+            yield ['name' => 'getData unsupported ' . $key, 'call' => 'getData', 'key' => $key, 'unsupported' => $key !== 'file:current:uid'];
         }
     }
 

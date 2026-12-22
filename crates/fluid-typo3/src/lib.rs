@@ -9,6 +9,8 @@ pub mod icon;
 pub mod link;
 pub mod messaging;
 pub mod php;
+pub mod rendering;
+pub mod resource;
 pub mod view_helpers;
 
 pub use context::{

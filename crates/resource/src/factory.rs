@@ -262,7 +262,7 @@ fn file_reference_data(fal: &Fal, uid: i64, raw: bool) -> Result<Option<Array>, 
             fal.access_time(),
             workspace,
             fal.frontend_user_groups.clone(),
-            typo3_database::Visibility::default(),
+            fal.aspects.borrow().visibility,
         );
         let mut query = typo3_database::QueryBuilder::new(fal.connection, fal.tca, restrictions);
         let parameter = query.create_named_parameter(uid);

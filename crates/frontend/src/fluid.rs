@@ -262,7 +262,48 @@ impl Services {
     }
 }
 
+/// The FAL of the views: the request's FAL with the renderer of the view being rendered.
+struct ViewFiles {
+    fal: Rc<crate::fal::FrontendFal>,
+    bridge: Rc<Bridge>,
+}
+
+impl typo3_fluid_typo3::resource::FalProvider for ViewFiles {
+    fn fal(&self) -> typo3_resource::Fal<'_> {
+        self.fal.get()
+    }
+
+    fn current_record(&self) -> Option<String> {
+        self.bridge
+            .frames
+            .borrow()
+            .last()
+            .map(|frame| frame.current_record.clone())
+    }
+}
+
 impl ContentObjectRenderer<'_> {
+    /// Gives a rendering context the FAL of the request (FAL ViewHelpers), if the instance
+    /// has FAL.
+    pub(crate) fn attach_files(
+        &self,
+        fluid: &FluidServices,
+        context: &typo3_fluid::RenderingContext,
+    ) -> Result<(), Error> {
+        let services = self.services()?;
+        if services.fal_settings.is_none() {
+            return Ok(());
+        }
+        let fal = services.fal(self.request())?;
+        context.set_attribute(Rc::new(typo3_fluid_typo3::resource::Files(Rc::new(
+            ViewFiles {
+                fal,
+                bridge: fluid.bridge.clone(),
+            },
+        ))));
+        Ok(())
+    }
+
     /// Hands the request state to the bridge while `render` runs a view of this renderer,
     /// and takes it back afterwards.
     pub(crate) fn with_view<T>(
@@ -353,6 +394,36 @@ impl ContentObjectService for Callbacks {
         data: &PhpArray,
     ) -> typo3_fluid::Result<String> {
         self.with_renderer(|renderer| renderer.render_record(table, from_php_array(data)))
+    }
+
+    fn image_link_wrap(
+        &self,
+        _request: &typo3_fluid_typo3::Request,
+        data: Option<&PhpArray>,
+        content: &str,
+        image: &PhpValue,
+        configuration: &PhpArray,
+    ) -> typo3_fluid::Result<String> {
+        let Some((image, _)) = typo3_fluid_typo3::resource::of_value(image) else {
+            return Err(typo3_fluid_typo3::unsupported(
+                "ce:link.clickEnlarge with an image that is no FAL object",
+            ));
+        };
+        self.with_renderer(|renderer| {
+            let page = renderer.request().page.page_record.clone();
+            renderer.start(page, "pages");
+            renderer.current_file = Some(image.clone());
+            if let Some(data) = data {
+                renderer.data = from_php_array(data);
+            }
+            let mut configuration = plain_array_to_typoscript(configuration);
+            configuration.insert("enable".into(), ArrayValue::Value("1".into()));
+            renderer.image_link_wrap(
+                content,
+                crate::image::ImageFile::Resource(image),
+                &configuration,
+            )
+        })
     }
 }
 
@@ -458,6 +529,39 @@ pub(crate) fn typoscript_from_php(array: &PhpArray) -> TypoScriptArray {
 /// A frontend value as `typo3-php` value.
 pub(crate) fn to_php_value(value: &Value) -> PhpValue {
     php_value(value)
+}
+
+/// `TypoScriptService::convertPlainArrayToTypoScriptArray()`.
+pub(crate) fn plain_array_to_typoscript(plain: &PhpArray) -> TypoScriptArray {
+    let mut result = TypoScriptArray::new();
+    for (key, value) in plain.iter() {
+        let key = crate::instance::key_string(key);
+        match value {
+            PhpValue::Array(nested) => {
+                let mut nested = nested.clone();
+                let node_key = typo3_php::Key::from("_typoScriptNodeValue");
+                if let Some(node) = nested
+                    .get(&node_key)
+                    .filter(|node| !node.is_null())
+                    .cloned()
+                {
+                    result.insert(
+                        key.clone(),
+                        ArrayValue::Value(crate::bridge::php_string(&node)),
+                    );
+                    nested.remove(&node_key);
+                }
+                result.insert(
+                    format!("{key}."),
+                    ArrayValue::Array(plain_array_to_typoscript(&nested)),
+                );
+            }
+            other => {
+                result.insert(key, ArrayValue::Value(crate::bridge::php_string(other)));
+            }
+        }
+    }
+    result
 }
 
 /// `TypoScriptService::convertTypoScriptArrayToPlainArray()`.

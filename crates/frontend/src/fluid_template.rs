@@ -166,6 +166,7 @@ impl ContentObjectRenderer<'_> {
             format = self.std_wrap_value("format", conf, Value::Null)?;
         }
         let context = fluid.factory.create(&paths, Some(fluid.view_request()));
+        self.attach_files(&fluid, &context)?;
         if let Some(file) = template_file.filter(|file| !file.is_empty()) {
             context
                 .template_paths()
@@ -293,6 +294,7 @@ impl ContentObjectRenderer<'_> {
             layout_root_paths: with_suffix("Layouts/"),
         };
         let context = fluid.factory.create(&paths, Some(fluid.view_request()));
+        self.attach_files(&fluid, &context)?;
         let view = TemplateView::new(Some(context));
         let settings = self
             .request

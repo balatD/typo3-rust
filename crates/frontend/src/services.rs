@@ -13,7 +13,6 @@ use typo3_routing::PageArguments;
 use typo3_site::{Site, SiteLanguage, Sites};
 
 use crate::Error;
-use crate::resources::FileResources;
 
 /// The `frontend.page.information` attribute beyond what [`crate::PageInformation`] carries.
 #[derive(Debug, Clone, Default)]
@@ -53,8 +52,10 @@ pub struct Services {
     pub page: PageDetails,
     /// The conditions environment of `limitToPages` in route enhancers.
     pub conditions: typo3_condition::Environment,
-    /// FAL as far as the frontend uses it; the host plugs in an implementation.
-    pub files: Rc<dyn FileResources>,
+    /// FAL settings of the instance; `None` without FAL.
+    pub fal_settings: Option<Rc<crate::fal::FalSettings>>,
+    /// The FAL of the request, created on first use.
+    pub(crate) fal: OnceCell<Rc<crate::fal::FrontendFal>>,
     /// `$GLOBALS['TYPO3_CONF_VARS']['BE']['lockRootPath']`, for the HTML sanitizer.
     pub(crate) lock_root_paths: Vec<String>,
     /// The runtime cache of menus (`isSubMenu()` decisions).
@@ -102,7 +103,8 @@ impl Services {
             language: request.language,
             page_arguments: request.page_arguments,
             page: request.page,
-            files: instance.file_resources(),
+            fal_settings: instance.fal_settings(),
+            fal: OnceCell::new(),
             lock_root_paths: match crate::bridge::php_path(&instance.backend, &["lockRootPath"]) {
                 Some(typo3_php::Value::Array(paths)) => {
                     paths.values().map(crate::bridge::php_string).collect()
