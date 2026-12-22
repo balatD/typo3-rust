@@ -35,6 +35,8 @@ $pairs = [
     ['aaaa aaaa aaaa', 'aaaa aaaa'],
     ["tab\tseparated\tvalues", "tab separated\tvalue"],
     ['No', 'Yes'],
+    // the search stops at a match of half the segment, although a longer one follows
+    ['a b c d ', 'a b x b c d '],
     ['pages_1,pages_2,pages_3', 'pages_1,pages_3'],
 ];
 mt_srand(20260101);

@@ -13,3 +13,6 @@
 ,"uid_local","uid_foreign","tablenames","fieldname","sorting","sorting_foreign"
 ,1,110,"tt_content","categories",0,1
 ,3,110,"tt_content","categories",0,2
+"sys_file_collection"
+,"uid","pid","title","type","category"
+,1,6,"Files of a category","category",1
