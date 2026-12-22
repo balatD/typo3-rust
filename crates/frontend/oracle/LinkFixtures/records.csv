@@ -1,0 +1,40 @@
+"pages"
+,"uid","pid","sorting","title","slug","doktype","sys_language_uid","l10n_parent","shortcut","link","TSconfig","tsconfig_includes"
+,1,0,256,"Root","/",1,0,0,0,"","TCEMAIN.linkHandler.pageField.configuration.table = sys_category","EXT:rust_oracle_links/Configuration/TsConfig/included.tsconfig"
+,2,1,256,"Detail","/detail",1,0,0,0,"","",""
+,3,1,512,"News","/news",1,0,0,0,"","TCEMAIN.linkHandler.newsField.configuration.table = sys_category",""
+,4,1,768,"Shortcut","/shortcut",4,0,0,2,"","",""
+,5,1,1024,"Link","/link",3,0,0,0,"t3://page?uid=2 - - - &x=1","",""
+,6,1,1280,"Record link","/record-link",3,0,0,0,"t3://record?identifier=category&uid=1","",""
+,8,1,1536,"Records","/records",254,0,0,0,"","",""
+,11,0,256,"Start","/",1,1,1,0,"","",""
+,12,1,256,"Detailseite","/detailseite",1,1,2,0,"","",""
+,21,0,256,"Racine","/",1,2,1,0,"","",""
+,22,1,256,"Fiche","/fiche",1,2,2,0,"","",""
+,23,1,512,"Nouvelles","/nouvelles",1,2,3,0,"","",""
+,13,1,512,"Neuigkeiten","/neuigkeiten",1,1,3,0,"","",""
+"sys_category"
+,"uid","pid","title","hidden","deleted","sys_language_uid","l10n_parent"
+,1,8,"First & best",0,0,0,0
+,2,8,"Untranslated",0,0,0,0
+,3,8,"Hidden",1,0,0,0
+,4,8,"Deleted",0,1,0,0
+,5,8,"All",0,0,-1,0
+,6,8,"Nur deutsch",0,0,1,0
+,7,8,"Das Erste",0,0,1,1
+,8,8,"Le premier",0,0,2,1
+"fe_groups"
+,"uid","pid","title"
+,1,8,"Group one"
+"tt_content"
+,"uid","pid","CType","header","assets"
+,1,3,"textmedia","Files",0
+"sys_file_reference"
+,"uid","pid","uid_local","uid_foreign","tablenames","fieldname","sorting_foreign","title","crop","hidden","deleted"
+,1,3,1,1,"tt_content","image",1,"Public reference","",0,0
+,2,3,6,1,"tt_content","image",2,"Private reference","{""default"":{""cropArea"":{""x"":0.1,""y"":0.2,""width"":0.5,""height"":0.6},""selectedRatio"":""NaN"",""focusArea"":null}}",0,0
+,3,3,8,1,"tt_content","image",3,"Private notes","",0,0
+,4,3,6,1,"tt_content","other",1,"Hidden reference","",1,0
+,5,3,6,1,"tt_content","other",2,"Deleted reference","",0,1
+,6,3,10,1,"tt_content","other",3,"Reference to a missing file","",0,0
+,7,3,4,1,"tt_content","other",4,"Reference to a denied file","",0,0

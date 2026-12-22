@@ -1,0 +1,5 @@
+settings:
+  links.table:
+    type: string
+    default: sys_category
+    label: Table of the category links
