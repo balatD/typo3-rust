@@ -372,6 +372,7 @@ pub(crate) struct FileList<'f, 's, 'a> {
     mode: ListMode,
     display_matcher: Option<Matcher>,
     selectable_matcher: Option<Matcher>,
+    selected_matcher: Option<Matcher>,
     /// The packages of the view (`['typo3/cms-filelist']` in element browsers).
     view_packages: Option<Vec<String>>,
     view_mode: ViewMode,
@@ -410,6 +411,7 @@ impl<'f, 's, 'a> FileList<'f, 's, 'a> {
             mode: ListMode::Browse,
             display_matcher: None,
             selectable_matcher: None,
+            selected_matcher: None,
             view_packages: Some(vec!["typo3/cms-filelist".to_string()]),
             view_mode: if list_view {
                 ViewMode::List
@@ -449,6 +451,11 @@ impl<'f, 's, 'a> FileList<'f, 's, 'a> {
     pub(crate) fn set_matchers(&mut self, display: Option<Matcher>, selectable: Option<Matcher>) {
         self.display_matcher = display;
         self.selectable_matcher = selectable;
+    }
+
+    /// `setResourceSelectedMatcher()`.
+    pub(crate) fn set_selected_matcher(&mut self, selected: Matcher) {
+        self.selected_matcher = Some(selected);
     }
 
     /// `render($searchDemand, $view)` of an element browser.
@@ -605,7 +612,7 @@ impl FileList<'_, '_, '_> {
     }
 
     /// `createModuleUri()`.
-    fn module_uri(&self, parameters: Array) -> Result<String, Error> {
+    pub(crate) fn module_uri(&self, parameters: Array) -> Result<String, Error> {
         self.list_uri(parameters, self.base_params(&[]))
     }
 
@@ -987,6 +994,10 @@ impl FileList<'_, '_, '_> {
                 Some(matcher) => matcher(fal, &resource)?,
                 None => false,
             };
+            let is_selected = match &self.selected_matcher {
+                Some(matcher) => matcher(fal, &resource)?,
+                None => false,
+            };
             views.push(ResourceView {
                 edit_data_uri: self.edit_data_uri(&resource)?,
                 edit_content_uri: self.edit_content_uri(&resource)?,
@@ -995,7 +1006,7 @@ impl FileList<'_, '_, '_> {
                 edit_metadata,
                 is_downloadable: self.mode == ListMode::Manage,
                 is_selectable,
-                is_selected: false,
+                is_selected,
             });
         }
         let last_element = if self.total_items > current_page * self.items_per_page {
@@ -2604,6 +2615,7 @@ pub(crate) fn handle_request(
         mode: ListMode::Manage,
         display_matcher: None,
         selectable_matcher: Some(Rc::new(|_, _| Ok(true))),
+        selected_matcher: None,
         view_packages: None,
         view_mode: get(&module_data, "viewMode")
             .and_then(|value| ViewMode::try_from(&to_string(&value)))

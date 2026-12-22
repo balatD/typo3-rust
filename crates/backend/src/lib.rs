@@ -26,6 +26,7 @@ mod form_select_tree_ajax;
 pub mod http;
 mod image_manipulation;
 mod instance;
+mod link_browser;
 mod localization;
 mod middleware;
 pub mod module;

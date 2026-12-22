@@ -222,6 +222,15 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\ElementBrowserController::mainAction" => {
             crate::element_browser::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\LinkBrowserController::mainAction" => {
+            crate::link_browser::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\LinkBrowserController::encodeTypoLink" => {
+            crate::link_browser::encode_typo_link(request)
+        }
+        "TYPO3\\CMS\\RteCKEditor\\Controller\\BrowseLinksController::mainAction" => {
+            crate::link_browser::browse_links_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\ClipboardController::processRequest" => {
             crate::clipboard::process_request(scope, request)
         }

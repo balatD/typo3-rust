@@ -674,6 +674,7 @@ struct Controller<'s, 'a, 'h> {
     levels_to_fetch: i64,
     expand_all_nodes: bool,
     modify_pages_and_default_language: bool,
+    alternative_entry_points: Vec<i64>,
     repository: Repository<'s, 'a>,
 }
 
@@ -687,33 +688,29 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
             .get(&Key::from("readOnly"))
             .is_some_and(Value::to_bool)
         {
-            // initializeWebmountsForElementBrowser() changes nothing without alternative mounts
-            let temporary = scope
-                .user
-                .borrow()
-                .as_ref()
-                .and_then(|user| user.session_data("pageTree_temporaryMountPoint"))
-                .is_some_and(|value| to_int(&value) != 0);
-            let alternative = path(
-                &ts_config,
-                &["options.", "pageTree.", "altElementBrowserMountPoints"],
-            )
-            .is_some_and(|value| !to_string(value).trim().is_empty());
-            if temporary || alternative {
-                return Err(Error::unsupported(
-                    "alternative mount points of the element browser",
-                ));
-            }
+            crate::element_browser::initialize_web_mounts(shell)?;
         }
-        if shell
+        let mut alternative_entry_points = Vec::new();
+        match shell
             .request
             .query
             .get(&Key::from("alternativeEntryPoints"))
-            .is_some_and(Value::to_bool)
         {
-            return Err(Error::unsupported(
-                "alternative entry points of the element browser",
-            ));
+            Some(Value::Array(entry_points)) => {
+                for page_id in entry_points.values().map(to_int) {
+                    if crate::element_browser::is_in_web_mount(shell, page_id)?
+                        && !alternative_entry_points.contains(&page_id)
+                    {
+                        alternative_entry_points.push(page_id);
+                    }
+                }
+            }
+            Some(value) if value.to_bool() => {
+                return Err(Error::unsupported(
+                    "alternative entry points of the page tree that are no list",
+                ));
+            }
+            _ => {}
         }
         let option = |keys: &[&str]| -> Option<Value> {
             let mut full = vec!["options."];
@@ -756,6 +753,7 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
             levels_to_fetch: 2,
             expand_all_nodes: false,
             modify_pages_and_default_language: modify,
+            alternative_entry_points,
             repository: Repository {
                 scope,
                 excluded_doktypes,
@@ -782,7 +780,13 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
         } else {
             start_pid
         };
-        let mut entry_points: Option<Vec<i64>> = (start_pid > 0).then(|| vec![start_pid]);
+        let mut entry_points = if start_pid > 0 {
+            Some(vec![start_pid])
+        } else if !self.alternative_entry_points.is_empty() {
+            Some(self.alternative_entry_points.clone())
+        } else {
+            None
+        };
         let (perms_clause, webmounts) = {
             let user = scope.user.borrow();
             let user = user.as_ref().expect("logged-in user");
@@ -876,6 +880,7 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
     /// `getAllowedMountPoints()`.
     fn allowed_mount_points(&self, webmounts: &[i64]) -> Vec<i64> {
         match self.uc_temporary_mount_point() {
+            0 if !self.alternative_entry_points.is_empty() => self.alternative_entry_points.clone(),
             0 => webmounts.to_vec(),
             mount => vec![mount],
         }
