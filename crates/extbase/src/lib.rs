@@ -20,6 +20,7 @@ pub mod persistence;
 pub mod property;
 pub mod reflection;
 mod service;
+mod translation;
 pub mod validation;
 
 pub use container::Extbase;

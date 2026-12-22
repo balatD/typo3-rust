@@ -147,7 +147,7 @@ pub struct Registry {
     controllers: Table<Rc<dyn Controller>>,
     repositories: Table<Rc<RepositoryDefinition>>,
     validators: Table<Rc<dyn Validator>>,
-    type_converters: Table<Rc<dyn TypeConverter>>,
+    type_converters: Table<(Rc<str>, Rc<dyn TypeConverter>)>,
     view_helpers: Vec<(String, ViewHelperFactory)>,
     event_listeners: Table<EventListener>,
 }
@@ -196,7 +196,8 @@ impl Registry {
             self.validators.insert(&class, validator);
         }
         for (class, converter) in extension.type_converters {
-            self.type_converters.insert(&class, converter);
+            let name = class.trim_start_matches('\\').into();
+            self.type_converters.insert(&class, (name, converter));
         }
         self.view_helpers.extend(extension.view_helpers);
         for (class, listener) in extension.event_listeners {
@@ -241,7 +242,14 @@ impl Registry {
 
     /// The type converter of an extension; Extbase's own ones belong to `PropertyMapper`.
     pub fn type_converter(&self, class: &str) -> Result<Rc<dyn TypeConverter>> {
-        self.type_converters.get(class)
+        Ok(self.type_converters.get(class)?.1)
+    }
+
+    /// The type converters of all extensions with their class names.
+    pub(crate) fn type_converters(&self) -> Vec<(Rc<str>, Rc<dyn TypeConverter>)> {
+        let mut converters: Vec<_> = self.type_converters.entries.values().cloned().collect();
+        converters.sort_by(|(a, _), (b, _)| a.cmp(b));
+        converters
     }
 
     pub fn event_listener(&self, class: &str) -> Result<EventListener> {

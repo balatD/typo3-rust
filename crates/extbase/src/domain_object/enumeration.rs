@@ -9,7 +9,8 @@ use crate::{Error, Result};
 struct EnumCase {
     class: Rc<str>,
     name: String,
-    value: Value,
+    /// `None` for enums that are not backed.
+    value: Option<Value>,
 }
 
 impl Object for EnumCase {
@@ -22,23 +23,24 @@ impl Object for EnumCase {
     }
 
     fn properties(&self) -> Array {
-        [
-            ("name", Value::from(self.name.as_str())),
-            ("value", self.value.clone()),
-        ]
-        .into_iter()
-        .collect()
+        let mut properties: Array = [("name", self.name.as_str())].into_iter().collect();
+        if let Some(value) = &self.value {
+            properties.insert("value", value.clone());
+        }
+        properties
     }
 
     fn instance_of(&self, class: &str) -> bool {
         let class = class.trim_start_matches('\\');
-        [&*self.class, "BackedEnum", "UnitEnum"]
-            .iter()
-            .any(|name| name.eq_ignore_ascii_case(class))
+        let backed = self.value.is_some() && class.eq_ignore_ascii_case("BackedEnum");
+        backed
+            || [&*self.class, "UnitEnum"]
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case(class))
     }
 }
 
-/// A backed enum. Its cases are singletons: declare an enum once and clone it, so that cases
+/// An enum, usually a backed one. Its cases are singletons: declare an enum once and clone it, so that cases
 /// stay identical.
 #[derive(Clone)]
 pub struct BackedEnum {
@@ -51,17 +53,27 @@ impl BackedEnum {
         class: &str,
         cases: impl IntoIterator<Item = (&'static str, V)>,
     ) -> Self {
+        Self::with_cases(
+            class,
+            cases.into_iter().map(|(n, value)| (n, Some(value.into()))),
+        )
+    }
+
+    /// An enum without values.
+    pub fn unbacked(class: &str, cases: impl IntoIterator<Item = &'static str>) -> Self {
+        Self::with_cases(class, cases.into_iter().map(|name| (name, None)))
+    }
+
+    fn with_cases(class: &str, cases: impl Iterator<Item = (&'static str, Option<Value>)>) -> Self {
         let class: Rc<str> = class.trim_start_matches('\\').into();
         let cases = cases
-            .into_iter()
             .map(|(name, value)| {
-                let value = value.into();
                 let case = Value::object(EnumCase {
                     class: class.clone(),
                     name: name.to_owned(),
                     value: value.clone(),
                 });
-                (name.to_owned(), value, case)
+                (name.to_owned(), value.unwrap_or(Value::Null), case)
             })
             .collect();
         Self {

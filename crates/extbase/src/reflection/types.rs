@@ -3,6 +3,7 @@
 use std::fmt;
 
 use typo3_php::Value;
+use typo3_php::php::Number;
 
 use crate::persistence::{LAZY_LOADING_PROXY, OBJECT_STORAGE};
 
@@ -223,6 +224,49 @@ impl Types {
             }
             _ => None,
         }
+    }
+
+    /// The scalar conversion of PHP in files without strict types
+    /// (`zend_verify_weak_scalar_type_hint()`); values it does not convert are returned as they
+    /// are.
+    pub(crate) fn coerce(&self, value: Value) -> Value {
+        if value.is_null() || self.assign(value.clone()).is_some() {
+            return value;
+        }
+        let has = |builtin| self.0.iter().any(|t| t.builtin == builtin);
+        let number = match &value {
+            Value::Bool(bool) => Some(Number::Int(i64::from(*bool))),
+            Value::Int(int) => Some(Number::Int(*int)),
+            Value::Float(float) => Some(Number::Float(*float)),
+            Value::String(string) => typo3_php::php::is_numeric(string),
+            _ => None,
+        };
+        match number {
+            Some(Number::Int(int)) if has(Builtin::Int) => return Value::Int(int),
+            Some(Number::Int(int)) if has(Builtin::Float) => return Value::Float(int as f64),
+            Some(Number::Float(float))
+                if has(Builtin::Int) && !has(Builtin::Float) && float.abs() < i64::MAX as f64 =>
+            {
+                return Value::Int(float as i64);
+            }
+            Some(Number::Float(float)) if has(Builtin::Float) => return Value::Float(float),
+            _ => {}
+        }
+        if has(Builtin::String) {
+            let string = match &value {
+                Value::Array(_) => None,
+                Value::Object(object) => object.to_php_string(),
+                scalar => {
+                    typo3_php::php::to_string(scalar, &mut typo3_php::Warnings(&mut Vec::new()))
+                        .ok()
+                }
+            };
+            return string.map_or(value, Value::String);
+        }
+        if has(Builtin::Bool) && !matches!(value, Value::Array(_) | Value::Object(_)) {
+            return Value::Bool(value.to_bool());
+        }
+        value
     }
 
     /// Whether PHP converts between scalars where the calling file has no strict types.
