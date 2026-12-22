@@ -304,6 +304,8 @@ final class RecordPagesOracleTest extends FunctionalTestCase
         yield 'pages access editor' => [array_merge($start('editor'), [
             ...$links,
             $doktypes(['position' => $position(37)]),
+            // a translation with PAGE_NEW but without PAGE_SHOW, in the web mount by its parent
+            $doktypes(['position' => $position(41)]),
             $doktypes(['position' => $position(30)]),
             $doktypes(['position' => $position(31)]),
             $detail(['pageUid' => 30]),

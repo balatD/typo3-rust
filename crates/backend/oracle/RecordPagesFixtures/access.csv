@@ -1,15 +1,16 @@
 "pages"
-,"uid","pid","sorting","title","slug","doktype","is_siteroot","deleted","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody"
-,30,1,3000,"Invisible","/invisible",1,0,0,1,1,31,0,0
-,36,30,256,"Visible below invisible","/invisible/visible",1,0,0,1,1,31,27,0
-,37,1,3100,"Create but not show","/create",1,0,0,1,1,31,8,0
-,39,1,3200,"Read only leaf","/leaf",1,0,0,1,1,31,1,0
-,38,9,256,"Below read only","/read-only/below",1,0,0,1,1,31,1,0
-,33,1,3300,"Deleted","/deleted",1,0,1,1,1,31,27,0
-,34,1,3400,"Deleted invisible","/deleted-invisible",1,0,1,1,1,31,0,0
-,31,0,512,"Outside","/",1,1,0,1,1,31,31,0
-,32,31,256,"Below outside","/below",1,0,0,1,1,31,31,0
-,35,31,512,"Deleted outside","/deleted-outside",1,0,1,1,1,31,31,0
+,"uid","pid","sorting","title","slug","doktype","is_siteroot","deleted","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody"
+,30,1,3000,"Invisible","/invisible",1,0,0,0,0,1,1,31,0,0
+,36,30,256,"Visible below invisible","/invisible/visible",1,0,0,0,0,1,1,31,27,0
+,37,1,3100,"Create but not show","/create",1,0,0,0,0,1,1,31,8,0
+,39,1,3200,"Read only leaf","/leaf",1,0,0,0,0,1,1,31,1,0
+,38,9,256,"Below read only","/read-only/below",1,0,0,0,0,1,1,31,1,0
+,33,1,3300,"Deleted","/deleted",1,0,1,0,0,1,1,31,27,0
+,34,1,3400,"Deleted invisible","/deleted-invisible",1,0,1,0,0,1,1,31,0,0
+,31,0,512,"Outside","/",1,1,0,0,0,1,1,31,31,0
+,32,31,256,"Below outside","/below",1,0,0,0,0,1,1,31,31,0
+,35,31,512,"Deleted outside","/deleted-outside",1,0,1,0,0,1,1,31,31,0
+,41,1,768,"Create in the translation","/create-translated",1,0,0,1,4,1,1,31,8,0
 "tt_content"
 ,"uid","pid","sorting","CType","header","header_link","bodytext","colPos","tstamp","crdate"
 ,130,30,256,"text","On the invisible page","t3://page?uid=1","<p>Text</p>",0,1700000000,1700000000
