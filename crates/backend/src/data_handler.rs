@@ -11,7 +11,7 @@ use typo3_datahandler::records::Db;
 use typo3_datahandler::{
     ContentElementRestrictions, DataHandler, Environment, FileResolver, FileStorages,
     LabelProvider, NoItemsProcessors, PageTsConfigProvider, RichtextContext, RichtextProcessor,
-    Site, SiteLanguage, StoredFile,
+    Site, SiteConfigurations, SiteLanguage, StoredFile,
 };
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_html::rte_html_parser::{RteEnvironment, RteHtmlParser};
@@ -132,6 +132,23 @@ impl FileResolver for Services<'_, '_> {
 
     fn storages(&self) -> Option<&dyn FileStorages> {
         Some(&self.storages)
+    }
+
+    fn site_configurations(&self) -> Option<&dyn SiteConfigurations> {
+        Some(self)
+    }
+}
+
+impl SiteConfigurations for Services<'_, '_> {
+    fn create_basic_site(
+        &self,
+        identifier: &str,
+        root_page_id: i64,
+        entry_point: &str,
+    ) -> Result<Option<Vec<Site>>, typo3_datahandler::Error> {
+        crate::site_writer::create_basic_site(self.shell, identifier, root_page_id, entry_point)
+            .map(|created| created.then(|| sites(self.shell)))
+            .map_err(to_data_handler_error)
     }
 }
 
@@ -326,7 +343,7 @@ fn sites(shell: &Shell<'_, '_>) -> Vec<Site> {
     shell
         .scope
         .instance
-        .sites
+        .sites()
         .sites
         .values()
         .map(|site| Site {
@@ -414,7 +431,7 @@ pub(crate) fn with_environment<R>(
         richtext: &richtext,
         password_hashing,
         system_maintainers,
-        sites: sites(shell),
+        sites: RefCell::new(sites(shell)),
         default_permissions,
         timezone: scope
             .backend

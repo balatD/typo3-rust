@@ -244,7 +244,7 @@ impl<'a> DataHandler<'a> {
     }
 }
 
-fn random_scope() -> String {
+pub(crate) fn random_scope() -> String {
     let mut bytes = [0u8; 24];
     if getrandom::fill(&mut bytes).is_err() {
         return "scope".to_string();

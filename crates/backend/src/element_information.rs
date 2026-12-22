@@ -842,7 +842,7 @@ impl ElementInformation<'_, '_, '_> {
                 .shell
                 .scope
                 .instance
-                .sites
+                .sites()
                 .by_page_id(page, &root_line)
                 .is_ok()
         {

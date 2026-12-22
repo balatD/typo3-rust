@@ -57,8 +57,8 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   "save and new", closing, notifications. Inline records (IRRE), existing file references, flex
   forms and some field types are not ported and answer with status 501.
 - Creating pages: the page wizard of the page tree and the "+ Page" buttons, "Create multiple
-  pages" and the page position map. New standard, shortcut and link pages on the root level
-  answer with status 501, upstream writes a site configuration for them.
+  pages" and the page position map. New standard, shortcut and link pages on the root level get a
+  site configuration in `typo3conf/sites/`, which the running server uses at once.
 - Element information of records, files and folders, and the record history with differences
   and rollback.
 - Not ported yet: the record download and the other modules. These links and requests answer

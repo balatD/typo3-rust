@@ -110,11 +110,17 @@ fn restore_mtimes(directory: &Path, files: &Json) {
 
 /// The instance of the oracle's environment with the scenario's database, files and the
 /// recorded site configuration.
-fn boot(environment: &Json, scenario: &Json, directory: &Path) -> (Instance, Backend) {
+fn boot(environment: &Json, name: &str, scenario: &Json, directory: &Path) -> (Instance, Backend) {
     for (identifier, yaml) in environment["sites"].as_object().expect("sites") {
         let site = directory.join("typo3conf/sites").join(identifier);
         std::fs::create_dir_all(&site).unwrap();
         std::fs::write(site.join("config.yaml"), yaml.as_str().unwrap()).unwrap();
+    }
+    let sites = directory.join("typo3conf/sites");
+    for (path, content) in scenario["siteFiles"].as_object().into_iter().flatten() {
+        let file = sites.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content.as_str().unwrap()).unwrap();
     }
     std::fs::create_dir_all(directory.join("typo3temp/var/transient")).unwrap();
     write_files(directory, &scenario["files"]);
@@ -127,7 +133,7 @@ fn boot(environment: &Json, scenario: &Json, directory: &Path) -> (Instance, Bac
         0,
     );
     // the oracle runs on the command line: flash messages are plain text
-    backend.cli = true;
+    backend.cli = name != "sites web";
     // the recording comes from Linux
     backend.case_sensitive_file_system = true;
     let instance = Instance::boot(instance).expect("instance boots");
@@ -439,7 +445,11 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
         .as_i64()
         .unwrap_or(replay_start);
     let start = replay_start.min(recorded_start);
-    let (instance, backend) = boot(environment, scenario, directory.path());
+    let (instance, backend) = boot(environment, name, scenario, directory.path());
+    let sites = directory.path().join("typo3conf/sites");
+    if name == "sites readonly" {
+        set_mode(&sites, 0o555);
+    }
     let mut failures = Vec::new();
     let mut jar: IndexMap<String, String> = IndexMap::new();
     let mut bodies: Vec<String> = Vec::new();
@@ -516,6 +526,9 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
                     typo3_frontend::Error::Unsupported(what) => {
                         typo3_backend::Error::Unsupported(what)
                     }
+                    typo3_frontend::Error::Exception { code, message } => {
+                        typo3_backend::Error::exception("", code as i64, message)
+                    }
                     other => typo3_backend::Error::Engine(other.to_string()),
                 })
         });
@@ -581,6 +594,14 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
                 }
             }
         }
+        if step["siteFiles"].is_object() && step["siteFiles"] != site_files(&sites) {
+            failures.push(format!(
+                "{name} #{index} {}: site configurations {} instead of {}",
+                incoming.url,
+                site_files(&sites),
+                step["siteFiles"]
+            ));
+        }
         // the recording holds the tables that changed since the request before
         for (table, rows) in step["database"].as_object().into_iter().flatten() {
             expected_database[table.as_str()] = rows.clone();
@@ -644,7 +665,31 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
             ));
         }
     }
+    set_mode(&sites, 0o755);
     failures
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+/// The content of the files below `typo3conf/sites` by their path.
+fn site_files(sites: &Path) -> Json {
+    fn walk(directory: &Path, prefix: &str, files: &mut serde_json::Map<String, Json>) {
+        for entry in std::fs::read_dir(directory).unwrap().flatten() {
+            let path = entry.path();
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if path.is_dir() {
+                walk(&path, &format!("{name}/"), files);
+            } else {
+                files.insert(name, Json::from(std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    let mut files = serde_json::Map::new();
+    walk(sites, "", &mut files);
+    Json::Object(files)
 }
 
 /// The first line where two bodies differ, for the failure report.
@@ -709,4 +754,9 @@ fn replays_element_information() {
 #[test]
 fn replays_record_history() {
     replay("record-history");
+}
+
+#[test]
+fn replays_root_pages() {
+    replay("root-pages");
 }

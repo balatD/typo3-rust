@@ -189,7 +189,7 @@ pub(crate) fn process(
         }
         ("TcaSystemLanguageCollector", "populateAvailableSiteLanguages") => {
             let mut languages: std::collections::BTreeMap<i64, String> = Default::default();
-            for site in shell.scope.instance.sites.sites.values() {
+            for site in shell.scope.instance.sites().sites.values() {
                 for language in site.languages.values() {
                     let label = format!("{} [Site: {}]", language.title, site.identifier);
                     languages

@@ -53,6 +53,7 @@ mod record_list;
 pub mod routing;
 mod shell;
 mod simple_data_handler;
+mod site_writer;
 pub mod snapshot;
 mod template;
 mod thumbnails;

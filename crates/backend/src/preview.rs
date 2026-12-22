@@ -110,7 +110,7 @@ pub(crate) fn page_uri_with_section(
     let environment = typo3_routing::Environment {
         connection: &instance.connection,
         tca: &instance.tca,
-        sites: &instance.sites,
+        sites: instance.sites(),
         context: &context,
         globals,
         configuration: &instance.routing,

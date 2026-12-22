@@ -1704,7 +1704,7 @@ impl FormEngine<'_, '_, '_> {
                 self.sanitize_item_array(field_config.at(&["config", "items"]), &table, &field)?;
             let mut site_languages: Vec<(i64, String, String)> = Vec::new();
             if r.int(&["effectivePid"]) == 0 {
-                for site in self.shell.scope.instance.sites.sites.values() {
+                for site in self.shell.scope.instance.sites().sites.values() {
                     for language in site.languages.values() {
                         match site_languages
                             .iter_mut()

@@ -1829,7 +1829,7 @@ impl Processor<'_, '_, '_> {
         let language_title = self
             .ctx
             .site_by_page_id(page_id)?
-            .and_then(|site| site.language(language))
+            .and_then(|site| site.language(language).cloned())
             .map(|site_language| site_language.title.clone())
             .unwrap_or_default();
         let translate_to_message =

@@ -37,7 +37,7 @@ pub(crate) fn system_languages(
     };
     let show_id = page_id == 0;
     if page_id == 0 {
-        for site in shell.scope.instance.sites.sites.values() {
+        for site in shell.scope.instance.sites().sites.values() {
             let site = BackendSite::Site(Box::new(site.clone()));
             add(site
                 .available_languages(shell, false, 0)?

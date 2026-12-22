@@ -48,7 +48,7 @@ pub use context::{
     ContentElementRestrictions, Environment, FileResolver, FileStorages, ItemsContext,
     ItemsProcessor, LabelProvider, NoContentRestrictions, NoFiles, NoItemsProcessors, NoLabels,
     NoRichtextProcessor, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
-    SiteLanguage, StoredFile,
+    SiteConfigurations, SiteLanguage, StoredFile,
 };
 pub use handler::{DataHandler, State};
 pub use typo3_php::{Array, Key, Value};

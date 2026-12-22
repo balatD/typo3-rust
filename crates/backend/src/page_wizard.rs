@@ -473,17 +473,6 @@ fn build_step(
     ]))
 }
 
-/// The hook `CreateSiteConfiguration` writes a site configuration for new pages on the root
-/// level, which the running instance cannot take up.
-pub(crate) fn check_site_creation(parent: i64, doktype: &str) -> Result<(), Error> {
-    if parent == 0 && matches!(doktype, "1" | "3" | "4") {
-        return Err(Error::unsupported(
-            "creating the site configuration of a new page on the root level",
-        ));
-    }
-    Ok(())
-}
-
 /// `SubmissionResult::createErrorResult()`.
 fn error_result(errors: impl IntoIterator<Item = impl Into<Value>>) -> Response {
     let errors: Array = errors.into_iter().map(Into::into).collect();
@@ -517,18 +506,6 @@ pub(crate) fn submit_data(scope: &Scope<'_>, request: &BackendRequest) -> Result
     let Some(doktype) = isset(&["doktype"]) else {
         return Ok(error_result(["Doktype is not set"]));
     };
-    let parent = if after {
-        to_int(&parent_page(
-            &shell,
-            &map([
-                ("pageUid", Value::Int(page)),
-                ("insertPosition", Value::from("after")),
-            ]),
-        )?)
-    } else {
-        page
-    };
-    check_site_creation(parent, &to_string(doktype))?;
     let mut data_map = map([("pages", Value::Array(page_data.clone()))]);
     data_map.set_at(
         &["pages", &placeholder, "pid"],

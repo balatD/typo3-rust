@@ -68,6 +68,23 @@ pub trait FileResolver {
     fn storages(&self) -> Option<&dyn FileStorages> {
         None
     }
+
+    /// The site configurations of the host; without them, new root pages get none.
+    fn site_configurations(&self) -> Option<&dyn SiteConfigurations> {
+        None
+    }
+}
+
+/// `SiteWriter` for the hook `CreateSiteConfiguration`.
+pub trait SiteConfigurations {
+    /// `createNewBasicSite()` below the base of the request: all sites afterwards, `None` if the
+    /// configuration could not be written, which the host reports to the user.
+    fn create_basic_site(
+        &self,
+        identifier: &str,
+        root_page_id: i64,
+        entry_point: &str,
+    ) -> Result<Option<Vec<Site>>, Error>;
 }
 
 /// A file of FAL (`File`) as the soft reference parsers see it.
@@ -218,7 +235,8 @@ pub struct Environment<'a> {
     pub password_hashing: Array,
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']['systemMaintainers']`.
     pub system_maintainers: Vec<i64>,
-    pub sites: Vec<Site>,
+    /// The sites; creating a root page adds one.
+    pub sites: RefCell<Vec<Site>>,
     /// `$GLOBALS['TYPO3_CONF_VARS']['BE']['defaultPermissions']`.
     pub default_permissions: Array,
     /// The time zone of dates (`date_default_timezone_get()`).
@@ -310,7 +328,7 @@ impl<'a> Ctx<'a> {
 
     /// `SiteFinder::getSiteByPageId()`: the site whose root page is in the root line of the
     /// page; `None` for page 0 and pages outside of sites.
-    pub fn site_by_page_id(&self, page_id: i64) -> Result<Option<&Site>, Error> {
+    pub fn site_by_page_id(&self, page_id: i64) -> Result<Option<Site>, Error> {
         if page_id == 0 {
             return Ok(None);
         }
@@ -324,8 +342,10 @@ impl<'a> Ctx<'a> {
             if let Some(site) = self
                 .env
                 .sites
+                .borrow()
                 .iter()
                 .find(|site| site.root_page_id == current)
+                .cloned()
             {
                 return Ok(Some(site));
             }

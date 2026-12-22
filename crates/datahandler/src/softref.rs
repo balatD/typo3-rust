@@ -2082,7 +2082,7 @@ mod tests {
             richtext: &crate::NoRichtextProcessor,
             password_hashing: Array::new(),
             system_maintainers: Vec::new(),
-            sites: Vec::new(),
+            sites: Default::default(),
             default_permissions: Array::new(),
             timezone: "UTC".to_string(),
         };

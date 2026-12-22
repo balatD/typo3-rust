@@ -42,6 +42,23 @@ pub struct InstanceConfiguration {
     pub boot_time: i64,
 }
 
+/// The sites of an instance and the versions read after them. Older versions stay, as requests
+/// borrow sites for as long as the instance.
+struct SitesVersion {
+    sites: Rc<Sites>,
+    next: std::cell::OnceCell<Box<SitesVersion>>,
+}
+
+impl SitesVersion {
+    fn latest(&self) -> &SitesVersion {
+        let mut version = self;
+        while let Some(next) = version.next.get() {
+            version = next;
+        }
+        version
+    }
+}
+
 /// A booted instance: sites, sets, TypoScript and resource configuration, database and TCA.
 pub struct Instance {
     pub environment: Environment,
@@ -62,8 +79,7 @@ pub struct Instance {
     /// Translations, icons and ViewHelper namespaces of Fluid views, created on first use.
     fluid: std::cell::OnceCell<Rc<crate::fluid::FluidInstance>>,
     fal_settings: std::cell::RefCell<Option<Rc<crate::fal::FalSettings>>>,
-    /// The sites and invalid sites, as `SiteFinder` knows them.
-    pub sites: Rc<Sites>,
+    sites: SitesVersion,
     pub set_registry: Rc<SetRegistry>,
     pub(crate) typoscript_context: TypoScriptContext,
     pub(crate) resources: Rc<SystemResources>,
@@ -95,26 +111,19 @@ impl Instance {
             boot_time,
         } = configuration;
         let packages = PackageManager { active: packages };
-        let site_context = typo3_site::Context {
-            environment: environment.clone(),
-            packages: packages.clone(),
-            sites_path: format!("{}/sites", config_path(&environment)),
-            env: env.clone(),
-        };
+        let site_context = site_context(&environment, &packages, &env);
         let set_registry = SetRegistry::new(&site_context).map_err(site_error)?;
-        let condition_environment = conditions::environment(
-            &application_context,
-            &system,
-            &env,
-            &packages,
-            conditions::boot_context(boot_time, &system),
-        );
-        let sites = SiteConfiguration {
-            context: &site_context,
-            registry: &set_registry,
-        }
-        .resolve(&mut typo3_condition::site_evaluator(&condition_environment))
-        .map_err(site_error)?;
+        let sites = resolve_sites(
+            &site_context,
+            &set_registry,
+            &conditions::environment(
+                &application_context,
+                &system,
+                &env,
+                &packages,
+                conditions::boot_context(boot_time, &system),
+            ),
+        )?;
         let typoscript_context = TypoScriptContext {
             environment: environment.clone(),
             packages: packages.clone(),
@@ -201,7 +210,10 @@ impl Instance {
             shared_tca,
             fluid: std::cell::OnceCell::new(),
             fal_settings: std::cell::RefCell::new(None),
-            sites: Rc::new(sites),
+            sites: SitesVersion {
+                sites: Rc::new(sites),
+                next: std::cell::OnceCell::new(),
+            },
             set_registry: Rc::new(set_registry),
             typoscript_context,
             resources,
@@ -209,6 +221,32 @@ impl Instance {
             locales,
             hash,
         })
+    }
+
+    /// The sites and invalid sites, as `SiteFinder` knows them.
+    pub fn sites(&self) -> &Rc<Sites> {
+        &self.sites.latest().sites
+    }
+
+    /// Reads the site configurations again (`SiteConfigurationChangedEvent`).
+    pub fn reload_sites(&self, time: i64) -> Result<(), Error> {
+        let sites = resolve_sites(
+            &site_context(&self.environment, &self.packages, &self.env),
+            &self.set_registry,
+            &conditions::environment(
+                &self.application_context,
+                &self.system,
+                &self.env,
+                &self.packages,
+                conditions::boot_context(time, &self.system),
+            ),
+        )?;
+        let version = SitesVersion {
+            sites: Rc::new(sites),
+            next: std::cell::OnceCell::new(),
+        };
+        let _ = self.sites.latest().next.set(Box::new(version));
+        Ok(())
     }
 
     /// The FAL settings (see [`Instance::set_fal`]).
@@ -267,12 +305,35 @@ impl Instance {
 
 /// `Environment::getConfigPath()`: "typo3conf" below the public path in classic mode, "config"
 /// below the project path in composer mode.
-pub(crate) fn config_path(environment: &Environment) -> String {
+pub fn config_path(environment: &Environment) -> String {
     if environment.project_path == environment.public_path {
         format!("{}/typo3conf", environment.public_path)
     } else {
         format!("{}/config", environment.project_path)
     }
+}
+
+fn site_context(
+    environment: &Environment,
+    packages: &PackageManager,
+    env: &HashMap<String, String>,
+) -> typo3_site::Context {
+    typo3_site::Context {
+        environment: environment.clone(),
+        packages: packages.clone(),
+        sites_path: format!("{}/sites", config_path(environment)),
+        env: env.clone(),
+    }
+}
+
+fn resolve_sites(
+    context: &typo3_site::Context,
+    registry: &SetRegistry,
+    condition_environment: &typo3_condition::Environment,
+) -> Result<Sites, Error> {
+    SiteConfiguration { context, registry }
+        .resolve(&mut typo3_condition::site_evaluator(condition_environment))
+        .map_err(site_error)
 }
 
 fn site_error(error: typo3_site::Error) -> Error {

@@ -1215,7 +1215,7 @@ mod tests {
             richtext: &crate::NoRichtextProcessor,
             password_hashing: Array::new(),
             system_maintainers: Vec::new(),
-            sites,
+            sites: sites.into(),
             default_permissions: Array::new(),
             timezone: "UTC".to_string(),
         };

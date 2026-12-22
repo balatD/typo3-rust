@@ -20,7 +20,7 @@ pub(crate) fn with_environment<R>(
     let environment = typo3_routing::Environment {
         connection: &scope.instance.connection,
         tca: &scope.instance.tca,
-        sites: &scope.instance.sites,
+        sites: scope.instance.sites(),
         context: &context,
         globals: scope.page_globals(),
         configuration: &scope.instance.routing,

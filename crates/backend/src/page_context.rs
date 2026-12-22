@@ -159,7 +159,7 @@ pub(crate) fn site_of_page(scope: &Scope<'_>, page_id: i64) -> Result<BackendSit
             .iter()
             .map(|row| get_int(row, "uid"))
             .collect();
-    Ok(match scope.instance.sites.by_page_id(page_id, &root_line) {
+    Ok(match scope.instance.sites().by_page_id(page_id, &root_line) {
         Ok(site) => BackendSite::Site(Box::new(site.clone())),
         Err(_) => BackendSite::Null,
     })

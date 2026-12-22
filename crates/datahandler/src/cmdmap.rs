@@ -1116,7 +1116,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             return Ok(());
         }
         let target_page_id = if dest_pid < 0 { tsc_pid } else { dest_pid };
-        let Some(site) = self.ctx.site_by_page_id(target_page_id)?.cloned() else {
+        let Some(site) = self.ctx.site_by_page_id(target_page_id)? else {
             return Ok(());
         };
         let mut kept = Vec::new();
@@ -2157,7 +2157,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         {
             return Ok(Some(language.clone()));
         }
-        for site in &self.ctx.env.sites {
+        for site in self.ctx.env.sites.borrow().iter() {
             if let Some(language) = site.language(language_id) {
                 return Ok(Some(language.clone()));
             }

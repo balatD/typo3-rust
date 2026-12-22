@@ -572,7 +572,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         if php::isset(get(&incoming, &language.language_field)) {
             return Ok(incoming);
         }
-        let Some(site) = self.ctx.site_by_page_id(page_id)?.cloned() else {
+        let Some(site) = self.ctx.site_by_page_id(page_id)? else {
             return Ok(incoming);
         };
         let disabled = php::int_explode(

@@ -128,7 +128,6 @@ fn create_pages(
         if trimmed.is_empty() || trimmed == "0" {
             continue;
         }
-        crate::page_wizard::check_site_creation(page, &get_string(data, "doktype"))?;
         let record: Array = [
             ("hidden", Value::Int(checked("hidePages").into())),
             ("nav_hide", Value::Int(checked("hidePagesInMenus").into())),

@@ -954,7 +954,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
                 .flatten()
                 .filter_map(Json::as_i64)
                 .collect(),
-            sites: sites_of(&run["sites"]),
+            sites: sites_of(&run["sites"]).into(),
             default_permissions: plain(&environment["defaultPermissions"]),
             timezone: environment["timezone"]
                 .as_str()

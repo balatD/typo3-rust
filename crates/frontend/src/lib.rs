@@ -65,7 +65,7 @@ mod value;
 
 pub use application::{Application, RequestGlobals, RequestId};
 pub use http::{Headers, Response, ServerRequest};
-pub use instance::{Instance, InstanceConfiguration};
+pub use instance::{Instance, InstanceConfiguration, config_path};
 pub use normalized_params::{ProxyConfiguration, cmp_ip, valid_ip};
 pub use renderer::{ContentObjectRenderer, UserObjectType};
 pub use request::{

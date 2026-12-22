@@ -28,7 +28,7 @@ pub(super) fn site_resolver<'a>(
         ))
     })?;
     let site: Option<&'a Site> =
-        identifier.and_then(|identifier| scope.instance.sites.sites.get(&identifier));
+        identifier.and_then(|identifier| scope.instance.sites().sites.get(&identifier));
     if let Some(site) = site
         && !site.invalid_sets.is_empty()
     {

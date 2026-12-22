@@ -92,7 +92,7 @@ impl Services {
             packages: instance.packages.clone(),
             connection: instance.connection.clone(),
             tca: instance.shared_tca.clone(),
-            sites: instance.sites.clone(),
+            sites: instance.sites().clone(),
             set_registry: instance.set_registry.clone(),
             routing: instance.routing.clone(),
             conditions: request.conditions,
