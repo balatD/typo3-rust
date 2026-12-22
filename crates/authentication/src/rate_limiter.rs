@@ -71,6 +71,39 @@ impl LoginRateLimiter<'_> {
     }
 }
 
+/// `createRequestBasedLimiter()`: a limit for each client address.
+pub struct RequestRateLimiter<'a> {
+    pub id: &'a str,
+    pub limit: i64,
+    pub interval: &'a str,
+    pub policy: &'a str,
+    /// The section `SYS` of `TYPO3_CONF_VARS`.
+    pub system: &'a Array,
+    pub remote_address: &'a str,
+    /// `microtime(true)`.
+    pub now: f64,
+}
+
+impl RequestRateLimiter<'_> {
+    /// `consume()->isAccepted()`.
+    pub fn consume(&self, storage: &mut Storage) -> Result<bool, Error> {
+        if path(self.system, &["rateLimiter", self.id]).is_some() {
+            return Err(Error::unsupported(format!("SYS.rateLimiter.{}", self.id)));
+        }
+        let interval = interval_seconds(self.interval);
+        let is_simple = self.interval.split_whitespace().count() == 2;
+        if self.policy != "sliding_window" || !is_simple || interval <= 0.0 {
+            return Err(Error::unsupported(format!(
+                "the rate limit policy {} with the interval {}",
+                self.policy, self.interval
+            )));
+        }
+        let id = format!("{}-{}", self.id, self.remote_address);
+        let result = consume(storage, &id, self.limit, interval, self.now);
+        Ok(result == RateLimit::Accepted)
+    }
+}
+
 /// Symfony's `SlidingWindow`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SlidingWindow {
