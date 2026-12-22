@@ -61,12 +61,13 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   supported by the Rust port yet" (status 501).
 - Media module (Media, `media_management`): the folder tree of the storages with filter, the file
   list in tile and list view with sorting, search, column selection and pagination, the clipboard,
-  the context menu of files and folders, and the file commands (`tce_file`, the AJAX file process
-  of the drag uploader, rename, delete, copy, move, new folder, file exists check). Uploads of
-  `multipart/form-data` requests go through `typo3temp/var/transient/` like PHP's upload directory.
-  The editor sees only the file mount "User uploads". Thumbnails of images, the pages to create,
-  edit, rename, replace and upload files (`file_*` routes), file metadata editing and
-  localization answer with status 501.
+  the context menu of files and folders, the file commands (`tce_file`, the AJAX file process
+  of the drag uploader, rename, delete, copy, move, new folder, file exists check), the file
+  editor, thumbnails, metadata editing, downloads as ZIP archive and YouTube and Vimeo videos by
+  URL. Uploads of `multipart/form-data` requests go through `typo3temp/var/transient/` like PHP's
+  upload directory. The editor sees only the file mount "User uploads". Adding a video and its
+  preview image are the only requests the server sends to the network (`src/http_client.rs`, with
+  TYPO3's default `HTTP` settings); without network the video gets its id as name and no preview.
 - With a backend login, the frontend shows hidden pages with the preview badge.
 
 `--repository <checkout>` sets the checkout the snapshot's `/repository` paths refer to (default:
