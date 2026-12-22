@@ -411,10 +411,22 @@ pub(crate) fn file_exists_in_folder_action(
         .unwrap_or_default();
     let object = typo3_resource::factory::retrieve_file_or_folder_object(&fal.fal, &target)
         .map_err(fal_error)?;
-    let Some(FileOrFolder::Folder(folder)) = object else {
-        return Err(Error::unsupported(
-            "checking for a file in something else than a folder",
-        ));
+    let folder = match object {
+        Some(FileOrFolder::Folder(folder)) => folder,
+        Some(FileOrFolder::File(_)) => {
+            return Err(Error::exception(
+                "TypeError",
+                0,
+                "TYPO3\\CMS\\Core\\Resource\\ResourceStorage::sanitizeFileName(): Argument #2 ($targetFolder) must be of type ?TYPO3\\CMS\\Core\\Resource\\Folder, TYPO3\\CMS\\Core\\Resource\\File given",
+            ));
+        }
+        None => {
+            return Err(Error::exception(
+                "Error",
+                0,
+                "Call to a member function getStorage() on null",
+            ));
+        }
     };
     let storage = folder.storage();
     let name = storage

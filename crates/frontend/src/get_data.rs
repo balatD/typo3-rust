@@ -65,7 +65,7 @@ impl<'r> ContentObjectRenderer<'r> {
                 let page = &self.request.page;
                 match parts.first().map(String::as_str) {
                     Some("fe_user") => return Err(Error::unsupported("getData TSFE:fe_user")),
-                    Some("linkVars") => return Err(Error::unsupported("getData TSFE:linkVars")),
+                    Some("linkVars") => result = Value::String(self.link_vars()),
                     Some("id") => result = Value::Int(page.id),
                     Some("contentPid") => result = Value::Int(page.content_from_pid),
                     Some("rootLine") => {

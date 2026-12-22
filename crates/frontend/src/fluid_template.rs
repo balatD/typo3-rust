@@ -168,6 +168,12 @@ impl ContentObjectRenderer<'_> {
         let context = fluid.factory.create(&paths, Some(fluid.view_request()));
         self.attach_files(&fluid, &context)?;
         if let Some(file) = template_file.filter(|file| !file.is_empty()) {
+            let file = if services.environment.is_file(&file) {
+                let real = services.environment.real_path(&file);
+                real.to_string_lossy().into_owned()
+            } else {
+                file
+            };
             context
                 .template_paths()
                 .set_template_path_and_filename(&file);

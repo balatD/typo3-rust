@@ -39,6 +39,8 @@ pub struct ContentObjectRenderer<'r> {
     pub(crate) stop_rendering: Vec<bool>,
     /// The page record a menu links (`$conf['page']` of `menuTypoLink()`).
     pub(crate) link_page: Option<typo3_page::Record>,
+    /// `$conf['queryParameters']` of the link a ViewHelper or record link creates.
+    pub(crate) link_query_parameters: Option<typo3_site::Array>,
     /// `getCurrentFile()`: the file `FILES` renders.
     pub(crate) current_file: Option<typo3_fluid_typo3::resource::Resource>,
 }
@@ -59,6 +61,7 @@ impl<'r> ContentObjectRenderer<'r> {
             user_object_type: None,
             stop_rendering: Vec::new(),
             link_page: None,
+            link_query_parameters: None,
             current_file: None,
         }
     }

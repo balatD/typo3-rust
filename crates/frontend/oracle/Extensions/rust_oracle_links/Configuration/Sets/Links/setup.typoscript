@@ -1,0 +1,46 @@
+config {
+    disableAllHeaderCode = 1
+    recordLinks {
+        category.typolink {
+            parameter = 2
+            additionalParams.data = field:uid
+            additionalParams.wrap = &category=|
+        }
+        forced < .category
+        forced.forceLink = 1
+        imported < .category
+        included < .category
+        constant < .category
+        otherSite < .category
+        elseSite < .category
+        onlyNews < .category
+        siteFile < .category
+        pageField < .category
+        newsField < .category
+        unknownTable < .category
+        onlyTypoScript < .category
+        group.typolink {
+            parameter = 2
+            additionalParams.data = field:title
+            additionalParams.rawUrlEncode = 1
+            additionalParams.wrap = &group=|
+        }
+        external.typolink {
+            parameter.data = field:title
+            parameter.wrap = https://example.com/|
+            ATagParams = data-external="1"
+        }
+        parts.typolink {
+            parameter = 2 _top parts-class "Title of parts" &fixed=1 nofollow
+        }
+        options.typolink {
+            parameter = 2
+            section = list
+            language = 1
+            title.data = field:title
+            queryParameters = text
+        }
+    }
+}
+
+page = PAGE

@@ -148,6 +148,7 @@ pub fn configurations(
         cli: false,
         graphics: object_array(&conf["GFX"]),
         case_sensitive_file_system: false,
+        http_client: None,
         backend: object_array(&conf["BE"]),
         extensions: object_array(&conf["EXTENSIONS"]),
         extconf: object_array(&conf["EXTCONF"]),

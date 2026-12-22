@@ -114,6 +114,18 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Filelist\\Controller\\File\\EditFileController::mainAction" => {
             crate::edit_file::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Filelist\\Controller\\FileDownloadController::handleRequest" => {
+            crate::file_download::handle_request(scope, request)
+        }
+        "TYPO3\\CMS\\Filelist\\Controller\\FileUpdateOnlineMediaController::handleRequest" => {
+            crate::online_media::update_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\OnlineMediaController::mainAction" => {
+            crate::online_media::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\OnlineMediaController::createAction" => {
+            crate::online_media::create_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::mainAction" => {
             crate::file_controller::main_action(scope, request)
         }

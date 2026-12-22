@@ -793,21 +793,19 @@ impl FileList<'_, '_, '_> {
         for resource in &resources {
             values.push(self.sorting_value(resource)?);
         }
-        for value in &values {
-            if typo3_php::collator::compare(value, "", true).is_none() {
-                return Err(Error::unsupported(format!(
-                    "sorting the file list by values with characters outside ASCII ({value})"
-                )));
-            }
+        let collator = typo3_php::collator::Collator::new(self.shell.locale.name(), true);
+        if let Some(value) = values.iter().find(|value| !collator.supports(value)) {
+            return Err(Error::unsupported(format!(
+                "sorting \"{value}\" in the collation of {}",
+                self.shell.locale.name()
+            )));
         }
         let mut indexes: Vec<usize> = (0..resources.len()).collect();
         indexes.sort_by(|&a, &b| {
             let ordering = match (&resources[a], &resources[b]) {
                 (Resource::File(_), Resource::Folder(_)) => Ordering::Greater,
                 (Resource::Folder(_), Resource::File(_)) => Ordering::Less,
-                _ => typo3_php::collator::compare(&values[a], &values[b], true)
-                    .unwrap_or(Ordering::Equal)
-                    .then(a.cmp(&b)),
+                _ => collator.compare(&values[a], &values[b]).then(a.cmp(&b)),
             };
             multiplier(ordering)
         });
@@ -1679,7 +1677,7 @@ impl FileList<'_, '_, '_> {
             ("copy", self.control_copy(view)?),
             ("cut", self.control_cut(view)?),
             ("paste", self.control_paste(view)?),
-            ("updateOnlineMedia", None),
+            ("updateOnlineMedia", self.control_update_online_media(view)?),
         ];
         let environment = crate::template::ButtonEnvironment {
             icons: self.shell.scope.backend.icon_factory.clone(),
@@ -1831,6 +1829,36 @@ impl FileList<'_, '_, '_> {
             medium: true,
             ..Default::default()
         })))
+    }
+
+    fn control_update_online_media(&self, view: &ResourceView) -> Result<Option<Button>, Error> {
+        let Some(file) = view.file() else {
+            return Ok(None);
+        };
+        if !view.can_edit_metadata(&self.fal.fal)?
+            || !self.check_language_access(0)
+            || !typo3_resource::online_media::has_online_media_helper(
+                &self.fal.fal,
+                &file.extension(),
+            )
+        {
+            return Ok(None);
+        }
+        let label =
+            "LLL:EXT:filelist/Resources/Private/Language/locallang_mod_file_list.xlf:reloadMetadata";
+        Ok(Some(self.generic(
+            label,
+            "actions-refresh",
+            Attributes::from([
+                ("type", "button".to_string()),
+                ("data-title", self.sl(label)?),
+                ("data-filelist-action", "updateOnlineMedia".to_string()),
+                (
+                    "data-filelist-action-url",
+                    self.shell.uri("file_update_online_media", &Array::new())?,
+                ),
+            ]),
+        )?))
     }
 
     fn control_view(&self, view: &ResourceView) -> Result<Option<Button>, Error> {
