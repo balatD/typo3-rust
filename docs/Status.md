@@ -10,16 +10,14 @@ status 501 ("Not supported by the Rust port yet").
 
 - **Database:** SQLite only. MySQL, MariaDB and PostgreSQL are not supported.
 - **One request at a time:** the server handles TYPO3 requests on a single thread.
-- **Cache:** pages are not cached yet; every request renders them again.
+- **Cache:** the page cache lives in memory and is empty after a restart.
 - **Extensions:** PHP code does not run, so extensions need a Rust version.
 - **Setup:** an instance starts from a snapshot that the PHP original writes. There is no installer.
 - **Security:** the code has had no security audit.
 
 ## In progress
 
-- Login of website users and the page cache
-- Creating pages with the page wizard, element information, record history with rollback
-- Nested records (IRRE), flex forms and the color, password, UUID and JSON fields
+- Extbase: database access of models, form input with validation, controllers and plugins
 
 ## Open
 
@@ -30,6 +28,7 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Backend
 - Modules for users, permissions, the log, sites, TypoScript and the reports
+- URL suggestions while typing a page title
 - Multi-factor login and login notification mails
 - Workspaces
 - Some form fields, such as the country select, and form functions of extensions

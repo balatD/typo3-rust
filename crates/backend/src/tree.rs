@@ -902,7 +902,12 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
         let stop = field(page, "php_tree_stop").is_some_and(Value::to_bool) && depth > 0;
         let mut name_source = "title";
         let mut visible = text(page, "title");
-        let mut tooltip = title_attrib_for_pages(self.shell, page, self.use_nav_title)?;
+        let mut tooltip = typo3_backend_utility::record::title_attrib_for_pages(
+            &self.shell.utility(),
+            page,
+            "",
+            self.use_nav_title,
+        )?;
         let icon = if page_id != 0 {
             scope.backend.icon_factory.get_icon_for_record(
                 "pages",
@@ -1202,115 +1207,6 @@ fn mount_point_path(shell: &Shell<'_, '_>, uid: i64, use_nav_title: bool) -> Res
         })
         .collect();
     Ok(format!("/{}", parts.join("/")))
-}
-
-/// The TCA label of a column of `pages`.
-fn column_label(shell: &Shell<'_, '_>, column: &str) -> Result<String, Error> {
-    let label = shell
-        .scope
-        .instance
-        .tca
-        .table("pages")
-        .and_then(|table| table.get("columns"))
-        .and_then(|columns| columns.get(column))
-        .and_then(|column| column.get("label"))
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    shell.sl(&label)
-}
-
-/// `BackendUtility::titleAttribForPages($row, '', false, $preferNavTitle)`.
-fn title_attrib_for_pages(
-    shell: &Shell<'_, '_>,
-    row: &Array,
-    prefer_nav_title: bool,
-) -> Result<String, Error> {
-    let Some(uid) = field(row, "uid") else {
-        return Ok(String::new());
-    };
-    let mut parts = vec![format!("id={}", to_string(uid))];
-    if prefer_nav_title && !text(row, "nav_title").trim().is_empty() {
-        parts.push(text(row, "nav_title"));
-    } else {
-        parts.push(text(row, "title"));
-    }
-    if matches!(uid, Value::Int(0)) {
-        return Ok(parts.join(" - "));
-    }
-    if number(row, "t3ver_state") != 0 {
-        return Err(Error::unsupported("workspace versions in page titles"));
-    }
-    match number(row, "doktype") {
-        3 => {
-            parts.push(format!(
-                "{} {}",
-                column_label(shell, "url")?,
-                text(row, "url")
-            ));
-        }
-        4 => {
-            let shortcut = number(row, "shortcut");
-            let title = record_wsol(shell.scope, shortcut, "")?
-                .map(|record| text(&record, "title"))
-                .unwrap_or_default();
-            let mut label = format!("{title} (id={shortcut})");
-            if number(row, "shortcut_mode") != 0 {
-                label.push_str(", ");
-                return Err(Error::unsupported("shortcut modes in page titles"));
-            }
-            parts.push(format!("{} {label}", column_label(shell, "shortcut")?));
-        }
-        7 => {
-            let mount = number(row, "mount_pid");
-            if mount > 0 {
-                let title = record_wsol(shell.scope, mount, "")?
-                    .map(|record| text(&record, "title"))
-                    .unwrap_or_default();
-                parts.push(format!(
-                    "{} {title} (id={mount})",
-                    column_label(shell, "mount_pid")?
-                ));
-                if field(row, "mount_pid_ol").is_some_and(Value::to_bool) {
-                    parts.push(column_label(shell, "mount_pid_ol")?);
-                }
-            } else {
-                parts.push(shell.sl(
-                    "LLL:EXT:frontend/Resources/Private/Language/locallang_tca.xlf:no_mount_pid",
-                )?);
-            }
-        }
-        _ => {}
-    }
-    if field(row, "nav_hide").is_some_and(Value::to_bool) {
-        parts.push(
-            shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:pages.nav_hide")?,
-        );
-    }
-    if field(row, "hidden").is_some_and(Value::to_bool) {
-        parts.push(
-            shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.hidden")?,
-        );
-    }
-    for name in ["starttime", "endtime"] {
-        let value = field(row, name).map(to_int).unwrap_or(0);
-        if value != 0 {
-            parts.push(format!(
-                "{} {}",
-                column_label(shell, name)?,
-                typo3_backend_utility::date::date_time_age(&shell.utility(), value, -1, "date")?
-            ));
-        }
-    }
-    if field(row, "fe_group").is_some_and(Value::to_bool) {
-        return Err(Error::unsupported("frontend groups in page titles"));
-    }
-    if field(row, "extendToSubpages").is_some_and(Value::to_bool) {
-        parts.push(shell.sl(
-            "LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:pages.extendToSubpages",
-        )?);
-    }
-    Ok(parts.join(" - "))
 }
 
 /// `TreeController::fetchConfigurationAction()`.

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
-  <img src="https://img.shields.io/badge/progress-~48%25-ffb066" alt="Progress: about 48 percent">
+  <img src="https://img.shields.io/badge/progress-~50%25-ffb066" alt="Progress: about 50 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
   <img src="https://img.shields.io/badge/database-SQLite-003b57?logo=sqlite" alt="Database: SQLite">
@@ -39,17 +39,17 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 
 ## Progress
 
-**Overall: about 48%**
+**Overall: about 50%**
 
-`███████████████████░░░░░░░░░░░░░░░░░░░░░`
+`████████████████████░░░░░░░░░░░░░░░░░░░░`
 
 | Area | Progress | Works | Open |
 |---|---|---|---|
-| **Frontend rendering** | `████████░░` 82% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links | website login and page cache (in progress), GIFBUILDER, Extbase plugins, some content objects |
+| **Frontend rendering** | `█████████░` 88% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links, website login, page cache | GIFBUILDER, Extbase plugins (in progress), some content objects |
 | **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
-| **Saving records** | `████████░░` 85% | create, edit, copy, move, translate, delete, history log, reference index, permissions | workspaces, hooks of extensions |
-| **Backend** | `██████░░░░` 60% | login, page tree, Layout, Records and Media modules, edit forms, link browser, clipboard | page wizard, record history, nested records and flex forms (in progress), more modules |
-| **Extbase and plugins** | `░░░░░░░░░░` 5% | form and link ViewHelpers | controllers, persistence, validation |
+| **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions | workspaces, hooks of extensions |
+| **Backend** | `███████░░░` 68% | login, page tree, page wizard, Layout, Records and Media modules, edit forms with nested records and flex forms, link browser, clipboard | user, permission, log and site modules, URL suggestions, multi-factor login |
+| **Extbase and plugins** | `░░░░░░░░░░` 5% | form and link ViewHelpers | controllers, persistence, validation (all in progress) |
 | **System extensions** | `░░░░░░░░░░` 5% | filelist, rte_ckeditor, fluid_styled_content | form, install, workspaces, scheduler, redirects, search and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
@@ -80,7 +80,7 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
 
 | | Address | Login |
 |---|---|---|
-| Website | <http://127.0.0.1:8080/> | none |
+| Website | <http://127.0.0.1:8080/> | `member` / `password` (page "Login") |
 | Backend | <http://127.0.0.1:8080/typo3/> | `admin` / `password` or `editor` / `password` |
 
 These logins are for the local demo only. Keep the server on `127.0.0.1`.
