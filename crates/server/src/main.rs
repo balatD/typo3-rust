@@ -42,6 +42,7 @@ async fn main() -> ExitCode {
         Config {
             instance,
             repository,
+            extensions: Vec::new,
         },
     )
     .await

@@ -18,6 +18,7 @@ use TYPO3\CMS\Core\Package\PackageManager;
 use TYPO3\CMS\Core\Page\ImportMapFactory;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Tests\Functional\SiteHandling\SiteBasedTestTrait;
+use TYPO3\CMS\Core\Utility\ArrayUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
@@ -271,6 +272,21 @@ final class DemoInstanceTest extends FunctionalTestCase
         return json_decode(json_encode($modules, JSON_PARTIAL_OUTPUT_ON_ERROR), true);
     }
 
+    /**
+     * The merged "Configuration/Extbase/Persistence/Classes.php" of all packages.
+     */
+    private function persistenceClasses(): array
+    {
+        $classes = [];
+        foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {
+            $file = $package->getPackagePath() . 'Configuration/Extbase/Persistence/Classes.php';
+            if (is_file($file)) {
+                ArrayUtility::mergeRecursiveWithOverrule($classes, require $file, true, false);
+            }
+        }
+        return $classes;
+    }
+
     private function environment(): array
     {
         $packages = [];
@@ -334,11 +350,15 @@ final class DemoInstanceTest extends FunctionalTestCase
                 'GFX' => $GLOBALS['TYPO3_CONF_VARS']['GFX'],
                 'SYS' => ['displayErrors' => 0, 'debugExceptionHandler' => ''] + $GLOBALS['TYPO3_CONF_VARS']['SYS'],
                 'EXTENSIONS' => $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS'] ?? [],
-                'EXTCONF' => ['backend' => $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['backend'] ?? []],
+                'EXTCONF' => [
+                    'backend' => $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['backend'] ?? [],
+                    'extbase' => $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['extbase'] ?? [],
+                ],
                 'LANG' => $GLOBALS['TYPO3_CONF_VARS']['LANG'] ?? [],
                 'RTE' => $GLOBALS['TYPO3_CONF_VARS']['RTE'] ?? [],
             ],
             'codeEditor' => json_decode(json_encode((new \ReflectionMethod(CodeEditor::class, 'buildConfiguration'))->invoke(GeneralUtility::makeInstance(CodeEditor::class))), true),
+            'persistenceClasses' => $this->persistenceClasses(),
             'maxUploadFileSize' => GeneralUtility::getMaxUploadFileSize(),
         ];
     }

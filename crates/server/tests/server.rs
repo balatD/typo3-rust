@@ -2,6 +2,9 @@
 //! environment (plus a site with one page) and requests a frontend page, the backend login,
 //! a public resource and a file outside the public resources.
 
+#[path = "../../extbase/tests/oracle_extension/mod.rs"]
+mod oracle_extension;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -35,6 +38,19 @@ fn snapshot(directory: &Path) {
     )
     .unwrap();
     let environment = &fixture["environment"];
+    let mut environment = environment.clone();
+    let controller = "TYPO3\\CMS\\RustOracleExtbase\\Controller\\SecondController";
+    environment["confVars"]["EXTCONF"]["extbase"] = serde_json::json!({"extensions": {
+        "RustOracleExtbase": {"plugins": {"Server": {
+            "controllers": {controller: {
+                "className": controller,
+                "alias": "Second",
+                "actions": ["index"],
+                "nonCacheableActions": [],
+            }},
+            "pluginType": "CType",
+        }}},
+    }});
     std::fs::write(directory.join("instance.json"), environment.to_string()).unwrap();
     let connection =
         Connection::open(&directory.join("database.sqlite").to_string_lossy()).unwrap();
@@ -85,7 +101,7 @@ fn snapshot(directory: &Path) {
                 ("pid", Value::Int(1)),
                 ("root", Value::Int(1)),
                 ("clear", Value::Int(3)),
-                ("config", Value::from("page = PAGE\npage.10 = TEXT\npage.10.field = title\npage.10.wrap = <h1>|</h1>")),
+                ("config", Value::from("page = PAGE\npage.10 = TEXT\npage.10.field = title\npage.10.wrap = <h1>|</h1>\npage.20 = EXTBASEPLUGIN\npage.20.extensionName = RustOracleExtbase\npage.20.pluginName = Server")),
             ]),
         )
         .unwrap();
@@ -129,6 +145,7 @@ fn serves_frontend_backend_and_resources() {
     let config = Config {
         instance: directory.path().to_path_buf(),
         repository: repository(),
+        extensions: oracle_extension::extensions,
     };
     runtime.spawn(async move { serve(listener, config).await.expect("server runs") });
     let wait = std::time::Instant::now();
@@ -139,6 +156,7 @@ fn serves_frontend_backend_and_resources() {
     let (status, _, body) = get(port, "/");
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("<h1>Hello from Rust</h1>"), "{body}");
+    assert!(body.contains("second index"), "{body}");
 
     let (status, head, body) = get(port, "/typo3/login");
     assert_eq!(status, 200, "{body}");

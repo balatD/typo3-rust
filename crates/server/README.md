@@ -86,6 +86,13 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
 the one the binary was built from). Use `--release`: password hashing (Argon2) is slow in
 debug builds.
 
+## Extensions
+
+Extbase controllers are Rust code. `Config::extensions` of `typo3_server::serve` takes the
+extensions (`typo3_extbase::Extension`) whose plugins and backend modules the server runs; their
+registration, TypoScript, TCA and templates come from the snapshot. The binary has none: plugins
+and modules of other extensions answer 501.
+
 ## Snapshot directory
 
 - `instance.json`: packages, TCA, `TYPO3_CONF_VARS`, paths and backend data (route table of the

@@ -32,6 +32,7 @@ use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::{Backend, CoreApplication, RequestGlobals};
+use typo3_extbase::Extension;
 use typo3_frontend::{Instance, Response};
 
 /// Where the instance comes from.
@@ -41,6 +42,8 @@ pub struct Config {
     pub instance: PathBuf,
     /// The checkout the snapshot's `/repository` paths refer to.
     pub repository: PathBuf,
+    /// The extensions with Extbase controllers; called on the worker thread.
+    pub extensions: fn() -> Vec<Extension>,
 }
 
 impl Config {
@@ -125,6 +128,8 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         .map_err(|error| Error(format!("instance does not boot: {error}")))?;
     instance.set_fal(fal);
     instance.set_user_functions(demo::user_functions());
+    let extensions = (config.extensions)();
+    instance.set_extbase(typo3_backend::snapshot::extbase(environment, extensions));
     let backend = Backend::boot(&instance, backend)
         .map_err(|error| Error(format!("backend does not boot: {error}")))?;
     Ok((instance, backend))
@@ -234,6 +239,8 @@ fn handle(
             Err(error) => return error_response(500, "Upload failed", &error.to_string()),
         }
     }
+    let uploaded_files = globals.uploaded_files.iter();
+    let uploaded_files: Vec<String> = uploaded_files.map(|(field, _)| field.clone()).collect();
     let frontend_id = typo3_frontend::RequestId {
         short: globals.request_id.short.clone(),
         nonce: globals.request_id.nonce.clone(),
@@ -243,7 +250,8 @@ fn handle(
         collect_garbage: globals.collect_garbage,
         ..typo3_frontend::RequestGlobals::at(globals.exec_time, frontend_id)
     };
-    let result = CoreApplication::new(instance, backend).handle(request, globals, |request| {
+    let result = CoreApplication::new(instance, backend).handle(request, globals, |mut request| {
+        request.uploaded_files = uploaded_files;
         typo3_frontend::Application::new(instance)
             .handle(request, frontend_globals)
             .map_err(|error| match error {
