@@ -234,6 +234,27 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\NewRecordController::mainAction" => {
             crate::new_record::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\NewRecordController::newPageAction" => {
+            crate::new_record::new_page_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Page\\NewMultiplePagesController::mainAction" => {
+            crate::new_multiple_pages::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\PageWizardController::getDoktypesAction" => {
+            crate::page_wizard::get_doktypes(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\PageWizardController::getPageDetailAction" => {
+            crate::page_wizard::get_page_detail(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\PageWizardController::getProcessedValueAction" => {
+            crate::page_wizard::get_processed_value(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\WizardController::getConfigurationAction" => {
+            crate::page_wizard::get_configuration(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\WizardController::submitDataAction" => {
+            crate::page_wizard::submit_data(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\Wizard\\LocalizationController::getRecord" => {
             crate::localization::get_record(scope, request)
         }

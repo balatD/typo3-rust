@@ -44,58 +44,21 @@ impl FormEngine<'_, '_, '_> {
         input: CompilerInput,
         group: &str,
     ) -> Result<FormData, Error> {
-        let mut result = initialize_result_array();
-        if input.command != "edit" && input.command != "new" {
-            return Err(Error::exception(
-                "InvalidArgumentException",
-                1437653136,
-                "Command must be either \"edit\" or \"new\"",
-            ));
-        }
-        if input.table.is_empty() {
-            return Err(Error::exception(
-                "InvalidArgumentException",
-                1437654409,
-                "No $tableName given",
-            ));
-        }
-        let is_new_id = matches!(&input.vanilla_uid, Value::String(s) if s.starts_with(b"NEW"));
-        if !typo3_backend_utility::php::can_be_interpreted_as_integer(&input.vanilla_uid)
-            && !is_new_id
-        {
-            return Err(Error::exception(
-                "InvalidArgumentException",
-                1437654247,
-                "$vanillaUid is not an integer or \"NEW...\" string ID",
-            ));
-        }
-        if input.command == "edit" && crate::php::to_int(&input.vanilla_uid) < 0 {
-            return Err(Error::exception(
-                "InvalidArgumentException",
-                1437654332,
-                "Negative $vanillaUid is not supported with $command=\"edit",
-            ));
-        }
-        result.insert("command", input.command.as_str());
-        result.insert("tableName", input.table.as_str());
-        result.insert("vanillaUid", input.vanilla_uid);
-        if let Some(return_url) = input.return_url {
-            result.insert("returnUrl", return_url);
-        }
-        if let Some(default_values) = input.default_values {
-            result.insert("defaultValues", default_values);
-        }
-        if let Some(override_values) = input.override_values {
-            result.insert("overrideValues", override_values);
-        }
-        for (key, value) in input.extra.iter() {
-            result.insert(key.clone(), value.clone());
-        }
-        let mut form_data = FormData {
-            data: result,
-            site: Rc::new(BackendSite::Null),
-        };
+        let mut form_data = initialize_form_data(input)?;
         self.run_providers(&mut form_data, group)?;
+        Ok(form_data)
+    }
+
+    /// `FormDataCompiler::compile($input, OnTheFly)` with the class names of the providers.
+    pub(crate) fn compile_with_providers(
+        &self,
+        input: CompilerInput,
+        providers: &[&str],
+    ) -> Result<FormData, Error> {
+        let mut form_data = initialize_form_data(input)?;
+        for provider in providers {
+            self.run_provider(provider, &mut form_data)?;
+        }
         Ok(form_data)
     }
 
@@ -214,6 +177,61 @@ impl FormEngine<'_, '_, '_> {
             ))),
         }
     }
+}
+
+/// The checked input in the result array of the providers.
+fn initialize_form_data(input: CompilerInput) -> Result<FormData, Error> {
+    let mut result = initialize_result_array();
+    if input.command != "edit" && input.command != "new" {
+        return Err(Error::exception(
+            "InvalidArgumentException",
+            1437653136,
+            "Command must be either \"edit\" or \"new\"",
+        ));
+    }
+    if input.table.is_empty() {
+        return Err(Error::exception(
+            "InvalidArgumentException",
+            1437654409,
+            "No $tableName given",
+        ));
+    }
+    let is_new_id = matches!(&input.vanilla_uid, Value::String(s) if s.starts_with(b"NEW"));
+    if !typo3_backend_utility::php::can_be_interpreted_as_integer(&input.vanilla_uid)
+        && !is_new_id
+    {
+        return Err(Error::exception(
+            "InvalidArgumentException",
+            1437654247,
+            "$vanillaUid is not an integer or \"NEW...\" string ID",
+        ));
+    }
+    if input.command == "edit" && crate::php::to_int(&input.vanilla_uid) < 0 {
+        return Err(Error::exception(
+            "InvalidArgumentException",
+            1437654332,
+            "Negative $vanillaUid is not supported with $command=\"edit",
+        ));
+    }
+    result.insert("command", input.command.as_str());
+    result.insert("tableName", input.table.as_str());
+    result.insert("vanillaUid", input.vanilla_uid);
+    if let Some(return_url) = input.return_url {
+        result.insert("returnUrl", return_url);
+    }
+    if let Some(default_values) = input.default_values {
+        result.insert("defaultValues", default_values);
+    }
+    if let Some(override_values) = input.override_values {
+        result.insert("overrideValues", override_values);
+    }
+    for (key, value) in input.extra.iter() {
+        result.insert(key.clone(), value.clone());
+    }
+    Ok(FormData {
+        data: result,
+        site: Rc::new(BackendSite::Null),
+    })
 }
 
 /// `FormDataCompiler::initializeResultArray()` without the objects (request, site, schema

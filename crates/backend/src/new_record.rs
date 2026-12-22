@@ -1,10 +1,12 @@
 //! `NewRecordController::mainAction()` (`db_new`): the links creating pages inside or after the
 //! current page and records of the tables allowed on it, grouped like upstream, with FormEngine
-//! (`record_edit`) as target. Record type groups of extensions (their titles and icons from the
-//! package meta data) and the page position map (`db_new_pages`) are not ported.
+//! (`record_edit`) as target, and `newPageAction()` (`db_new_pages`) with the page position map.
+//! Record type groups of extensions (their titles and icons from the package meta data) are not
+//! ported.
 
 use typo3_fluid_typo3::icon::IconSize;
 use typo3_frontend::Response;
+use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
@@ -33,6 +35,7 @@ struct NewRecord<'h, 's, 'a> {
     return_url: String,
     page_info: Array,
     pid_info: Array,
+    perms_clause: String,
     new_pages_into: bool,
     new_content_into: bool,
     new_pages_after: bool,
@@ -96,6 +99,57 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
     view.render_response(Some("NewRecord/NewRecord"), None, variables)
 }
 
+/// `newPageAction()`.
+pub(crate) fn new_page_action(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    const TEMPLATE: Option<&str> = Some("NewRecord/NewPagePosition");
+    let shell = Shell::new(scope, request)?;
+    let mut view = ModuleTemplate::new(&shell, "db_new_pages")?;
+    let controller = NewRecord::init(&shell, request, &mut view)?;
+    let has_page = controller
+        .page_info
+        .get(&Key::from("uid"))
+        .is_some_and(Value::to_bool);
+    if (!has_page && !shell.is_admin()) || !controller.is_creation_allowed("pages", &[], &[]) {
+        return view.render_response(TEMPLATE, None, Array::new());
+    }
+    if !pages_exist(scope)? {
+        let id: Array = [("id", controller.id)].into_iter().collect();
+        let mut parameters = Array::new();
+        parameters.set_at(&["edit", "pages", "0"], "new");
+        parameters.insert("returnNewPageId", 1);
+        parameters.insert("returnUrl", shell.uri("db_new_pages", &id)?);
+        let url = shell.uri("record_edit", &parameters)?;
+        return Ok(Response::redirect(&url, 302, &[]));
+    }
+    let position_map = crate::page_position_map::position_tree(
+        &shell,
+        controller.id,
+        &controller.page_info,
+        &controller.perms_clause,
+        &controller.return_url,
+    )?;
+    controller.buttons(&mut view)?;
+    let variables: Array = [("pagePositionMapForPagesOnly", position_map)]
+        .into_iter()
+        .collect();
+    view.render_response(TEMPLATE, None, variables)
+}
+
+/// `doPageRecordsExistInSystem()`.
+fn pages_exist(scope: &Scope<'_>) -> Result<bool, Error> {
+    let mut restrictions = typo3_database::Restrictions::default();
+    restrictions.add(typo3_database::Restriction::Deleted);
+    let mut query = scope.database.query_builder(restrictions);
+    query.count("*").from("pages", None);
+    let count = query
+        .fetch_one_value()
+        .map_err(typo3_backend_utility::database_error)?;
+    Ok(count.is_some_and(|count| count.as_int() > 0))
+}
+
 impl<'h, 's, 'a> NewRecord<'h, 's, 'a> {
     /// `init()`.
     fn init(
@@ -104,10 +158,6 @@ impl<'h, 's, 'a> NewRecord<'h, 's, 'a> {
         view: &mut ModuleTemplate<'_, '_, '_>,
     ) -> Result<Self, Error> {
         let scope = shell.scope;
-        let ts_config = shell.ts_config()?;
-        if path(&ts_config, &["options.", "hideRecords.", "pages"]).is_some_and(Value::to_bool) {
-            return Err(Error::unsupported("options.hideRecords.pages"));
-        }
         let id = parameter(request, "id")
             .map(|value| to_int(&value))
             .unwrap_or(0);
@@ -131,7 +181,21 @@ impl<'h, 's, 'a> NewRecord<'h, 's, 'a> {
             }
         }
         let utility = shell.utility();
-        let perms_clause = utility.page_perms_clause(Permission::PAGE_SHOW);
+        let mut perms_clause = utility.page_perms_clause(Permission::PAGE_SHOW);
+        if let Some(hidden) = path(&shell.ts_config()?, &["options.", "hideRecords.", "pages"])
+            .filter(|hidden| hidden.to_bool())
+        {
+            let hidden: Vec<String> =
+                typo3_backend_utility::php::int_explode(&to_string(hidden), false)
+                    .iter()
+                    .map(i64::to_string)
+                    .collect();
+            let query = scope.database.query_builder(Default::default());
+            perms_clause.push_str(&format!(
+                " AND {}",
+                query.expr().not_in_list("pages.uid", &hidden)
+            ));
+        }
         let page_info = if id > 0 {
             typo3_backend_utility::record::read_page_access(&utility, id, &perms_clause)?
                 .unwrap_or_default()
@@ -200,6 +264,7 @@ impl<'h, 's, 'a> NewRecord<'h, 's, 'a> {
             return_url,
             page_info: page_info.clone(),
             pid_info,
+            perms_clause,
             new_pages_into: false,
             new_content_into: content,
             new_pages_after: false,
