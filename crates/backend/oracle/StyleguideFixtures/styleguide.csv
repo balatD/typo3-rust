@@ -1,0 +1,38 @@
+"pages"
+,"uid","pid","sorting","title","slug","doktype","is_siteroot","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody","TSconfig"
+,1,0,256,"Home","/",1,1,0,0,1,1,31,31,0,""
+,2,1,256,"Records","/records",1,0,0,0,1,1,31,31,0,"colorPalettes {
+  colors {
+    primary.value = #abcdef
+    primary.label = Primary
+    accent.value = #ff0000
+  }
+  palettes.short = accent
+}
+TCEFORM.tx_styleguide_elements_basic.color_palpreset.colorPalette = short
+TCEFORM.tx_styleguide_flex.flex_1.default.sConditions.page.config.size = 3
+TCEFORM.tx_styleguide_flex.flex_2.default.sSection2.disabled = 1
+TCEFORM.tx_styleguide_inline_1n1n_child.inline_1.config.maxitems = 2"
+,3,0,256,"Startseite","/",1,1,1,1,1,1,31,31,0,""
+,4,1,256,"Datensätze","/datensaetze",1,0,1,2,1,1,31,31,0,""
+"tt_content"
+,"uid","pid","sorting","CType","header","colPos","sys_language_uid","l18n_parent","l10n_source","assets","selected_categories","tstamp","crdate"
+,1,1,256,"textmedia","Gallery",0,0,0,0,2,"",1700000000,1700000000
+,2,1,512,"textmedia","Galerie",0,1,1,1,1,"",1700000000,1700000000
+,3,1,768,"menu_categorized_content","Categorized",0,0,0,0,0,"1",1700000000,1700000000
+"sys_category"
+,"uid","pid","sorting","title","tstamp","crdate"
+,1,1,256,"Category",1700000000,1700000000
+"sys_file_storage"
+,"uid","pid","name","description","driver","configuration","is_default","is_browsable","is_public","is_writable","is_online","auto_extract_metadata","processingfolder"
+,1,0,"fileadmin","","Local","<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""basePath""><value index=""vDEF"">fileadmin/</value></field><field index=""pathType""><value index=""vDEF"">relative</value></field><field index=""caseSensitive""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>",1,1,1,1,1,1,""
+"sys_filemounts"
+,"uid","pid","sorting","title","identifier","read_only","description","hidden","deleted"
+,1,0,256,"User uploads","1:/user_upload/",0,"",0,0
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","file_mountpoints","file_permissions","non_exclude_fields","explicit_allowdeny","allowed_languages"
+,1,0,"Editors","web_layout,records,media_management","pages,tt_content,sys_file,sys_file_reference,sys_file_metadata,tx_styleguide_inline_1n,tx_styleguide_inline_1n_inline_1_child,tx_styleguide_flex,tx_styleguide_elements_basic","pages,tt_content,sys_file_reference,sys_file_metadata,tx_styleguide_inline_1n,tx_styleguide_inline_1n_inline_1_child,tx_styleguide_flex,tx_styleguide_elements_basic","1,254",1,1,"readFolder,readFile,writeFile,addFile","pages:title,tt_content:hidden,sys_file_reference:alternative,tx_styleguide_inline_1n_inline_1_child:input_1,tx_styleguide_flex:flex_1;default;sConditions;switch","tt_content:CType:textmedia,tt_content:CType:header","0,1"
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
+,1,0,"admin","",1,"","Admin","admin@example.com","default",3,0,""
+,2,0,"editor","",0,1,"Editor","editor@example.com","default",3,0,""
