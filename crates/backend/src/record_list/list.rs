@@ -54,6 +54,8 @@ pub(crate) struct DatabaseRecordList<'h, 's, 'a> {
     rec_path_cache: HashMap<i64, String>,
     pub sort_field: String,
     pub id: i64,
+    /// Whether `start()` has set the page; upstream's `$id` is null before.
+    started: bool,
     duplicate_stack: Vec<String>,
     /// `mod.web_list` without dots.
     pub mod_ts_config: Array,
@@ -132,6 +134,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             rec_path_cache: HashMap::new(),
             sort_field: String::new(),
             id: 0,
+            started: false,
             duplicate_stack: Vec::new(),
             mod_ts_config: Array::new(),
             add_element_td_css_class: IndexMap::new(),
@@ -343,6 +346,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         show_limit: i64,
     ) -> Result<(), Error> {
         self.id = id;
+        self.started = true;
         if self.utility.schema(table).is_some() {
             self.table = table.to_string();
         }
@@ -1147,7 +1151,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         let mut parameters = Array::new();
         match alt_id.filter(|id| !id.is_empty()) {
             Some(id) => parameters.insert("id", Value::from(id)),
-            None => parameters.insert("id", Value::Int(self.module_page_id.unwrap_or(self.id))),
+            None if self.started || self.id != 0 => {
+                parameters.insert("id", Value::Int(self.module_page_id.unwrap_or(self.id)))
+            }
+            None => {}
         };
         parameters.insert("table", Value::from(table.unwrap_or(&self.table)));
         if !self.return_url.is_empty() {

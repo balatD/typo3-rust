@@ -868,6 +868,18 @@ impl FormEngine<'_, '_, '_> {
         ))
     }
 
+    /// `calcPerms()` of a page; none for editors when there is no page to read, like the root level.
+    pub(super) fn page_permissions(&self, page: Option<Array>) -> Result<i64, Error> {
+        match page {
+            Some(page) => {
+                let auth = self.shell.scope.auth();
+                Ok(self.user(|user| user.calc_perms(&auth, &page))?)
+            }
+            None if self.is_admin() => Ok(Permission::ALL),
+            None => Ok(Permission::NOTHING),
+        }
+    }
+
     /// `renderForeignRecordHeaderControl()`.
     fn foreign_record_header_control(&self, data: &FormData) -> Result<String, Error> {
         let record = data.array(&["databaseRow"]);
@@ -899,14 +911,12 @@ impl FormEngine<'_, '_, '_> {
                     "foreign_sortby"
                 },
             );
-        let auth = self.shell.scope.auth();
         let page = typo3_backend_utility::record::read_page_access(
             &self.utility,
             data.int(&["parentPageRow", "uid"]),
             &self.utility.page_perms_clause(Permission::PAGE_SHOW),
-        )?
-        .unwrap_or_default();
-        let permissions = self.user(|user| user.calc_perms(&auth, &page))?;
+        )?;
+        let permissions = self.page_permissions(page)?;
         let mut page_permissions = Permission::NOTHING;
         if is_pages {
             let page = typo3_backend_utility::record::get_record(
@@ -916,9 +926,8 @@ impl FormEngine<'_, '_, '_> {
                 "*",
                 "",
                 true,
-            )?
-            .unwrap_or_default();
-            page_permissions = self.user(|user| user.calc_perms(&auth, &page))?;
+            )?;
+            page_permissions = self.page_permissions(page)?;
         }
         let edit_content = permissions & Permission::CONTENT_EDIT == Permission::CONTENT_EDIT;
         let may_edit = if is_pages {
