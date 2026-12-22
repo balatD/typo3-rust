@@ -1134,8 +1134,21 @@ fn redirect_url(
     let Some(pid) = row.get(&Key::from("pid")).filter(|pid| !pid.is_null()) else {
         return Ok(None);
     };
+    let mut return_url = return_url;
     if return_url.is_none() && table == "sys_file_metadata" {
-        return Err(Error::unsupported("localizing file metadata"));
+        // a missing or inaccessible file falls back to the default return URL
+        let fal = crate::fal::fal(shell)?;
+        let file = row.get(&Key::from("file")).map_or(0, to_int);
+        if let Ok(file) = typo3_resource::factory::get_file_object(&fal.fal, file, None)
+            && let Ok(parent) = file.parent_folder(&fal.fal)
+        {
+            return_url = Some(shell.uri(
+                "media_management",
+                &[("id", Value::from(parent.combined_identifier()))]
+                    .into_iter()
+                    .collect(),
+            )?);
+        }
     }
     let return_url = match return_url {
         Some(url) => url,

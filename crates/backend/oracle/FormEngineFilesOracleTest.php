@@ -286,6 +286,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
             $process(['data' => ['upload' => [['data' => '1', 'target' => '1:/user_upload/']]], 'overwriteExistingFiles' => 'cancel'], ['upload_1' => $upload('uploaded.png', self::IMAGES . 'file.png', 'image/png')]),
             $fileEdit('1:/user_upload/notes.txt'),
             $commitForm(['data' => ['editfile' => [['data' => "Edited notes\n", 'target' => '1:/user_upload/notes.txt']]], 'redirect' => '/typo3/module/file/list?token={token:/typo3/module/file/list}&id=1:/user_upload/']),
+            $ajax('/wizard/localization/localize', '', 'POST', ['recordType' => 'sys_file_metadata', 'recordUid' => '1', 'data' => ['sourceLanguage' => '0', 'targetLanguage' => '1', 'localizationMode' => 'localize']]),
         ];
 
         yield 'admin' => [array_merge($start('admin'), $formSteps, $metadataSteps, $browserSteps, $fileListSteps)];
