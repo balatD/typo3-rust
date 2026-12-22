@@ -9,6 +9,7 @@
 
 pub mod access;
 pub mod date;
+pub mod diff;
 pub mod php;
 pub mod processed_value;
 pub mod record;
