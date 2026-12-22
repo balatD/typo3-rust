@@ -388,7 +388,7 @@ fn to_php(field: &Field) -> PhpValue {
     }
 }
 
-fn from_record(record: &Record) -> PhpArray {
+pub(crate) fn from_record(record: &Record) -> PhpArray {
     record
         .iter()
         .map(|(key, field)| (Key::from(key.as_str()), to_php(field)))

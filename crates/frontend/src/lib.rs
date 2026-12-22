@@ -50,6 +50,7 @@ pub mod php;
 mod pipeline;
 mod record;
 mod records;
+mod relation;
 mod renderer;
 mod request;
 mod request_handler;

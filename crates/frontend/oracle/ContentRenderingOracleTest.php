@@ -126,6 +126,7 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
         $this->provideFiles();
         $this->importCSVDataSet(__DIR__ . '/ContentFixtures/files.csv');
         $this->importCSVDataSet(__DIR__ . '/ContentFixtures/collections.csv');
+        $this->importCSVDataSet(__DIR__ . '/ContentFixtures/relations.csv');
         $processorPath = self::PROCESSOR_PATH;
         $this->createWrappers($processorPath);
         $this->writeSiteConfiguration(

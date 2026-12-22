@@ -1,0 +1,15 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Default" />
+<f:section name="Header">
+    <h2>{data.header}</h2>
+</f:section>
+<f:section name="Footer" />
+<f:section name="Main">
+    <ul class="categories">
+        <f:for each="{record.categories}" as="category"><li>{category.uid}:{category.title}</li></f:for>
+    </ul>
+    <p class="pages">{record.pages}|{record.pages -> f:count()}|<f:for each="{record.pages}" as="page">{page.uid}:{page.title};</f:for></p>
+    <p class="translated"><f:for each="{record.pages}" as="page">{page.pageId}|{page.languageId}|{page._LOCALIZED_UID}|{page._REQUESTED_OVERLAY_LANGUAGE}|{page.requestedLanguage}|{page._TRANSLATION_SOURCE.title}|{page.translationSource.uid}|{page.translationSource.languageId}|{page.translationSource.pageId}|{page.translationSource.doktype};</f:for></p>
+    <p class="records">{record.records}|{record.records -> f:count()}|<f:for each="{record.records}" as="element">{element.uid}:{element.header};</f:for>|{record.records.1.header}</p>
+</f:section>
+</html>

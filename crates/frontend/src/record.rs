@@ -1,7 +1,8 @@
 //! The Record API of `core/Classes/Domain`: `RecordFactory::createResolvedRecordFromDatabaseRow()`,
 //! `Record`, `RawRecord` and `ComputedProperties`, as `typo3-php` objects for Fluid. Field
 //! values are transformed (`RecordFieldTransformer`) when they are read; file fields resolve to
-//! file references, relations to records, flex forms, dates, links and countries are not ported
+//! file references, relations (select with a foreign table, group, inline, category) to
+//! records of the live workspace; folders, flex forms, dates, links and countries are not ported
 //! and fail when read.
 
 use std::cell::RefCell;
@@ -218,6 +219,8 @@ pub(crate) struct RecordObject {
     language_id: Option<i64>,
     /// FAL of the request, for file fields.
     files: Option<Rc<crate::fal::FrontendFal>>,
+    /// The services of the request, for relations.
+    services: Rc<Services>,
 }
 
 impl RecordObject {
@@ -231,6 +234,36 @@ impl RecordObject {
             || id == "uid"
             || id == "pid"
             || (self.raw.record_type.is_none() && self.raw.has(id))
+            || self.special_property(id).is_some()
+    }
+
+    /// The special properties of `Page`.
+    fn special_property(&self, id: &str) -> Option<Value> {
+        if self.raw.main_type != "pages" {
+            return None;
+        }
+        let computed = &self.raw.computed;
+        match id {
+            "_LOCALIZED_UID" => computed.localized_uid.map(Value::Int),
+            "_REQUESTED_OVERLAY_LANGUAGE" => {
+                computed.requested_overlay_language_id.map(Value::Int)
+            }
+            "_ORIG_uid" => computed.versioned_uid.map(Value::Int),
+            "_TRANSLATION_SOURCE" => {
+                Some(computed.translation_source.clone()).filter(|source| !source.is_null())
+            }
+            "_language"
+            | "_MP_PARAM"
+            | "_ORIG_pid"
+            | "_SHORTCUT_ORIGINAL_PAGE_UID"
+            | "_MOUNT_POINT_ORIGINAL_PAGE_PID" => self
+                .raw
+                .properties
+                .get(&Key::from(id))
+                .filter(|value| !value.is_null())
+                .cloned(),
+            _ => None,
+        }
     }
 
     /// `get()`.
@@ -240,8 +273,8 @@ impl RecordObject {
             return match property {
                 Property::Value(value) => Ok(value),
                 Property::Lazy(field) => {
-                    let value =
-                        transform_lazy(&field, &self.raw, self.files.as_ref()).map_err(|error| {
+                    let value = transform_lazy(&field, &self.raw, self.files.as_ref(), &self.services)
+                        .map_err(|error| {
                             if error.class == typo3_fluid_typo3::UNSUPPORTED {
                                 return error;
                             }
@@ -263,7 +296,8 @@ impl RecordObject {
         if self.raw.record_type.is_none() && self.raw.has(id) {
             return self.raw.get(id);
         }
-        Err(property_not_found(id))
+        self.special_property(id)
+            .ok_or_else(|| property_not_found(id))
     }
 
     /// `toArray()` without system properties.
@@ -289,6 +323,7 @@ fn transform_lazy(
     field: &Field,
     raw: &RawRecord,
     files: Option<&Rc<crate::fal::FrontendFal>>,
+    services: &Rc<Services>,
 ) -> Result<Value, PhpError> {
     let unsupported = || {
         PhpError::new(
@@ -300,12 +335,6 @@ fn transform_lazy(
             ),
         )
     };
-    if field.kind() != "file" {
-        return Err(unsupported());
-    }
-    let Some(files) = files else {
-        return Err(unsupported());
-    };
     let to_php = |error: Error| match error {
         Error::Unsupported(what) => PhpError::new(typo3_fluid_typo3::UNSUPPORTED, what),
         other => PhpError::new("Exception", other.to_string()),
@@ -314,13 +343,42 @@ fn transform_lazy(
         Some(localized) if localized > 0 => localized,
         _ => raw.uid,
     };
+    let relationship = field.config("relationship").map(string).unwrap_or_default();
+    let has_one = field.config("MM").is_none()
+        && (relationship == "oneToOne" || relationship == "manyToOne");
+    let field_value = raw
+        .properties
+        .get(&Key::from(field.name.as_str()))
+        .cloned()
+        .unwrap_or(Value::Null);
+    if matches!(field.kind().as_str(), "group" | "inline" | "category" | "select") {
+        let rows = crate::relation::resolve(services, &raw.main_type, field, uid, &field_value)
+            .map_err(to_php)?;
+        let mut records = Vec::new();
+        for (table, row) in rows {
+            let row = crate::fal::from_record(&row);
+            let record =
+                create_resolved_record(services, &table, row, files.cloned()).map_err(to_php)?;
+            records.push(Value::Object(record));
+        }
+        if has_one {
+            return Ok(records.into_iter().next().unwrap_or(Value::Null));
+        }
+        return Ok(Value::object(LazyRecordCollection {
+            field_value,
+            items: records.into_iter().collect(),
+        }));
+    }
+    if field.kind() != "file" {
+        return Err(unsupported());
+    }
+    let Some(files) = files else {
+        return Err(unsupported());
+    };
     let references = files
         .resolve_file_references(&raw.main_type, &field.name, &field.configuration, uid)
         .map_err(to_php)?;
     let provider: Rc<dyn typo3_fluid_typo3::resource::FalProvider> = files.clone();
-    let relationship = field.config("relationship").map(string).unwrap_or_default();
-    let has_one =
-        field.config("MM").is_none() && (relationship == "oneToOne" || relationship == "manyToOne");
     if has_one {
         let Some(reference) = references.into_iter().next() else {
             return Ok(Value::Null);
@@ -346,11 +404,66 @@ fn transform_lazy(
             )
         })
         .collect();
-    let field_value = raw.properties.get(&Key::from(field.name.as_str())).cloned();
-    Ok(Value::object(LazyFileReferenceCollection {
-        field_value: field_value.unwrap_or(Value::Null),
-        items,
-    }))
+    Ok(Value::object(LazyFileReferenceCollection { field_value, items }))
+}
+
+/// `LazyRecordCollection`, resolved when the property is read.
+struct LazyRecordCollection {
+    field_value: Value,
+    items: Array,
+}
+
+impl Object for LazyRecordCollection {
+    fn class_name(&self) -> &str {
+        "TYPO3\\CMS\\Core\\Collection\\LazyRecordCollection"
+    }
+
+    fn instance_of(&self, class: &str) -> bool {
+        [
+            self.class_name(),
+            "IteratorAggregate",
+            "Traversable",
+            "ArrayAccess",
+            "Countable",
+        ]
+        .iter()
+        .any(|c| c.eq_ignore_ascii_case(class.trim_start_matches('\\')))
+    }
+
+    fn to_php_string(&self) -> Option<Vec<u8>> {
+        Some(string(&self.field_value).into_bytes())
+    }
+
+    fn is_array_access(&self) -> bool {
+        true
+    }
+
+    fn offset_exists(&self, offset: &Value) -> bool {
+        self.items
+            .get(&Key::from(string(offset).as_str()))
+            .is_some_and(|value| !value.is_null())
+    }
+
+    fn offset_get(&self, offset: &Value) -> Result<Value, PhpError> {
+        Ok(self
+            .items
+            .get(&Key::from(string(offset).as_str()))
+            .cloned()
+            .unwrap_or(Value::Null))
+    }
+
+    fn iterate(&self) -> Option<Vec<(Value, Value)>> {
+        Some(
+            self.items
+                .iter()
+                .map(|(key, value)| (key.to_value(), value.clone()))
+                .collect(),
+        )
+    }
+
+    fn count(&self) -> Option<i64> {
+        Some(self.items.len() as i64)
+    }
 }
 
 /// `LazyFileReferenceCollection`, resolved when the property is read.
@@ -443,7 +556,11 @@ impl Object for RecordObject {
                 | "getcomputedproperties"
                 | "getrawrecord"
                 | "getoverlaiduid"
-        )
+        ) || (self.raw.main_type == "pages"
+            && matches!(
+                name.to_ascii_lowercase().as_str(),
+                "getpageid" | "gettranslationsource" | "getrequestedlanguage"
+            ))
     }
 
     fn call_method(&self, name: &str, arguments: Vec<Value>) -> Result<Value, PhpError> {
@@ -472,6 +589,16 @@ impl Object for RecordObject {
             "getlanguageid" => self.language_id.map_or(Value::Null, Value::Int),
             "getcomputedproperties" => Value::Object(self.raw.computed.clone()),
             "getrawrecord" => Value::Object(self.raw.clone()),
+            "getpageid" => {
+                let parent = int(self.raw.properties.get(&Key::from("l10n_parent")));
+                Value::Int(if parent > 0 { parent } else { self.raw.uid })
+            }
+            "gettranslationsource" => self.raw.computed.translation_source.clone(),
+            "getrequestedlanguage" => self
+                .raw
+                .computed
+                .requested_overlay_language_id
+                .map_or(Value::Null, Value::Int),
             _ => {
                 let computed = &self.raw.computed;
                 Value::Int(
@@ -504,7 +631,7 @@ fn int(value: Option<&Value>) -> i64 {
 
 /// `RecordFactory::createRawRecord()`.
 fn create_raw_record(
-    services: &Services,
+    services: &Rc<Services>,
     schema: &TcaSchema,
     table: &str,
     mut record: Array,
@@ -529,7 +656,6 @@ fn create_raw_record(
             Some(value) => full_type = format!("{table}.{}", string(value)),
         }
     }
-    let _ = services;
     let take = |record: &mut Array, key: &str| record.remove(&Key::from(key));
     let computed = match take(&mut record, "_computed") {
         Some(Value::Array(computed)) => Computed {
@@ -556,23 +682,18 @@ fn create_raw_record(
                     .filter(|v| !v.is_null())
                     .map(|v| crate::bridge::php_int(&v))
             };
-            let computed = Computed {
+            Computed {
                 versioned_uid: int_or_null(take(&mut record, "_ORIG_uid")),
                 localized_uid: int_or_null(take(&mut record, "_LOCALIZED_UID")),
                 requested_overlay_language_id: int_or_null(take(
                     &mut record,
                     "_REQUESTED_OVERLAY_LANGUAGE",
                 )),
-                translation_source: Value::Null,
-            };
-            if let Some(source) = take(&mut record, "_TRANSLATION_SOURCE")
-                && !source.is_null()
-            {
-                return Err(Error::unsupported(
-                    "the translation source page of records (ComputedProperties)",
-                ));
+                translation_source: match take(&mut record, "_TRANSLATION_SOURCE") {
+                    Some(Value::Array(page)) => Value::object(page_from_array(services, page)),
+                    _ => Value::Null,
+                },
             }
-            computed
         }
     };
     let parts: Vec<&str> = full_type
@@ -632,9 +753,51 @@ fn transform_field(field: &Field, value: Value) -> Property {
     }
 }
 
+/// `new Page($array)`: the values of the row as they are. Pages overlaid by `PageRepository`
+/// have no special properties of their own.
+fn page_from_array(services: &Rc<Services>, row: Array) -> RecordObject {
+    let record_type = row
+        .get(&Key::from("doktype"))
+        .filter(|value| !value.is_null())
+        .map(string);
+    let language_id = int(row.get(&Key::from("sys_language_uid")));
+    let properties = row
+        .iter()
+        .map(|(key, value)| {
+            (
+                crate::instance::key_string(key),
+                Property::Value(value.clone()),
+            )
+        })
+        .collect();
+    RecordObject {
+        raw: Rc::new(RawRecord {
+            uid: int(row.get(&Key::from("uid"))),
+            pid: int(row.get(&Key::from("pid"))),
+            properties: row,
+            computed: Rc::new(Computed {
+                versioned_uid: None,
+                localized_uid: None,
+                requested_overlay_language_id: None,
+                translation_source: Value::Null,
+            }),
+            full_type: match &record_type {
+                Some(record_type) => format!("pages.{record_type}"),
+                None => "pages".to_string(),
+            },
+            main_type: "pages".to_string(),
+            record_type,
+        }),
+        properties: RefCell::new(properties),
+        language_id: Some(language_id),
+        files: None,
+        services: services.clone(),
+    }
+}
+
 /// `RecordFactory::createResolvedRecordFromDatabaseRow()`.
 pub(crate) fn create_resolved_record(
-    services: &Services,
+    services: &Rc<Services>,
     table: &str,
     record: Array,
     files: Option<Rc<crate::fal::FrontendFal>>,
@@ -731,5 +894,6 @@ pub(crate) fn create_resolved_record(
         properties: RefCell::new(properties),
         language_id,
         files,
+        services: services.clone(),
     }))
 }

@@ -189,6 +189,13 @@ tt_content.rust_images {
     dataProcessing.10.references.fieldName = image
 }
 
+# Relations of the Record API.
+tt_content.rust_relations =< lib.contentElement
+tt_content.rust_relations {
+    templateName = RustRelations
+    templateRootPaths.20 = EXT:rust_oracle_content/Resources/Private/Templates/
+}
+
 # The file content objects, on the page "View helpers" only.
 page.30 = COA
 page.30 {
