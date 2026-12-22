@@ -1163,7 +1163,7 @@ fn scenarios_match() {
         failures.into_values().collect::<Vec<_>>().join("\n")
     );
     if only.is_empty() {
-        assert_eq!(count, 3238);
+        assert_eq!(count, 3316);
     }
 }
 
@@ -1184,4 +1184,55 @@ fn workspaces_are_unsupported() {
     step(json!(["new", "blog", class]));
     step(json!(["add", "blog"]));
     assert_eq!(step(json!(["persist"])), expected);
+}
+
+/// Models that refer to each other are freed with the request, also those `clear_state()` forgot.
+#[test]
+fn objects_end_with_the_request() {
+    let fixture = fixture();
+    let recorded = &fixture["scenarios"]["removeLastPostFromBlog"];
+    let mut scenario = Scenario::new(&fixture, recorded);
+    let repository = "TYPO3Tests\\BlogExample\\Domain\\Repository\\BlogRepository";
+    let mut objects = Vec::new();
+    for _ in 0..2 {
+        scenario
+            .step(&json!(["find", "blog", repository, 1]))
+            .unwrap();
+        scenario.step(&json!(["dump", "blog", 3])).unwrap();
+        let blog = scenario.object("blog").unwrap();
+        assert_eq!(blog.uid(), Some(1));
+        objects.push(Rc::downgrade(&blog));
+        scenario.step(&json!(["clear"])).unwrap();
+        assert_eq!(blog.uid(), Some(1), "usable after clear_state()");
+    }
+    assert!(!objects[0].ptr_eq(&objects[1]));
+    drop(scenario);
+    assert!(objects.iter().all(|blog| blog.upgrade().is_none()));
+}
+
+/// An error keeps the registered objects, so that `persist_all()` can run again.
+#[test]
+fn failed_runs_can_be_repeated() {
+    let fixture = fixture();
+    let recorded = &fixture["scenarios"]["removeLastPostFromBlog"];
+    let mut scenario = Scenario::new(&fixture, recorded);
+    let mut step = |step: Json| outcome(scenario.step(&step));
+    step(json!([
+        "new",
+        "blog",
+        "TYPO3Tests\\BlogExample\\Domain\\Model\\Blog"
+    ]));
+    step(json!(["add", "blog"]));
+    let table = "tx_blogexample_domain_model_blog";
+    let connection = scenario.host.connection.clone();
+    let rename = |from: &str, to: &str| {
+        let sql = format!("ALTER TABLE {from} RENAME TO {to}");
+        connection.execute_batch(&sql).unwrap();
+    };
+    rename(table, "gone");
+    let manager = scenario.extbase.persistence_manager();
+    assert_eq!(manager.persist_all().unwrap_err().code(), 1470230766);
+    rename("gone", table);
+    manager.persist_all().unwrap();
+    assert_eq!(scenario.object("blog").unwrap().uid(), Some(2));
 }

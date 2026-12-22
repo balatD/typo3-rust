@@ -114,6 +114,8 @@ final class PersistenceOracleTest extends FunctionalTestCase
         foreach ($scenario['data'] as $file) {
             $this->importCSVDataSet(ORIGINAL_ROOT . 'typo3/sysext/extbase/Tests/Functional/Persistence/' . $file);
         }
+        // Imported posts without a date get the current time.
+        $this->connection()->executeStatement('UPDATE tx_blogexample_domain_model_post SET date = ' . self::TIME . ' WHERE date > ' . self::TIME);
         foreach ($scenario['rows'] ?? [] as [$table, $row]) {
             $this->connection()->insert($table, $row);
         }
@@ -214,11 +216,13 @@ final class PersistenceOracleTest extends FunctionalTestCase
                 || in_array($table, ['pages', 'tt_content', 'fe_users', 'fe_groups', 'sys_category', 'sys_file', 'sys_file_reference', 'sys_file_storage', 'sys_file_metadata'], true)
         ));
         $tca = array_intersect_key($GLOBALS['TCA'], array_flip($tables));
-        // The default is time().
-        unset($tca['tx_blogexample_domain_model_post']['columns']['date']['config']['default']);
         foreach ($tca as &$table) {
             foreach ($table['columns'] as &$column) {
                 $column = ['config' => $column['config'] ?? []] + array_intersect_key($column, ['l10n_mode' => 1]);
+                if ($column['config']['type'] === 'datetime') {
+                    // The default may be time().
+                    unset($column['config']['default']);
+                }
                 unset($column['config']['fieldWizard'], $column['config']['fieldControl'], $column['config']['appearance'], $column['config']['overrideChildTca'], $column['config']['valuePicker']);
             }
             $table['types'] = array_map(static fn(): array => ['showitem' => ''], $table['types'] ?? []);

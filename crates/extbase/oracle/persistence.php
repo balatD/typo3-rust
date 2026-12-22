@@ -859,6 +859,35 @@ foreach ([ON, MIXED] as $overlay) {
     }
 }
 $both('hidden translations', $hiddenTranslations + ['steps' => $steps]);
+$comment = static fn(int $uid, string $content, array $fields = []): array => ['tx_blogexample_domain_model_restrictedcomment', ['uid' => $uid, 'pid' => 1, 'content' => $content, 'customfegroup' => ''] + $fields];
+$translation = static fn(int $parent, array $fields): array => ['customsyslanguageuid' => 1, 'custom_l10182342n_parent' => $parent] + $fields;
+$steps = [];
+foreach ([ON, MIXED] as $overlay) {
+    foreach ([[], ['disabled'], ['starttime'], ['endtime'], ['fe_group']] as $fields) {
+        $steps[] = ['query', RestrictedComment::class, ['settings' => $withoutPage + $ignore(true, false, $fields) + $language(1, $overlay), 'orderings' => [['uid', 'ASC']]]];
+        $steps[] = ['clear'];
+    }
+}
+$both('scheduled translations', ['data' => [], 'rows' => [
+    $comment(1, 'hidden'),
+    $comment(2, 'hidden, translated', $translation(1, ['customhidden' => 1])),
+    $comment(3, 'later'),
+    $comment(4, 'later, translated', $translation(3, ['customstarttime' => TIME + 1000])),
+    $comment(5, 'over'),
+    $comment(6, 'over, translated', $translation(5, ['customendtime' => TIME - 1000])),
+], 'steps' => $steps]);
+$tagRow = static fn(int $uid, string $name, array $fields): array => ['tx_blogexample_domain_model_tag', ['uid' => $uid, 'pid' => 0, 'name' => $name] + $fields];
+$steps = [];
+foreach (['hidden', 'deleted', 'version', 'live'] as $name) {
+    $steps = [...$steps, ['new', 'tag', Tag::class, [$name]], ['add', 'tag'], ['persist'], ['call', 'tag', 'getUid']];
+}
+$both('value objects with invisible rows', ['data' => [], 'rows' => [
+    $tagRow(1, 'hidden', ['hidden' => 1]),
+    $tagRow(2, 'deleted', ['deleted' => 1]),
+    $tagRow(3, 'version', ['t3ver_wsid' => 1, 't3ver_oid' => 4]),
+    $tagRow(4, 'live', []),
+], 'steps' => $steps]);
+
 $steps = [];
 foreach ([[0, 0, ON, []], [1, 1, ON, []]] as $aspect) {
     $steps[] = ['language', ...$aspect];
@@ -933,6 +962,10 @@ $both('cache tags', $repository + ['features' => ['frontend.cache.autoTagging' =
 $both('removing objects', $relation + ['steps' => [
     ['find', 'blog', BlogRepository::class, 1],
     ['find', 'post', PostRepository::class, 1],
+    // A copy is not known to the session.
+    ['clone', 'copy', 'post'],
+    ['remove', 'copy', PostRepository::class],
+    ['persist'],
     ['remove', 'post', PostRepository::class],
     ['persist'],
     ['identifier', 'post'],

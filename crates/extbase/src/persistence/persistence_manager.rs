@@ -40,10 +40,6 @@ pub struct PersistenceManager {
     changed_records: RefCell<Vec<(String, i64)>>,
 }
 
-fn take(objects: &RefCell<Objects>) -> Vec<Rc<DomainObject>> {
-    objects.borrow_mut().drain(..).map(|(_, o)| o).collect()
-}
-
 impl PersistenceManager {
     pub(crate) fn new(extbase: Weak<Extbase>) -> Self {
         Self {
@@ -185,15 +181,23 @@ impl PersistenceManager {
     }
 
     /// `persistAll()`. The `Event\Persistence` events are not dispatched; their listener
-    /// `ExtbaseHistoryTracker` is part of the port. After an error nothing stays registered.
+    /// `ExtbaseHistoryTracker` is part of the port.
     pub fn persist_all(&self) -> Result<()> {
         let extbase = upgrade(&self.extbase)?;
         storage::require_live_workspace(&extbase)?;
         self.correlation_scope.take();
-        let added = take(&self.added);
-        let changed = take(&self.changed);
-        let removed = take(&self.removed);
-        Backend::new(&extbase, self).commit(&added, &changed, &removed)
+        let objects = |registered: &RefCell<Objects>| -> Vec<Rc<DomainObject>> {
+            registered.borrow().values().cloned().collect()
+        };
+        Backend::new(&extbase, self).commit(
+            &objects(&self.added),
+            &objects(&self.changed),
+            &objects(&self.removed),
+        )?;
+        for registered in [&self.added, &self.changed, &self.removed] {
+            registered.take();
+        }
+        Ok(())
     }
 
     /// `clearState()`: forgets all objects. They stay usable until the end of the request.
@@ -274,7 +278,7 @@ impl Drop for PersistenceManager {
     fn drop(&mut self) {
         let mut objects = self.session.get_mut().take_objects();
         for registered in [&self.added, &self.changed, &self.removed] {
-            objects.extend(take(registered));
+            objects.extend(registered.take().into_values());
         }
         for object in &objects {
             object.release();
