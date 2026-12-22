@@ -289,6 +289,8 @@ final class PropertyOracleTest extends FunctionalTestCase
                 $cases[] = ['setProperty', 'account', $name, $value];
             }
         }
+        $cases[] = ['setProperty', 'account', 'nothing', 'x'];
+        $cases[] = ['setProperty', 'account', 'pair', 'x'];
         foreach (['born', 'seen', 'name', 'untyped'] as $name) {
             foreach (['date', 'immutable'] as $value) {
                 $cases[] = ['setProperty', 'account', $name, ['value' => $value]];
@@ -408,6 +410,7 @@ final class PropertyOracleTest extends FunctionalTestCase
             'edited object' => [$edit, 'token', ['__identity' => '1', 'name' => 'x']],
             'edited object with children' => [$edit, 'token', ['__identity' => '1', 'name' => 'x', 'children' => [['__identity' => '2', 'name' => 'c']], 'parent' => ['__identity' => '3', 'name' => 'p']]],
             'edited object, a child too much' => [$edit, 'token', ['__identity' => '1', 'children' => [['__identity' => '2'], ['__identity' => '3']]]],
+            'edited object with null as identity' => [$edit, 'token', ['__identity' => null, 'name' => 'x']],
             'edited object, but created' => [$edit, 'token', $name],
             'edited object, but a nested one created' => [$edit, 'token', ['__identity' => '1', 'parent' => $name]],
             'edited object, a field too much' => [$edit, 'token', ['__identity' => '1', 'level' => '9']],
@@ -572,6 +575,7 @@ final class PropertyOracleTest extends FunctionalTestCase
             'XCLASS' => [$model . 'ModelWithTextfield', ['file' => [$jpg()]]],
             'missing folder' => [$model . 'FileReferencePropertySingle', ['file' => [$jpg()]], ['createFolder' => false]],
             'without getter and setter' => [Own\HalfUpload::class, ['withoutGetter' => [$jpg('a.jpg')], 'withoutSetter' => [$jpg('b.jpg')], 'text' => [$jpg('c.jpg')]]],
+            'deleting an object that is no file' => [Own\HalfUpload::class, [], ['account' => 1, 'delete' => [['account', 1]]]],
             'same name again' => [$upload, ['fileUnrestrictedSingle' => [['test.txt', 'file.txt']]]],
             'path in the name' => [$upload, ['fileUnrestrictedSingle' => [['test.txt', '../../evil.txt']]]],
             'special characters' => [$upload, ['fileUnrestrictedSingle' => [['test.txt', 'Übung & "mehr".TXT']]]],
@@ -585,7 +589,7 @@ final class PropertyOracleTest extends FunctionalTestCase
     private function upload(array $case): array
     {
         [$class, $files] = $case;
-        $options = ($case[2] ?? []) + ['existing' => 0, 'delete' => [], 'signature' => 'valid', 'method' => 'POST', 'trusted' => true, 'originalRequest' => false, 'configured' => false, 'createFolder' => true];
+        $options = ($case[2] ?? []) + ['existing' => 0, 'delete' => [], 'signature' => 'valid', 'method' => 'POST', 'trusted' => true, 'originalRequest' => false, 'configured' => false, 'createFolder' => true, 'account' => 0];
         $this->resetFiles();
         $temporary = Environment::getProjectPath() . '/typo3temp/uploads';
         GeneralUtility::rmdir($temporary, true);
@@ -608,6 +612,9 @@ final class PropertyOracleTest extends FunctionalTestCase
             $value instanceof \TYPO3Tests\FileUpload\Domain\Model\FileReferencePropertySingle
                 ? $value->setFile($reference)
                 : $value->getFiles()->attach($reference);
+        }
+        if ($options['account'] > 0) {
+            $value->setAccount(self::account((string)$options['account'], Account::class));
         }
         $hashService = new HashService();
         $deletions = array_map(static function (array $deletion) use ($options, $hashService): string {

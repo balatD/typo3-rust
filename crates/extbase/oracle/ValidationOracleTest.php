@@ -261,7 +261,7 @@ final class ValidationOracleTest extends FunctionalTestCase
         foreach ([[], ['minimum' => '1K'], ['minimum' => '876B'], ['minimum' => '877B'], ['maximum' => '875B'], ['maximum' => '876B'], ['maximum' => '1K'], ['maximum' => '0.5K'], ['maximum' => '.5k'], ['minimum' => '1M'], ['minimum' => '1.5G'], ['minimum' => '10K', 'maximum' => '1K'], ['minimum' => 'x'], ['maximum' => 'x'], ['maximum' => '10'], ['maximum' => '10T'], ['maximum' => '-1K'], ['maximum' => "1K\n"], ['maximum' => '1B', 'exceedMessage' => 'max'], ['minimum' => '1M', 'lessMessage' => 'min'], ['maximum' => '500B', 'byteSizeUnits' => ' <B>| "K"'], ['minimum' => '30K', 'byteSizeUnits' => 'iec'], ['minimum' => '1100B'], ['minimum' => '922B'], ['minimum' => '20480B']] as $options) {
             $cases[] = ['FileSize', $options, [['test.jpg', 'a.jpg']]];
         }
-        foreach ([[], ['width' => 10], ['height' => 10], ['width' => 10, 'height' => 10], ['minWidth' => 1000], ['minHeight' => 1000], ['maxWidth' => 1], ['maxHeight' => 1], ['minWidth' => 2, 'maxWidth' => 1], ['minHeight' => 2, 'maxHeight' => 1], ['maxWidth' => 1, 'maxHeight' => 1, 'maxWidthMessage' => 'w %d', 'maxHeightMessage' => 'h %d'], ['width' => '1', 'minWidth' => '1'], ['minWidth' => 1, 'minHeight' => 1, 'maxWidth' => 5000, 'maxHeight' => 5000]] as $options) {
+        foreach ([[], ['width' => 10], ['height' => 9999], ['width' => 9999, 'height' => 9999], ['minWidth' => 1000], ['minHeight' => 1000], ['maxWidth' => 1], ['maxHeight' => 1], ['minWidth' => 2, 'maxWidth' => 1], ['minHeight' => 2, 'maxHeight' => 1], ['maxWidth' => 1, 'maxHeight' => 1, 'maxWidthMessage' => 'w %d', 'maxHeightMessage' => 'h %d'], ['width' => '1', 'minWidth' => '1'], ['minWidth' => 1, 'minHeight' => 1, 'maxWidth' => 5000, 'maxHeight' => 5000]] as $options) {
             $cases[] = ['ImageDimensions', $options, [['test.jpg', 'a.jpg']]];
             $cases[] = ['ImageDimensions', $options, [['test.webp', 'a.webp'], ['test.jpg', 'a.jpg']]];
         }
@@ -276,6 +276,10 @@ final class ValidationOracleTest extends FunctionalTestCase
         $cases[] = ['ImageDimensions', ['maxWidth' => 1], [$several[0], ['test.txt', 'b.txt'], $several[3]]];
         $cases[] = ['MimeType', ['allowedMimeTypes' => ['image/jpeg']], $several];
         $cases[] = ['MimeType', ['allowedMimeTypes' => ['image/jpeg']], [['test-is-jpg.txt', 'c.txt'], ['test-is-jpg.txt', 'd.txt']]];
+        $cases[] = ['ImageDimensions', ['minWidth' => 1, 'minHeight' => 1], [['test.txt', 'a.txt']]];
+        foreach (['FileName', 'FileSize', 'FileExtensionMimeTypeConsistency'] as $validator) {
+            $cases[] = [$validator, [], [['test.jpg', 'a.jpg'], ['object', '']]];
+        }
         $cases[] = ['FileSize', [], []];
         $cases[] = ['FileSize', ['minimum' => 'x'], []];
         return $cases;
@@ -288,6 +292,10 @@ final class ValidationOracleTest extends FunctionalTestCase
         mkdir($directory);
         $uploaded = [];
         foreach ($files as $index => [$source, $name]) {
+            if ($source === 'object') {
+                $uploaded[] = new Own\Leaf();
+                continue;
+            }
             $path = $directory . '/' . $index;
             $source === 'logo'
                 ? file_put_contents($path, '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"></svg>')
@@ -375,6 +383,10 @@ final class ValidationOracleTest extends FunctionalTestCase
         $back = $leaf($node('', 'too long'), new Own\Leaf(''));
         $back->getLeaf()->setNode($back);
         $shared = $node('', 'too long');
+        $child = $node('', 'too long');
+        $first = $node('a', '', $child);
+        $second = $node('b');
+        $second->_setProperty('children', $first->getChildren());
         return [
             'valid' => [$node('a', 'b')],
             'invalid' => [$node('', 'too long')],
@@ -387,6 +399,7 @@ final class ValidationOracleTest extends FunctionalTestCase
             'two children, the last valid' => [$node('', '', $node(''), $node('b'))],
             'grandchild' => [$node('a', '', $node('b', '', $node('')))],
             'shared child' => [$node('a', '', $shared, $node('b', '', $shared))],
+            'shared storage' => [$child, $first, $second],
             'circle' => [$circle],
             'leaf' => [$leaf($node('a'), new Own\Leaf(''))],
             'leaf and note' => [$leaf($node('', 'too long'), new Own\Leaf('', 7))],

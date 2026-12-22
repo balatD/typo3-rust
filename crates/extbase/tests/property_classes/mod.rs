@@ -128,6 +128,8 @@ fn half_upload() -> ClassSchema {
                 .default("")
                 .file_upload(single()),
         )
+        .property(Property::new("account", Type::object(ACCOUNT).nullable()).default(Value::Null))
+        .accessors("account")
         .setter("withoutGetter", reference())
         .getter("withoutSetter")
         .accessors("text")
@@ -251,6 +253,12 @@ fn account() -> ClassSchema {
                 .concat()
                 .into())
         }))
+        .method(Method::new("setNothing", |_, _| Ok(Value::Null)))
+        .method(
+            Method::new("setPair", |_, _| Ok(Value::Null))
+                .parameter(Parameter::new("first", Type::string()))
+                .parameter(Parameter::new("second", Type::string())),
+        )
         .method(
             Method::new("getWith", |_, arguments| Ok(arguments[0].clone()))
                 .parameter(Parameter::new("argument", Type::string())),
@@ -258,7 +266,7 @@ fn account() -> ClassSchema {
 }
 
 /// The accounts 1 to 3, like `PropertyOracleTest::account()`.
-fn stored_account(
+pub fn stored_account(
     extbase: &Extbase,
     identifier: &str,
     class: &str,

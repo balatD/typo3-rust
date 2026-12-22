@@ -13,7 +13,7 @@ use host::{Host, difference, dump, dump_errors, outcome, value, with_bool_names}
 use serde_json::{Value as Json, json};
 use typo3_extbase::domain_object::DomainObject;
 use typo3_extbase::error::ErrorResult;
-use typo3_extbase::persistence::ObjectStorage;
+use typo3_extbase::persistence::{ObjectStorage, RelationLoader};
 use typo3_extbase::property::file_upload::uploaded_file_value;
 use typo3_extbase::reflection::{ClassSchema, Method, Parameter, Property, Type};
 use typo3_extbase::validation::{
@@ -424,6 +424,9 @@ fn uploads(files: &Json, host: &Host) -> Value {
         .iter()
         .enumerate()
         .map(|(index, file)| {
+            if file[0] == "object" {
+                return Value::object(StdClass);
+            }
             let data = match file[0].as_str().unwrap() {
                 "logo" => {
                     br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"></svg>"#
@@ -626,6 +629,14 @@ impl Graphs<'_> {
                 let other = self.node("b", "", &[&shared]);
                 vec![self.node("a", "", &[&shared, &other])]
             }
+            "shared storage" => {
+                let child = self.node("", LONG, &[]);
+                let first = self.node("a", "", &[&child]);
+                let second = self.node("b", "", &[]);
+                let children = first.read("children").unwrap();
+                second.write("children", children).unwrap();
+                vec![child, first, second]
+            }
             "circle" => {
                 let circle = self.node("", LONG, &[]);
                 self.attach(&circle.clone(), &circle, 0);
@@ -715,6 +726,38 @@ fn models_are_validated_with_the_objects_they_refer_to() {
     }
     host::assert_no_failures(cases.len(), &failures);
     host::assert_unsupported(unsupported, &[]);
+}
+
+/// A relation that must not be loaded.
+struct NoLoader;
+
+impl RelationLoader for NoLoader {
+    fn fetch_related(&self, _: &Rc<DomainObject>, _: &str, _: &Value) -> Result<Vec<Value>> {
+        panic!("loaded")
+    }
+
+    fn load_property_value(&self, _: &Rc<DomainObject>, _: &str, _: &Value) -> Result<Value> {
+        panic!("loaded")
+    }
+
+    fn count_related(&self, _: &Rc<DomainObject>, _: &str, _: &Value) -> Result<Option<usize>> {
+        panic!("loaded")
+    }
+}
+
+#[test]
+fn lazy_storages_are_not_loaded_to_be_validated() {
+    let (extbase, _host) = extbase(&host::fixture("validation"));
+    let node = extbase.create(NODE, vec!["a".into()]).unwrap();
+    let children = ObjectStorage::lazy(node.clone(), "children", 1.into(), Rc::new(NoLoader));
+    node.write("children", children.to_value()).unwrap();
+    let validator = extbase
+        .validator_resolver()
+        .get_base_validator_conjunction(NODE)
+        .unwrap();
+    let result = validator.validate(&node.to_value(), &extbase).unwrap();
+    assert!(!result.has_errors());
+    assert!(!children.is_initialized());
 }
 
 #[test]

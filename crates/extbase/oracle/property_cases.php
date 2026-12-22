@@ -85,6 +85,7 @@ $cases['date integer'] = [0, \DateTime::class];
 $cases['date integer with format'] = [1575745622, \DateTime::class, $dateFormat('U')];
 $cases['date negative timestamp'] = $date('-86400', 'U');
 $cases['date NUL byte'] = ["2019-12-07\0", \DateTime::class, $dateFormat('!Y-m-d')];
+$cases['date NUL byte in front of ignored text'] = ["2019-12-07\0", \DateTime::class, $dateFormat('!Y-m-d+')];
 $cases['date boolean'] = [true, \DateTime::class];
 $cases['date format array'] = ['x', \DateTime::class, $dateFormat([])];
 $cases['date format integer'] = ['x', \DateTime::class, $dateFormat(5)];

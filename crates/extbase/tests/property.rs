@@ -443,6 +443,11 @@ fn upload(
             storage.attach(&reference.to_value(), Value::Null)?;
         }
     }
+    if options["account"] != 0 {
+        let uid = options["account"].to_string();
+        let account = property_classes::stored_account(extbase, &uid, ACCOUNT)?.unwrap();
+        subject.write("account", account.to_value())?;
+    }
     let subject = subject.to_value();
     let deletions: Array = strings(&case["deletions"]).into_iter().collect();
     let nest = |name: &str, value: Array| -> Array { [(name, value)].into_iter().collect() };

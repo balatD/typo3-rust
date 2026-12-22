@@ -368,6 +368,10 @@ class Account extends AbstractEntity
         return 'label of ' . $this->name;
     }
 
+    public function setNothing(): void {}
+
+    public function setPair(string $first, string $second): void {}
+
     public function getWith(string $argument): string
     {
         return $argument;
@@ -421,6 +425,18 @@ class HalfUpload extends AbstractEntity
 
     #[FileUpload(validation: ['maxFiles' => 1], uploadFolder: '1:/user_upload/')]
     protected string $text = '';
+
+    protected ?Account $account = null;
+
+    public function getAccount(): ?Account
+    {
+        return $this->account;
+    }
+
+    public function setAccount(?Account $account): void
+    {
+        $this->account = $account;
+    }
 
     public function setWithoutGetter(?FileReference $withoutGetter): void
     {
