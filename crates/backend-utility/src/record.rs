@@ -404,7 +404,7 @@ pub fn get_record_icon_alt_text(
     escape: bool,
 ) -> Result<String, Error> {
     let text = if table == "pages" {
-        title_attrib_for_pages(ctx, row, "")?
+        title_attrib_for_pages(ctx, row, "", false)?
     } else {
         let mut parts = vec![format!(
             "id={}",
@@ -493,11 +493,12 @@ pub fn get_record_icon_alt_text(
     })
 }
 
-/// `BackendUtility::titleAttribForPages($row, $permsClause, false)`.
+/// `BackendUtility::titleAttribForPages($row, $permsClause, false, $preferNavTitle)`.
 pub fn title_attrib_for_pages(
     ctx: &Context<'_>,
     row: &Array,
     perms_clause: &str,
+    prefer_nav_title: bool,
 ) -> Result<String, Error> {
     let Some(schema) = ctx.schema("pages") else {
         return Ok(String::new());
@@ -511,26 +512,33 @@ pub fn title_attrib_for_pages(
             .map(|field| field.label.clone())
             .unwrap_or_default())
     };
-    let mut parts = vec![format!("id={}", to_string(uid)), get_string(row, "title")];
+    let nav_title = get_string(row, "nav_title");
+    let title = if prefer_nav_title && !nav_title.trim().is_empty() {
+        nav_title
+    } else {
+        get_string(row, "title")
+    };
+    let mut parts = vec![format!("id={}", to_string(uid)), title];
     if matches!(uid, Value::Int(0)) {
         return Ok(parts.join(" - "));
     }
     if get_int(row, "t3ver_state") != 0 {
         return Err(Error::unsupported("workspace versions in page titles"));
     }
+    let target = |page: i64| -> Result<String, Error> {
+        if !perms_clause.is_empty() {
+            return get_record_path(ctx, page, perms_clause, 20);
+        }
+        let title = get_record_wsol(ctx, "pages", page, "title")?
+            .map(|record| get_string(&record, "title"))
+            .unwrap_or_default();
+        Ok(format!("{title} (id={page})"))
+    };
     let doktype = get_int(row, "doktype");
     if doktype == 3 {
         parts.push(format!("{} {}", label("url")?, get_string(row, "url")));
     } else if doktype == 4 {
-        let shortcut = get_int(row, "shortcut");
-        let mut text = if !perms_clause.is_empty() {
-            get_record_path(ctx, shortcut, perms_clause, 20)?
-        } else {
-            let title = get_record_wsol(ctx, "pages", shortcut, "title")?
-                .map(|record| get_string(&record, "title"))
-                .unwrap_or_default();
-            format!("{title} (id={shortcut})")
-        };
+        let mut text = target(get_int(row, "shortcut"))?;
         if get_int(row, "shortcut_mode") != 0 {
             let mode = crate::processed_value::label_for_field_value(
                 ctx,
@@ -544,7 +552,17 @@ pub fn title_attrib_for_pages(
         }
         parts.push(format!("{} {text}", label("shortcut")?));
     } else if doktype == 7 {
-        return Err(Error::unsupported("mount point pages in page titles"));
+        let mount = get_int(row, "mount_pid");
+        if mount > 0 {
+            parts.push(format!("{} {}", label("mount_pid")?, target(mount)?));
+            if get(row, "mount_pid_ol").is_some_and(Value::to_bool) {
+                parts.push(label("mount_pid_ol")?);
+            }
+        } else {
+            parts.push(ctx.sl(
+                "LLL:EXT:frontend/Resources/Private/Language/locallang_tca.xlf:no_mount_pid",
+            )?);
+        }
     }
     if get(row, "nav_hide").is_some_and(Value::to_bool) {
         parts.push(
