@@ -790,7 +790,10 @@ fn encode_json_string(s: &[u8], flags: u32, out: &mut Vec<u8>) -> bool {
             c if (c as u32) < 0x20 => {
                 out.extend_from_slice(format!("\\u{:04x}", c as u32).as_bytes())
             }
-            c if (c as u32) < 0x80 || flags & JSON_UNESCAPED_UNICODE != 0 => {
+            // PHP escapes the line terminators of JavaScript even with JSON_UNESCAPED_UNICODE.
+            c if (c as u32) < 0x80
+                || flags & JSON_UNESCAPED_UNICODE != 0 && !matches!(c, '\u{2028}' | '\u{2029}') =>
+            {
                 let mut buffer = [0; 4];
                 out.extend_from_slice(c.encode_utf8(&mut buffer).as_bytes());
             }
