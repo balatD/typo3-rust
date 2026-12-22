@@ -4,6 +4,7 @@ mod ast;
 pub mod frontend;
 pub mod include_tree;
 mod modifier;
+pub mod page_ts_config;
 pub mod sys_template_repository;
 pub mod tokenizer;
 
