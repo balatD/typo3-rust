@@ -23,8 +23,13 @@
 > [!WARNING]
 > **This is an experiment. Do not use it in production.**
 > The project exists only to learn more about Rust and TYPO3 at the same time. It is incomplete,
-> has had no security review and gets no support or updates.
+> has had no security audit and gets no support or updates.
 > It is not an official TYPO3 project and is not affiliated with the TYPO3 Association or TYPO3 GmbH.
+
+> [!NOTE]
+> **Coded entirely with AI, reviewed manually.**
+> All Rust code in this repository was written by AI and manually reviewed by
+> [balatD](https://github.com/balatD).
 
 TYPO3 Rust is a fork of [TYPO3 CMS](https://typo3.org) that rewrites it in Rust, one subsystem at a
 time. The original PHP code stays in the repository as the reference: its answers are recorded, and

@@ -13,7 +13,7 @@ status 501 ("Not supported by the Rust port yet").
 - **Cache:** pages are not cached yet; every request renders them again.
 - **Extensions:** PHP code does not run, so extensions need a Rust version.
 - **Setup:** an instance starts from a snapshot that the PHP original writes. There is no installer.
-- **Security:** nobody has reviewed the code for production use.
+- **Security:** the code has had no security audit.
 
 ## In progress
 
