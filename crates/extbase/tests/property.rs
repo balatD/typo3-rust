@@ -485,6 +485,15 @@ fn upload(
         &mut handling,
         extbase,
     )?;
+    if let Some(name) = options["add"].as_str() {
+        let mut upload = FileUploadConfiguration::new(name);
+        upload.upload_folder = "1:/user_upload/".into();
+        let resolver = extbase.validator_resolver();
+        upload
+            .validators
+            .push(resolver.create_validator("FileName", &Array::new())?);
+        handling.uploads.push(upload);
+    }
     if options["createFolder"] == false {
         let upload = handling.upload_for_property("file").unwrap();
         upload.create_upload_folder_if_not_exist = false;

@@ -9,6 +9,7 @@ use TYPO3\CMS\Extbase\Domain\Model\FileReference;
 use TYPO3\CMS\Extbase\DomainObject\AbstractEntity;
 use TYPO3\CMS\Extbase\DomainObject\AbstractValueObject;
 use TYPO3\CMS\Extbase\Persistence\ObjectStorage;
+use TYPO3Tests\TypeConverterTest\Domain\Model\ExtendedCountableInterface;
 
 /*
  * Classes the property mapper maps to; the first ones are the anonymous classes of upstream's
@@ -65,6 +66,14 @@ class UntypedConstructor
 class UntypedSetter
 {
     public function setName($name): void {}
+}
+
+class ExtendedCountable implements ExtendedCountableInterface
+{
+    public function count(): int
+    {
+        return 1;
+    }
 }
 
 class HiddenName

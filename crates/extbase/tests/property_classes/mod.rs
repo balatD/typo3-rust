@@ -408,8 +408,8 @@ pub fn type_converter_test() -> Extension {
         .class(ClassSchema::plain(animal!("Countable")).implements("Countable"))
         .class(
             ClassSchema::plain(own!("ExtendedCountable"))
-                .implements("Countable")
-                .implements(animal!("ExtendedCountableInterface")),
+                .implements(animal!("ExtendedCountableInterface"))
+                .implements("Countable"),
         )
         .type_converter(
             &class("AnimalTypeConverter"),

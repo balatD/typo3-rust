@@ -632,7 +632,7 @@ impl Graphs<'_> {
             "shared storage" => {
                 let child = self.node("", LONG, &[]);
                 let first = self.node("a", "", &[&child]);
-                let second = self.node("b", "", &[]);
+                let second = self.node("", "", &[]);
                 let children = first.read("children").unwrap();
                 second.write("children", children).unwrap();
                 vec![child, first, second]

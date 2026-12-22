@@ -385,7 +385,7 @@ final class ValidationOracleTest extends FunctionalTestCase
         $shared = $node('', 'too long');
         $child = $node('', 'too long');
         $first = $node('a', '', $child);
-        $second = $node('b');
+        $second = $node('');
         $second->_setProperty('children', $first->getChildren());
         return [
             'valid' => [$node('a', 'b')],

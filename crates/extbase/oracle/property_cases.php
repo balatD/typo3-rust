@@ -150,6 +150,7 @@ $cases['animal from string'] = ['fluffy', Animals\Animal::class];
 $cases['cat from string'] = ['tigger', Animals\Cat::class];
 $cases['dog from string finds the converter of the parent'] = ['fluffy', Animals\Dog::class];
 $cases['countable'] = [1, Animals\Countable::class];
+$cases['competing converters of interfaces'] = [1, Own\ExtendedCountable::class];
 $cases['cat with types'] = [['color' => 'black', 'height' => '30', 'numberOfEars' => 2], Animals\Cat::class];
 $cases['cat with wrong number'] = [['color' => 'black', 'height' => 'tall', 'numberOfEars' => 'many'], Animals\Cat::class];
 $cases['cat skipping a property'] = [['color' => 'black'], Animals\Cat::class, [['skipProperties', '', 'color']]];

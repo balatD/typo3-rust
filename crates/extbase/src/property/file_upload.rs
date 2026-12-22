@@ -389,7 +389,7 @@ pub fn initialize_uploads(
     configuration: &mut FileHandlingServiceConfiguration,
     extbase: &Extbase,
 ) -> Result<()> {
-    if method != "POST" || super::is_simple_type(data_type) {
+    if method != "POST" {
         return Ok(());
     }
     let class = class_name(data_type, extbase)?;

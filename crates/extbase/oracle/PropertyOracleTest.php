@@ -576,6 +576,8 @@ final class PropertyOracleTest extends FunctionalTestCase
             'missing folder' => [$model . 'FileReferencePropertySingle', ['file' => [$jpg()]], ['createFolder' => false]],
             'without getter and setter' => [Own\HalfUpload::class, ['withoutGetter' => [$jpg('a.jpg')], 'withoutSetter' => [$jpg('b.jpg')], 'text' => [$jpg('c.jpg')]]],
             'deleting an object that is no file' => [Own\HalfUpload::class, [], ['account' => 1, 'delete' => [['account', 1]]]],
+            'configured by the controller, no file reference' => [Own\HalfUpload::class, ['text' => [$jpg('a.jpg')]], ['add' => 'text']],
+            'configured by the controller, denied name' => [Own\HalfUpload::class, ['text' => [['test.txt', 'a.php']]], ['add' => 'text']],
             'same name again' => [$upload, ['fileUnrestrictedSingle' => [['test.txt', 'file.txt']]]],
             'path in the name' => [$upload, ['fileUnrestrictedSingle' => [['test.txt', '../../evil.txt']]]],
             'special characters' => [$upload, ['fileUnrestrictedSingle' => [['test.txt', 'Übung & "mehr".TXT']]]],
@@ -589,7 +591,7 @@ final class PropertyOracleTest extends FunctionalTestCase
     private function upload(array $case): array
     {
         [$class, $files] = $case;
-        $options = ($case[2] ?? []) + ['existing' => 0, 'delete' => [], 'signature' => 'valid', 'method' => 'POST', 'trusted' => true, 'originalRequest' => false, 'configured' => false, 'createFolder' => true, 'account' => 0];
+        $options = ($case[2] ?? []) + ['existing' => 0, 'delete' => [], 'signature' => 'valid', 'method' => 'POST', 'trusted' => true, 'originalRequest' => false, 'configured' => false, 'createFolder' => true, 'account' => 0, 'add' => null];
         $this->resetFiles();
         $temporary = Environment::getProjectPath() . '/typo3temp/uploads';
         GeneralUtility::rmdir($temporary, true);
@@ -641,6 +643,13 @@ final class PropertyOracleTest extends FunctionalTestCase
             $service->initializeFileUploadConfigurationsFromRequest($options['configured'] ? $request->withMethod('POST') : $request, $arguments);
             $service->initializeFileUploadDeletionConfigurationsFromRequest($request, $arguments);
             $configuration = $argument->getFileHandlingServiceConfiguration();
+            if ($options['add'] !== null) {
+                $configuration->addFileUploadConfiguration(
+                    (new FileUploadConfiguration($options['add']))
+                        ->setUploadFolder('1:/user_upload/')
+                        ->addValidator($this->get(ValidatorResolver::class)->createValidator('FileName'))
+                );
+            }
             if (!$options['createFolder']) {
                 $configuration->getFileUploadConfigurationForProperty('file')->setCreateUploadFolderIfNotExist(false);
             }
