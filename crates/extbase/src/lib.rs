@@ -24,5 +24,7 @@ pub mod validation;
 
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result};
-pub use extension::{EventListener, Extension, Registry, ViewHelperFactory};
+pub use extension::{
+    CoreTypeConstructor, EventListener, Extension, Registry, ValueClass, ViewHelperFactory,
+};
 pub use service::HostServices;

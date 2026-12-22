@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use typo3_fluid::{ViewHelper, ViewHelperRegistry};
+use typo3_php::Value;
 
 use crate::domain_object::BackedEnum;
 use crate::mvc::Controller;
@@ -19,6 +20,18 @@ pub type ViewHelperFactory = Rc<dyn Fn() -> Rc<dyn ViewHelper>>;
 /// A PSR-14 event listener: gets the event object, which it downcasts to the event it expects.
 pub type EventListener = Rc<dyn Fn(&mut dyn Any, &Extbase) -> Result<()>>;
 
+/// Creates the object of a core type from the value of a field.
+pub type CoreTypeConstructor = Rc<dyn Fn(&Value) -> Result<Value>>;
+
+/// A class whose objects hold the value of a single field, besides enums and PHP's own classes.
+#[derive(Clone)]
+pub enum ValueClass {
+    /// A subclass of `DateTime`, or of `DateTimeImmutable`.
+    DateTime { class: Rc<str>, immutable: bool },
+    /// An implementation of `TypeInterface`, created from the value of the field.
+    CoreType(CoreTypeConstructor),
+}
+
 /// The Rust classes of an extension. Its functions for TypoScript and TCA (`userFunc`,
 /// `itemsProcFunc`) take types of the hosts and are registered with them.
 #[derive(Default)]
@@ -26,6 +39,7 @@ pub struct Extension {
     key: String,
     classes: Vec<ClassSchema>,
     enums: Vec<BackedEnum>,
+    value_classes: Vec<(String, ValueClass)>,
     controllers: Vec<Rc<dyn Controller>>,
     repositories: Vec<RepositoryDefinition>,
     validators: Vec<(String, Rc<dyn Validator>)>,
@@ -55,6 +69,37 @@ impl Extension {
 
     pub fn enumeration(mut self, enumeration: BackedEnum) -> Self {
         self.enums.push(enumeration);
+        self
+    }
+
+    /// A subclass of `DateTime` without own behaviour.
+    pub fn date_time_class(self, class: &str) -> Self {
+        self.date_class(class, false)
+    }
+
+    /// A subclass of `DateTimeImmutable` without own behaviour.
+    pub fn date_time_immutable_class(self, class: &str) -> Self {
+        self.date_class(class, true)
+    }
+
+    fn date_class(mut self, class: &str, immutable: bool) -> Self {
+        let class = class.trim_start_matches('\\');
+        let value_class = ValueClass::DateTime {
+            class: class.into(),
+            immutable,
+        };
+        self.value_classes.push((class.to_owned(), value_class));
+        self
+    }
+
+    /// An implementation of `TypeInterface` with its constructor.
+    pub fn core_type(
+        mut self,
+        class: &str,
+        constructor: impl Fn(&Value) -> Result<Value> + 'static,
+    ) -> Self {
+        self.value_classes
+            .push((class.to_owned(), ValueClass::CoreType(Rc::new(constructor))));
         self
     }
 
@@ -144,6 +189,7 @@ pub struct Registry {
     extension_keys: Vec<String>,
     classes: Table<Rc<ClassSchema>>,
     enums: Table<BackedEnum>,
+    value_classes: Table<ValueClass>,
     controllers: Table<Rc<dyn Controller>>,
     repositories: Table<Rc<RepositoryDefinition>>,
     validators: Table<Rc<dyn Validator>>,
@@ -159,6 +205,7 @@ impl Registry {
             extension_keys: Vec::new(),
             classes: Table::new("class"),
             enums: Table::new("enum"),
+            value_classes: Table::new("value class"),
             controllers: Table::new("controller"),
             repositories: Table::new("repository"),
             validators: Table::new("validator"),
@@ -181,6 +228,9 @@ impl Registry {
         for enumeration in extension.enums {
             let class = enumeration.class_name().to_owned();
             self.enums.insert(&class, enumeration);
+        }
+        for (class, value_class) in extension.value_classes {
+            self.value_classes.insert(&class, value_class);
         }
         for controller in extension.controllers {
             let schema = controller.schema();
@@ -220,6 +270,11 @@ impl Registry {
     /// The enum of a property type, `None` if the class is no declared enum.
     pub fn enumeration(&self, class: &str) -> Option<BackedEnum> {
         self.enums.find(class)
+    }
+
+    /// The date or core type class of a property type, `None` if the class is neither.
+    pub fn value_class(&self, class: &str) -> Option<ValueClass> {
+        self.value_classes.find(class)
     }
 
     pub fn controller(&self, class: &str) -> Result<Rc<dyn Controller>> {

@@ -1,7 +1,14 @@
 //! `TYPO3\CMS\Extbase\Domain\Model`: the models Extbase brings itself.
 
-use typo3_php::Value;
+mod country;
 
+use typo3_fluid_typo3::resource::{Resource, fluid_error};
+use typo3_php::Value;
+use typo3_resource::factory;
+
+pub use country::{COUNTRY, Country};
+
+use crate::domain_object::DomainObject;
 use crate::persistence::LazyLoadingProxy;
 use crate::reflection::{ClassSchema, Method, Parameter, Property, Type};
 use crate::{Error, Extension, Result};
@@ -39,19 +46,32 @@ fn call(object: &Value, method: &str) -> Result<Value> {
     }
 }
 
-/// The accessors of `originalResource`. The getters of files and file references load the FAL
-/// object when it is not set, which is not ported yet.
+/// `ResourceFactory::getFileObject()` or `getFileReferenceObject()` of a mapped object.
+fn load_resource(object: &DomainObject) -> Result<Value> {
+    let files = object.extbase()?.services().files()?;
+    let fal = files.fal();
+    let uid = |name: &str| typo3_datahandler::php::int(&object.get_property(name));
+    let resource = if object.schema().is_a(FILE_REFERENCE) {
+        factory::get_file_reference_object(&fal, uid("_localizedUid"), None, false)
+            .map(Resource::Reference)
+    } else {
+        factory::get_file_object(&fal, uid("uid"), None).map(Resource::File)
+    };
+    let resource = resource.map_err(|error| Error::from(fluid_error(error)))?;
+    drop(fal);
+    Ok(typo3_fluid_typo3::resource::value(resource, files))
+}
+
+/// The accessors of `originalResource`.
 fn original_resource(schema: ClassSchema, fal_class: &'static str) -> ClassSchema {
-    let class = schema.class_name().to_owned();
     schema
-        .method(Method::new("getOriginalResource", move |object, _| {
+        .method(Method::new("getOriginalResource", |object, _| {
             let resource = object.read("originalResource")?;
-            if resource.is_null() && class != FOLDER {
-                return Err(Error::unsupported(format!(
-                    "{class}::getOriginalResource() of an object from the database"
-                )));
+            if !resource.is_null() || object.schema().is_a(FOLDER) {
+                return Ok(resource);
             }
-            Ok(resource)
+            object.write("originalResource", load_resource(object)?)?;
+            object.read("originalResource")
         }))
         .method(
             Method::new("setOriginalResource", |object, arguments| {

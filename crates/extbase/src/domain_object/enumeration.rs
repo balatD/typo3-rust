@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use typo3_php::{Array, Object, Value};
 
+use crate::reflection::value_name;
 use crate::{Error, Result};
 
 struct EnumCase {
@@ -92,6 +93,41 @@ impl BackedEnum {
     /// `Enum::cases()`.
     pub fn cases(&self) -> impl Iterator<Item = &Value> {
         self.cases.iter().map(|(_, _, object)| object)
+    }
+
+    /// `Enum::tryFrom()` or `Enum::from()` in a file with strict types.
+    pub(crate) fn case_of(&self, value: &Value, nullable: bool) -> Result<Value> {
+        let backing = self.cases.first().map(|(_, value, _)| value_name(value));
+        let given = value_name(value);
+        if let Some(backing) = backing.filter(|backing| *backing != given) {
+            let method = if nullable { "tryFrom" } else { "from" };
+            return Err(Error::new(
+                typo3_php::Error::TYPE_ERROR,
+                0,
+                format!(
+                    "{}::{method}(): Argument #1 ($value) must be of type {backing}, {given} given",
+                    self.class
+                ),
+            ));
+        }
+        match self.try_from(value) {
+            Some(case) => Ok(case),
+            None if nullable => Ok(Value::Null),
+            None => {
+                let value = match value {
+                    Value::String(_) => format!("{:?}", value.as_str().unwrap_or_default()),
+                    value => typo3_datahandler::php::string(value),
+                };
+                Err(Error::new(
+                    "ValueError",
+                    0,
+                    format!(
+                        "{value} is not a valid backing value for enum {}",
+                        self.class
+                    ),
+                ))
+            }
+        }
     }
 
     /// `Enum::tryFrom()` for a value of the backing type.
