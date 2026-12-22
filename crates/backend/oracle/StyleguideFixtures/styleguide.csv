@@ -1,7 +1,7 @@
 "pages"
 ,"uid","pid","sorting","title","slug","doktype","is_siteroot","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody","TSconfig"
-,1,0,256,"Home","/",1,1,0,0,1,1,31,31,0,""
-,2,1,256,"Records","/records",1,0,0,0,1,1,31,31,0,"colorPalettes {
+,1,0,256,"Home","/",1,1,0,0,1,1,31,31,31,""
+,2,1,256,"Records","/records",1,0,0,0,1,1,31,31,31,"colorPalettes {
   colors {
     primary.value = #abcdef
     primary.label = Primary
@@ -12,9 +12,15 @@
 TCEFORM.tx_styleguide_elements_basic.color_palpreset.colorPalette = short
 TCEFORM.tx_styleguide_flex.flex_1.default.sConditions.page.config.size = 3
 TCEFORM.tx_styleguide_flex.flex_2.default.sSection2.disabled = 1
-TCEFORM.tx_styleguide_inline_1n1n_child.inline_1.config.maxitems = 2"
-,3,0,256,"Startseite","/",1,1,1,1,1,1,31,31,0,""
-,4,1,256,"Datensätze","/datensaetze",1,0,1,2,1,1,31,31,0,""
+TCEFORM.tx_styleguide_inline_1n1n_child.inline_1.config.maxitems = 2
+TCEFORM.tx_rustoracle_permissions.disabled.disabled = 1
+TCEMAIN.linkHandler.staticdata {
+  handler = TYPO3\CMS\Backend\LinkHandler\RecordLinkHandler
+  label = Static data
+  configuration.table = tx_styleguide_staticdata
+}"
+,3,0,256,"Startseite","/",1,1,1,1,1,1,31,31,31,""
+,4,1,256,"Datensätze","/datensaetze",1,0,1,2,1,1,31,31,31,""
 "tt_content"
 ,"uid","pid","sorting","CType","header","colPos","sys_language_uid","l18n_parent","l10n_source","assets","selected_categories","tstamp","crdate"
 ,1,1,256,"textmedia","Gallery",0,0,0,0,2,"",1700000000,1700000000
@@ -31,8 +37,12 @@ TCEFORM.tx_styleguide_inline_1n1n_child.inline_1.config.maxitems = 2"
 ,1,0,256,"User uploads","1:/user_upload/",0,"",0,0
 "be_groups"
 ,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","file_mountpoints","file_permissions","non_exclude_fields","explicit_allowdeny","allowed_languages"
-,1,0,"Editors","web_layout,records,media_management","pages,tt_content,sys_file,sys_file_reference,sys_file_metadata,tx_styleguide_inline_1n,tx_styleguide_inline_1n_inline_1_child,tx_styleguide_flex,tx_styleguide_elements_basic","pages,tt_content,sys_file_reference,sys_file_metadata,tx_styleguide_inline_1n,tx_styleguide_inline_1n_inline_1_child,tx_styleguide_flex,tx_styleguide_elements_basic","1,254",1,1,"readFolder,readFile,writeFile,addFile","pages:title,tt_content:hidden,sys_file_reference:alternative,tx_styleguide_inline_1n_inline_1_child:input_1,tx_styleguide_flex:flex_1;default;sConditions;switch","tt_content:CType:textmedia,tt_content:CType:header","0,1"
+,1,0,"Editors","web_layout,records,media_management","pages,tt_content,sys_file,sys_file_reference,sys_file_metadata,tx_styleguide_inline_1n,tx_styleguide_inline_1n_inline_1_child,tx_styleguide_flex,tx_styleguide_elements_basic,tx_styleguide_staticdata,tx_rustoracle_permissions","pages,tt_content,sys_file_reference,sys_file_metadata,tx_styleguide_inline_1n,tx_styleguide_inline_1n_inline_1_child,tx_styleguide_flex,tx_styleguide_elements_basic,tx_rustoracle_permissions","1,254",1,1,"readFolder,readFile,writeFile,addFile","pages:title,pages:doktype,pages:media,tx_styleguide_flex:flex_1;default;sDEF;forbidden,tt_content:hidden,sys_file_reference:alternative,tx_styleguide_inline_1n_inline_1_child:input_1,tx_styleguide_flex:flex_1;default;sConditions;switch,tx_rustoracle_permissions:allowed,tx_rustoracle_permissions:admin_only,tx_rustoracle_permissions:flex;default;sDEF;allowed","tt_content:CType:textmedia,tt_content:CType:header,tx_rustoracle_permissions:auth:a","0,1"
+,2,0,"Restricted","web_layout,records","tt_content,sys_file,sys_file_reference,tx_rustoracle_permissions","tt_content,sys_file_reference,tx_rustoracle_permissions","1",1,1,"readFolder,readFile,writeFile,addFile","tx_rustoracle_permissions:sys_language_uid","tx_rustoracle_permissions:auth:a","0,1"
+,3,0,"Translators","web_layout,records","pages,tt_content,sys_file,tx_rustoracle_permissions","pages,tt_content,tx_rustoracle_permissions","1",1,1,"readFolder,readFile","tx_rustoracle_permissions:sys_language_uid,tx_rustoracle_permissions:flex;default;sDEF;allowed","tx_rustoracle_permissions:auth:a","1"
 "be_users"
 ,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
 ,1,0,"admin","",1,"","Admin","admin@example.com","default",3,0,""
 ,2,0,"editor","",0,1,"Editor","editor@example.com","default",3,0,""
+,3,0,"restricted","",0,2,"Restricted","restricted@example.com","default",3,0,""
+,4,0,"translator","",0,3,"Translator","translator@example.com","default",3,0,""

@@ -40,7 +40,9 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  * flex forms with trees, through TYPO3's `Core\Http\Application`, with the database after every
  * request (a table is recorded when it changed since the step before).
  *
- * The placeholders are those of `FormEngineFilesOracleTest`.
+ * The placeholders are those of `FormEngineFilesOracleTest`, `{wrongContext:<object group>}` and
+ * `{tamperedContext:<object group>}` are the context with another signature and with another
+ * configuration.
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/FormEngineStyleguideOracleTest.php
  */
@@ -82,21 +84,57 @@ final class FormEngineStyleguideOracleTest extends FunctionalTestCase
     private const FILES = [
         'fileadmin/user_upload/image.jpg' => '@' . self::IMAGES . 'file.jpg',
         'fileadmin/user_upload/logo.png' => '@' . self::IMAGES . 'file.png',
+        'fileadmin/outside.jpg' => '@' . self::IMAGES . 'file.jpg',
     ];
+
+    private const PERMISSIONS_FLEX = '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><T3FlexForms><data><sheet index="sDEF"><language index="lDEF"><field index="allowed"><value index="vDEF">Allowed</value></field><field index="forbidden"><value index="vDEF">Forbidden</value></field><field index="free"><value index="vDEF">Free</value></field><field index="section"><el index="el"><field index="7a8d1b2c3a4f1234567890"><value index="container"><el><field index="input"><value index="vDEF">In a section</value></field></el></value></field></el></field></language></sheet><sheet index="other"><language index="lDEF"><field index="allowed"><value index="vDEF">Forbidden</value></field><field index="free"><value index="vDEF">Free</value></field></language></sheet></data></T3FlexForms>';
 
     /**
      * The records the scenarios start with; `pid`, `sorting` and the times have defaults.
      */
     private const RECORDS = [
+        'pages' => [
+            ['uid' => 5, 'pid' => 1, 'title' => 'Show and edit content', 'perms_everybody' => 17],
+            ['uid' => 6, 'pid' => 1, 'title' => 'Edit, but not show', 'perms_everybody' => 18],
+            ['uid' => 7, 'pid' => 1, 'title' => 'Show and edit page', 'perms_everybody' => 3, 'media' => 1],
+            ['uid' => 8, 'pid' => 1, 'title' => 'Locked', 'perms_everybody' => 31, 'editlock' => 1],
+            ['uid' => 10, 'pid' => 1, 'title' => 'Branch', 'perms_everybody' => 31],
+            ['uid' => 11, 'pid' => 10, 'title' => 'In the branch', 'perms_everybody' => 31],
+            ['uid' => 12, 'pid' => 10, 'title' => 'In the branch, not shown', 'perms_everybody' => 18],
+            ['uid' => 13, 'pid' => 1, 'title' => 'Branch with a locked page', 'perms_everybody' => 31],
+            ['uid' => 14, 'pid' => 13, 'title' => 'Locked in the branch', 'perms_everybody' => 31, 'editlock' => 1],
+            ['uid' => 17, 'pid' => 5, 'title' => 'On a page without new pages', 'perms_everybody' => 31],
+        ],
+        'tx_rustoracle_permissions' => [
+            ['uid' => 1, 'title' => 'Record', 'excluded' => 'Excluded', 'allowed' => 'Allowed', 'admin_only' => 'Admin', 'auth' => 'a', 'link_page' => 't3://page?uid=2', 'link_hidden_page' => 't3://page?uid=6', 'link_record' => 't3://record?identifier=staticdata&uid=1', 'link_hidden_record' => 't3://record?identifier=staticdata&uid=3', 'flex' => self::PERMISSIONS_FLEX, 'files' => 2, 'pages' => '7', 'forbidden_children' => '1'],
+            ['uid' => 2, 'pid' => 6, 'title' => 'On a page that is not shown'],
+            ['uid' => 4, 'pid' => 0, 'title' => 'On the root level', 'files' => 1, 'children' => '12'],
+            ['uid' => 3, 'pid' => 5, 'title' => 'On a page without new pages', 'pages' => '17', 'children' => '13'],
+            ['uid' => 5, 'title' => 'Datensatz', 'sys_language_uid' => 1, 'l10n_parent' => 1, 'flex' => self::PERMISSIONS_FLEX],
+            ['uid' => 6, 'title' => 'Forbidden value', 'auth' => 'b'],
+            ['uid' => 7, 'pid' => 7, 'title' => 'On a page without editing content'],
+            ['uid' => 8, 'pid' => 7, 'title' => 'Deleted on a page without editing content', 'deleted' => 1],
+            ['uid' => 9, 'title' => 'Deleted with a forbidden value', 'auth' => 'b', 'deleted' => 1],
+            ['uid' => 10, 'pid' => 10, 'title' => 'On a page that is copied'],
+            ['uid' => 11, 'title' => 'Deleted with its child', 'forbidden_children' => '3', 'deleted' => 1],
+            ['uid' => 12, 'pid' => 0, 'title' => 'Child on the root level'],
+            ['uid' => 13, 'pid' => 5, 'title' => 'Child'],
+            ['uid' => 14, 'pid' => 0, 'title' => 'Übersetzung auf der Wurzelebene', 'sys_language_uid' => 1, 'l10n_parent' => 4],
+        ],
         'sys_file_reference' => [
             ['uid' => 1, 'pid' => 1, 'uid_local' => 1, 'uid_foreign' => 1, 'tablenames' => 'tt_content', 'fieldname' => 'assets', 'sorting_foreign' => 1],
             ['uid' => 2, 'pid' => 1, 'uid_local' => 2, 'uid_foreign' => 1, 'tablenames' => 'tt_content', 'fieldname' => 'assets', 'sorting_foreign' => 2],
             ['uid' => 3, 'pid' => 1, 'uid_local' => 1, 'uid_foreign' => 2, 'tablenames' => 'tt_content', 'fieldname' => 'assets', 'sorting_foreign' => 1, 'sys_language_uid' => 1, 'l10n_parent' => 1],
             ['uid' => 4, 'uid_local' => 1, 'uid_foreign' => 1, 'tablenames' => 'tx_styleguide_flex', 'fieldname' => 'file_1', 'sorting_foreign' => 1],
+            ['uid' => 5, 'uid_local' => 1, 'uid_foreign' => 1, 'tablenames' => 'tx_rustoracle_permissions', 'fieldname' => 'files', 'sorting_foreign' => 1],
+            ['uid' => 6, 'uid_local' => 3, 'uid_foreign' => 1, 'tablenames' => 'tx_rustoracle_permissions', 'fieldname' => 'files', 'sorting_foreign' => 2],
+            ['uid' => 7, 'pid' => 0, 'uid_local' => 1, 'uid_foreign' => 4, 'tablenames' => 'tx_rustoracle_permissions', 'fieldname' => 'files', 'sorting_foreign' => 1],
+            ['uid' => 8, 'pid' => 7, 'uid_local' => 1, 'uid_foreign' => 7, 'tablenames' => 'pages', 'fieldname' => 'media', 'sorting_foreign' => 1],
         ],
         'tx_styleguide_staticdata' => [
             ['uid' => 1, 'value_1' => 'foo'],
             ['uid' => 2, 'value_1' => 'bar'],
+            ['uid' => 3, 'pid' => 6, 'value_1' => 'On a page that is not shown'],
         ],
         'tx_styleguide_inline_1n' => [
             ['uid' => 1, 'inline_1' => 3, 'inline_2' => 1],
@@ -125,6 +163,8 @@ final class FormEngineStyleguideOracleTest extends FunctionalTestCase
         ],
         'tx_styleguide_inline_11_child' => [
             ['uid' => 1, 'input_1' => 'Only child'],
+            ['uid' => 2, 'pid' => 10, 'input_1' => 'On a page that is copied'],
+            ['uid' => 3, 'input_1' => 'Deleted with its parent', 'deleted' => 1],
         ],
         'tx_styleguide_inline_1nnol10n' => [
             ['uid' => 1, 'inline_1' => 1],
@@ -494,6 +534,10 @@ final class FormEngineStyleguideOracleTest extends FunctionalTestCase
             $form('be_groups', 1),
             $form('be_users', 2, $only('be_users', 'username,lang,userMods,allowed_languages')),
             $form('sys_file_metadata', 1),
+            // the own account and all page types of an administrator
+            $form('be_users', 1, $only('be_users', 'disable')),
+            $form('pages', 2, $only('pages', 'doktype')),
+            $form('tx_rustoracle_permissions', 1),
             $form('tt_content', 3, $only('tt_content', 'category_field,selected_categories')),
         ];
         $flexTree = static fn(string $table, string $field, int $uid, string $sheet, string $flexField): array => $ajax('/record/tree/fetchData', $query([
@@ -561,6 +605,133 @@ final class FormEngineStyleguideOracleTest extends FunctionalTestCase
             $form($basic, 1),
             $form('be_users', 1),
         ])];
+
+        $permissions = 'tx_rustoracle_permissions';
+        $list = static fn(string $queryString): array => ['GET', $https . '/typo3/module/content/records?token={token:/typo3/module/content/records}&' . $queryString, ['headers' => ['Referer' => $https . '/typo3/main']]];
+        $flexValues = static fn(string $sheet, array $values): array => ['data' => [$sheet => ['lDEF' => array_map(static fn(string $value): array => ['vDEF' => $value], $values)]]];
+        $forgedSave = $save(['data' => [$permissions => ['1' => [
+            'title' => 'Changed',
+            'excluded' => 'Changed',
+            'allowed' => 'Changed',
+            'admin_only' => 'Changed',
+            'auth' => 'b',
+            'sys_language_uid' => '1',
+            'flex' => array_replace_recursive(
+                $flexValues('sDEF', ['allowed' => 'Changed', 'forbidden' => 'Changed', 'free' => 'Changed']),
+                $flexValues('other', ['allowed' => 'Changed', 'free' => 'Changed']),
+            ),
+        ]]]]);
+        $permissionFiles = 'data-2-' . $permissions . '-1-files-sys_file_reference';
+        $permissionPages = 'data-2-' . $permissions . '-1-pages-pages';
+        yield 'restrictions' => [array_merge($start('editor'), [
+            $form($permissions, 1),
+            $inline('details', $permissionPages, [$permissionPages . '-7']),
+            $reference('details', $permissionFiles, [$permissionFiles . '-5']),
+            $forgedSave,
+            $follow,
+            $form($permissions, 2),
+            $form($permissions, 4),
+            $form($permissions, 3),
+            // the page may be edited, but not deleted, or its content only
+            $form('pages', 2, '&module=site_configuration'),
+            $form('pages', 7, '&module=records'),
+            $save(['data' => ['pages' => ['7' => ['title' => 'Changed', 'doktype' => '3']]]]),
+            $form('pages', 5),
+            $list('id=2&CB%5Bel%5D%5Btt_content%7C1%5D=1&CB%5BsetCopyMode%5D=1'),
+            $list('id=0'),
+            $list('id=5'),
+            $list('id=6'),
+            $list('id=7'),
+            $list('id=8'),
+        ])];
+        yield 'restricted group' => [array_merge($start('restricted'), [
+            $form($permissions, 1),
+            $forgedSave,
+            $follow,
+            $list('id=2&languages%5B0%5D=0&languages%5B1%5D=1'),
+        ])];
+        yield 'translator' => [array_merge($start('translator'), [
+            $form($permissions, 5),
+            $form($permissions, 1),
+            $form('tt_content', 2),
+            // the root level offers the languages of all sites
+            $form($permissions, 14),
+            $form($permissions, 5),
+            $save(['data' => [$permissions => ['5' => ['title' => 'Geändert', 'sys_language_uid' => '0']]]]),
+            $follow,
+            $list('id=2'),
+        ])];
+
+        // The configuration of the parent field only comes from the signed context
+        $signed = static function (string $path, string $objectGroup, string $record) use ($ajax): array {
+            $request = static fn(string $action, ?string $context): array => $ajax($path . $action, '', 'POST', [
+                'ajax' => array_filter([$objectGroup . $record, 'context' => $context], static fn(?string $value): bool => $value !== null),
+            ]);
+            $steps = [];
+            foreach (['details', 'create', 'synchronizelocalize'] as $action) {
+                array_push(
+                    $steps,
+                    $request($action, null),
+                    $request($action, ''),
+                    $request($action, '{"config":"","hmac":""}'),
+                    $request($action, '{"config":"{\\"type\\":\\"inline\\"}"}'),
+                    $request($action, '{wrongContext:' . $objectGroup . '}'),
+                    $request($action, '{tamperedContext:' . $objectGroup . '}'),
+                );
+            }
+            return $steps;
+        };
+        yield 'signatures' => [array_merge(
+            $start('editor'),
+            [$form($permissions, 1)],
+            $signed('/record/inline/', $permissionPages, '-7'),
+            $signed('/file/reference/', $permissionFiles, '-5'),
+            // signed, but for the other controller
+            [
+                $inline('details', $permissionFiles, [$permissionPages . '-7']),
+                $reference('details', $permissionPages, [$permissionFiles . '-5']),
+            ],
+        )];
+
+        $process = static fn(array $body): array => $ajax('/record/process', '', 'POST', $body);
+        $command = static fn(string $table, int $uid, string $command, string $value = '1'): array => $process(['cmd' => [$table => [$uid => [$command => $value]]]]);
+        yield 'commands' => [array_merge($start('editor'), [
+            // a table the group may not modify
+            $command('tx_styleguide_inline_11', 1, 'delete'),
+            $command('tx_styleguide_inline_11', 1, 'undelete'),
+            // from a page that is not shown, and with a value the group may not use
+            $command($permissions, 2, 'copy', '2'),
+            $command($permissions, 2, 'localize'),
+            $command($permissions, 6, 'copy', '2'),
+            $command($permissions, 6, 'move', '2'),
+            $command($permissions, 6, 'localize'),
+            $command($permissions, 6, 'delete'),
+            $command($permissions, 9, 'undelete'),
+            // from and to a page whose content may not be edited
+            $command($permissions, 7, 'move', '2'),
+            $command($permissions, 7, 'move', '7'),
+            $command($permissions, 1, 'move', '7'),
+            $command($permissions, 7, 'delete'),
+            $command($permissions, 8, 'undelete'),
+            // pages that may not be deleted, created or edited, and locked ones
+            $command('pages', 7, 'move', '2'),
+            $command('pages', 11, 'move', '5'),
+            $command('pages', 5, 'move', '-8'),
+            $command('pages', 8, 'move', '2'),
+            $command('pages', 7, 'delete'),
+            $command('pages', 8, 'delete'),
+            $command('pages', 2, 'delete'),
+            // branches with pages that are not shown or locked
+            $command('pages', 10, 'copy', '-10'),
+            $command('pages', 10, 'delete'),
+            $command('pages', 13, 'delete'),
+            // children in a table the group may not modify
+            $command($permissions, 1, 'delete'),
+            $command($permissions, 11, 'undelete'),
+            // a file outside the file mounts
+            $process(['data' => ['sys_file_reference' => ['NEW1' => ['pid' => '2', 'uid_local' => '3', 'uid_foreign' => '3', 'tablenames' => $permissions, 'fieldname' => 'files']]]]),
+            $process(['data' => ['sys_file_metadata' => ['3' => ['title' => 'Changed']]]]),
+        ]), ['editor' => "setup.default.copyLevels = 2\nsetup.default.recursiveDelete = 1"]];
     }
 
     protected function setUp(): void
@@ -744,7 +915,7 @@ final class FormEngineStyleguideOracleTest extends FunctionalTestCase
             return $value;
         }
         $value = str_replace('{languageDomainCacheBust}', self::$languageDomainCacheBust, $value);
-        return preg_replace_callback('/\\{(requestToken|token:[^}]+|location|formAction|popViewId|new:[a-z0-9_]+|context:[^}]+|imageManipulation:[a-z]+|imageProcess)\\}/', static function (array $placeholder) use ($bodies, $locations): string {
+        return preg_replace_callback('/\\{(requestToken|token:[^}]+|location|formAction|popViewId|new:[a-z0-9_]+|(?:wrongC|tamperedC|c)ontext:[^}]+|imageManipulation:[a-z]+|imageProcess)\\}/', static function (array $placeholder) use ($bodies, $locations): string {
             $name = $placeholder[1];
             if ($name === 'location') {
                 return (string)end($locations);
@@ -760,10 +931,18 @@ final class FormEngineStyleguideOracleTest extends FunctionalTestCase
                 $pattern = '/name="popViewId" value="([^"]*)"/';
             } elseif (str_starts_with($name, 'new:')) {
                 $pattern = '/data\[' . preg_quote(substr($name, 4), '/') . '\]\[(NEW[0-9a-zA-Z]+)\]/';
-            } elseif (str_starts_with($name, 'context:')) {
+            } elseif (str_contains($name, 'ontext:')) {
                 // `JSON.stringify()` of the context in `TYPO3.settings.FormEngineInline`
-                $pattern = '/"' . str_replace('~', 'NEW[0-9a-zA-Z]+', preg_quote(substr($name, 8), '/')) . '":\{(?:"min"|"top"):.*?"context":(\{"config":"(?:[^"\\\\]|\\\\.)*","hmac":"[0-9a-f]+"\})/';
-                $transform = static fn(string $value): string => (string)json_encode(json_decode($value, true), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                $pattern = '/"' . str_replace('~', 'NEW[0-9a-zA-Z]+', preg_quote(explode(':', $name, 2)[1], '/')) . '":\{(?:"min"|"top"):.*?"context":(\{"config":"(?:[^"\\\\]|\\\\.)*","hmac":"[0-9a-f]+"\})/';
+                $transform = static function (string $value) use ($name): string {
+                    $context = json_decode($value, true);
+                    if (str_starts_with($name, 'wrong')) {
+                        $context['hmac'] = str_repeat('0', 40);
+                    } elseif (str_starts_with($name, 'tampered')) {
+                        $context['config'] = '{"tampered":true,' . substr($context['config'], 1);
+                    }
+                    return (string)json_encode($context, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+                };
             } elseif (str_starts_with($name, 'imageManipulation:')) {
                 $pattern = '/data-payload="([^"]*)"/';
                 $key = substr($name, 18);
