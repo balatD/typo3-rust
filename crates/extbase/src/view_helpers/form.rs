@@ -20,6 +20,7 @@ use super::{
 use crate::error::ErrorResult;
 use crate::mvc::extension_service::plugin_namespace;
 use crate::property::trusted_properties;
+use crate::domain_object;
 use crate::mvc::{ActionTarget, HashScope, UriBuilder, append_hmac};
 
 const CHECKBOX: &str = "TYPO3\\CMS\\Fluid\\ViewHelpers\\Form\\CheckboxViewHelper";
@@ -130,7 +131,7 @@ impl Form {
                 &value_to_string(value)?,
             )?;
         }
-        let arguments = typo3_php::serialize::serialize(&Value::Array(request.arguments.clone()));
+        let arguments = domain_object::serialize(&request.arguments)?;
         let arguments = typo3_php::base64::base64_encode(&arguments);
         let arguments = String::from_utf8_lossy(&arguments).into_owned();
         add(
@@ -146,7 +147,7 @@ impl Form {
         Ok(html)
     }
 
-    /// `renderRequestTokenHiddenField()`.
+    /// `renderRequestTokenHiddenField()`: `action` is the escaped attribute of the tag.
     fn request_token_field(
         &self,
         this: &Invocation,
@@ -296,7 +297,7 @@ impl ViewHelper for Form {
             }
         }
         content += &self.referrer_fields(this, &view)?;
-        content += &self.request_token_field(this, &view, &action)?;
+        content += &self.request_token_field(this, &view, &hsc(&action))?;
         // Every field has been rendered now.
         let names = strings(&container.get(FORM, "formFieldNames"))?;
         let token = trusted_properties::generate_token(

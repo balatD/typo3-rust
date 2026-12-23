@@ -2,9 +2,11 @@
 
 mod enumeration;
 mod object;
+mod serialize;
 
 pub use enumeration::BackedEnum;
 pub use object::DomainObject;
+pub(crate) use serialize::{serialize, unserialize};
 
 use typo3_php::{Value, php};
 

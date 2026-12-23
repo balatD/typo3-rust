@@ -17,7 +17,7 @@ use super::request::invalid_argument_name;
 use super::uri_builder::{ActionTarget, UriBuilder};
 use super::{Forward, JsonView, Request, Response, authorization};
 use crate::configuration::{ConfigurationType, array_at, text};
-use crate::domain_object::DomainObject;
+use crate::domain_object::{self, DomainObject};
 use crate::error::ErrorResult;
 use crate::property::file_upload::{self, FileHandlingServiceConfiguration};
 use crate::property::{PropertyMappingConfiguration, trusted_properties};
@@ -372,16 +372,6 @@ fn root_paths(configuration: &Array, name: &str, default: String) -> Vec<(i64, S
         paths.insert(0, default);
     }
     (0..).zip(paths).collect()
-}
-
-/// `serialize()`d arguments of the referring request.
-fn unserialize(serialized: &[u8]) -> Result<Array> {
-    match typo3_php::serialize::unserialize(serialized) {
-        Some(Value::Array(arguments)) => Ok(arguments),
-        _ => Err(Error::unsupported(
-            "objects in the arguments of the referring request",
-        )),
-    }
 }
 
 impl ActionContext {
@@ -752,7 +742,10 @@ impl ActionContext {
             let signed = String::from_utf8_lossy(signed);
             let encoded =
                 validate_and_strip_hmac(&self.extbase, &signed, HashScope::ReferringArguments)?;
-            arguments = unserialize(&typo3_php::base64::base64_decode(encoded.as_bytes()))?;
+            arguments = domain_object::unserialize(
+                &typo3_php::base64::base64_decode(encoded.as_bytes()),
+                &self.extbase,
+            )?;
         }
         let replaced = array_replace_recursive(&arguments, &target);
         let mut arguments = Array::new();

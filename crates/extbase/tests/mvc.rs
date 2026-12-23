@@ -12,8 +12,9 @@ use typo3_extbase::domain_object::DomainObject;
 use typo3_extbase::mvc::JsonView;
 use typo3_extbase::mvc::extension_service::controller_alias;
 use typo3_extbase::pagination::{Pagination, Paginator};
-use typo3_extbase::{Error, Extbase, HostServices, Registry, Result};
+use typo3_extbase::{Extbase, HostServices, Registry, Result};
 use typo3_fluid_typo3::RenderingContextFactory;
+use typo3_fluid_typo3::date::PhpDateTime;
 use typo3_fluid_typo3::resource::FalProvider;
 use typo3_page::{Context, Globals};
 use typo3_php::datetime::TimeZone;
@@ -86,6 +87,15 @@ fn blog(extbase: &Rc<Extbase>) -> Result<Value> {
     Ok(blog.to_value())
 }
 
+/// 2013-08-15 15:25:30 in Los Angeles.
+fn dates(extbase: &Rc<Extbase>) -> Result<Value> {
+    let dates = extbase.create(&format!("{MODEL}DateExample"), Vec::new())?;
+    let zone = TimeZone::parse("America/Los_Angeles").expect("a zone");
+    let date = PhpDateTime::new(1_376_605_530, zone, false);
+    dates.call("setDatetimeText", vec![Value::object(date)])?;
+    Ok(dates.to_value())
+}
+
 fn value(json: &Json, extbase: &Rc<Extbase>) -> Result<Value> {
     Ok(match json {
         Json::Null => Value::Null,
@@ -95,6 +105,7 @@ fn value(json: &Json, extbase: &Rc<Extbase>) -> Result<Value> {
             None => number.as_f64().unwrap().into(),
         },
         Json::String(name) if name == "$blog" => blog(extbase)?,
+        Json::String(name) if name == "$dates" => dates(extbase)?,
         Json::String(string) => string.as_str().into(),
         Json::Array(_) | Json::Object(_) => array(json, extbase)?.into(),
     })
@@ -120,12 +131,7 @@ fn array(json: &Json, extbase: &Rc<Extbase>) -> Result<Array> {
 #[test]
 fn renders_json() {
     let extbase = extbase();
-    let mut pending = 0;
     for case in fixture()["json"].as_array().unwrap() {
-        if case["variables"]["value"] == "$dates" {
-            pending += 1;
-            continue;
-        }
         let mut view = JsonView::default();
         for (name, variable) in array(&case["variables"], &extbase).unwrap().iter() {
             let Key::String(name) = name else {
@@ -146,14 +152,9 @@ fn renders_json() {
                 case["json"].as_str().unwrap(),
                 "{case}"
             ),
-            // ObjectAccess
-            Err(Error::Unsupported(_)) if case["variables"].to_string().contains("$blog") => {
-                pending += 1;
-            }
             Err(error) => panic!("{case}: {error:?}"),
         }
     }
-    assert_eq!(pending, 11, "cases that wait for ObjectAccess");
 }
 
 fn call(object: &Value, names: &[&str]) -> Json {

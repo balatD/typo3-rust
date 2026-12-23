@@ -19,7 +19,7 @@ use typo3_frontend::{Instance, Response};
 
 pub type Prepare<'a> = &'a dyn Fn(&Json, &mut Instance);
 
-pub fn fixture(name: &str) -> Json {
+fn fixture(name: &str) -> Json {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name);
@@ -294,7 +294,7 @@ fn observed_tables(connection: &Connection) -> Json {
 }
 
 /// Runs a scenario; the differences found.
-pub fn run_scenario(
+fn run_scenario(
     environment: &Json,
     name: &str,
     scenario: &Json,
@@ -515,9 +515,7 @@ fn first_difference(expected: &str, actual: &str) -> String {
 }
 
 /// Replays the scenarios of a recording; `prepare` completes the instance.
-/// The `pending` scenarios wait for a part that is not ported yet: they have to answer
-/// "not supported".
-pub fn replay(name: &str, pending: &[&str], prepare: Prepare<'_>) {
+pub fn replay(name: &str, prepare: Prepare<'_>) {
     let fixture = fixture(name);
     let environment = &fixture["environment"];
     let filter = std::env::var("SCENARIO").ok();
@@ -533,16 +531,7 @@ pub fn replay(name: &str, pending: &[&str], prepare: Prepare<'_>) {
             continue;
         }
         steps += scenario["steps"].as_array().unwrap().len().min(limit);
-        let differences = run_scenario(environment, name, scenario, limit, prepare);
-        if !pending.contains(&name.as_str()) {
-            failures.extend(differences);
-        } else if !differences
-            .iter()
-            .all(|difference| difference.contains("not supported by the Rust port"))
-            || differences.is_empty()
-        {
-            failures.push(format!("{name} is pending, but: {differences:?}"));
-        }
+        failures.extend(run_scenario(environment, name, scenario, limit, prepare));
     }
     assert!(
         failures.is_empty(),

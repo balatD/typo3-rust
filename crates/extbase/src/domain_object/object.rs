@@ -204,6 +204,21 @@ impl DomainObject {
         *self.clean.borrow_mut() = clean;
     }
 
+    /// What `unserialize()` finds for `$_cleanProperties`.
+    pub(super) fn set_clean_properties(&self, properties: &Value) {
+        let Value::Array(properties) = properties else {
+            return;
+        };
+        let text = |name: &typo3_php::Key| match name {
+            typo3_php::Key::Int(number) => number.to_string(),
+            typo3_php::Key::String(name) => String::from_utf8_lossy(name).into_owned(),
+        };
+        *self.clean.borrow_mut() = properties
+            .iter()
+            .map(|(name, value)| (text(name), value.clone()))
+            .collect();
+    }
+
     /// `_getCleanProperties()`.
     pub fn clean_properties(&self) -> Array {
         self.clean

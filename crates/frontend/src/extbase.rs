@@ -24,6 +24,7 @@ use typo3_typoscript::{ArrayValue, TypoScriptArray};
 use crate::bridge::{php_array, site_to_php_array, typoscript_to_php};
 use crate::fluid::{FluidServices, from_php_value, to_fluid_error, to_php_value};
 use crate::http::Response;
+use crate::page_cache::CacheLifetimeCalculator;
 use crate::pipeline::{FrontendRequest, Scope};
 use crate::renderer::{ContentObjectRenderer, UserObjectType, conf_array};
 use crate::services::{Services, page_error};
@@ -125,6 +126,37 @@ impl HostServices for Host {
 
     fn fluid(&self) -> Rc<RenderingContextFactory> {
         self.fluid.factory.clone()
+    }
+
+    fn add_cache_tag(
+        &self,
+        tag: &str,
+        record: Option<(&str, &PhpArray)>,
+    ) -> typo3_extbase::Result<()> {
+        let services = self.services();
+        let add = |request: &mut Request| {
+            let mut collector = request.cache_collector.borrow_mut();
+            let lifetime = match record {
+                None => i64::MAX,
+                Some((table, row)) => CacheLifetimeCalculator::new(
+                    &services.connection,
+                    &services.tca,
+                    services.globals.sim_access_time,
+                    &collector,
+                )
+                .lifetime_for_row(
+                    table,
+                    |field| {
+                        let value = row.get(&field.into()).filter(|value| !value.is_null());
+                        value.map(typo3_fluid_typo3::php::to_int)
+                    },
+                    0,
+                )?,
+            };
+            collector.add_tag(tag, lifetime);
+            Ok(())
+        };
+        self.fluid.with_current_request(add).map_err(to_extbase_error)
     }
 
     fn files(&self) -> typo3_extbase::Result<Rc<dyn FalProvider>> {

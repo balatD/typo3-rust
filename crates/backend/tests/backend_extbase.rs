@@ -16,20 +16,5 @@ fn prepare(environment: &serde_json::Value, instance: &mut Instance) {
 
 #[test]
 fn replays_recorded_requests() {
-    // f:form needs the trusted properties of the property mapping
-    let pending = ["admin form", "editor form"];
-    module_requests::replay("backend-extbase.json", &pending, &prepare);
-}
-
-#[test]
-fn refuses_files_for_modules() {
-    let fixture = module_requests::fixture("backend-extbase.json");
-    let mut scenario = fixture["scenarios"]["admin"].clone();
-    scenario["steps"][3]["uploadedFiles"] = serde_json::json!(["file"]);
-    let differences =
-        module_requests::run_scenario(&fixture["environment"], "admin", &scenario, 4, &prepare);
-    assert!(
-        differences[0].contains("file uploads in Extbase requests"),
-        "{differences:?}"
-    );
+    module_requests::replay("backend-extbase.json", &prepare);
 }

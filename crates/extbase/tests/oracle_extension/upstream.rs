@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use typo3_extbase::error::{ErrorResult, Message};
 use typo3_extbase::mvc::{ActionArguments, ActionContext, Controller, Response};
+use typo3_extbase::property::{CREATION_ALLOWED, PERSISTENT_OBJECT_CONVERTER};
 use typo3_extbase::reflection::{
     Authorize, AuthorizeCallback, ClassSchema, Method, Parameter, Property, RateLimit, Type,
 };
@@ -111,12 +112,13 @@ impl Controller for TestController {
             "validateModelAction" | "testRateLimitAction" => "model",
             _ => return Ok(()),
         };
-        context.arguments[argument]
-            .property_mapping_configuration
+        let argument = &mut context.arguments[argument];
+        let configuration = &mut argument.property_mapping_configuration;
+        configuration
             .allow_all_properties()?
             .set_type_converter_option(
-                "TYPO3\\CMS\\Extbase\\Property\\TypeConverter\\PersistentObjectConverter",
-                "CONFIGURATION_CREATION_ALLOWED",
+                PERSISTENT_OBJECT_CONVERTER,
+                CREATION_ALLOWED,
                 true.into(),
             )?;
         Ok(())
@@ -221,8 +223,8 @@ pub fn action_controller_argument_test() -> Extension {
             .setter("model", Type::object(class))
     };
     Extension::new("action_controller_argument_test")
-        .class(model(ARGUMENT_MODEL))
-        .class(model(ARGUMENT_DTO))
+        .class(model(ClassSchema::entity(ARGUMENT_MODEL)))
+        .class(model(ClassSchema::plain(ARGUMENT_DTO)))
         .controller(ArgumentTestController)
         .validator(FAILING_VALIDATOR, Failing)
 }

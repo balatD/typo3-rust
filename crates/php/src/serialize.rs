@@ -67,6 +67,7 @@ pub fn unserialize(data: &[u8]) -> Option<Value> {
     let mut parser = Parser {
         data,
         position: 0,
+        values: Vec::new(),
         object: None,
     };
     let value = parser.value()?;
@@ -80,6 +81,7 @@ pub fn unserialize_with_objects(data: &[u8], object: &ObjectFactory) -> Option<V
     let mut parser = Parser {
         data,
         position: 0,
+        values: Vec::new(),
         object: Some(object),
     };
     parser.value()
@@ -91,6 +93,8 @@ pub type ObjectFactory<'f> = dyn Fn(&[u8], Array) -> Option<Value> + 'f;
 struct Parser<'a> {
     data: &'a [u8],
     position: usize,
+    /// The values so far, `None` while one is being read; `r:<number>` refers to an object.
+    values: Vec<Option<Value>>,
     object: Option<&'a ObjectFactory<'a>>,
 }
 
@@ -125,6 +129,14 @@ impl Parser<'_> {
     }
 
     fn value(&mut self) -> Option<Value> {
+        let index = self.values.len();
+        self.values.push(None);
+        let value = self.read_value()?;
+        self.values[index] = Some(value.clone());
+        Some(value)
+    }
+
+    fn read_value(&mut self) -> Option<Value> {
         let kind = *self.data.get(self.position)?;
         self.position += 1;
         if kind == b'N' {
@@ -152,6 +164,11 @@ impl Parser<'_> {
                 }))
             }
             b's' => self.string().map(Value::String),
+            b'r' => {
+                let number = usize::try_from(self.integer(b';')?).ok()?;
+                let value = self.values.get(number.checked_sub(1)?)?.clone()?;
+                matches!(value, Value::Object(_)).then_some(value)
+            }
             b'a' => {
                 let array = self.entries()?;
                 Some(Value::Array(array))

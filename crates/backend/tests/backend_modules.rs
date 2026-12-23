@@ -9,5 +9,5 @@ mod module_requests;
 
 #[test]
 fn replays_recorded_requests() {
-    module_requests::replay("backend-modules.json", &[], &|_, _| {});
+    module_requests::replay("backend-modules.json", &|_, _| {});
 }
