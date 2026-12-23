@@ -19,6 +19,8 @@ use TYPO3\CMS\Core\Cache\Backend\TransientMemoryBackend;
 use TYPO3\CMS\Core\Cache\Frontend\VariableFrontend;
 use TYPO3\CMS\Core\Configuration\Loader\YamlFileLoader;
 use TYPO3\CMS\Core\Configuration\Richtext;
+use TYPO3\CMS\Core\Core\ApplicationContext;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\EventDispatcher\NoopEventDispatcher;
 use TYPO3\CMS\Core\Html\HtmlCropper;
 use TYPO3\CMS\Core\Html\HtmlParser;
@@ -42,7 +44,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 $root = dirname(__DIR__, 3);
 require $root . '/vendor/autoload.php';
 ini_set('memory_limit', '-1');
-error_reporting(E_ALL & ~E_DEPRECATED & ~E_WARNING & ~E_NOTICE);
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED & ~E_WARNING & ~E_NOTICE);
 if (!defined('LF')) {
     define('LF', "\n");
     define('CR', "\r");
@@ -399,6 +401,31 @@ foreach ($edge['richtext'] as [$table, $field, $recordType, $tca, $rtePageTs]) {
         };
         return $richtext->getConfiguration($table, $field, 1, $recordType, $tca);
     });
+}
+
+// ---- GeneralUtility::sanitizeLocalUrl() -------------------------------------------------------
+
+Environment::initialize(new ApplicationContext('Testing'), true, true, '/instance', '/instance/public', '/instance/var', '/instance/config', '/instance/public/index.php', 'UNIX');
+$urls = [
+    '', '0', '0a', '/', '/x', 'x', 'x/y?a=b#c', '#x', '?x', '.', '..', '../x', '../../x', '/../x', '/a/../x', '/sub/../x', '/sub/', '/sub', '/subx', '/sub/x', '/sub/%2e%2e/x', '/%2e%2e/x', '%2e%2e/%2e%2e/x',
+    '//x', '///x', '/\\x', '\\x', '\\\\x', '%2F%2Fx', '%2Fx', '/%2Fx', '%5C%5Cx', '/%5Cx', '/%09/x', '/%0A/x', '%09//x', '%20//x', ' /x', '%20/x', '%09/x', '%0B/x', '%0A/x', '%00/x', "/x\n", '/ä', '/%C3%A4', '/a b', '/a%20b',
+    'a:b', '/a:b', 'a*b', 'a%7Cb', 'a%22b', 'a%3Cb', 'a%3Eb', 'a%3Ab', 'a%5C%5Cb', 'a%5Cb', '/a%5C%5Cb', 'javascript:x', 'JAVASCRIPT:x', 'javascript%3Ax', 'mailto:a@host.local', 'data:x',
+    'http://host.local/x', 'http://HOST.local/x', 'HTTP://host.local/x', 'http://host.local', 'http://host.local/', 'http://host.local/sub/x', 'http://host.local/subx', 'http://host.local/sub/../x', 'https://host.local/sub/x', 'ftp://host.local/sub/x',
+    'http://host.local:80/sub/x', 'http://host.local:8080/sub/x', 'http://user@host.local/sub/x', 'http://user:pass@host.local/sub/x', 'http://:pass@host.local/sub/x', 'http://host.local@evil.example/sub/', 'http://host.local%2f@evil.example/sub/', 'http://host.local%2fsub%2f@evil.example/sub/',
+    'http://evil.example/sub/x', 'http://host.local.evil.example/sub/', 'http:/host.local/sub/x', 'http:host.local/sub/x', 'http:///sub/x', 'http%3A//host.local/sub/x', 'http://host.local%5C@evil.example/sub/', '//host.local/sub/x', 'host.local/x',
+    '/instance/x', '/instance', '/instance/../x', '/instancex', '/locked/x', '/locked', 'http://',
+];
+foreach ([['http://host.local/', '/', '/index.php'], ['http://host.local/sub/', '/sub/', '/sub/index.php'], ['https://host.local:8080/sub/', '/sub/', '/sub/typo3/index.php']] as [$siteUrl, $sitePath, $scriptName]) {
+    foreach (['', '/locked'] as $lockRootPath) {
+        $GLOBALS['TYPO3_CONF_VARS']['BE']['lockRootPath'] = $lockRootPath === '' ? [] : [$lockRootPath];
+        $parts = parse_url($siteUrl);
+        $server = ['HTTP_HOST' => $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : ''), 'HTTPS' => $parts['scheme'] === 'https' ? 'on' : 'off', 'SCRIPT_NAME' => $scriptName, 'SCRIPT_FILENAME' => '/instance/public' . substr($scriptName, strlen($sitePath) - 1)];
+        $params = new NormalizedParams($server, [], $server['SCRIPT_FILENAME'], '/instance/public');
+        $localRequest = (new ServerRequest())->withAttribute('normalizedParams', $params);
+        foreach ($urls as $url) {
+            $record('localUrl', [$params->getSiteUrl(), $params->getSitePath(), $params->getScriptName(), $lockRootPath, $url], static fn() => GeneralUtility::sanitizeLocalUrl($url, $localRequest));
+        }
+    }
 }
 
 file_put_contents($argv[1], '{"cases": [' . "\n" . implode(",\n", array_map(static fn(array $case): string => json_encode($case, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), $cases)) . "\n]}\n");

@@ -11,6 +11,7 @@ use typo3_html::html_parser::UserFunctions;
 use typo3_html::link_service::{LinkService, NoResources};
 use typo3_html::richtext::{self, PresetLoader};
 use typo3_html::rte_html_parser::{RteEnvironment, RteHtmlParser};
+use typo3_html::utility::{LocalUrlContext, sanitize_local_url};
 use typo3_html::{
     Error, HtmlCropper, HtmlParser, RequestContext, SanitizerBuilderFactory, SimpleParser,
 };
@@ -199,6 +200,18 @@ fn run(kind: &str, args: &[Json]) -> Result<Json, Error> {
         "compileTagAttribs" => encode_bytes(
             &parser.compile_tag_attribs(&decode_array(&args[0]), &decode_array(&args[1])),
         ),
+        "localUrl" => {
+            let text = |i: usize| args[i].as_str().unwrap();
+            let lock_root_path = Some(s(3)).filter(|path| !path.is_empty());
+            let context = LocalUrlContext {
+                site_url: text(0),
+                site_path: text(1),
+                script_name: text(2),
+                project_path: "/instance",
+                lock_root_paths: lock_root_path.into_iter().collect(),
+            };
+            sanitize_local_url(text(4), &context)?.into()
+        }
         "stripEmptyTags" => encode_bytes(&parser.strip_empty_tags(&s(0), &s(1), b(2), b(3))),
         "prefixResourcePath" => {
             encode_bytes(&parser.prefix_resource_path(&s(0), &s(1), &decode_array(&args[2]), &s(3)))
