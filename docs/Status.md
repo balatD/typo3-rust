@@ -40,3 +40,10 @@ status 501 ("Not supported by the Rust port yet").
 ### Whole areas
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+
+## After the port
+
+1. **Tools for developers:** a guide for contributors, a development server with hot reloading, a way to
+   add extensions to the server without changing its code, and a build of the finished package.
+2. **Native Rust instead of emulated PHP**, for more requests and more speed; see
+   [PHP emulation](PhpEmulation.md#the-plan-after-100).

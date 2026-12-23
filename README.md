@@ -66,6 +66,11 @@ comparison, ordered arrays, `serialize()`, `preg_match()`, date formats and more
 server, so **existing TYPO3 extensions do not work**. Their templates, TypoScript and
 configuration do, but their PHP classes have to be written in Rust. See [PHP emulation](docs/PhpEmulation.md).
 
+This is a stage, not the goal. First the port has to reach 100% and behave like the original. After
+that, the plan is to replace the emulated PHP parts with native Rust components, one at a time, to
+handle more requests and answer them faster. The recorded tests stay and show that the results do not
+change.
+
 ## Try it
 
 You need Rust (edition 2024, built with 1.100), Docker and Git. PHP runs only in Docker, and only

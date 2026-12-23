@@ -23,3 +23,16 @@ same strange answer. Several crates still have their own copies of PHP functions
 
 PHP functions that TYPO3 configuration calls by name (`userFunc`, `itemsProcFunc`) need a Rust
 version. Without one, the request answers with status 501.
+
+## The plan after 100%
+
+The emulation makes it possible to compare the port with the original, but it costs speed: values are
+converted at runtime, arrays behave like PHP arrays, and one thread handles all TYPO3 requests.
+
+Once the port is complete, these parts are to be replaced by native Rust components:
+
+- Rust types instead of PHP values where the shape of the data is known, for example records and TCA
+- compiled templates and TypoScript instead of evaluating them with PHP semantics
+- requests on several threads, which the shared, single-threaded PHP values prevent today
+
+Each step has to pass the same recorded tests as before.
