@@ -478,10 +478,17 @@ fn template_error(
     if error.class == typo3_fluid::error::INVALID_TEMPLATE_RESOURCE_EXCEPTION
         && !template_name.is_empty()
     {
-        return Error::unsupported(format!(
-            "the {object} message for a missing template ({what} \"{template_name}\", code {code}): {}",
-            error.message
-        ));
+        let link = match object {
+            "PAGEVIEW" => "t3tsref:cobj-pageview",
+            _ => "t3tsref:cobj-template",
+        };
+        return Error::exception(
+            code,
+            format!(
+                "{object} TypoScript object: Failed to resolve a template file for {what} \"{template_name}\". See also: https://docs.typo3.org/permalink/{link}@14.3. The following paths were checked: \"{}\"",
+                error.evaluated_template_paths().join("\", \"")
+            ),
+        );
     }
     fluid_error(error)
 }

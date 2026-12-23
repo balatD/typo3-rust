@@ -614,8 +614,8 @@ impl SystemResources {
         self.create_from_package_path(APP_PACKAGE_KEY, package_relative, relative)
     }
 
-    /// The contents of a system resource (`getContents()`).
-    pub fn contents(&self, resource: &Resource) -> Result<Vec<u8>> {
+    /// The path of an existing system resource (`getValidatedFileInfo()`).
+    pub fn file_path(&self, resource: &Resource) -> Result<String> {
         let path = match resource {
             Resource::Package(resource) => {
                 format!("{}{}", resource.package_path, resource.relative_path)
@@ -643,6 +643,12 @@ impl SystemResources {
                 ),
             ));
         }
+        Ok(path)
+    }
+
+    /// The contents of a system resource (`getContents()`).
+    pub fn contents(&self, resource: &Resource) -> Result<Vec<u8>> {
+        let path = self.file_path(resource)?;
         std::fs::read(self.environment.real_path(&path)).map_err(|error| {
             Error::new(
                 "SystemResourceDoesNotExistException",

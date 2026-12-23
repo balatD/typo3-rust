@@ -6,9 +6,11 @@ use std::rc::Rc;
 
 use typo3_page::{Field, Record};
 use typo3_php::{Array, Error as PhpError, Key, Object, Value};
+use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::Error;
 use crate::bridge::{php_array, record_to_array};
+use crate::renderer::conf_array;
 use crate::services::Services;
 use crate::{ContentObjectRenderer, Request};
 
@@ -92,11 +94,7 @@ fn parse_configuration(source: &str) -> Result<Array, Error> {
 }
 
 /// `DataProviderCollection::getBackendLayout()` with the core's providers.
-fn backend_layout(
-    services: &Services,
-    combined: &str,
-    _page_id: i64,
-) -> Result<Option<BackendLayout>, Error> {
+fn backend_layout(services: &Services, combined: &str) -> Result<Option<BackendLayout>, Error> {
     let (provider, identifier) = match combined.split_once("__") {
         Some((provider, identifier)) => (provider, identifier),
         None => ("default", combined),
@@ -123,10 +121,50 @@ fn backend_layout(
                 config: parse_configuration(&field(&record, "config"))?,
             }))
         }
-        "pagets" => Err(Error::unsupported(
-            "backend layouts of page TSconfig (pagets__) in the frontend",
-        )),
+        "pagets" => page_ts_layout(services, identifier),
         _ => Ok(None),
+    }
+}
+
+/// `PageTsBackendLayoutDataProvider::getBackendLayout()`.
+fn page_ts_layout(services: &Services, identifier: &str) -> Result<Option<BackendLayout>, Error> {
+    if !services.page.mount_point.is_empty() {
+        return Err(Error::unsupported(
+            "backend layouts of page TSconfig below mount points",
+        ));
+    }
+    let page_ts_config = services.page_ts_config()?;
+    let data = conf_array(&page_ts_config, "mod.")
+        .and_then(|module| conf_array(module, "web_layout."))
+        .and_then(|web_layout| conf_array(web_layout, "BackendLayouts."))
+        .and_then(|layouts| conf_array(layouts, &format!("{identifier}.")));
+    let Some((data, config)) = data.and_then(|data| Some((data, conf_array(data, "config.")?)))
+    else {
+        return Ok(None);
+    };
+    if conf_array(config, "backend_layout.").is_none() {
+        return Ok(None);
+    }
+    let mut source = String::new();
+    flatten(config, "", &mut source);
+    Ok(Some(BackendLayout {
+        identifier: identifier.to_string(),
+        title: match data.get("title") {
+            Some(ArrayValue::Value(title)) => title.clone(),
+            _ => identifier.to_string(),
+        },
+        config: parse_configuration(&source)?,
+    }))
+}
+
+/// `ArrayUtility::flatten()` as lines of TypoScript.
+fn flatten(array: &TypoScriptArray, prefix: &str, out: &mut String) {
+    for (key, value) in array {
+        let key = key.trim_end_matches('.');
+        match value {
+            ArrayValue::Array(nested) => flatten(nested, &format!("{prefix}{key}."), out),
+            ArrayValue::Value(value) => out.push_str(&format!("{prefix}{key} = {value}\r\n")),
+        }
     }
 }
 
@@ -255,12 +293,7 @@ fn collect_content_areas(
 /// with `ContentAreaResolver`); `None` without a page layout.
 fn layout_areas(services: &Services) -> Result<Option<Vec<AreaDefinition>>, Error> {
     let identifier = layout_identifier(&services.page.page_record, &services.page.root_line);
-    let page_id = services
-        .page
-        .page_record
-        .get("uid")
-        .map_or(0, Field::as_int);
-    let Some(layout) = backend_layout(services, &identifier, page_id)? else {
+    let Some(layout) = backend_layout(services, &identifier)? else {
         return Ok(None);
     };
     let _ = &layout.title;

@@ -174,7 +174,7 @@ impl FluidServices {
             page_titles: services.page_titles.clone(),
             flash_messages: Rc::new(crate::extbase::flash_messages(services, request)),
             exec_time: request.exec_time,
-            timezone: "UTC".into(),
+            timezone: services.time_zone(),
             frontend_user: {
                 let user = request.frontend_user.as_ref().map(|user| user.borrow());
                 typo3_fluid_typo3::FrontendUser {

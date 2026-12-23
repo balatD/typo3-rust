@@ -9,6 +9,7 @@ use typo3_fluid::{
 };
 use typo3_php::{Array, Key, Value};
 
+use super::render::RECORD_INTERFACE;
 use super::{arg, arg_default, arg_required, class, request, services, string};
 use crate::Result;
 use crate::context::extbase_of;
@@ -70,6 +71,16 @@ impl ViewHelper for CObject {
         let data = match data {
             Value::Null => Array::new(),
             Value::Array(data) => data,
+            Value::Object(object) if object.instance_of(RECORD_INTERFACE) => {
+                let data = match object.call_method("getRawRecord", Vec::new())? {
+                    Value::Object(raw) => raw.call_method("toArray", vec![Value::Bool(true)])?,
+                    _ => object.call_method("toArray", Vec::new())?,
+                };
+                match data {
+                    Value::Array(data) => data,
+                    _ => Array::new(),
+                }
+            }
             Value::Object(_) => return Err(crate::unsupported("objects as data of f:cObject")),
             Value::String(_) | Value::Int(_) | Value::Float(_) => {
                 current = Some(Value::from(string(&data)?));

@@ -5,25 +5,16 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Server;
 
 use PHPUnit\Framework\Attributes\Test;
-use TYPO3\CMS\Backend\CodeEditor\CodeEditor;
-use TYPO3\CMS\Backend\Module\ModuleInterface;
-use TYPO3\CMS\Backend\Routing\Router;
-use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Crypto\PasswordHashing\PasswordHashFactory;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Http\MiddlewareStackResolver;
-use TYPO3\CMS\Core\Imaging\IconRegistry;
-use TYPO3\CMS\Core\Package\Cache\PackageDependentCacheIdentifier;
-use TYPO3\CMS\Core\Package\PackageManager;
-use TYPO3\CMS\Core\Page\ImportMapFactory;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Tests\Functional\SiteHandling\SiteBasedTestTrait;
-use TYPO3\CMS\Core\Utility\ArrayUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 // The autoloader of the repository does not know the classes of the sitepackage.
 require_once __DIR__ . '/Extensions/rust_demo/Classes/LoginForm.php';
+require_once __DIR__ . '/InstanceSnapshotTrait.php';
 
 /**
  * Sets up a small demo instance and writes it as snapshot to `var/demo-instance/` for the
@@ -44,6 +35,7 @@ require_once __DIR__ . '/Extensions/rust_demo/Classes/LoginForm.php';
  */
 final class DemoInstanceTest extends FunctionalTestCase
 {
+    use InstanceSnapshotTrait;
     use SiteBasedTestTrait;
 
     protected const LANGUAGE_PRESETS = [
@@ -64,11 +56,6 @@ final class DemoInstanceTest extends FunctionalTestCase
             'sitename' => 'TYPO3 Rust Demo',
         ],
     ];
-
-    /**
-     * Packages of the testing framework that are no part of a real instance.
-     */
-    private const TESTING_PACKAGES = ['json_response', 'private_container'];
 
     #[Test]
     public function writeSnapshot(): void
@@ -135,12 +122,7 @@ final class DemoInstanceTest extends FunctionalTestCase
             copy($this->instancePath . '/fileadmin/' . $file, $target . '/fileadmin/' . $file);
             touch($target . '/fileadmin/' . $file, filemtime($this->instancePath . '/fileadmin/' . $file));
         }
-        $json = json_encode($this->environment(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-        $json = str_replace([Environment::getProjectPath(), rtrim(ORIGINAL_ROOT, '/')], ['/instance', '/repository'], $json);
-        file_put_contents($target . '/instance.json', $json . "\n");
-        // The database lives in the tmpfs of the test instances; copy it out before it is gone.
-        copy($GLOBALS['TYPO3_CONF_VARS']['DB']['Connections']['Default']['path'], $target . '/database.sqlite');
-        self::assertFileExists($target . '/database.sqlite');
+        $this->writeInstance($target);
     }
 
     /** The files of the page "Gallery" below `fileadmin/`: repository fixtures or contents. */
@@ -244,122 +226,5 @@ final class DemoInstanceTest extends FunctionalTestCase
         $element = ['colPos' => 0, 'CType' => 'text', 'frame_class' => 'default', 'tstamp' => 1733400000, 'crdate' => 1733400000];
         $content->insert('tt_content', $element + ['uid' => 50, 'pid' => 31, 'sorting' => 256, 'header' => 'Members', 'bodytext' => '<p>Only members see this page.</p>']);
         $content->insert('tt_content', $element + ['uid' => 51, 'pid' => 2, 'sorting' => 512, 'header' => 'For members', 'bodytext' => '<p>Only members see this element.</p>', 'fe_group' => '1']);
-    }
-
-    /**
-     * The merged `Configuration/Backend/Modules.php` of the active packages, as the
-     * `backend.modules` service collects them.
-     */
-    private function moduleConfigurations(): array
-    {
-        $modules = [];
-        foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {
-            $file = $package->getPackagePath() . 'Configuration/Backend/Modules.php';
-            if (!is_file($file)) {
-                continue;
-            }
-            $definitions = require $file;
-            if (!is_array($definitions)) {
-                continue;
-            }
-            foreach ($definitions as &$definition) {
-                $definition['packageName'] = $package->getValueFromComposerManifest('name');
-                $definition['absolutePackagePath'] = $package->getPackagePath();
-            }
-            unset($definition);
-            $modules = array_merge($modules, $definitions);
-        }
-        return json_decode(json_encode($modules, JSON_PARTIAL_OUTPUT_ON_ERROR), true);
-    }
-
-    /**
-     * The merged "Configuration/Extbase/Persistence/Classes.php" of all packages.
-     */
-    private function persistenceClasses(): array
-    {
-        $classes = [];
-        foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {
-            $file = $package->getPackagePath() . 'Configuration/Extbase/Persistence/Classes.php';
-            if (is_file($file)) {
-                ArrayUtility::mergeRecursiveWithOverrule($classes, require $file, true, false);
-            }
-        }
-        return $classes;
-    }
-
-    private function environment(): array
-    {
-        $packages = [];
-        foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {
-            if (in_array($package->getPackageKey(), self::TESTING_PACKAGES, true)) {
-                continue;
-            }
-            $javaScriptModules = $package->getPackagePath() . 'Configuration/JavaScriptModules.php';
-            $packages[] = [
-                'key' => $package->getPackageKey(),
-                'composerName' => $package->getValueFromComposerManifest('name'),
-                'version' => $package->getPackageMetaData()->getVersion(),
-                'path' => $package->getPackagePath(),
-                'realPath' => realpath($package->getPackagePath()) . '/',
-                'javaScriptModules' => is_file($javaScriptModules) ? require $javaScriptModules : null,
-            ];
-        }
-        $routes = [];
-        foreach ($this->get(Router::class)->getRoutes() as $identifier => $route) {
-            $options = $route->getOptions();
-            unset($options['compiler_class'], $options['utf8'], $options['absolutePackagePath']);
-            if (($options['module'] ?? null) instanceof ModuleInterface) {
-                $options['module'] = $options['module']->getIdentifier();
-            }
-            $routes[$identifier] = [
-                'path' => $route->getPath(),
-                'methods' => $route->getMethods(),
-                'options' => json_decode(json_encode($options, JSON_PARTIAL_OUTPUT_ON_ERROR), true),
-            ];
-        }
-        $importMap = $this->get(ImportMapFactory::class)->create();
-        $importMaps = array_diff_key(
-            (new \ReflectionMethod($importMap, 'getImportMaps'))->invoke($importMap),
-            array_flip(self::TESTING_PACKAGES)
-        );
-        $resolver = $this->get(MiddlewareStackResolver::class);
-        $schema = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME)
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
-        return [
-            'projectPath' => Environment::getProjectPath(),
-            'publicPath' => Environment::getPublicPath(),
-            'labelsPath' => Environment::getLabelsPath(),
-            'context' => 'Production',
-            'packages' => $packages,
-            'schema' => $schema,
-            'middlewares' => [
-                'core' => array_keys($resolver->resolve('core')->getArrayCopy()),
-                'backend' => array_keys($resolver->resolve('backend')->getArrayCopy()),
-            ],
-            'routes' => $routes,
-            'modules' => $this->moduleConfigurations(),
-            'backendIconsCacheIdentifier' => $this->get(IconRegistry::class)->getBackendIconsCacheIdentifier(),
-            'javaScriptLanguageDomainCacheIdentifier' => $this->get(PackageDependentCacheIdentifier::class)
-                ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString(),
-            'importMaps' => $importMaps,
-            'tca' => $GLOBALS['TCA'],
-            'confVars' => [
-                'FE' => $GLOBALS['TYPO3_CONF_VARS']['FE'],
-                'BE' => $GLOBALS['TYPO3_CONF_VARS']['BE'],
-                'GFX' => $GLOBALS['TYPO3_CONF_VARS']['GFX'],
-                'SYS' => ['displayErrors' => 0, 'debugExceptionHandler' => ''] + $GLOBALS['TYPO3_CONF_VARS']['SYS'],
-                'EXTENSIONS' => $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS'] ?? [],
-                'EXTCONF' => [
-                    'backend' => $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['backend'] ?? [],
-                    'extbase' => $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['extbase'] ?? [],
-                ],
-                'LANG' => $GLOBALS['TYPO3_CONF_VARS']['LANG'] ?? [],
-                'RTE' => $GLOBALS['TYPO3_CONF_VARS']['RTE'] ?? [],
-            ],
-            'codeEditor' => json_decode(json_encode((new \ReflectionMethod(CodeEditor::class, 'buildConfiguration'))->invoke(GeneralUtility::makeInstance(CodeEditor::class))), true),
-            'persistenceClasses' => $this->persistenceClasses(),
-            'maxUploadFileSize' => GeneralUtility::getMaxUploadFileSize(),
-        ];
     }
 }

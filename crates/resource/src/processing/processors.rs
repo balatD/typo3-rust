@@ -9,7 +9,7 @@ use super::task::{Task, TaskName};
 use crate::file::{AnyFile, FileType};
 use crate::imaging::instructions::{ImageDimension, ImageProcessingInstructions};
 use crate::imaging::svg::{self, SvgDocument};
-use crate::imaging::{GraphicalFunctions, realpath};
+use crate::imaging::{Area, GraphicalFunctions, realpath};
 use crate::values::{self, get};
 use crate::{Error, Fal, class};
 
@@ -199,15 +199,43 @@ fn process_svg(fal: &Fal, task: &Task) -> Result<(), Error> {
             "SVG content could not be parsed as XML.",
         )),
     };
-    match parsed {
+    let document = match parsed {
         Err(error) if svg::is_invalid_svg(&error) => {
             task.set_executed(true);
             task.target_file().set_uses_original_file(fal)?;
-            Ok(())
+            return Ok(());
         }
-        Err(error) => Err(error),
-        Ok(_) => Err(svg::crop_scale_unsupported()),
-    }
+        parsed => parsed?,
+    };
+    let area = instructions.crop_area.unwrap_or_else(Area::create_empty);
+    let cropped = document.crop_scale(&area, dimension)?;
+    let checksum = task.configuration_checksum(fal)?;
+    let temporary = fal.fs().tempnam(
+        &fal.configuration,
+        &fal.var_path(),
+        &format!(
+            "{}_{}_{checksum}",
+            source.name_without_extension(),
+            source.uid()
+        ),
+        &format!(".{}", task.target_file_extension(fal)),
+    )?;
+    fal.fs()
+        .write(&temporary, cropped.as_bytes())
+        .map_err(|error| Error::exception(class::RUNTIME, 0, error.to_string()))?;
+    task.set_executed(true);
+    let target = task.target_file();
+    target.set_name(fal, &task.target_file_name(fal)?)?;
+    let properties = values::array([
+        ("width", Value::from(dimension.width.to_string())),
+        ("height", Value::from(dimension.height.to_string())),
+        ("size", Value::Int(crate::image_info::size(fal, &temporary))),
+        ("checksum", Value::from(checksum)),
+    ]);
+    target.update_properties(fal, &properties)?;
+    target.update_with_local_file(fal, &temporary)?;
+    let _ = fal.fs().unlink(&temporary);
+    Ok(())
 }
 
 /// `DeferredBackendImageProcessor::processTask()`: a processing URL instead of the image.

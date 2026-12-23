@@ -1,0 +1,432 @@
+af	y-MM-dd
+agq	d/M/y
+ak	d/M/yy
+am	dd/MM/y
+ar	d‏/M‏/y
+ar_BH	
+ar_DJ	
+ar_EG	
+ar_ER	
+ar_IL	
+ar_IQ	
+ar_JO	
+ar_KM	
+ar_KW	
+ar_LB	
+ar_MR	
+ar_OM	
+ar_PS	
+ar_QA	
+ar_SA	
+ar_SD	
+ar_SO	
+ar_SS	
+ar_SY	
+ar_TD	
+ar_YE	
+as	
+asa	dd/MM/y
+ast	d/M/yy
+az	dd.MM.yy
+ba	dd.MM.y
+bas	d/M/y
+be	d.MM.yy
+bem	dd/MM/y
+bez	dd/MM/y
+bg	d.MM.yy 'г'.
+bgc	
+bho	
+blo	M/d/y
+bm	d/M/y
+bn	
+bo	y-MM-dd
+br	dd/MM/y
+brx	dd-MM-y
+bs	d. M. y.
+bs_Cyrl	d.M.yy.
+bua	y-MM-dd
+ca	d/M/yy
+ccp	
+ce	y-MM-dd
+ceb	M/d/yy
+cgg	dd/MM/y
+chr	M/d/yy
+ckb	
+cs	dd.MM.yy
+csw	y-MM-dd
+cv	y.MM.dd
+cy	dd/MM/yy
+da	dd.MM.y
+dav	dd/MM/y
+de	dd.MM.yy
+dje	d/M/y
+doi	d/M/yy
+dsb	d.M.yy
+dua	d/M/y
+dyo	d/M/y
+dz	
+ebu	dd/MM/y
+ee	M/d/yy
+el	d/M/yy
+en	M/d/yy
+en_001	dd/MM/y
+en_150	dd/MM/y
+en_AE	dd/MM/y
+en_AG	dd/MM/y
+en_AI	dd/MM/y
+en_AT	dd/MM/y
+en_AU	d/M/yy
+en_BB	dd/MM/y
+en_BE	dd/MM/yy
+en_BM	dd/MM/y
+en_BS	dd/MM/y
+en_BW	dd/MM/yy
+en_BZ	dd/MM/yy
+en_CA	y-MM-dd
+en_CC	dd/MM/y
+en_CH	dd.MM.y
+en_CK	dd/MM/y
+en_CM	dd/MM/y
+en_CX	dd/MM/y
+en_CY	dd/MM/y
+en_CZ	dd/MM/y
+en_DE	dd/MM/y
+en_DG	dd/MM/y
+en_DK	dd/MM/y
+en_DM	dd/MM/y
+en_EE	dd/MM/y
+en_ER	dd/MM/y
+en_ES	dd/MM/y
+en_FI	dd/MM/y
+en_FJ	dd/MM/y
+en_FK	dd/MM/y
+en_FM	dd/MM/y
+en_FR	dd/MM/y
+en_GB	dd/MM/y
+en_GD	dd/MM/y
+en_GE	dd/MM/y
+en_GG	dd/MM/y
+en_GH	dd/MM/y
+en_GI	dd/MM/y
+en_GM	dd/MM/y
+en_GS	dd/MM/y
+en_GY	dd/MM/y
+en_HK	d/M/y
+en_HU	dd/MM/y
+en_ID	dd/MM/y
+en_IE	dd/MM/y
+en_IL	dd/MM/y
+en_IM	dd/MM/y
+en_IN	dd/MM/yy
+en_IO	dd/MM/y
+en_IT	dd/MM/y
+en_JE	dd/MM/y
+en_JM	dd/MM/y
+en_JP	y/MM/dd
+en_KE	dd/MM/y
+en_KI	dd/MM/y
+en_KN	dd/MM/y
+en_KY	dd/MM/y
+en_LC	dd/MM/y
+en_LR	dd/MM/y
+en_LS	dd/MM/y
+en_LT	dd/MM/y
+en_LV	dd/MM/y
+en_MG	dd/MM/y
+en_MO	dd/MM/y
+en_MS	dd/MM/y
+en_MT	dd/MM/y
+en_MU	dd/MM/y
+en_MV	d-M-yy
+en_MW	dd/MM/y
+en_MY	dd/MM/y
+en_NA	dd/MM/y
+en_NF	dd/MM/y
+en_NG	dd/MM/y
+en_NL	dd/MM/y
+en_NO	dd/MM/y
+en_NR	dd/MM/y
+en_NU	dd/MM/y
+en_NZ	dd/MM/y
+en_PG	dd/MM/y
+en_PK	dd/MM/y
+en_PL	dd/MM/y
+en_PN	dd/MM/y
+en_PT	dd/MM/y
+en_PW	dd/MM/y
+en_RO	dd/MM/y
+en_RW	dd/MM/y
+en_SB	dd/MM/y
+en_SC	dd/MM/y
+en_SD	dd/MM/y
+en_SE	y-MM-dd
+en_SG	d/M/yy
+en_SH	dd/MM/y
+en_SI	dd/MM/y
+en_SK	dd/MM/y
+en_SL	dd/MM/y
+en_SS	dd/MM/y
+en_SX	dd/MM/y
+en_SZ	dd/MM/y
+en_TC	dd/MM/y
+en_TK	dd/MM/y
+en_TO	dd/MM/y
+en_TT	dd/MM/y
+en_TV	dd/MM/y
+en_TZ	dd/MM/y
+en_UA	dd/MM/y
+en_UG	dd/MM/y
+en_VC	dd/MM/y
+en_VG	dd/MM/y
+en_VU	dd/MM/y
+en_WS	dd/MM/y
+en_ZA	y/MM/dd
+en_ZM	dd/MM/y
+en_ZW	d/M/y
+eo	yy-MM-dd
+es	d/M/yy
+es_CL	dd-MM-yy
+es_CO	d/MM/yy
+es_GT	d/MM/yy
+es_MX	dd/MM/yy
+es_PA	MM/dd/yy
+es_PE	d/MM/yy
+es_PR	MM/dd/yy
+es_US	d/M/y
+et	dd.MM.yy
+eu	yy/M/d
+ewo	d/M/y
+fa	
+ff	d/M/y
+ff_Adlm	
+fi	d.M.y
+fil	M/d/yy
+fo	dd.MM.yy
+fr	dd/MM/y
+fr_BE	d/MM/yy
+fr_CA	y-MM-dd
+fr_CH	dd.MM.yy
+fur	dd/MM/yy
+fy	dd-MM-yy
+ga	d/M/yy
+gaa	y-MM-dd
+gd	dd/MM/y
+gl	dd/MM/yy
+gsw	dd.MM.yy
+gu	d/M/yy
+guz	dd/MM/y
+gv	y-MM-dd
+ha	d/M/yy
+haw	d/M/yy
+he	d.M.y
+hi	d/M/yy
+hi_Latn	dd/MM/y
+hr	dd. MM. y.
+hr_BA	d. M. yy.
+hsb	d.M.yy
+hu	y. MM. dd.
+hy	dd.MM.yy
+ia	dd-MM-y
+id	dd/MM/yy
+ie	d.M.yy
+ig	d/M/yy
+ii	y-MM-dd
+is	d.M.y
+it	dd/MM/yy
+it_CH	dd.MM.yy
+ja	y/MM/dd
+jgo	y-MM-dd
+jmc	dd/MM/y
+jv	dd-MM-y
+ka	dd.MM.yy
+kab	d/M/y
+kam	dd/MM/y
+kde	dd/MM/y
+kea	dd/MM/y
+kgp	dd/MM/y
+khq	d/M/y
+ki	dd/MM/y
+kk	dd.MM.yy
+kk_Arab	dd-MM-y
+kk_CN	dd-MM-y
+kkj	dd/MM y
+kl	y-MM-dd
+kln	dd/MM/y
+km	d/M/yy
+kn	d/M/yy
+ko	yy. M. d.
+kok	d-M-yy
+ks	
+ks_Deva	d/M/yy
+ksb	dd/MM/y
+ksf	d/M/y
+ksh	d. M. y
+ku	dd.MM.y
+ku_IQ	y-MM-dd
+kw	y-MM-dd
+kxv	d/M/yy
+ky	d/M/yy
+lag	dd/MM/y
+lb	dd.MM.yy
+lg	dd/MM/y
+lij	y-MM-dd
+lkt	M/d/yy
+lmo	y-MM-dd
+ln	d/M/y
+lo	d/M/y
+lrc	
+lt	y-MM-dd
+lu	d/M/y
+luo	dd/MM/y
+luy	dd/MM/y
+lv	dd.MM.yy
+mai	d/M/yy
+mas	dd/MM/y
+mer	dd/MM/y
+mfe	d/M/y
+mg	y-MM-dd
+mgh	dd/MM/y
+mgo	y-MM-dd
+mi	dd-MM-y
+mk	d.M.y 'г'.
+ml	d/M/yy
+mn	y.MM.dd
+mni	
+mr	
+ms	d/MM/yy
+ms_ID	dd/MM/yy
+mt	dd/MM/y
+mua	d/M/y
+my	
+mzn	
+naq	dd/MM/y
+nb	dd.MM.y
+nd	dd/MM/y
+nds	y-MM-dd
+ne	
+nl	dd-MM-y
+nl_BE	d/MM/y
+nmg	d/M/y
+nn	dd.MM.y
+nnh	dd/MM/yy
+no	dd.MM.y
+nqo	
+nso	y-MM-dd
+nus	d/MM/y
+nyn	dd/MM/y
+oc	y-MM-dd
+om	M/d/yy
+or	M/d/yy
+os	dd.MM.yy
+pa	d/M/yy
+pa_Arab	
+pa_PK	
+pcm	dd/MM/y
+pl	d.MM.y
+pms	y-MM-dd
+prg	y-MM-dd
+ps	
+pt	dd/MM/y
+pt_AO	dd/MM/yy
+pt_CH	dd/MM/yy
+pt_CV	dd/MM/yy
+pt_GQ	dd/MM/yy
+pt_GW	dd/MM/yy
+pt_LU	dd/MM/yy
+pt_MO	dd/MM/yy
+pt_MZ	dd/MM/yy
+pt_PT	dd/MM/yy
+pt_ST	dd/MM/yy
+pt_TL	dd/MM/yy
+qu	d/M/yy
+raj	
+rm	dd-MM-yy
+rn	d/M/y
+ro	dd.MM.y
+rof	dd/MM/y
+ru	dd.MM.y
+rw	y-MM-dd
+rwk	dd/MM/y
+sa	
+sah	yy/M/d
+saq	dd/MM/y
+sat	
+sbp	dd/MM/y
+sc	dd/MM/y
+scn	d/M/yy
+sd	
+sd_Deva	M/d/yy
+sd_IN	M/d/yy
+se	y-MM-dd
+se_FI	dd.MM.y
+seh	d/M/y
+ses	d/M/y
+sg	d/M/y
+shi	d/M/y
+shn	y-MM-dd
+shn_TH	GGGGG y-MM-dd
+si	y-MM-dd
+sk	d. M. y
+sl	d. M. y
+smn	d.M.y
+sn	y-MM-dd
+so	dd/MM/yy
+sq	d.M.yy
+sr	d. M. y.
+st	y-MM-dd
+su	d/M/yy
+sv	y-MM-dd
+sv_AX	d.M.y
+sv_FI	d.M.y
+sw	dd/MM/y
+syr	d-MM-y
+szl	y-MM-dd
+ta	d/M/yy
+te	dd-MM-yy
+teo	dd/MM/y
+tg	dd/MM/yy
+th	d/M/yy
+ti	M/d/yy
+tk	dd.MM.y
+tn	y-MM-dd
+to	d/M/yy
+tok	y-MM-dd
+tr	d.MM.y
+tt	dd.MM.y
+twq	d/M/y
+tyv	y-MM-dd
+tzm	dd/MM/y
+ug	y-MM-dd
+uk	dd.MM.yy
+ur	d/M/yy
+ur_IN	
+uz	dd/MM/yy
+uz_AF	
+uz_Arab	
+vai	dd/MM/y
+vec	dd/MM/yy
+vi	d/M/yy
+vmw	y-MM-dd
+vun	dd/MM/y
+wae	y-MM-dd
+wo	dd-MM-y
+xh	M/d/yy
+xnr	d/M/yy
+xog	dd/MM/y
+yav	d/M/y
+yi	dd/MM/yy
+yo	d/M/y
+yrl	dd/MM/y
+yue	y/M/d
+za	y-MM-dd
+zgh	d/M/y
+zh	y/M/d
+zh_HK	d/M/y
+zh_Hans_HK	d/M/yy
+zh_Hans_MO	d/M/yy
+zh_Hans_SG	dd/MM/yy
+zh_Hant_HK	d/M/y
+zh_Hant_MO	d/M/y
+zh_MO	d/M/y
+zh_SG	dd/MM/yy
+zu	M/d/yy

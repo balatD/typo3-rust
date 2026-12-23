@@ -5,7 +5,8 @@ use indexmap::IndexMap;
 use md5::{Digest, Md5};
 use typo3_page_renderer::page_title::convert_typoscript_array_to_plain_array;
 use typo3_page_renderer::{
-    CssOptions, DocType, FileArgument, JsOptions, PageTitleProviderManager, UrlConfig,
+    CssOptions, DocType, FileArgument, JsOptions, PageTitleProviderManager, UriGenerationOptions,
+    UrlConfig,
 };
 use typo3_typoscript::{ArrayValue, FrontendTypoScript, TypoScriptArray};
 
@@ -560,7 +561,10 @@ impl Handler<'_, '_> {
             .add_inline_comment(&inline_header_comment(&year));
 
         if ts_truthy(&page, "shortcutIcon") {
-            return Err(Error::unsupported("page.shortcutIcon"));
+            let icon = ts_string(&page, "shortcutIcon")
+                .unwrap_or("Array")
+                .to_string();
+            self.set_shortcut_icon(&icon)?;
         }
 
         if let Some(plugins) = ts_array(&setup, "plugin.") {
@@ -720,6 +724,40 @@ impl Handler<'_, '_> {
                 .page_renderer
                 .borrow_mut()
                 .add_body_content(&format!("{LF}{body_tag}"));
+        }
+        Ok(())
+    }
+
+    /// `page.shortcutIcon`; icons that do not exist or are not public are left out.
+    fn set_shortcut_icon(&mut self, icon: &str) -> Result<(), Error> {
+        let request = self.resource_request();
+        let resources = self.scope.page_renderer.borrow().resources().clone();
+        // The storages of files are not known to the system resources of the frontend
+        if icon.starts_with(&resources.fileadmin_dir) || icon.starts_with("FAL:") {
+            return Err(Error::unsupported(
+                "page.shortcutIcon with a file of a storage",
+            ));
+        }
+        let Ok(resource) = resources.create_public_resource(icon) else {
+            return Ok(());
+        };
+        if resource.is_system_resource() {
+            let Ok(path) = resources.file_path(&resource) else {
+                return Ok(());
+            };
+            let services = self.renderer().services()?;
+            let files = services.fal(&self.render)?;
+            let mime_type = typo3_resource::mime::file_info_mime_type(&files.get(), &path, "")
+                .map_err(crate::fal::fal_error)?;
+            let mime_type = mime_type.unwrap_or_default();
+            self.scope
+                .page_renderer
+                .borrow_mut()
+                .set_icon_mime_type(&format!(" type=\"{mime_type}\""));
+        }
+        let options = UriGenerationOptions::default();
+        if let Ok(uri) = resources.generate_uri(&resource, Some(&request), &options) {
+            self.scope.page_renderer.borrow_mut().set_fav_icon(&uri);
         }
         Ok(())
     }
