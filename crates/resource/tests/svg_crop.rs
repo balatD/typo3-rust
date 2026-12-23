@@ -19,7 +19,7 @@ const UNSUPPORTED: [&str; 5] = [
 fn crops_svg_documents_like_the_dom() {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
     let recorded: Vec<Json> =
-        serde_json::from_str(include_str!("fixtures/svg-crop.json")).expect("fixture");
+        serde_json::from_str(include_str!("fixtures/imaging/svg-crop.json")).expect("fixture");
     assert_eq!(recorded.len(), 64);
     for case in &recorded {
         let name = case["name"].as_str().unwrap();

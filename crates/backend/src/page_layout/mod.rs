@@ -963,8 +963,7 @@ impl Controller<'_, '_, '_> {
         let layout = "LLL:EXT:backend/Resources/Private/Language/locallang_layout.xlf:";
         let mode = get_int(page, "shortcut_mode");
         let mut state = Severity::Error;
-        let message;
-        if mode != 0 || get(page, "shortcut").is_some_and(Value::to_bool) {
+        let message = if mode != 0 || get(page, "shortcut").is_some_and(Value::to_bool) {
             let mut target = Array::new();
             let text = match mode {
                 0 => {
@@ -1018,12 +1017,12 @@ impl Controller<'_, '_, '_> {
                 text.push_str(&format!(" ({})", htmlspecialchars(&shell.sl(&label)?)));
                 state = Severity::Info;
             }
-            message = text;
+            text
         } else {
-            message = htmlspecialchars(
+            htmlspecialchars(
                 &shell.sl(&format!("{layout}pageIsMisconfiguredInternalLinkMessage"))?,
-            );
-        }
+            )
+        };
         let entry: Array = [
             ("message", Value::from(message)),
             ("state", Value::object(state)),

@@ -17,12 +17,12 @@ status 501 ("Not supported by the Rust port yet").
 
 ## In progress
 
-- Extbase: database access of models, form input with validation, controllers and plugins
+- Editing websites with TYPO3's default theme Camino in the backend; the website itself works
 
 ## Open
 
 ### Frontend
-- Extbase plugins, including the login plugin `felogin` (the demo uses a plain form)
+- The Extbase plugins of TYPO3, such as the login plugin `felogin` (the demo uses a plain form)
 - GIFBUILDER and the SVG content object
 - Multi-factor login of website users
 
@@ -38,6 +38,12 @@ status 501 ("Not supported by the Rust port yet").
 - Storage drivers other than the local one
 
 ### Whole areas
-- **Extbase:** controllers, models, persistence, validation
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+
+## After the port
+
+1. **Tools for developers:** a guide for contributors, a development server with hot reloading, a way to
+   add extensions to the server without changing its code, and a build of the finished package.
+2. **Native Rust instead of emulated PHP**, for more requests and more speed; see
+   [PHP emulation](PhpEmulation.md#the-plan-after-100).

@@ -145,7 +145,7 @@ pub fn parse_url(url: &str) -> Option<UrlParts> {
 
     if let Next::Host = next {
         let mut e = length;
-        for needle in [b'/', b'?', b'#'] {
+        for needle in *b"/?#" {
             if let Some(p) = find(s, e, needle) {
                 e = p;
             }

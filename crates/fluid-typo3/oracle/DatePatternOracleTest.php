@@ -12,7 +12,7 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  * Records the short date patterns of ICU for all locales, which `DateFormatter` uses for
  * "SHORTDATE": `src/short_date_patterns.tsv` with the locales whose pattern differs from the one
  * of their parent (the locale without its last part), and dates in every locale. Locales with
- * other digits than the Latin ones have an empty pattern.
+ * other digits than the Latin ones or month names (Hawaiian) have an empty pattern.
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/fluid-typo3/oracle/DatePatternOracleTest.php
  */
@@ -37,7 +37,8 @@ final class DatePatternOracleTest extends FunctionalTestCase
         foreach ($locales as $locale) {
             $pattern = (new \IntlDateFormatter($locale, \IntlDateFormatter::SHORT, \IntlDateFormatter::NONE))->getPattern();
             $date = $formatter->format(1766448000, 'SHORTDATE', $locale);
-            $patterns[$locale] = preg_match('/[0-9]/', $date) ? $pattern : '';
+            $isNumeric = preg_match('/[0-9]/', $date) && (str_contains($pattern, "'") || !preg_match('/\pL/u', $date));
+            $patterns[$locale] = $isNumeric ? $pattern : '';
             foreach ([1766448000, -14256000, 1104969600] as $timestamp) {
                 $dates[] = [str_replace('_', '-', $locale), $timestamp, $formatter->format(new \DateTimeImmutable('@' . $timestamp), 'shortdate', str_replace('_', '-', $locale))];
             }

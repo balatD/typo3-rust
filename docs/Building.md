@@ -6,9 +6,9 @@
 
 | Tool | Used for |
 |---|---|
-| Rust, edition 2024 (developed with 1.96) | building and testing the port |
+| Rust, edition 2024 (developed with 1.100) | building and testing the port |
 | Docker | installing the PHP packages and recording the PHP original |
-| GraphicsMagick or ImageMagick, optional | scaling images; without them the original files are shown |
+| GraphicsMagick or ImageMagick, optional | scaling images, found in `PATH`; without them the original files are shown |
 
 There is no Cargo feature to choose and no database server to set up: SQLite is built in.
 
@@ -24,7 +24,7 @@ The [demo server page](../crates/server/README.md) explains the demo instance an
 
 ## Workspace
 
-The Cargo workspace has 22 crates below `crates/`.
+The Cargo workspace has 23 crates below `crates/`.
 
 | Layer | Crates |
 |---|---|
@@ -32,6 +32,7 @@ The Cargo workspace has 22 crates below `crates/`.
 | Configuration | `typoscript`, `expression-language`, `condition`, `site`, `routing` |
 | Templates and HTML | `fluid`, `fluid-typo3`, `html`, `html-sanitizer`, `page-renderer` |
 | Content | `page`, `resource`, `datahandler`, `authentication` |
+| Extensions | `extbase` |
 | Applications | `frontend`, `backend-utility`, `backend`, `server` |
 
 The PHP original stays in `typo3/sysext/`.

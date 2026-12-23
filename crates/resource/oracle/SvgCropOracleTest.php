@@ -85,7 +85,7 @@ final class SvgCropOracleTest extends FunctionalTestCase
             }
         }
         file_put_contents(
-            __DIR__ . '/../tests/fixtures/svg-crop.json',
+            __DIR__ . '/../tests/fixtures/imaging/svg-crop.json',
             json_encode($recorded, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION) . "\n"
         );
         self::assertCount(64, $recorded);
