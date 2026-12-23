@@ -57,7 +57,7 @@ The percentages are estimates. [Status](docs/Status.md) lists what is missing, a
 
 <p align="center">
   <img src="docs/images/camino.jpg" alt="Start page of TYPO3's default theme Camino: header with menu, language and color mode switch, and a hero with a photo" width="100%">
-  <br><em>Camino, the default theme of TYPO3 v14, unchanged and rendered by the Rust port. The code for it follows with the next update.</em>
+  <br><em>Camino, the default theme of TYPO3 v14, unchanged and rendered by the Rust port. <a href="#try-it">Try it</a>.</em>
 </p>
 
 <p align="center">
@@ -94,7 +94,14 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
 | Website | <http://127.0.0.1:8080/> | `member` / `password` (page "Login") |
 | Backend | <http://127.0.0.1:8080/typo3/> | `admin` / `password` or `editor` / `password` |
 
-These logins are for the local demo only. Keep the server on `127.0.0.1`.
+To see the theme Camino with its demo website instead, create its data and start it:
+
+```bash
+Build/Scripts/rustFunctionalOracle.sh crates/server/demo/CaminoInstanceTest.php
+cargo run --release -p typo3-server -- --instance var/camino-instance --listen 127.0.0.1:8081
+```
+
+These logins are for the local demos only. Keep the server on `127.0.0.1`.
 
 ## Documentation
 

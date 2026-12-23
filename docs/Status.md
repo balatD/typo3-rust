@@ -17,7 +17,7 @@ status 501 ("Not supported by the Rust port yet").
 
 ## In progress
 
-- The default theme of TYPO3 v14, Camino, as a showcase: the website and editing it in the backend
+- Editing websites with TYPO3's default theme Camino in the backend; the website itself works
 
 ## Open
 
