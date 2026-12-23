@@ -262,8 +262,9 @@ impl HostServices for Host {
     }
 
     fn delay_response(&self, delay: Duration) {
+        let delay = u32::try_from(delay.as_millis()).unwrap_or(u32::MAX);
         let services = self.services();
-        services.delay.set(services.delay.get() + delay);
+        services.delay.set(services.delay.get().saturating_add(delay));
     }
 
     fn request_token(&self, scope: &str, parameters: PhpArray) -> typo3_extbase::Result<String> {

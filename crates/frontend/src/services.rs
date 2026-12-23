@@ -4,7 +4,6 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
 
 use typo3_core::{Environment, PackageManager, Tca};
 use typo3_database::Connection;
@@ -53,8 +52,8 @@ pub struct Services {
     pub(crate) extbase: OnceCell<Rc<typo3_extbase::Extbase>>,
     /// The response of [`Error::Propagate`].
     pub(crate) propagated: RefCell<Option<typo3_extbase::Propagation>>,
-    /// How long the response has to wait.
-    pub(crate) delay: Cell<Duration>,
+    /// `Response::delay`.
+    pub(crate) delay: Cell<u32>,
     pub resources: Rc<SystemResources>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     pub page_titles: Rc<RefCell<PageTitleProviderManager>>,

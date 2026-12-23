@@ -814,7 +814,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
     private function executeFrontendRequest(array $request, int $offset): array
     {
         // A request that starts and ends in different seconds has two times.
-        if (fmod(microtime(true), 1) > 0.6) {
+        if (fmod(microtime(true), 1) > 0.3) {
             time_sleep_until(ceil(microtime(true)));
         }
         $uri = new Uri($request['url']);

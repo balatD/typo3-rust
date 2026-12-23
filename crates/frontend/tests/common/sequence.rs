@@ -672,7 +672,7 @@ pub fn run_scenario(
             };
             match Application::new(&instance).handle(request, globals) {
                 Ok(mut response) => {
-                    if response.delay.is_some() {
+                    if (200..=3000).contains(&response.delay) {
                         let header = ("X-Oracle-Delayed", vec!["1".into()]);
                         response.headers.set(header.0, header.1);
                     }
@@ -762,6 +762,11 @@ pub fn run_scenario(
         };
         let mut expected = normalize(&recorded_tables(step), &mut expected_normalizer);
         let mut actual = normalize(&observed_tables(&instance), &mut actual_normalizer);
+        for tables in [&mut expected, &mut actual] {
+            // Sessions of the same second are ordered by their random ids in the database.
+            let sessions = tables["fe_sessions"].as_array_mut().unwrap();
+            sessions.sort_by_key(Json::to_string);
+        }
         if has_random_hashes {
             for tables in [&mut expected, &mut actual] {
                 hide_cache_identifiers(&mut tables["cache"]);

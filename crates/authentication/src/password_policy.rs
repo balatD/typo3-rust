@@ -10,7 +10,9 @@ use crate::php::{path, to_int, to_string};
 const NAMESPACE: &str = "TYPO3\\CMS\\Core\\PasswordPolicy\\Validator\\";
 const LABELS: &str = "LLL:EXT:core/Resources/Private/Language/locallang_password_policy.xlf:";
 
-const CHARACTER_CHECKS: [(&str, fn(&u8) -> bool); 4] = [
+type CharacterCheck = (&'static str, fn(&u8) -> bool);
+
+const CHARACTER_CHECKS: [CharacterCheck; 4] = [
     ("upperCaseCharacterRequired", u8::is_ascii_uppercase),
     ("lowerCaseCharacterRequired", u8::is_ascii_lowercase),
     ("digitCharacterRequired", u8::is_ascii_digit),
