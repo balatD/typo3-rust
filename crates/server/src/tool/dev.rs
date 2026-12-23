@@ -40,7 +40,7 @@ fn classify(root: Root, path: &Path) -> Option<Change> {
     let parts: Vec<&str> = path.iter().filter_map(|part| part.to_str()).collect();
     let name = *parts.last()?;
     let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
-    let ignored = ["typo3temp", "var", "target", "_processed_", "node_modules"];
+    let ignored = ["target", "node_modules"];
     if parts
         .iter()
         .any(|part| ignored.contains(part) || part.starts_with('.'))

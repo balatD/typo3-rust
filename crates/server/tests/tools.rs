@@ -215,6 +215,7 @@ fn development_server_follows_the_files() {
             &format!("packages/book_list/Resources/Public/{number}.css"),
             "a{}",
         );
+        std::thread::sleep(Duration::from_millis(40));
     }
     project.write(site, &config.replace("en_US", "de_DE"));
     let id = dev.wait_for_boot(&id);
@@ -541,8 +542,11 @@ fn package_has_all_the_server_needs_and_nothing_else() {
     );
 
     // It may hold the data of a running instance
+    project.write("out/site/LICENSE.txt", "untouched");
     let again = project.run(&["package", "--debug", "--output", "out/site"]);
-    assert!(errors(&again).contains("exists"), "{again:?}");
+    assert!(!again.status.success());
+    let license = std::fs::read_to_string(project.path("out/site/LICENSE.txt"));
+    assert_eq!(license.unwrap(), "untouched");
 
     // With other passwords and another key there is nothing to warn about
     database
