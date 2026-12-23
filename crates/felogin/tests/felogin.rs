@@ -12,7 +12,7 @@ mod sequence;
 mod uploads;
 
 use sequence::run_scenario;
-use serde_json::Value as Json;
+use serde_json::{Value as Json, json};
 use typo3_frontend::ExtbaseSettings;
 
 /// The settings of the environment with those of the scenario.
@@ -46,6 +46,16 @@ fn merge(target: &mut Json, changes: &Json) {
         (_, Json::Array(changes)) if changes.is_empty() => {}
         (target, changes) => *target = changes.clone(),
     }
+}
+
+fn replay(environment: &Json, name: &str, scenario: &Json) -> Vec<String> {
+    run_scenario(environment, name, scenario, &|instance| {
+        let directory = instance
+            .environment
+            .real_path("/instance/typo3temp/var/log");
+        std::fs::create_dir_all(directory).unwrap();
+        instance.set_extbase(settings(environment, scenario));
+    })
 }
 
 #[test]
@@ -82,4 +92,21 @@ fn replays_requests_of_the_login_plugin() {
         scenarios.len(),
         differences.concat().join("\n\n")
     );
+}
+
+/// Nobody may see from the answer whether there would have been a mail.
+#[test]
+fn transports_without_port_are_refused_for_every_user() {
+    let fixture = common::fixture("felogin.json");
+    let recording = &fixture["scenarios"]["recovery for \"member\""];
+    for transport in ["smtp", "sendmail"] {
+        for user in ["member", "nobody"] {
+            let mut scenario = recording.clone();
+            scenario["configuration"] = json!({"MAIL": {"transport": transport}});
+            scenario["steps"][1]["body"]["tx_felogin_login"]["userIdentifier"] = user.into();
+            let differences = replay(&fixture["environment"], user, &scenario);
+            let refusal = format!("the mail transport \"{transport}\" instead of");
+            assert!(differences[0].contains(&refusal), "{differences:?}");
+        }
+    }
 }
