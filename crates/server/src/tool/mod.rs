@@ -91,15 +91,17 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
         Some(instance) if arguments.project.is_none() => Project::of_instance(instance, repository),
         _ => Project::load(&directory, arguments.instance.as_deref(), repository),
     }?;
+    if command == "snapshot" {
+        return snapshot::update(&project);
+    }
+    let stale = project.check_snapshot()?;
+    if let Some(message) = &stale {
+        eprintln!("WARNING: {message}");
+    }
     match command {
-        "snapshot" => snapshot::update(&project),
-        "dev" => dev::run(&project, arguments.port.unwrap_or(8080)),
-        "test" => {
-            project.check_snapshot()?;
-            project.test()
-        }
+        "dev" => dev::run(&project, arguments.port.unwrap_or(8080), stale),
+        "test" => project.test(),
         _ => {
-            project.check_snapshot()?;
             let output = arguments
                 .output
                 .unwrap_or_else(|| project.directory.join("package"));

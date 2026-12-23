@@ -548,6 +548,12 @@ fn package_has_all_the_server_needs_and_nothing_else() {
     let license = std::fs::read_to_string(project.path("out/site/LICENSE.txt"));
     assert_eq!(license.unwrap(), "untouched");
 
+    // The snapshot is older than a file for PHP
+    project.append("packages/book_list/ext_localconf.php", "// changed\n");
+    let output = project.run(&["package", "--debug", "--output", "out/stale"]);
+    let warning = "ext_localconf.php is newer than the snapshot";
+    assert!(errors(&output).contains(warning), "{output:?}");
+
     // With other passwords and another key there is nothing to warn about
     database
         .execute_batch("UPDATE be_users SET password = ''")

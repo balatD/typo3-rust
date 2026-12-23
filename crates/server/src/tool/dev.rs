@@ -293,11 +293,8 @@ impl Dev<'_> {
     }
 }
 
-pub fn run(project: &Project, port: u16) -> Result<(), String> {
-    let stale = project.check_snapshot()?;
-    if let Some(message) = &stale {
-        eprintln!("{message}");
-    }
+/// `stale` is the message about a snapshot that is outdated from the start.
+pub fn run(project: &Project, port: u16, stale: Option<String>) -> Result<(), String> {
     let (sender, events) = mpsc::channel();
     let files = sender.clone();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
