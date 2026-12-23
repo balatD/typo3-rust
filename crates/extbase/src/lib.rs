@@ -21,12 +21,16 @@ pub mod persistence;
 pub mod property;
 pub mod reflection;
 mod service;
+mod translation;
 pub mod validation;
 mod view_helpers;
 
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result};
-pub use extension::{AuthorizationCallback, EventListener, Extension, Registry, ViewHelperFactory};
+pub use extension::{
+    AuthorizationCallback, CoreTypeConstructor, EventListener, Extension, Registry, ValueClass,
+    ViewHelperFactory,
+};
 pub use service::{
     HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation, exception_of_status,
     status_of_exception,

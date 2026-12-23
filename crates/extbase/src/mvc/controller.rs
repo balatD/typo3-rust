@@ -15,11 +15,11 @@ use typo3_php::{Array, Key, Value};
 use super::hash::{HashScope, validate_and_strip_hmac};
 use super::request::invalid_argument_name;
 use super::uri_builder::{ActionTarget, UriBuilder};
-use super::{Forward, JsonView, Request, Response, authorization, trusted_properties};
+use super::{Forward, JsonView, Request, Response, authorization};
 use crate::configuration::{ConfigurationType, array_at, text};
 use crate::domain_object::DomainObject;
 use crate::error::ErrorResult;
-use crate::property::PropertyMappingConfiguration;
+use crate::property::{PropertyMappingConfiguration, trusted_properties};
 use crate::reflection::{ClassSchema, Method};
 use crate::service::Propagation;
 use crate::validation::ConjunctionValidator;
@@ -229,7 +229,12 @@ pub(super) fn process_request(
             ..message
         })?;
     }
-    trusted_properties::initialize(extbase, &context.request, &mut context.arguments)?;
+    let token = context.request.internal_argument("__trustedProperties").cloned();
+    trusted_properties::initialize_property_mapping(
+        extbase,
+        &token.unwrap_or(Value::Null),
+        &mut context.arguments,
+    )?;
     refuse_file_handling(&context)?;
     let method = context.method.clone();
     controller.initialize_action(&method, &mut context)?;
@@ -272,7 +277,7 @@ fn action_arguments(
                 data_type,
                 required: !parameter.is_optional(),
                 default_value: parameter.default_value().cloned().unwrap_or(Value::Null),
-                property_mapping_configuration: PropertyMappingConfiguration::build(),
+                property_mapping_configuration: PropertyMappingConfiguration::default(),
                 value: Value::Null,
                 validator: None,
                 validation_results: ErrorResult::new(),
@@ -289,7 +294,7 @@ fn action_arguments(
         for definition in parameter.validators() {
             validator
                 .validators
-                .push(resolver.create_validator(&definition.class_name, &definition.options)?);
+                .push(resolver.create_defined_validator(definition)?);
         }
         let base = resolver.get_base_validator_conjunction(&argument.data_type)?;
         validator.validators.extend(base.validators);

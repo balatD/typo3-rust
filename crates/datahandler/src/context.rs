@@ -280,12 +280,22 @@ pub struct Ctx<'a> {
 impl<'a> Ctx<'a> {
     /// The state of a new run.
     pub fn new(env: &'a Environment<'a>, user: &'a BackendUser) -> Self {
+        let schema = std::rc::Rc::new(crate::schema::SchemaFactory::new(env.tca));
+        Self::with_schema(env, user, schema)
+    }
+
+    /// The state of a new run with the schemata of `env.tca`, for callers that keep them.
+    pub fn with_schema(
+        env: &'a Environment<'a>,
+        user: &'a BackendUser,
+        schema: std::rc::Rc<crate::schema::SchemaFactory>,
+    ) -> Self {
         Self {
             env,
             db: Db {
                 connection: env.connection,
                 tca: env.tca,
-                schema: std::rc::Rc::new(crate::schema::SchemaFactory::new(env.tca)),
+                schema,
                 workspaces_loaded: env.workspaces_loaded,
             },
             user,

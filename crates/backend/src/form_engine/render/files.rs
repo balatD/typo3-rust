@@ -789,14 +789,12 @@ impl FormEngine<'_, '_, '_> {
             .schema(FILE_REFERENCE_TABLE)
             .ok_or_else(|| Error::unsupported("sys_file_reference without TCA"))?;
         let parent_page = data.int(&["parentPageRow", "uid"]);
-        let auth = self.shell.scope.auth();
         let page = typo3_backend_utility::record::read_page_access(
             &self.utility,
             parent_page,
             &self.utility.page_perms_clause(1),
-        )?
-        .unwrap_or_default();
-        let permissions = self.user(|user| user.calc_perms(&auth, &page))?;
+        )?;
+        let permissions = self.page_permissions(page)?;
         let enabled = |control: &str| {
             parent_config
                 .at(&["appearance", "enabledControls", control])

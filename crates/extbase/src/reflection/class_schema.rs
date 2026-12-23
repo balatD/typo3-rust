@@ -15,6 +15,7 @@ use super::types::value_name;
 use super::{Authorize, FileUpload, RateLimit, Type, Types, ValidatorDefinition};
 use crate::domain_object::{self, DomainObject};
 use crate::persistence::{LAZY_LOADING_PROXY, LAZY_OBJECT_STORAGE, OBJECT_STORAGE, ObjectStorage};
+use crate::validation::Constraint;
 use crate::{Error, Result};
 
 const NAMESPACE: &str = "TYPO3\\CMS\\Extbase\\Reflection\\ClassSchema\\Exception\\";
@@ -151,6 +152,13 @@ impl Property {
         self
     }
 
+    /// A constraint of symfony/validator as attribute.
+    pub fn constraint(mut self, constraint: impl Constraint + 'static) -> Self {
+        let definition = ValidatorDefinition::constraint(Rc::new(constraint));
+        self.validators.push(definition);
+        self
+    }
+
     /// `#[FileUpload]`.
     pub fn file_upload(mut self, file_upload: FileUpload) -> Self {
         self.file_upload = Some(file_upload);
@@ -255,6 +263,11 @@ impl Property {
         })
     }
 
+    /// The type PHP enforces.
+    pub(crate) fn declared(&self) -> Option<&Types> {
+        self.declared.as_ref()
+    }
+
     pub(crate) fn uninitialized(&self) -> Error {
         Error::new(
             typo3_php::Error::ERROR,
@@ -344,6 +357,11 @@ impl Parameter {
 
     pub fn allows_null(&self) -> bool {
         self.declared.as_ref().is_none_or(Types::is_nullable)
+    }
+
+    /// The type PHP enforces.
+    pub(crate) fn declared(&self) -> Option<&Types> {
+        self.declared.as_ref()
     }
 
     pub fn is_optional(&self) -> bool {
@@ -554,6 +572,8 @@ pub struct ClassSchema {
     class_name: String,
     /// Parent classes and interfaces.
     ancestors: Vec<String>,
+    /// The parent classes among them, the nearest first.
+    parents: Vec<String>,
     /// Own properties first, then the inherited ones, like `ReflectionClass::getProperties()`.
     properties: IndexMap<String, Property>,
     own_properties: usize,
@@ -569,6 +589,7 @@ impl ClassSchema {
         Self {
             class_name: class_name.trim_start_matches('\\').to_owned(),
             ancestors: ancestors.iter().map(|&a| a.to_owned()).collect(),
+            parents: Vec::new(),
             properties: IndexMap::new(),
             own_properties: 0,
             hidden: IndexMap::new(),
@@ -598,6 +619,11 @@ impl ClassSchema {
         )
     }
 
+    /// A class without parents that is no domain object, e.g. a data transfer object.
+    pub fn plain(class_name: &str) -> Self {
+        Self::root(class_name, &[])
+    }
+
     /// `AbstractDomainObject` itself.
     pub(crate) fn domain_object(class_name: &str) -> Self {
         Self::root(
@@ -616,6 +642,7 @@ impl ClassSchema {
         let mut schema = parent.clone();
         schema.class_name = class_name.trim_start_matches('\\').to_owned();
         schema.ancestors.push(parent.class_name.clone());
+        schema.parents.insert(0, parent.class_name.clone());
         schema.own_properties = 0;
         schema.properties.retain(|name, property| {
             let private = property.visibility == Visibility::Private;
@@ -751,6 +778,11 @@ impl ClassSchema {
         &self.ancestors
     }
 
+    /// `class_parents()`.
+    pub fn parents(&self) -> &[String] {
+        &self.parents
+    }
+
     pub fn has_property(&self, name: &str) -> bool {
         self.properties.contains_key(name)
     }
@@ -839,6 +871,6 @@ impl ClassSchema {
     }
 }
 
-fn lcfirst(name: &str) -> String {
+pub(super) fn lcfirst(name: &str) -> String {
     String::from_utf8_lossy(&typo3_php::string::lcfirst(name.as_bytes())).into_owned()
 }

@@ -14,7 +14,6 @@ mod module_view;
 mod request;
 mod request_builder;
 mod response;
-mod trusted_properties;
 mod uri_builder;
 
 pub use bootstrap::{BackendModule, Bootstrap, PluginContent, PluginOutcome};
@@ -29,5 +28,4 @@ pub use json_view::JsonView;
 pub use module_view::{ModuleRenderer, ModuleView};
 pub use request::Request;
 pub use response::{Forward, Response};
-pub(crate) use trusted_properties::token as trusted_properties_token;
 pub use uri_builder::{ActionTarget, UriBuilder};

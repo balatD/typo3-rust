@@ -99,6 +99,29 @@ pub trait HostServices {
     /// page renderer and the link builders.
     fn fluid(&self) -> Rc<RenderingContextFactory>;
 
+    /// The uid of the `frontend.user` aspect, 0 when nobody is logged in.
+    fn frontend_user_id(&self) -> i64 {
+        self.fluid().services().frontend_user.id
+    }
+
+    /// The uid of the `backend.user` aspect, 0 when nobody is logged in.
+    fn backend_user_id(&self) -> i64 {
+        let fluid = self.fluid();
+        fluid
+            .services()
+            .backend_user
+            .as_ref()
+            .map_or(0, |user| user.uid())
+    }
+
+    /// `AddCacheTagEvent`, dispatched for the queried tables and records while the feature
+    /// `frontend.cache.autoTagging` is on. A record tag comes with its table and row, whose
+    /// `CacheLifetimeCalculator::calculateLifetimeForRow()` limits its lifetime.
+    fn add_cache_tag(&self, tag: &str, record: Option<(&str, &Array)>) -> Result<()> {
+        let _ = (tag, record);
+        Err(Error::unsupported("frontend.cache.autoTagging in Extbase"))
+    }
+
     fn files(&self) -> Result<Rc<dyn FalProvider>>;
 
     /// `time()`.

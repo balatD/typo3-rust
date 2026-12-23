@@ -6,10 +6,12 @@ use std::rc::{Rc, Weak};
 use indexmap::IndexMap;
 use typo3_php::{Array, Object, Value, Warnings, compare};
 
-use super::{DOMAIN_OBJECT_INTERFACE, string};
-use crate::persistence::{LazyLoadingProxy, ObjectStorage};
+use super::string;
+use crate::persistence::{LazyLoadingProxy, ObjectStorage, date_of};
 use crate::reflection::{ClassSchema, Visibility};
 use crate::{Error, Extbase, Result};
+
+const CONTROLLER_INTERFACE: &str = "TYPO3\\CMS\\Extbase\\Mvc\\Controller\\ControllerInterface";
 
 /// An object of a declared model class.
 ///
@@ -28,7 +30,7 @@ pub struct DomainObject {
 
 impl DomainObject {
     pub(crate) fn instantiate(schema: Rc<ClassSchema>, extbase: Weak<Extbase>) -> Result<Rc<Self>> {
-        if !schema.is_a(DOMAIN_OBJECT_INTERFACE) {
+        if schema.is_a(CONTROLLER_INTERFACE) {
             return Err(Error::unsupported(format!(
                 "objects of the class {}",
                 schema.class_name()
@@ -333,6 +335,9 @@ fn is_property_dirty(previous: &Value, current: &Value) -> Result<bool> {
         let same_class =
             matches!(previous, Value::Object(p) if p.class_name() == object.class_name());
         return Ok(!same_class || storage.is_dirty());
+    }
+    if let (Some(previous), Some(current)) = (date_of(previous), date_of(current)) {
+        return Ok(previous.timestamp != current.timestamp);
     }
     Ok(!compare::equals(
         previous,

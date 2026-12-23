@@ -19,7 +19,8 @@ use super::{
 };
 use crate::error::ErrorResult;
 use crate::mvc::extension_service::plugin_namespace;
-use crate::mvc::{ActionTarget, HashScope, UriBuilder, append_hmac, trusted_properties_token};
+use crate::property::trusted_properties;
+use crate::mvc::{ActionTarget, HashScope, UriBuilder, append_hmac};
 
 const CHECKBOX: &str = "TYPO3\\CMS\\Fluid\\ViewHelpers\\Form\\CheckboxViewHelper";
 
@@ -298,7 +299,11 @@ impl ViewHelper for Form {
         content += &self.request_token_field(this, &view, &action)?;
         // Every field has been rendered now.
         let names = strings(&container.get(FORM, "formFieldNames"))?;
-        let token = trusted_properties_token(&view.extbase, &names, &prefix)?;
+        let token = trusted_properties::generate_token(
+            &view.extbase,
+            &names.iter().map(String::as_str).collect::<Vec<_>>(),
+            &prefix,
+        )?;
         content += &hidden_field(this, "__trustedProperties", &token)?;
         content += "\n</div>\n";
         let mut content = content.into_bytes();

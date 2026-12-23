@@ -1,15 +1,30 @@
 //! `TYPO3\CMS\Extbase\Attribute`: the attributes of properties, actions and their parameters.
 
+use std::fmt;
+use std::rc::Rc;
+
 use typo3_php::{Array, Value, string};
 use typo3_resource::DuplicationBehavior;
 
-/// `#[Validate]` as `ClassSchema` reports it.
-#[derive(Debug, Clone)]
+use crate::validation::{CONSTRAINT_DECORATING_VALIDATOR, Constraint};
+
+/// `#[Validate]` as `ClassSchema` reports it, or a constraint of symfony/validator.
+#[derive(Clone)]
 pub struct ValidatorDefinition {
     /// The validator as declared, e.g. "NotEmpty" or a class name.
     pub name: String,
     pub options: Array,
     pub class_name: String,
+    pub constraint: Option<Rc<dyn Constraint>>,
+}
+
+impl fmt::Debug for ValidatorDefinition {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ValidatorDefinition")
+            .field("class_name", &self.class_name)
+            .field("options", &self.options)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ValidatorDefinition {
@@ -18,13 +33,24 @@ impl ValidatorDefinition {
             name: name.to_owned(),
             options,
             class_name: validator_class_name(name),
+            constraint: None,
+        }
+    }
+
+    /// A constraint of symfony/validator, checked by `ConstraintDecoratingValidator`.
+    pub fn constraint(constraint: Rc<dyn Constraint>) -> Self {
+        Self {
+            name: String::new(),
+            options: Array::new(),
+            class_name: CONSTRAINT_DECORATING_VALIDATOR.to_owned(),
+            constraint: Some(constraint),
         }
     }
 }
 
 /// `ValidatorClassNameResolver::resolve()`. Whether the class exists shows when the validator is
 /// created.
-fn validator_class_name(identifier: &str) -> String {
+pub(crate) fn validator_class_name(identifier: &str) -> String {
     let identifier = identifier.trim_start_matches('\\');
     let mut class = if identifier.contains('\\') {
         identifier.to_owned()

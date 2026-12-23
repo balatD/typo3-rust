@@ -75,4 +75,5 @@ pub fn extension() -> Extension {
         .enumeration(salutation)
         .enumeration(age_group)
         .enumeration(content_type)
+        .date_time_class(class!("Domain\\Model\\CustomDate"))
 }
