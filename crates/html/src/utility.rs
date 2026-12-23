@@ -175,6 +175,100 @@ pub fn is_on_current_host(url: &[u8], request_host: &[u8]) -> bool {
     haystack.len() >= needle.len() && haystack[..needle.len()].eq_ignore_ascii_case(&needle)
 }
 
+/// What `GeneralUtility::sanitizeLocalUrl()` reads of the request and the instance.
+pub struct LocalUrlContext<'a> {
+    pub site_url: &'a str,
+    pub site_path: &'a str,
+    pub script_name: &'a str,
+    pub project_path: &'a str,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['BE']['lockRootPath']`.
+    pub lock_root_paths: Vec<Vec<u8>>,
+}
+
+/// `GeneralUtility::sanitizeLocalUrl($url, $request)`: the URL if it stays in this TYPO3
+/// installation, else an empty one.
+pub fn sanitize_local_url<'u>(
+    url: &'u str,
+    context: &LocalUrlContext<'_>,
+) -> Result<&'u str, crate::Error> {
+    let valid = |c: u8| c.is_ascii_alphanumeric() || b"%:/?#[]@!$&'()*+,;=-._~".contains(&c);
+    if url == "0" || !url.bytes().all(valid) {
+        return Ok("");
+    }
+    let decoded = typo3_php::url::rawurldecode(url.as_bytes());
+    if decoded.first().is_none_or(|c| b" \t\x0b".contains(c)) {
+        return Ok("");
+    }
+    if is_local_url(&decoded, context)? && is_local_url(url.as_bytes(), context)? {
+        return Ok(url);
+    }
+    Ok("")
+}
+
+/// `GeneralUtility::isLocalUrl()`.
+fn is_local_url(url: &[u8], context: &LocalUrlContext<'_>) -> Result<bool, crate::Error> {
+    let site_path = context.site_path.as_bytes();
+    let Some(parsed) = typo3_php::url::parse_url(url) else {
+        return Ok(false);
+    };
+    if is_valid_url(url)? {
+        let site = typo3_php::url::parse_url(context.site_url.as_bytes());
+        let same = |a: &Option<Vec<u8>>, b: &Option<Vec<u8>>| match (a, b) {
+            (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        };
+        return Ok(site.is_some_and(|site| {
+            parsed.user.is_none()
+                && parsed.pass.is_none()
+                && same(&parsed.scheme, &site.scheme)
+                && same(&parsed.host, &site.host)
+                && parsed.port == site.port
+                && parsed.path.unwrap_or_default().starts_with(site_path)
+        }));
+    }
+    // Browsers ignore leading controls and tabs and newlines anywhere, and take a backslash for
+    // a slash.
+    let slashes = url
+        .iter()
+        .skip_while(|c| **c <= b' ')
+        .filter(|c| !b"\t\n\r".contains(c))
+        .take_while(|c| b"/\\".contains(c));
+    if slashes.count() > 1 {
+        return Ok(false);
+    }
+    let project_path = context.project_path.as_bytes();
+    if is_allowed_abs_path(url, project_path, &context.lock_root_paths) {
+        return Ok(true);
+    }
+    if url.starts_with(b"/") {
+        return Ok(resolve_back_path(url).starts_with(site_path));
+    }
+    let script_name = context.script_name.as_bytes();
+    let directory = typo3_php::string::rfind(script_name, b"/").unwrap_or(0);
+    let path = [&script_name[..directory], b"/", url].concat();
+    Ok(parsed.scheme.is_none_or(|scheme| scheme.is_empty())
+        && !url.iter().any(|c| b"*:|\"<>".contains(c))
+        && typo3_php::string::find(url, b"\\\\", 0).is_none()
+        && resolve_back_path(&path).starts_with(site_path))
+}
+
+/// `GeneralUtility::resolveBackPath($pathStr)`.
+fn resolve_back_path(path: &[u8]) -> Vec<u8> {
+    let mut output: Vec<&[u8]> = Vec::new();
+    let mut depth = 0;
+    for part in path.split(|c| *c == b'/') {
+        if part != b".." {
+            depth += 1;
+        } else if depth > 0 {
+            output.pop();
+            depth -= 1;
+            continue;
+        }
+        output.push(part);
+    }
+    output.join(&b'/')
+}
+
 /// `PathUtility::isAbsolutePath($path)` on a POSIX system.
 pub fn is_absolute_path(path: &[u8]) -> bool {
     path.starts_with(b"/")

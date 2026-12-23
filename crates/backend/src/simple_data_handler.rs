@@ -4,6 +4,7 @@
 //! the page tree, sent to the DataHandler.
 
 use typo3_frontend::Response;
+use typo3_html::utility::LocalUrlContext;
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
@@ -531,138 +532,18 @@ pub(crate) fn sanitize_local_url(
     request: &BackendRequest,
     environment: &typo3_core::Environment,
 ) -> String {
-    if url.is_empty() || url == "0" {
-        return String::new();
-    }
-    let valid = |c: char| c.is_ascii_alphanumeric() || "%:/?#[]@!$&'()*+,;=-._~".contains(c);
-    if !url.chars().all(valid) {
-        return String::new();
-    }
-    let decoded =
-        String::from_utf8_lossy(&typo3_routing::php::rawurldecode(url.as_bytes())).into_owned();
-    if decoded != decoded.trim_start_matches([' ', '\t', '\u{b}']) {
-        return String::new();
-    }
     let params = &request.normalized_params;
-    let local = |candidate: &str| {
-        is_local_url(
-            candidate,
-            &params.site_url,
-            &params.site_path,
-            &params.script_name,
-            environment,
-        )
+    let context = LocalUrlContext {
+        site_url: &params.site_url,
+        site_path: &params.site_path,
+        script_name: &params.script_name,
+        project_path: &environment.project_path,
+        lock_root_paths: Vec::new(),
     };
-    if local(&decoded) && local(url) {
-        url.to_string()
-    } else {
-        String::new()
-    }
-}
-
-/// `GeneralUtility::isLocalUrl()`.
-fn is_local_url(
-    url: &str,
-    site_url: &str,
-    site_path: &str,
-    script_name: &str,
-    environment: &typo3_core::Environment,
-) -> bool {
-    let Some(parsed) = typo3_site::uri::parse_url(url) else {
-        return false;
-    };
-    if is_valid_url(url) {
-        let Some(site) = typo3_site::uri::parse_url(site_url) else {
-            return false;
-        };
-        return match (&site.scheme, &site.host, &parsed.host) {
-            (Some(site_scheme), Some(site_host), Some(host)) => {
-                parsed.user.is_none()
-                    && parsed.pass.is_none()
-                    && parsed
-                        .scheme
-                        .as_deref()
-                        .is_some_and(|scheme| scheme.eq_ignore_ascii_case(site_scheme))
-                    && host.eq_ignore_ascii_case(site_host)
-                    && parsed.port == site.port
-                    && parsed.path.as_deref().unwrap_or("").starts_with(site_path)
-            }
-            _ => false,
-        };
-    }
-    let browser_url: String = url
-        .trim_start_matches(|c: char| c <= ' ')
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-        .collect();
-    if browser_url
-        .chars()
-        .take_while(|c| *c == '/' || *c == '\\')
-        .count()
-        > 1
-    {
-        return false;
-    }
-    if typo3_core::path::is_absolute_path(url)
-        && typo3_core::path::is_allowed_abs_path(environment, url)
-    {
-        return true;
-    }
-    if url.starts_with('/') {
-        return resolve_back_path(url).starts_with(site_path);
-    }
-    let script_directory = match script_name.rfind('/') {
-        Some(0) => "/".to_string(),
-        Some(position) => script_name[..position].to_string(),
-        None => ".".to_string(),
-    };
-    parsed.scheme.as_deref().unwrap_or("").is_empty()
-        && !url.contains(['*', ':', '|', '"', '<', '>'])
-        && !url.contains("\\\\")
-        && resolve_back_path(&format!("{script_directory}/{url}")).starts_with(site_path)
-}
-
-/// `GeneralUtility::isValidUrl()` for the URLs a redirect can carry: a scheme and a host of
-/// ASCII letters, digits, dots and dashes.
-fn is_valid_url(url: &str) -> bool {
-    let Some(parsed) = typo3_site::uri::parse_url(url) else {
-        return false;
-    };
-    let Some(scheme) = parsed.scheme.as_deref() else {
-        return false;
-    };
-    if !url.starts_with(&format!("{scheme}://")) {
-        return false;
-    }
-    parsed.host.as_deref().is_some_and(|host| {
-        !host.is_empty()
-            && host
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
-    })
-}
-
-/// `GeneralUtility::resolveBackPath()`.
-fn resolve_back_path(path: &str) -> String {
-    if !path.contains("..") {
-        return path.to_string();
-    }
-    let mut output: Vec<&str> = Vec::new();
-    let mut depth = 0;
-    for part in path.split('/') {
-        if part == ".." {
-            if depth > 0 {
-                output.pop();
-                depth -= 1;
-            } else {
-                output.push(part);
-            }
-        } else {
-            depth += 1;
-            output.push(part);
-        }
-    }
-    output.join("/")
+    // An address that cannot be checked is refused.
+    typo3_html::utility::sanitize_local_url(url, &context)
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// `GeneralUtility::locationHeaderUrl()`.
