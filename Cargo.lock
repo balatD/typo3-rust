@@ -1685,10 +1685,39 @@ dependencies = [
  "typo3-fluid-typo3",
  "typo3-html",
  "typo3-localization",
+ "typo3-mail",
  "typo3-page",
  "typo3-page-renderer",
  "typo3-php",
  "typo3-resource",
+ "typo3-site",
+]
+
+[[package]]
+name = "typo3-felogin"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "regex",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "typo3-authentication",
+ "typo3-core",
+ "typo3-database",
+ "typo3-datahandler",
+ "typo3-extbase",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
+ "typo3-frontend",
+ "typo3-html",
+ "typo3-localization",
+ "typo3-mail",
+ "typo3-page",
+ "typo3-php",
+ "typo3-resource",
+ "typo3-routing",
+ "typo3-site",
 ]
 
 [[package]]
@@ -1791,6 +1820,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-mail"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "typo3-authentication",
+ "typo3-core",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
+ "typo3-html",
+ "typo3-php",
+ "typo3-site",
+]
+
+[[package]]
 name = "typo3-page"
 version = "0.1.0"
 dependencies = [
@@ -1879,6 +1922,7 @@ dependencies = [
  "typo3-database",
  "typo3-dev-server",
  "typo3-extbase",
+ "typo3-felogin",
  "typo3-fluid-typo3",
  "typo3-frontend",
  "typo3-php",

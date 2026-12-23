@@ -1,0 +1,14 @@
+config {
+  disableAllHeaderCode = 1
+  additionalHeaders.10.header = X-Oracle: felogin
+}
+
+page = PAGE
+page {
+  10 = CONTENT
+  10.table = tt_content
+  10.select.orderBy = sorting
+  20 = COA_INT
+  20.10 = TEXT
+  20.10.dataWrap = <dl>{context:frontend.user:id}|{context:frontend.user:username}|{context:frontend.user:groupIds}</dl>
+}

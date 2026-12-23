@@ -1,0 +1,3 @@
+Dear {receiverName -> f:format.raw()} = {validUntil}   
+	tab, a very long line that has to be wrapped by the encoding because it is longer than seventy-six characters: äöüß€
+{url -> f:format.raw()}

@@ -1,0 +1,21 @@
+{
+	"name": "typo3tests/rust-oracle-felogin",
+	"type": "typo3-cms-extension",
+	"description": "Pages with the login plugin and listeners of its events for the Rust port oracle.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13",
+		"typo3/cms-felogin": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_oracle_felogin"
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3\\CMS\\RustOracleFelogin\\": "Classes/"
+		}
+	}
+}
