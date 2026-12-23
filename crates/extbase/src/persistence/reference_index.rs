@@ -10,6 +10,8 @@ use typo3_datahandler::context::{
     Ctx, Environment, NoContentRestrictions, NoItemsProcessors, NoLabels, NoRichtextProcessor,
     PageTsConfigProvider,
 };
+use typo3_database::Row;
+use typo3_datahandler::php::{int_at, string_at};
 use typo3_datahandler::records::Db;
 use typo3_datahandler::schema::SchemaFactory;
 use typo3_datahandler::{Error as DataHandlerError, FileResolver, FileStorages, StoredFile};
@@ -142,4 +144,34 @@ pub(super) fn update(
             DataHandlerError::Unsupported(what) => Error::Unsupported(what),
         }
     })
+}
+
+/// `FileReference::delete()` of the core.
+pub(crate) fn delete_file_reference(
+    extbase: &Rc<Extbase>,
+    reference: &typo3_resource::FileReference,
+) -> Result<()> {
+    const TABLE: &str = "sys_file_reference";
+    let services = extbase.services();
+    let error = |error: typo3_database::Error| {
+        Error::new("Doctrine\\DBAL\\Exception", 0, error.message)
+    };
+    let uid: Row = [("uid".to_owned(), reference.uid().into())].into_iter().collect();
+    let affected = match services.tca().soft_delete_field(TABLE) {
+        Some(field) => {
+            let deleted: Row = [(field, 1.into())].into_iter().collect();
+            services.connection().update(TABLE, &deleted, &uid)
+        }
+        None => services.connection().delete(TABLE, &uid),
+    }
+    .map_err(error)?;
+    if affected != 1 {
+        return Ok(());
+    }
+    let schema = extbase.persistence_manager().schema_factory(extbase).clone();
+    let properties = reference.reference_properties();
+    let table = string_at(&properties, "tablenames");
+    let record = int_at(&properties, "uid_foreign");
+    update(extbase, schema.clone(), &table, record)?;
+    update(extbase, schema, TABLE, reference.uid())
 }

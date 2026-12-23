@@ -23,7 +23,6 @@ const SEVERITIES: [Severity; 3] = [Severity::Error, Severity::Warning, Severity:
 
 /// A node of the result tree. Nodes are shared: `forProperty()` returns the node itself, and
 /// `merge()` takes over the nodes of the other result.
-#[derive(Default)]
 pub struct ErrorResult {
     this: Weak<ErrorResult>,
     messages: [RefCell<Vec<Rc<Message>>>; 3],
@@ -38,7 +37,10 @@ impl ErrorResult {
     pub fn new() -> Rc<Self> {
         Rc::new_cyclic(|this| Self {
             this: this.clone(),
-            ..Self::default()
+            messages: Default::default(),
+            exist: Default::default(),
+            properties: Default::default(),
+            parent: Default::default(),
         })
     }
 

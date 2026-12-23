@@ -4,6 +4,7 @@
 //! session ids, password hashes) are numbered by first appearance on both sides; request id and
 //! clock come from the recording.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -278,10 +279,34 @@ fn server_request(step: &Json, bodies: &[String], browser: &Browser) -> ServerRe
     if !step["body"].is_null() {
         request.parsed_body = Some(parsed_body(&step["body"], bodies, browser));
     }
-    for name in step["uploadedFiles"].as_array().into_iter().flatten() {
-        request.uploaded_files.push(common::string(name));
-    }
     request
+}
+
+/// The uploaded files of a step: form field => source below the repository and client name.
+fn uploaded_files(
+    instance: &Instance,
+    step: &Json,
+    directory: &Path,
+) -> Vec<(String, typo3_resource::UploadedFile)> {
+    let files = step["uploadedFiles"].as_object().into_iter().flatten();
+    files
+        .enumerate()
+        .map(|(index, (field, file))| {
+            let source = common::repository_root().join(common::string(&file["source"]));
+            let path = format!("typo3temp/upload-{index}");
+            std::fs::copy(source, directory.join(&path)).unwrap();
+            let size = std::fs::metadata(directory.join(&path)).unwrap().len();
+            let file = typo3_resource::UploadedFile {
+                temporary_path: format!("{}/{path}", instance.environment.project_path),
+                size: size as i64,
+                error: 0,
+                client_filename: common::string(&file["name"]),
+                client_media_type: "application/octet-stream".into(),
+                is_array: false,
+            };
+            (field.clone(), file)
+        })
+        .collect()
 }
 
 /// The page TSconfig of the root line, one `path = value` per line.
@@ -549,7 +574,8 @@ pub fn run_scenario(
                 .entry(step["browser"].as_str().unwrap_or_default().to_string())
                 .or_default();
             browser.cookies.extend(strings(&step["browserCookies"]));
-            let request = server_request(step, &bodies, browser);
+            let mut request = server_request(step, &bodies, browser);
+            request.uploaded_files = uploaded_files(&instance, step, directory.path());
             let expected = &step["response"];
             let globals = &expected["globals"];
             let exec_time = globals["execTime"].as_i64().unwrap();

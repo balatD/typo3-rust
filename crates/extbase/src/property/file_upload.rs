@@ -82,6 +82,38 @@ pub fn uploaded_file_value(file: UploadedFile) -> Value {
     Value::object(UploadedFileObject(file))
 }
 
+/// `ServerRequestFactory::normalizeUploadedFiles()`: the files as nested array by the names of
+/// their form fields, e.g. "tx_blog_list[blog][image]" or "files[]".
+pub fn uploaded_files<'a>(files: impl IntoIterator<Item = &'a (String, UploadedFile)>) -> Array {
+    fn insert(target: &mut Array, path: &[&str], file: Value) {
+        let [name, rest @ ..] = path else { return };
+        let name = name.trim_end_matches(']');
+        let key = (!name.is_empty()).then(|| Key::from(name));
+        if rest.is_empty() {
+            match key {
+                Some(key) => target.insert(key, file),
+                None => target.push(file),
+            };
+            return;
+        }
+        let mut nested = match key.as_ref().and_then(|key| target.get(key)) {
+            Some(Value::Array(nested)) => nested.clone(),
+            _ => Array::new(),
+        };
+        insert(&mut nested, rest, file);
+        match key {
+            Some(key) => target.insert(key, nested),
+            None => target.push(nested),
+        };
+    }
+    let mut all = Array::new();
+    for (name, file) in files {
+        let path: Vec<&str> = name.split('[').collect();
+        insert(&mut all, &path, uploaded_file_value(file.clone()));
+    }
+    all
+}
+
 /// The uploaded file a value holds.
 pub fn uploaded_file(value: &Value) -> Option<&UploadedFile> {
     match value {
@@ -477,14 +509,44 @@ pub fn initialize_deletions(
     Ok(())
 }
 
-/// `applyDeletionsToArgument()`: deleting file references is not ported, so nothing is deleted.
-pub fn apply_deletions(configuration: &FileHandlingServiceConfiguration) -> Result<()> {
-    if configuration.deletions.is_empty() {
-        return Ok(());
+/// `applyDeletionsToArgument()`: deletes the registered file references with their files.
+pub fn apply_deletions(
+    value: &Value,
+    configuration: &FileHandlingServiceConfiguration,
+    extbase: &Rc<Extbase>,
+) -> Result<()> {
+    for (property, uids) in &configuration.deletions {
+        for uid in uids {
+            let current = ObjectAccess::get_property_path(value, property)?;
+            let is_deleted = |reference: &Value| {
+                is_file_reference(reference)
+                    && DomainObject::from_value(reference).and_then(|r| r.uid()) == Some(*uid)
+            };
+            if let Some(storage) = ObjectStorage::from_value(&current) {
+                for reference in storage.to_vec()?.iter().filter(|r| is_deleted(r)) {
+                    storage.detach(reference)?;
+                    delete_reference(reference, extbase)?;
+                }
+                ObjectAccess::set_property(value, property, current)?;
+            } else if is_deleted(&current) {
+                delete_reference(&current, extbase)?;
+                ObjectAccess::set_property(value, property, Value::Null)?;
+            }
+        }
     }
-    Err(Error::unsupported(
-        "deleting uploaded files with their file references",
-    ))
+    Ok(())
+}
+
+/// `getOriginalFile()->delete()` and `FileReference::delete()` of the original resource.
+fn delete_reference(reference: &Value, extbase: &Rc<Extbase>) -> Result<()> {
+    let object = DomainObject::from_value(reference)
+        .ok_or_else(|| Error::unsupported("deleting a foreign file reference"))?;
+    let original = object.call("getOriginalResource", Vec::new())?;
+    let Some((Resource::Reference(reference), provider)) = resource::of_value(&original) else {
+        return Err(Error::unsupported("deleting a file reference without file"));
+    };
+    reference.original_file().delete(&provider.fal())?;
+    crate::persistence::delete_file_reference(extbase, &reference)
 }
 
 /// `mapUploadedFilesToArgument()`: stores the validated files and puts references to them into

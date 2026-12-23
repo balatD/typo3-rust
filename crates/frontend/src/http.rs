@@ -20,8 +20,8 @@ pub struct ServerRequest {
     pub cookie_params: IndexMap<String, String>,
     pub query_params: Array,
     pub parsed_body: Option<Array>,
-    /// The form field names of uploaded files, which the frontend does not process.
-    pub uploaded_files: Vec<String>,
+    /// The uploaded files with the names of their form fields.
+    pub uploaded_files: Vec<(String, typo3_resource::UploadedFile)>,
 }
 
 impl ServerRequest {

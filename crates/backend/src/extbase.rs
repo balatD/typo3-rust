@@ -11,6 +11,7 @@ use typo3_extbase::configuration::current_page_id;
 use typo3_extbase::mvc::{
     BackendModule, Bootstrap, ModuleView, attach_request, flash_message_queue,
 };
+use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
 use typo3_extbase::{Extbase, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation};
 use typo3_fluid_typo3::RenderingContextFactory;
@@ -286,7 +287,6 @@ pub(crate) fn handle_request(
         (typoscript, clause.unwrap_or_else(|| "1=0".into()))
     };
     let propagated = Rc::new(RefCell::new(None));
-    let uploaded_files = &scope.globals.uploaded_files;
     let host = Host {
         connection: instance.connection.clone(),
         tca: scope.backend.tca.clone(),
@@ -306,10 +306,7 @@ pub(crate) fn handle_request(
         http: HttpRequest {
             method: request.server.method.clone(),
             page_arguments: Array::new(),
-            uploaded_files: uploaded_files
-                .iter()
-                .map(|(name, _)| name.clone())
-                .collect(),
+            uploaded_files: uploaded_files(&scope.globals.uploaded_files),
         },
         fluid: Rc::new(crate::view::view_factory(&shell, services)),
         page_show_clause,

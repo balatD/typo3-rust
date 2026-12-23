@@ -35,6 +35,8 @@ pub struct Request {
     pub arguments: Array,
     /// Arguments of the framework like `__referrer`, whose names start with "__".
     pub internal_arguments: Array,
+    /// The uploaded files by argument.
+    pub uploaded_files: Array,
     pub format: String,
     /// The request whose arguments did not validate, after a forward to the referring action.
     pub original_request: Option<Rc<Request>>,
@@ -53,6 +55,7 @@ impl Default for Request {
             action_name: "index".into(),
             arguments: Array::new(),
             internal_arguments: Array::new(),
+            uploaded_files: Array::new(),
             format: "html".into(),
             original_request: None,
             original_request_mapping_results: None,
@@ -138,7 +141,7 @@ impl Request {
             forward
                 .arguments_validation_result
                 .clone()
-                .unwrap_or_default(),
+                .unwrap_or_else(ErrorResult::new),
         );
         request.original_flash_messages = forward.flash_messages.clone();
         Ok(request)

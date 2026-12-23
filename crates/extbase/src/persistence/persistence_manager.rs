@@ -184,6 +184,12 @@ impl PersistenceManager {
     /// `ExtbaseHistoryTracker` is part of the port.
     pub fn persist_all(&self) -> Result<()> {
         let extbase = upgrade(&self.extbase)?;
+        if [&self.added, &self.changed, &self.removed]
+            .iter()
+            .all(|objects| objects.borrow().is_empty())
+        {
+            return Ok(());
+        }
         storage::require_live_workspace(&extbase)?;
         self.correlation_scope.take();
         let objects = |registered: &RefCell<Objects>| -> Vec<Rc<DomainObject>> {

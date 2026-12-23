@@ -31,6 +31,7 @@ pub use object_storage::{OBJECT_STORAGE, ObjectStorage};
 pub use persistence_manager::PersistenceManager;
 pub use query::{Constraint, Operand, Operator, Query, QuerySettings, SortDirection, Source};
 pub use query_result::{QUERY_RESULT, QueryResult};
+pub(crate) use reference_index::delete_file_reference;
 pub use repository::{Repository, RepositoryDefinition};
 
 use crate::{Error, Extbase, Result};

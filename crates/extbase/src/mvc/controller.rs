@@ -19,6 +19,7 @@ use super::{Forward, JsonView, Request, Response, authorization};
 use crate::configuration::{ConfigurationType, array_at, text};
 use crate::domain_object::DomainObject;
 use crate::error::ErrorResult;
+use crate::property::file_upload::{self, FileHandlingServiceConfiguration};
 use crate::property::{PropertyMappingConfiguration, trusted_properties};
 use crate::reflection::{ClassSchema, Method};
 use crate::service::Propagation;
@@ -29,8 +30,6 @@ use crate::{Error, Extbase, Result};
 const TARGET_NOT_FOUND: &str = "TYPO3\\CMS\\Extbase\\Property\\Exception\\TargetNotFoundException";
 const ARGUMENT_MISSING: &str =
     "TYPO3\\CMS\\Extbase\\Mvc\\Controller\\Exception\\RequiredArgumentMissingException";
-/// `FileHandlingService::DELETE_IDENTIFIER`.
-const DELETE_FILES: &str = "@delete";
 
 /// A controller of an extension. It has no state between requests; what the PHP class keeps in
 /// properties comes with the [`ActionContext`].
@@ -102,6 +101,9 @@ pub struct Argument {
     pub required: bool,
     pub default_value: Value,
     pub property_mapping_configuration: PropertyMappingConfiguration,
+    /// `getFileHandlingServiceConfiguration()`.
+    pub file_handling: FileHandlingServiceConfiguration,
+    uploaded_files: Array,
     /// The converted value.
     pub value: Value,
     /// `None` with `#[IgnoreValidation]`.
@@ -127,6 +129,10 @@ impl Argument {
                 let result = validator.validate(&self.value, extbase)?;
                 self.validation_results.merge(&result);
             }
+            let files =
+                self.file_handling
+                    .validate(&self.value, &self.uploaded_files, extbase)?;
+            self.validation_results.merge(&files);
             self.has_been_validated = true;
         }
         Ok(self.validation_results.clone())
@@ -235,7 +241,18 @@ pub(super) fn process_request(
         &token.unwrap_or(Value::Null),
         &mut context.arguments,
     )?;
-    refuse_file_handling(&context)?;
+    let http_method = extbase.services().http()?.method;
+    for argument in context.arguments.values_mut() {
+        if argument.validator.is_some() {
+            file_upload::initialize_uploads(
+                &http_method,
+                &argument.data_type,
+                &mut argument.property_mapping_configuration,
+                &mut argument.file_handling,
+                extbase,
+            )?;
+        }
+    }
     let method = context.method.clone();
     controller.initialize_action(&method, &mut context)?;
     context.map_request_arguments()?;
@@ -278,6 +295,8 @@ fn action_arguments(
                 required: !parameter.is_optional(),
                 default_value: parameter.default_value().cloned().unwrap_or(Value::Null),
                 property_mapping_configuration: PropertyMappingConfiguration::default(),
+                file_handling: FileHandlingServiceConfiguration::default(),
+                uploaded_files: Array::new(),
                 value: Value::Null,
                 validator: None,
                 validation_results: ErrorResult::new(),
@@ -303,31 +322,6 @@ fn action_arguments(
     Ok(arguments)
 }
 
-/// Requests `FileHandlingService` would act on.
-fn refuse_file_handling(context: &ActionContext) -> Result<()> {
-    if context.request.argument(DELETE_FILES).is_some() {
-        return Err(Error::unsupported("deleting files with Extbase forms"));
-    }
-    if context.extbase.services().http()?.method != "POST" {
-        return Ok(());
-    }
-    for argument in context.arguments.values() {
-        let Ok(schema) = context.extbase.class_schema(&argument.data_type) else {
-            continue;
-        };
-        if schema
-            .properties()
-            .any(|property| property.file_upload_configuration().is_some())
-        {
-            return Err(Error::unsupported(format!(
-                "#[FileUpload] of {}",
-                argument.data_type
-            )));
-        }
-    }
-    Ok(())
-}
-
 /// `callActionMethod()`: validation, authorization and the rate limit decide in this order
 /// whether the action runs.
 fn call_action(
@@ -335,20 +329,27 @@ fn call_action(
     action: &Method,
     context: &mut ActionContext,
 ) -> Result<Response> {
+    context.initialize_file_deletions()?;
     if context.validate()?.has_errors() {
         return controller.error_action(context);
     }
-    let arguments = ActionArguments(
-        context
-            .arguments
-            .iter()
-            .map(|(name, argument)| (name.clone(), argument.value().clone()))
-            .collect(),
-    );
+    // A refused request must neither store nor delete files.
+    let arguments = context.action_arguments();
     authorization::check(controller, context, action.authorizations(), &arguments)?;
     if let Some(response) = context.exceeded_rate_limit(action)? {
         return Ok(response);
     }
+    for argument in context.arguments.values() {
+        file_upload::apply_deletions(argument.value(), &argument.file_handling, &context.extbase)?;
+        file_upload::map_uploaded_files(
+            argument.value(),
+            &argument.property_mapping_configuration,
+            &argument.file_handling,
+            &argument.uploaded_files,
+            &context.extbase,
+        )?;
+    }
+    let arguments = context.action_arguments();
     let method = context.method.clone();
     controller.call_action(&method, context, &arguments)
 }
@@ -568,6 +569,7 @@ impl ActionContext {
 
     fn map_arguments(&mut self) -> Result<()> {
         let request = self.request.clone();
+        let is_post = self.extbase.services().http()?.method == "POST";
         for argument in self.arguments.values_mut() {
             match request.argument(&argument.name) {
                 Some(raw) => map_argument(&self.extbase, argument, raw)?,
@@ -583,6 +585,41 @@ impl ActionContext {
                 }
                 None => {}
             }
+            if is_post {
+                argument.uploaded_files = array_at(&request.uploaded_files, &[&argument.name]);
+            }
+        }
+        Ok(())
+    }
+
+    fn action_arguments(&self) -> ActionArguments {
+        let arguments = self.arguments.iter();
+        ActionArguments(
+            arguments
+                .map(|(name, argument)| (name.clone(), argument.value().clone()))
+                .collect(),
+        )
+    }
+
+    /// `initializeFileUploadDeletionConfigurationsFromRequest()`.
+    fn initialize_file_deletions(&mut self) -> Result<()> {
+        let method = self.extbase.services().http()?.method;
+        let namespace = super::extension_service::plugin_namespace(
+            &self.extbase,
+            Some(&self.request.extension_name),
+            Some(&self.request.plugin_name),
+        )?;
+        for argument in self.arguments.values_mut() {
+            let value = argument.value().clone();
+            file_upload::initialize_deletions(
+                &method,
+                &self.request,
+                &namespace,
+                &argument.name,
+                &value,
+                &mut argument.file_handling,
+                &self.extbase,
+            )?;
         }
         Ok(())
     }
@@ -778,6 +815,9 @@ impl ActionContext {
 
 /// `setArgumentValue()`.
 fn map_argument(extbase: &Extbase, argument: &mut Argument, raw: &Value) -> Result<()> {
+    if raw.is_null() {
+        return Ok(());
+    }
     if let Value::Object(object) = raw
         && object.instance_of(&argument.data_type)
     {

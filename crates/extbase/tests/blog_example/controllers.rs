@@ -1,8 +1,10 @@
-//! The controllers. Actions that need persistence or `DataMapFactory` come with those.
+//! The controllers.
 
-use typo3_extbase::Result;
-use typo3_extbase::mvc::{ActionArguments, ActionContext, Controller, Response};
-use typo3_extbase::reflection::{ClassSchema, Method, Parameter, Type};
+use typo3_extbase::domain_object::DomainObject;
+use typo3_extbase::mvc::{ActionArguments, ActionContext, Controller, Forward, Response};
+use typo3_extbase::persistence::Repository;
+use typo3_extbase::reflection::{ClassSchema, Method, ObjectAccess, Parameter, Type};
+use typo3_extbase::{Extbase, Result};
 use typo3_php::{Array, Value};
 
 use super::class;
@@ -12,6 +14,64 @@ const POST: &str = class!("Domain\\Model\\Post");
 
 fn blog() -> Parameter {
     Parameter::new("blog", Type::object(BLOG))
+}
+
+/// `getStructure()`: the properties of the entities by table and uid.
+fn structure(entities: &Value, extbase: &Extbase) -> Result<Array> {
+    let Value::Object(object) = entities else {
+        unreachable!("no entities");
+    };
+    let mut structure = Array::new();
+    for (_, entity) in object.iterate().unwrap_or_default() {
+        let object = DomainObject::from_value(&entity).expect("an entity");
+        let manager = extbase.persistence_manager();
+        let data_map = manager.build_data_map(object.schema().class_name())?;
+        let mut item = Array::new();
+        for (name, value) in ObjectAccess::get_gettable_properties(&entity)?.iter() {
+            let name = match name {
+                typo3_php::Key::String(name) => std::str::from_utf8(name).unwrap(),
+                typo3_php::Key::Int(_) => unreachable!("a property without name"),
+            };
+            let column = data_map.column_map(name).map(|column| column.column_name.clone());
+            let value = match value {
+                Value::Object(object) if object.instance_of("Iterator") => {
+                    structure_of(value, extbase)?
+                }
+                value => value.clone(),
+            };
+            item.insert(column.as_deref().unwrap_or(name), value);
+        }
+        let uid = object.uid().unwrap_or_default();
+        structure.insert(format!("{}:{uid}", data_map.table_name).as_str(), item);
+    }
+    Ok(structure)
+}
+
+fn structure_of(entities: &Value, extbase: &Extbase) -> Result<Value> {
+    Ok(structure(entities, extbase)?.into())
+}
+
+/// `getRuntimeIdentifier()`.
+fn runtime_identifier(context: &ActionContext) -> String {
+    let arguments: Vec<String> = context
+        .request
+        .arguments
+        .iter()
+        .map(|(name, value)| {
+            let text = |value: &Value| typo3_fluid_typo3::php::value_to_string(value).unwrap();
+            format!("{}={}", text(&name.to_value()), text(value))
+        })
+        .collect();
+    let action = &context.request.action_name;
+    format!("{action}({})", arguments.join(", "))
+}
+
+fn list(context: &mut ActionContext, repository: &Repository) -> Result<()> {
+    let extbase = context.extbase.clone();
+    let structure = structure(&repository.find_all()?.to_value()?, &extbase)?;
+    let mut value = Array::new();
+    value.insert(runtime_identifier(context).as_str(), structure);
+    context.assign("value", value)
 }
 
 pub struct BlogController;
@@ -38,6 +98,14 @@ impl Controller for BlogController {
             )
     }
 
+    fn uses_json_view(&self) -> bool {
+        true
+    }
+
+    fn error_flash_message(&self, _: &ActionContext) -> Option<String> {
+        None
+    }
+
     fn call_action(
         &self,
         method: &str,
@@ -45,6 +113,21 @@ impl Controller for BlogController {
         arguments: &ActionArguments,
     ) -> Result<Response> {
         match method {
+            "listAction" => {
+                let extbase = context.extbase.clone();
+                let persistence = extbase.persistence_manager();
+                let repository = class!("Domain\\Repository\\BlogRepository");
+                list(context, &persistence.repository(repository)?)?;
+                context.html_response(None)
+            }
+            "testForwardAction" => Ok(Response::forward(Forward {
+                arguments: Some(
+                    [("blogPost", arguments.value("blogPost"))]
+                        .into_iter()
+                        .collect(),
+                ),
+                ..Forward::to("testForwardTarget")
+            })),
             "detailsAction" => {
                 let title = match arguments.object("blog") {
                     Some(blog) => blog.call("getTitle", Vec::new())?,

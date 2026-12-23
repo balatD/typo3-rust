@@ -221,8 +221,8 @@ pub struct Request {
     pub parsed_body: Array,
     /// `getMethod()`.
     pub method: String,
-    /// The form field names of uploaded files.
-    pub uploaded_files: Vec<String>,
+    /// The uploaded files with the names of their form fields.
+    pub uploaded_files: Vec<(String, typo3_resource::UploadedFile)>,
     pub context: Context,
     /// `$GLOBALS` for the `global` data type.
     pub globals: Array,

@@ -67,7 +67,7 @@ impl DisjunctionValidator {
                 break;
             }
         }
-        Ok(result.unwrap_or_default())
+        Ok(result.unwrap_or_else(ErrorResult::new))
     }
 }
 

@@ -98,10 +98,10 @@ fn clear_cache_on_error(extbase: &Extbase) -> Result<()> {
 
 /// `resetSingletons()` and the page cache of the changed records.
 fn finish(extbase: &Extbase) -> Result<()> {
-    match extbase.persistence_manager().persist_all() {
-        // Without persistence nothing was changed: every change answers `Unsupported` itself.
-        Ok(()) | Err(Error::Unsupported(_)) => {}
-        Err(error) => return Err(error),
+    let manager = extbase.persistence_manager();
+    manager.persist_all()?;
+    for (table, uid) in manager.take_changed_records() {
+        extbase.cache_service().clear_cache_for_record(&table, uid);
     }
     extbase.cache_service().flush(extbase)
 }

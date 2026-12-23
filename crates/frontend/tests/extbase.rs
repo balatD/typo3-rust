@@ -85,29 +85,3 @@ fn replays_requests_of_extbase_plugins() {
         failures.join("\n\n")
     );
 }
-
-#[test]
-fn refuses_files_for_plugins() {
-    let fixture = common::fixture("frontend-extbase.json");
-    let environment = &fixture["environment"];
-    let mut scenario = fixture["scenarios"]["default and requested actions"].clone();
-    let differences = |scenario: &serde_json::Value| {
-        run_scenario(environment, "uploads", scenario, &|instance| {
-            instance.set_user_functions(user_functions());
-            instance.set_extbase(settings(environment));
-        })
-    };
-    scenario["steps"][0]["uploadedFiles"] = serde_json::json!(["tx_other[file]", "file"]);
-    assert_eq!(differences(&scenario), Vec::<String>::new());
-    for name in [
-        "tx_rustoracleextbase_main[file]",
-        "tx_rustoracleextbase_main",
-    ] {
-        scenario["steps"][0]["uploadedFiles"] = serde_json::json!([name]);
-        let differences = differences(&scenario);
-        assert!(
-            differences[0].contains("file uploads in Extbase requests"),
-            "{differences:?}"
-        );
-    }
-}

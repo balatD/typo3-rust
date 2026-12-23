@@ -239,8 +239,7 @@ fn handle(
             Err(error) => return error_response(500, "Upload failed", &error.to_string()),
         }
     }
-    let uploaded_files = globals.uploaded_files.iter();
-    let uploaded_files: Vec<String> = uploaded_files.map(|(field, _)| field.clone()).collect();
+    let uploaded_files = globals.uploaded_files.clone();
     let frontend_id = typo3_frontend::RequestId {
         short: globals.request_id.short.clone(),
         nonce: globals.request_id.nonce.clone(),

@@ -90,9 +90,17 @@ impl Paginator {
         current_page: i64,
         items_per_page: i64,
     ) -> Result<Self> {
-        let _ = (current_page, items_per_page);
-        result.len()?;
-        Err(Error::unsupported("QueryResultPaginator"))
+        Self::new(
+            "TYPO3\\CMS\\Extbase\\Pagination\\QueryResultPaginator",
+            result.len()?,
+            current_page,
+            items_per_page,
+            |limit, offset| {
+                let query = result.query().clone();
+                let page = query.set_limit(limit)?.set_offset(offset)?.execute()?;
+                Ok((page.to_value()?, page.len()?))
+            },
+        )
     }
 
     /// `getPaginatedItems()`.

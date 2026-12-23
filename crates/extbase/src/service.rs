@@ -21,8 +21,8 @@ pub struct HttpRequest {
     pub method: String,
     /// `PageArguments::getArguments()` of a frontend request.
     pub page_arguments: Array,
-    /// The form field names of uploaded files, e.g. "tx_blog_list[file]".
-    pub uploaded_files: Vec<String>,
+    /// `getUploadedFiles()`, see [`uploaded_files`](crate::property::file_upload::uploaded_files).
+    pub uploaded_files: Array,
 }
 
 /// A response that ends the request (`PropagateResponseException`).

@@ -8,6 +8,7 @@ use typo3_authentication::rate_limiter;
 use typo3_core::{PageCaches, Tca};
 use typo3_database::Connection;
 use typo3_extbase::mvc::{Bootstrap, PluginContent, Response as PluginResponse};
+use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
 use typo3_extbase::{
     Extbase, Extension, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation, Registry,
@@ -249,7 +250,7 @@ impl Services {
                     .as_ref()
                     .map(|arguments| site_to_php_array(arguments.arguments()))
                     .unwrap_or_default(),
-                uploaded_files: request.uploaded_files.clone(),
+                uploaded_files: uploaded_files(&request.uploaded_files),
             },
             remote_address: request.normalized_params.remote_address.clone(),
             now: request.now,

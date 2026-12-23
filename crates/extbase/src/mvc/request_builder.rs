@@ -127,7 +127,7 @@ pub(super) fn build(extbase: &Extbase, module: Option<&BackendModule>) -> Result
         Some(&defaults.extension_name),
         Some(&defaults.plugin_name),
     )?;
-    let parameters = parameters(extbase, module, &namespace, fallback)?;
+    let (parameters, uploaded_files) = parameters(extbase, module, &namespace, fallback)?;
 
     let class = resolve_controller(&defaults, &framework, &parameters)?;
     let action_name = resolve_action(&defaults, &framework, &class, &parameters)?;
@@ -140,6 +140,7 @@ pub(super) fn build(extbase: &Extbase, module: Option<&BackendModule>) -> Result
             .map(|(class, controller)| (controller.alias.clone(), class.clone()))
             .collect(),
         action_name,
+        uploaded_files,
         format: match non_empty_string(&parameters, "format") {
             Some(format) => format.chars().filter(char::is_ascii_alphanumeric).collect(),
             None => defaults.default_format.clone(),
@@ -155,13 +156,14 @@ pub(super) fn build(extbase: &Extbase, module: Option<&BackendModule>) -> Result
     Ok(request)
 }
 
-/// The parameters of the plugin: those of the URL, replaced by those of the body.
+/// The parameters of the plugin: those of the URL, replaced by those of the body and the
+/// uploaded files, which come separately as well.
 fn parameters(
     extbase: &Extbase,
     module: Option<&BackendModule>,
     namespace: &str,
     fallback: Array,
-) -> Result<Array> {
+) -> Result<(Array, Array)> {
     let services = extbase.services();
     let (view_request, http) = (services.request(), services.http()?);
     let part = |all: &Array| match module {
@@ -180,17 +182,21 @@ fn parameters(
         let body = view_request.parsed_body.as_ref().map(part);
         parameters = array_replace_recursive(&parameters, &body.unwrap_or_default());
     }
-    let prefix = format!("{namespace}[");
-    if let Some(name) = http
-        .uploaded_files
-        .iter()
-        .find(|name| module.is_some() || **name == namespace || name.starts_with(&prefix))
-    {
-        return Err(Error::unsupported(format!(
-            "file uploads in Extbase requests ({name})"
-        )));
-    }
-    Ok(parameters)
+    let files = match module {
+        Some(_) => http.uploaded_files,
+        None => match http.uploaded_files.get(&namespace.into()) {
+            Some(Value::Array(files)) => files.clone(),
+            None => Array::new(),
+            Some(_) => {
+                return Err(Error::new(
+                    format!("{EXCEPTION}\\InvalidArgumentNameException"),
+                    1722542546,
+                    "Using only the plugin namespace as argument name is not allowed for uploaded files. Please use plugin_namespace[argument_name] instead.",
+                ));
+            }
+        },
+    };
+    Ok((array_replace_recursive(&parameters, &files), files))
 }
 
 fn mvc_option(framework: &Array, name: &str) -> bool {
