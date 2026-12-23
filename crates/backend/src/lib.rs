@@ -28,6 +28,7 @@ mod form_engine;
 mod form_flex_ajax;
 mod form_inline_ajax;
 mod form_select_tree_ajax;
+mod form_slug_ajax;
 pub mod http;
 mod image_manipulation;
 mod instance;

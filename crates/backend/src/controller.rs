@@ -220,6 +220,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\FormFlexAjaxController::containerAdd" => {
             crate::form_flex_ajax::container_add(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\FormSlugAjaxController::suggestAction" => {
+            crate::form_slug_ajax::suggest_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\FormInlineAjaxController::createAction" => {
             crate::form_inline_ajax::create_action(Children::Records, scope, request)
         }
