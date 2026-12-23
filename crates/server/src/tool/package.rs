@@ -1,0 +1,160 @@
+//! `typo3-rust package`: a directory and an archive with everything the server needs.
+//!
+//! Only what TYPO3 reads at runtime is copied; caches, sessions and processed images are left out
+//! and come back on their own.
+
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::Value as Json;
+use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
+use typo3_database::Connection;
+use typo3_php::Array;
+
+use super::project::{Project, read, run};
+use super::{copy_directory, failed};
+
+/// Tables of an instance that a new installation has to start without.
+const EMPTY_TABLES: [&str; 3] = ["be_sessions", "fe_sessions", "sys_file_processedfile"];
+
+pub fn write(project: &Project, binary: &Path, output: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(output).map_err(failed(output))?;
+    let copy =
+        |from: &Path, name: &str| std::fs::copy(from, output.join(name)).map_err(failed(from));
+    copy(binary, "typo3-rust")?;
+    copy(&project.repository.join("LICENSE.txt"), "LICENSE.txt")?;
+
+    let environment: Json = serde_json::from_str(&read(&project.instance.join("instance.json"))?)
+        .map_err(|error| error.to_string())?;
+    for package in environment["packages"].as_array().into_iter().flatten() {
+        let path = package["realPath"].as_str().unwrap_or_default();
+        let (source, target) = if let Some(path) = path.strip_prefix("/repository/") {
+            (project.repository.join(path), format!("repository/{path}"))
+        } else if let Some(path) = path.strip_prefix("/extensions/") {
+            (
+                project.extensions().join(path),
+                format!("extensions/{path}"),
+            )
+        } else {
+            return Err(format!(
+                "{path}: a package must be in the checkout or in typo3-rust.json"
+            ));
+        };
+        copy_directory(&source, &output.join(target), &|path| !is_needed(path))?;
+    }
+
+    let instance = output.join("instance");
+    std::fs::create_dir_all(instance.join("typo3temp")).map_err(failed(&instance))?;
+    copy(
+        &project.instance.join("instance.json"),
+        "instance/instance.json",
+    )?;
+    for name in ["typo3conf", "fileadmin"] {
+        let source = project.instance.join(name);
+        if source.is_dir() {
+            copy_directory(&source, &instance.join(name), &|path| {
+                path.ends_with("_processed_")
+            })?;
+        }
+    }
+    let database = instance.join("database.sqlite");
+    copy_database(&project.instance.join("database.sqlite"), &database)
+        .map_err(|error| format!("database: {error:?}"))?;
+    for warning in warnings(&environment, &database)? {
+        eprintln!("WARNING: {warning}");
+    }
+
+    let archive = format!("{}.tar.gz", output.display());
+    let parent = output.parent().unwrap_or(output);
+    run(Command::new("tar")
+        // No resource forks from macOS
+        .env("COPYFILE_DISABLE", "1")
+        .arg("-czf")
+        .arg(&archive)
+        .arg("-C")
+        .arg(if parent.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            parent
+        })
+        .arg(output.file_name().unwrap_or_default()))?;
+    eprintln!(
+        "Wrote {} and {archive}. Start it on any machine of this platform:\n  {}/typo3-rust --listen 127.0.0.1:8080",
+        output.display(),
+        output.display()
+    );
+    Ok(())
+}
+
+/// Whether the server reads a file or directory of a package.
+fn is_needed(path: &Path) -> bool {
+    let mut parts = path.iter().filter_map(|part| part.to_str());
+    let first = parts.next().unwrap_or_default();
+    let is_public_part = matches!(first, "Configuration" | "Resources" | "composer.json")
+        || first.starts_with("ext_");
+    is_public_part && !path.starts_with("Resources/Private/TypeScript")
+}
+
+/// Copies the database as it is at one moment, also while a server writes to it.
+fn copy_database(from: &Path, to: &Path) -> Result<(), typo3_database::Error> {
+    let source = Connection::open(&from.to_string_lossy())?;
+    let target = source.quote(&to.to_string_lossy());
+    source.execute_batch(&format!("VACUUM INTO {target}"))?;
+    let copy = Connection::open(&to.to_string_lossy())?;
+    for table in EMPTY_TABLES {
+        if !copy.table_column_names(table)?.is_empty() {
+            copy.execute_batch(&format!("DELETE FROM {table}"))?;
+        }
+    }
+    copy.execute_batch("VACUUM")
+}
+
+/// What must not go online: the password of the demos and the encryption key of the PHP tests.
+fn warnings(environment: &Json, database: &Path) -> Result<Vec<String>, String> {
+    let error = |error: typo3_database::Error| format!("database: {error:?}");
+    let connection = Connection::open(&database.to_string_lossy()).map_err(error)?;
+    let mut warnings = Vec::new();
+    for (table, kind) in [("be_users", "backend"), ("fe_users", "frontend")] {
+        if connection
+            .table_column_names(table)
+            .map_err(error)?
+            .is_empty()
+        {
+            continue;
+        }
+        let sql = format!("SELECT username, password FROM {table} WHERE deleted = 0");
+        for user in connection.fetch_all(&sql, &[]).map_err(error)? {
+            if has_demo_password(&user["password"].as_string()) {
+                warnings.push(format!(
+                    "the {kind} user \"{}\" has the password \"password\". Change it before anybody else can reach the server.",
+                    user["username"].as_string()
+                ));
+            }
+        }
+    }
+    let key = &environment["confVars"]["SYS"]["encryptionKey"];
+    if key.as_str().unwrap_or_default().len() < 40 {
+        warnings.push(
+            "the encryption key (confVars.SYS.encryptionKey in instance.json) is the public one of the demos. Replace it with 96 random hex digits, e.g. from `openssl rand -hex 48`.".into(),
+        );
+    }
+    Ok(warnings)
+}
+
+fn has_demo_password(hash: &str) -> bool {
+    [
+        Algorithm::Argon2i,
+        Algorithm::Argon2id,
+        Algorithm::Bcrypt,
+        Algorithm::Pbkdf2,
+        Algorithm::Phpass,
+        Algorithm::Blowfish,
+        Algorithm::Md5,
+    ]
+    .into_iter()
+    .filter_map(|algorithm| PasswordHash::new(algorithm, &Array::new()).ok())
+    .any(|algorithm| {
+        algorithm.is_valid_salted_pw(hash)
+            && algorithm.check_password(b"password", hash).unwrap_or(false)
+    })
+}

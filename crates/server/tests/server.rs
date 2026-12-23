@@ -6,6 +6,8 @@
 mod oracle_extension;
 mod support;
 
+use std::path::PathBuf;
+
 use support::{get, repository, snapshot, start};
 use typo3_server::Config;
 
@@ -16,7 +18,12 @@ fn serves_frontend_backend_and_resources() {
     let config = Config {
         instance: directory.path().to_path_buf(),
         repository: repository(),
-        extensions: oracle_extension::extensions,
+        extensions: PathBuf::new(),
+        register: |registration| {
+            registration
+                .extensions
+                .extend(oracle_extension::extensions())
+        },
     };
     let (_runtime, port) = start(config);
 
@@ -56,7 +63,8 @@ fn public_files_stay_below_their_directory() {
     let (_runtime, port) = start(Config {
         instance: directory.path().to_path_buf(),
         repository: repository(),
-        extensions: Vec::new,
+        extensions: PathBuf::new(),
+        register: |_| {},
     });
 
     assert_eq!(get(port, "/typo3temp/asset.txt").2, "an asset");

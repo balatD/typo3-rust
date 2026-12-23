@@ -1,0 +1,12 @@
+[package]
+name = "typo3-dev-server"
+description = "The server of `typo3-rust dev`: boots the site again on request and reloads the browser"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+axum = "0.8"
+serde_json = "1"
+tokio = { version = "1", features = ["net", "rt-multi-thread", "sync"] }
+typo3-server = { path = "../server" }

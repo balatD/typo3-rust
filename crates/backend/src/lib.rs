@@ -32,7 +32,7 @@ mod form_slug_ajax;
 pub mod http;
 mod image_manipulation;
 mod instance;
-mod items_processor;
+pub mod items_processor;
 mod items_processors;
 mod link_browser;
 mod localization;

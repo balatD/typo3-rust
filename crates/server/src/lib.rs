@@ -3,7 +3,8 @@
 //!
 //! A snapshot directory, as `crates/server/demo/DemoInstanceTest.php` writes it, contains
 //! `instance.json` (packages, TCA, `TYPO3_CONF_VARS`, paths and backend data with the paths
-//! `/instance` for the directory itself and `/repository` for this checkout),
+//! `/instance` for the directory itself, `/repository` for this checkout and `/extensions` for the
+//! packages outside of it),
 //! `database.sqlite`, `typo3conf/sites/` and a writable `typo3temp/`.
 //!
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
@@ -11,12 +12,16 @@
 
 mod demo;
 mod http_client;
+mod run;
+pub mod testing;
 
+pub use run::{Options, run};
+
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
-use std::sync::mpsc;
+use std::sync::{Arc, PoisonError, RwLock, mpsc};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Router;
@@ -31,10 +36,20 @@ use serde_json::Value as Json;
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use typo3_backend::http::{IncomingRequest, server_request};
+use typo3_backend::items_processor::ItemsProcessor;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals};
 use typo3_extbase::Extension;
-use typo3_frontend::{Instance, Response};
+use typo3_frontend::{Instance, Response, UserFunctions};
 use typo3_php::{Array, Key, Value};
+
+/// The Rust code of the extensions of an instance.
+pub struct Registration {
+    pub extensions: Vec<Extension>,
+    /// The functions TypoScript calls with `userFunc`.
+    pub user_functions: UserFunctions,
+    /// The functions the TCA calls with `itemsProcFunc`, by "Vendor\Class->method".
+    pub items_processors: HashMap<String, ItemsProcessor>,
+}
 
 /// Where the instance comes from.
 #[derive(Debug, Clone)]
@@ -43,14 +58,31 @@ pub struct Config {
     pub instance: PathBuf,
     /// The checkout the snapshot's `/repository` paths refer to.
     pub repository: PathBuf,
-    /// The extensions with Extbase controllers; called on the worker thread.
-    pub extensions: fn() -> Vec<Extension>,
+    /// The directory the snapshot's `/extensions` paths refer to, with one directory (or link to
+    /// one) for each package outside of the checkout.
+    pub extensions: PathBuf,
+    /// Adds the Rust code of the extensions; called on the worker thread.
+    pub register: fn(&mut Registration),
 }
 
 impl Config {
     /// The repository this binary was built from, for snapshots of this checkout.
     pub fn default_repository() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    /// The real directory of a package from its `realPath`.
+    fn package_directory(&self, real_path: &str) -> PathBuf {
+        for (name, directory) in [
+            ("/repository/", &self.repository),
+            ("/extensions/", &self.extensions),
+            ("/instance/", &self.instance),
+        ] {
+            if let Some(path) = real_path.strip_prefix(name) {
+                return directory.join(path);
+            }
+        }
+        PathBuf::from(real_path)
     }
 }
 
@@ -81,11 +113,52 @@ struct Upload {
     content: Vec<u8>,
 }
 
-/// The state the HTTP handlers share.
-struct Shared {
-    worker: std::sync::Mutex<mpsc::Sender<Job>>,
+/// A booted instance: what the HTTP handlers use.
+struct Booted {
+    worker: mpsc::Sender<Job>,
     /// URL prefix => directory of public files.
     public_directories: Vec<(String, PathBuf)>,
+}
+
+impl Booted {
+    fn new(config: &Config) -> Result<Self, Error> {
+        let environment = load_environment(config)?;
+        let public_directories = public_directories(config, &environment);
+        Ok(Self {
+            worker: start_worker(config.clone(), environment)?,
+            public_directories,
+        })
+    }
+}
+
+/// An instance that answers requests.
+#[derive(Clone)]
+pub struct Site {
+    config: Arc<Config>,
+    booted: Arc<RwLock<Booted>>,
+}
+
+impl Site {
+    /// Boots the instance; fails if it does not boot.
+    pub fn boot(config: Config) -> Result<Self, Error> {
+        Ok(Self {
+            booted: Arc::new(RwLock::new(Booted::new(&config)?)),
+            config: Arc::new(config),
+        })
+    }
+
+    /// Boots the instance again from its files. Requests go to the old one until the new one is
+    /// ready, and still do when it does not boot.
+    pub fn reboot(&self) -> Result<(), Error> {
+        let booted = Booted::new(&self.config)?;
+        *self.booted.write().unwrap_or_else(PoisonError::into_inner) = booted;
+        Ok(())
+    }
+
+    /// The application: public files, everything else through TYPO3.
+    pub fn router(&self) -> Router {
+        Router::new().fallback(dispatch).with_state(self.clone())
+    }
 }
 
 fn now() -> i64 {
@@ -98,8 +171,13 @@ fn load_environment(config: &Config) -> Result<Json, Error> {
     let path = config.instance.join("instance.json");
     let json = std::fs::read_to_string(&path)
         .map_err(|error| Error(format!("cannot read {}: {error}", path.display())))?;
-    serde_json::from_str(&json)
-        .map_err(|error| Error(format!("invalid {}: {error}", path.display())))
+    let mut environment: Json = serde_json::from_str(&json)
+        .map_err(|error| Error(format!("invalid {}: {error}", path.display())))?;
+    for package in environment["packages"].as_array_mut().into_iter().flatten() {
+        let directory = config.package_directory(package["realPath"].as_str().unwrap_or_default());
+        package["realPath"] = Json::from(directory.to_string_lossy());
+    }
+    Ok(environment)
 }
 
 /// Boots the instance from the snapshot.
@@ -114,6 +192,13 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         connection,
         now(),
     );
+    let mut registration = Registration {
+        extensions: Vec::new(),
+        user_functions: demo::user_functions(),
+        items_processors: HashMap::new(),
+    };
+    (config.register)(&mut registration);
+    backend.items_processors = registration.items_processors;
     backend.http_client = Some(Rc::new(http_client::UreqClient::default()));
     find_processor(&mut backend.graphics);
     let fal = typo3_frontend::FalSettings {
@@ -128,9 +213,11 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
     let instance = Instance::boot(instance)
         .map_err(|error| Error(format!("instance does not boot: {error}")))?;
     instance.set_fal(fal);
-    instance.set_user_functions(demo::user_functions());
-    let extensions = (config.extensions)();
-    instance.set_extbase(typo3_backend::snapshot::extbase(environment, extensions));
+    instance.set_user_functions(registration.user_functions);
+    instance.set_extbase(typo3_backend::snapshot::extbase(
+        environment,
+        registration.extensions,
+    ));
     let backend = Backend::boot(&instance, backend)
         .map_err(|error| Error(format!("backend does not boot: {error}")))?;
     Ok((instance, backend))
@@ -179,21 +266,13 @@ fn find_processor(graphics: &mut Array) {
 /// as `_assets/<hash>/`), `typo3temp/` and the default storage `fileadmin/`.
 fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathBuf)> {
     let project_path = environment["projectPath"].as_str().unwrap_or("/instance");
-    let repository = config.repository.to_string_lossy().into_owned();
     let mut directories = vec![
         ("/typo3temp/".to_string(), config.instance.join("typo3temp")),
         ("/fileadmin/".to_string(), config.instance.join("fileadmin")),
     ];
     for package in environment["packages"].as_array().into_iter().flatten() {
         let path = package["path"].as_str().unwrap_or_default();
-        let real = package["realPath"].as_str().unwrap_or_default();
-        let real = match real.strip_prefix("/repository") {
-            Some(rest) => PathBuf::from(format!("{repository}{rest}")),
-            None => match real.strip_prefix("/instance") {
-                Some(rest) => PathBuf::from(format!("{}{rest}", config.instance.to_string_lossy())),
-                None => PathBuf::from(real),
-            },
-        };
+        let real = PathBuf::from(package["realPath"].as_str().unwrap_or_default());
         let Some(relative) = path.strip_prefix(project_path) else {
             continue;
         };
@@ -351,24 +430,13 @@ fn start_worker(config: Config, environment: Json) -> Result<mpsc::Sender<Job>, 
     Ok(sender)
 }
 
-/// The application: public files, everything else through TYPO3.
-pub fn router(config: Config) -> Result<Router, Error> {
-    let environment = load_environment(&config)?;
-    let public_directories = public_directories(&config, &environment);
-    let worker = start_worker(config, environment)?;
-    let shared = Arc::new(Shared {
-        worker: std::sync::Mutex::new(worker),
-        public_directories,
-    });
-    Ok(Router::new().fallback(dispatch).with_state(shared))
-}
-
 /// Serves until the listener fails.
 pub async fn serve(listener: TcpListener, config: Config) -> Result<(), Error> {
-    let router = router(config)?;
     axum::serve(
         listener,
-        router.into_make_service_with_connect_info::<SocketAddr>(),
+        Site::boot(config)?
+            .router()
+            .into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await
     .map_err(|error| Error(error.to_string()))
@@ -405,11 +473,10 @@ fn content_type(path: &Path) -> &'static str {
 
 /// A public file for the URL path, if there is one. Neither the path nor a symbolic link leads out
 /// of the public directory; `typo3temp/var/` is private as in the `.htaccess` of TYPO3.
-fn public_file(shared: &Shared, path: &str) -> Option<PathBuf> {
+fn public_file(public_directories: &[(String, PathBuf)], path: &str) -> Option<PathBuf> {
     let decoded =
         String::from_utf8_lossy(&typo3_routing::php::rawurldecode(path.as_bytes())).into_owned();
-    let (prefix, directory) = shared
-        .public_directories
+    let (prefix, directory) = public_directories
         .iter()
         .filter(|(prefix, _)| decoded.starts_with(prefix.as_str()))
         .max_by_key(|(prefix, _)| prefix.len())?;
@@ -424,12 +491,17 @@ fn public_file(shared: &Shared, path: &str) -> Option<PathBuf> {
 }
 
 async fn dispatch(
-    State(shared): State<Arc<Shared>>,
+    State(site): State<Site>,
     ConnectInfo(remote): ConnectInfo<SocketAddr>,
     request: Request,
 ) -> HttpResponse {
     let path = request.uri().path().to_string();
-    if let Some(file) = public_file(&shared, &path) {
+    let (worker, file) = {
+        let booted = site.booted.read().unwrap_or_else(PoisonError::into_inner);
+        let file = public_file(&booted.public_directories, &path);
+        (booted.worker.clone(), file)
+    };
+    if let Some(file) = file {
         return match tokio::fs::read(&file).await {
             Ok(contents) => HttpResponse::builder()
                 .header("Content-Type", content_type(&file))
@@ -443,19 +515,14 @@ async fn dispatch(
         None => return status(StatusCode::BAD_REQUEST),
     };
     let (reply, response) = oneshot::channel();
-    let sent = shared
-        .worker
-        .lock()
-        .map(|worker| {
-            worker
-                .send(Job {
-                    request: incoming,
-                    uploads,
-                    reply,
-                })
-                .is_ok()
+    let sent = worker
+        .send(Job {
+            request: incoming,
+            uploads,
+            reply,
         })
-        .unwrap_or(false);
+        .is_ok();
+    drop(worker);
     if !sent {
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }

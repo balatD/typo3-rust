@@ -13,8 +13,10 @@ path = "src/main.rs"
 axum = "0.8"
 indexmap = "2"
 md-5 = "0.10"
+notify = "8"
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "fs", "signal"] }
+typo3-authentication = { path = "../authentication" }
 typo3-backend = { path = "../backend" }
 typo3-database = { path = "../database" }
 typo3-extbase = { path = "../extbase" }
@@ -26,5 +28,6 @@ ureq = "3"
 
 [dev-dependencies]
 tempfile = "3"
+typo3-dev-server = { path = "../dev-server" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-php = { path = "../php" }

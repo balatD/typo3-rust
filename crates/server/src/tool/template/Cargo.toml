@@ -1,0 +1,13 @@
+[package]
+name = "__crate__"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+
+# `typo3-rust` uses the crates of its own checkout for these.
+[dependencies]
+typo3-extbase = { git = "https://github.com/balatD/typo3-rust" }
+typo3-server = { git = "https://github.com/balatD/typo3-rust" }
+
+[dev-dependencies]
+typo3-database = { git = "https://github.com/balatD/typo3-rust" }
