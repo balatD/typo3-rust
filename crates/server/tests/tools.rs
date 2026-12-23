@@ -1,0 +1,592 @@
+//! The commands of `typo3-rust` for developers. A script stands in for Cargo, so that the tests
+//! need no build; `a_new_extension_works` does everything for real.
+
+#[path = "../../extbase/tests/oracle_extension/mod.rs"]
+mod oracle_extension;
+mod support;
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::Value as Json;
+use support::{add_extension, get, repository, snapshot, start};
+use tempfile::TempDir;
+use typo3_database::Connection;
+use typo3_server::{Config, Registration};
+
+const TOOL: &str = env!("CARGO_BIN_EXE_typo3-rust");
+/// Part of every address of the reload script.
+const RELOAD: &str = "/_typo3-rust/";
+
+/// "Builds" a script that runs the test `site` below as development server, or fails while the
+/// file `broken` exists.
+const CARGO: &str = r#"#!/bin/sh
+echo "$*" >> "$PROJECT/cargo.log"
+if [ -e "$PROJECT/broken" ]; then echo "error: broken on purpose" >&2; exit 101; fi
+while [ $# -gt 0 ]; do
+  case "$1" in --target-dir) target=$2;; --bin) bin=$2;; esac
+  shift
+done
+mkdir -p "$target/debug"
+rm -f "$target/debug/$bin"
+printf '#!/bin/sh\nSITE="$*" exec "%s" --exact site --nocapture\n' "$TEST_BINARY" > "$target/debug/$bin"
+chmod +x "$target/debug/$bin"
+"#;
+
+fn register(registration: &mut Registration) {
+    registration
+        .extensions
+        .extend(oracle_extension::extensions());
+}
+
+/// The development server the script above starts.
+#[test]
+fn site() {
+    if let Ok(arguments) = std::env::var("SITE") {
+        let _ = typo3_dev_server::run(arguments.split(' ').map(str::to_string), register);
+    }
+}
+
+/// A project with an instance that knows its extension "book_list".
+struct Project {
+    root: TempDir,
+}
+
+impl Project {
+    fn new() -> Self {
+        let project = Self {
+            root: TempDir::new().unwrap(),
+        };
+        let created = project.run(&["new-extension", "packages/book_list"]);
+        assert!(created.status.success(), "{created:?}");
+        let instance = project.path("instance");
+        std::fs::create_dir(&instance).unwrap();
+        snapshot(&instance);
+        add_extension(&instance, "book_list");
+        std::fs::write(project.path("cargo"), CARGO).unwrap();
+        let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(project.path("cargo"), executable).unwrap();
+        project
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.root.path().join(path)
+    }
+
+    fn command(&self, arguments: &[&str]) -> Command {
+        let mut command = Command::new(TOOL);
+        command
+            .args(arguments)
+            .current_dir(self.root.path())
+            .env("CARGO", self.path("cargo"))
+            .env("CARGO_TARGET_DIR", self.path("target"))
+            .env("PROJECT", self.root.path())
+            .env("TEST_BINARY", std::env::current_exe().unwrap());
+        command
+    }
+
+    fn run(&self, arguments: &[&str]) -> Output {
+        self.command(arguments).output().unwrap()
+    }
+
+    fn write(&self, path: &str, content: &str) {
+        let path = self.path(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    fn append(&self, path: &str, text: &str) {
+        let content = std::fs::read_to_string(self.path(path)).unwrap();
+        self.write(path, &(content + text));
+    }
+}
+
+fn errors(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+/// `typo3-rust dev`, stopped when it is dropped.
+struct Dev<'p> {
+    project: &'p Project,
+    process: Child,
+    port: u16,
+}
+
+impl<'p> Dev<'p> {
+    fn start(project: &'p Project) -> Self {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .unwrap()
+            .port();
+        let log = std::fs::File::create(project.path("dev.log")).unwrap();
+        let process = project
+            .command(&["dev", "--port", &port.to_string()])
+            .stderr(log)
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let dev = Self {
+            project,
+            process,
+            port,
+        };
+        dev.wait("the server", |dev| dev.is_running());
+        // Events of the files written before
+        std::thread::sleep(Duration::from_millis(1000));
+        dev
+    }
+
+    fn is_running(&self) -> bool {
+        std::net::TcpStream::connect(("127.0.0.1", self.port)).is_ok()
+    }
+
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.project.path("dev.log")).unwrap()
+    }
+
+    fn wait(&self, what: &str, condition: impl Fn(&Self) -> bool) {
+        let start = Instant::now();
+        while !condition(self) {
+            assert!(
+                start.elapsed() < Duration::from_secs(30),
+                "no {what}:\n{}",
+                self.log()
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// Id and message as the reload script gets them, empty while the server restarts.
+    fn state(&self) -> (String, String) {
+        if !self.is_running() {
+            return Default::default();
+        }
+        let (_, _, body) = get(self.port, "/_typo3-rust/state?");
+        let state: Json = serde_json::from_str(&body).unwrap_or_default();
+        let text = |name: &str| state[name].as_str().unwrap_or_default().to_string();
+        (text("id"), text("message"))
+    }
+
+    /// Waits for another boot of the site and returns its id.
+    fn wait_for_boot(&self, id: &str) -> String {
+        self.wait("new boot", |dev| {
+            !["", id].contains(&dev.state().0.as_str())
+        });
+        self.state().0
+    }
+}
+
+impl Drop for Dev<'_> {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+#[test]
+fn development_server_follows_the_files() {
+    let project = Project::new();
+    let mut dev = Dev::start(&project);
+    let (id, message) = dev.state();
+    assert_eq!(message, "");
+    let (status, head, body) = get(dev.port, "/");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(&format!(
+        "<script src=\"{RELOAD}reload.js?id={id}\"></script></body>"
+    )));
+    assert!(head.contains("cache-control: no-store"), "{head}");
+
+    // The backend has a Content Security Policy with a nonce
+    let (_, head, body) = get(dev.port, "/typo3/login");
+    let nonce = body.split("reload.js?id=").nth(1).unwrap();
+    let nonce = nonce.split('"').nth(2).unwrap().to_ascii_lowercase();
+    assert!(
+        nonce.len() > 20 && head.contains(&format!("'nonce-{nonce}'")),
+        "{head}"
+    );
+
+    // Several files at once are one reload
+    let boots = dev.log().matches("Reloaded in").count();
+    let site = "instance/typo3conf/sites/main/config.yaml";
+    let config = std::fs::read_to_string(project.path(site)).unwrap();
+    for number in 0..5 {
+        project.write(
+            &format!("packages/book_list/Resources/Public/{number}.css"),
+            "a{}",
+        );
+    }
+    project.write(site, &config.replace("en_US", "de_DE"));
+    let id = dev.wait_for_boot(&id);
+    assert!(get(dev.port, "/").2.contains("lang=\"de-DE\""));
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(
+        dev.log().matches("Reloaded in").count(),
+        boots + 1,
+        "{}",
+        dev.log()
+    );
+
+    // A site that does not boot leaves the old one running
+    let instance = std::fs::read_to_string(project.path("instance/instance.json")).unwrap();
+    project.write("instance/instance.json", "{");
+    dev.wait("message", |dev| dev.state().1.contains("instance.json"));
+    assert_eq!(get(dev.port, "/").0, 200);
+    project.write("instance/instance.json", &instance);
+    let id = dev.wait_for_boot(&id);
+    assert_eq!(dev.state().1, "");
+
+    // Files of the server and of PHP do not boot the site
+    project.write("instance/typo3temp/assets/a.css", "a{}");
+    project.append("packages/book_list/ext_localconf.php", "// changed\n");
+    dev.wait("message", |dev| {
+        dev.state().1.contains("run `typo3-rust snapshot`")
+    });
+    assert_eq!(dev.state().0, id);
+
+    // While the build fails, the old server answers
+    project.write("broken", "");
+    project.append("packages/book_list/src/lib.rs", "// changed\n");
+    dev.wait("message", |dev| dev.state().1.contains("does not compile"));
+    assert!(
+        dev.log().contains("error: broken on purpose"),
+        "{}",
+        dev.log()
+    );
+    assert_eq!(dev.state().0, id);
+    assert_eq!(get(dev.port, "/").0, 200);
+
+    std::fs::remove_file(project.path("broken")).unwrap();
+    project.append("packages/book_list/src/lib.rs", "// repaired\n");
+    let id = dev.wait_for_boot(&id);
+    dev.wait("message", |dev| dev.state().1.contains("snapshot"));
+    assert!(!dev.state().1.contains("compile"));
+
+    // The new snapshot
+    project.write("instance/instance.json", &(instance + "\n"));
+    dev.wait_for_boot(&id);
+    assert_eq!(dev.state().1, "");
+
+    dev.process.kill().unwrap();
+    dev.wait("end of the server", |dev| !dev.is_running());
+}
+
+#[test]
+fn development_server_is_for_this_machine_only() {
+    let project = Project::new();
+    for address in ["0.0.0.0:0", "[::]:0", "192.0.2.1:0"] {
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "site", "--nocapture"])
+            .env(
+                "SITE",
+                format!(
+                    "--instance {} --listen {address}",
+                    project.path("instance").display()
+                ),
+            )
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        assert!(
+            errors(&output).contains("only for this machine"),
+            "{output:?}"
+        );
+    }
+}
+
+#[test]
+fn normal_server_has_no_reload_script() {
+    let contains = |file: &Path| {
+        let bytes = std::fs::read(file).unwrap();
+        bytes
+            .windows(RELOAD.len())
+            .any(|part| part == RELOAD.as_bytes())
+    };
+    // This test has it, as it runs the development server
+    assert!(contains(&std::env::current_exe().unwrap()));
+    assert!(!contains(Path::new(TOOL)));
+    let project = Project::new();
+    let (_runtime, port) = start(Config {
+        instance: project.path("instance"),
+        repository: repository(),
+        extensions: project.path("packages"),
+        register,
+    });
+    let (status, _, body) = get(port, "/");
+    assert_eq!(status, 200, "{body}");
+    assert!(!body.contains(RELOAD), "{body}");
+    assert_eq!(get(port, "/_typo3-rust/reload.js").0, 404);
+}
+
+#[test]
+fn only_public_files_of_an_extension_outside_of_the_checkout() {
+    let project = Project::new();
+    project.write("packages/book_list/Resources/Public/a.css", "public");
+    project.write("packages/book_list/Resources/Private/a.css", "private");
+    project.write("packages/other/Resources/Public/a.css", "private");
+    let link = |target: &str, name: &str| {
+        let public = project.path("packages/book_list/Resources/Public");
+        std::os::unix::fs::symlink(project.path(target), public.join(name)).unwrap();
+    };
+    link("packages/book_list/Resources/Private/a.css", "link.css");
+    link("packages/other", "other");
+    let (_runtime, port) = start(Config {
+        instance: project.path("instance"),
+        repository: repository(),
+        extensions: project.path("packages"),
+        register,
+    });
+    let resources = "/typo3conf/ext/book_list/Resources";
+    assert_eq!(get(port, &format!("{resources}/Public/a.css")).2, "public");
+    let private = project.path("packages/book_list/Resources/Private/a.css");
+    for path in [
+        format!("{resources}/Private/a.css"),
+        format!("{resources}/Public/../Private/a.css"),
+        format!("{resources}/Public/%2e%2e/Private/a.css"),
+        format!("{resources}/Public/..%2fPrivate/a.css"),
+        format!("{resources}/Public/{}", private.display()),
+        format!("{resources}/Public/link.css"),
+        format!("{resources}/Public/other/Resources/Public/a.css"),
+        "/typo3conf/ext/other/Resources/Public/a.css".into(),
+        "/typo3conf/ext/book_list/composer.json".into(),
+        "/typo3conf/ext/book_list/src/lib.rs".into(),
+        "/typo3conf/sites/main/config.yaml".into(),
+        "/instance.json".into(),
+    ] {
+        let (status, _, body) = get(port, &path);
+        assert_ne!(status, 200, "{path}: {body}");
+        assert!(!body.contains("private"), "{path}: {body}");
+    }
+}
+
+#[test]
+fn new_extension_and_generated_crate() {
+    let project = Project::new();
+    let list = std::fs::read_to_string(project.path("typo3-rust.json")).unwrap();
+    let list: Json = serde_json::from_str(&list).unwrap();
+    assert_eq!(
+        list["extensions"],
+        serde_json::json!(["packages/book_list"])
+    );
+    let mut directories = vec![project.path("packages/book_list")];
+    let mut files = 0;
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(directory).unwrap() {
+            let path = entry.unwrap().path();
+            assert!(!path.to_string_lossy().contains("__"), "{path:?}");
+            if path.is_dir() {
+                directories.push(path);
+            } else {
+                files += 1;
+                let content = std::fs::read_to_string(&path).unwrap();
+                assert!(!content.contains("__"), "{path:?}");
+            }
+        }
+    }
+    assert_eq!(files, 11);
+
+    for (arguments, message) in [
+        (["new-extension", "packages/book_list"], "exists"),
+        (["new-extension", "packages/BookList"], "extension key"),
+        (["new-extension", "packages/9"], "extension key"),
+        (
+            ["new-extension", "packages/felogin"],
+            "TYPO3 has an extension",
+        ),
+    ] {
+        let output = project.run(&arguments);
+        assert!(!output.status.success());
+        assert!(errors(&output).contains(message), "{output:?}");
+    }
+
+    // An extension without Rust code, such as a theme, is only linked
+    project.write(
+        "theme/composer.json",
+        r#"{"extra": {"typo3/cms": {"extension-key": "my_theme"}}}"#,
+    );
+    project.write(
+        "typo3-rust.json",
+        r#"{"extensions": ["packages/book_list", "theme"]}"#,
+    );
+    let output = project.run(&["test"]);
+    assert!(
+        errors(&output).contains("does not know the extension my_theme"),
+        "{output:?}"
+    );
+    add_extension(&project.path("instance"), "my_theme");
+    let output = project.run(&["test"]);
+    assert!(output.status.success(), "{output:?}");
+    let theme = project.path("theme").canonicalize().unwrap();
+    assert_eq!(
+        std::fs::read_link(project.path("build/extensions/my_theme")).unwrap(),
+        theme
+    );
+    let source = std::fs::read_to_string(project.path("build/src/main.rs")).unwrap();
+    assert!(
+        source.contains("book_list::register(registration);"),
+        "{source}"
+    );
+    assert!(!source.contains("my_theme"), "{source}");
+
+    // Cargo accepts the generated workspace
+    let metadata = Command::new(env!("CARGO"))
+        .args([
+            "metadata",
+            "--no-deps",
+            "--format-version",
+            "1",
+            "--manifest-path",
+        ])
+        .arg(project.path("build/Cargo.toml"))
+        .output()
+        .unwrap();
+    assert!(metadata.status.success(), "{metadata:?}");
+    let metadata: Json = serde_json::from_slice(&metadata.stdout).unwrap();
+    let packages = metadata["packages"].as_array().unwrap();
+    assert!(
+        packages
+            .iter()
+            .any(|package| package["name"] == "book-list")
+    );
+}
+
+#[test]
+fn package_has_all_the_server_needs_and_nothing_else() {
+    let project = Project::new();
+    let database = Connection::open(&project.path("instance/database.sqlite").to_string_lossy());
+    let database = database.unwrap();
+    database
+        .execute_batch(
+            "DELETE FROM be_sessions; INSERT INTO be_sessions (ses_id) VALUES ('secret')",
+        )
+        .unwrap();
+    let users = database.fetch_all("SELECT uid FROM be_users", &[]).unwrap();
+    assert!(!users.is_empty());
+    let extension = "packages/book_list";
+    project.write("outside.txt", "secret");
+    project.write(&format!("{extension}/.env"), "secret");
+    project.write(&format!("{extension}/Classes/A.php"), "secret");
+    project.write(&format!("{extension}/Resources/Public/a.css"), "public");
+    let link = project.path(&format!("{extension}/Resources/Public/link.txt"));
+    std::os::unix::fs::symlink(project.path("outside.txt"), link).unwrap();
+    project.write("instance/fileadmin/a.txt", "a file");
+    project.write("instance/fileadmin/_processed_/a.txt", "secret");
+    project.write("instance/typo3temp/var/a.txt", "secret");
+    project.write("instance/backup.sql", "secret");
+
+    let output = project.run(&["package", "--debug", "--output", "out/site"]);
+    assert!(output.status.success(), "{output:?}");
+    let log = errors(&output);
+    assert!(log.contains("has the password \"password\""), "{log}");
+    assert!(log.contains("encryption key"), "{log}");
+    assert!(project.path("out/site.tar.gz").is_file());
+
+    let listed = Command::new("tar")
+        .arg("-tzf")
+        .arg(project.path("out/site.tar.gz"))
+        .output()
+        .unwrap();
+    let listed = String::from_utf8(listed.stdout).unwrap();
+    let files: Vec<&str> = listed.lines().filter(|file| !file.ends_with('/')).collect();
+    let of_extension: Vec<&&str> = files
+        .iter()
+        .filter(|file| file.contains("/extensions/"))
+        .collect();
+    for file in &of_extension {
+        let path = file.strip_prefix("site/extensions/book_list/").unwrap();
+        assert!(
+            ["composer.json", "ext_localconf.php"].contains(&path)
+                || path.starts_with("Configuration/")
+                || path.starts_with("Resources/"),
+            "{file}"
+        );
+    }
+    assert!(of_extension.len() > 5);
+    let mut instance: Vec<&str> = files
+        .iter()
+        .filter_map(|file| file.strip_prefix("site/instance/"))
+        .collect();
+    instance.sort();
+    assert_eq!(
+        instance,
+        [
+            "database.sqlite",
+            "fileadmin/a.txt",
+            "instance.json",
+            "typo3conf/sites/main/config.yaml"
+        ]
+    );
+    for file in ["typo3-rust", "LICENSE.txt"] {
+        assert!(files.contains(&format!("site/{file}").as_str()), "{file}");
+    }
+    assert!(!listed.contains("link.txt"));
+    assert!(!listed.contains("/Classes/"));
+    let copy = Connection::open(
+        &project
+            .path("out/site/instance/database.sqlite")
+            .to_string_lossy(),
+    );
+    let copy = copy.unwrap();
+    assert!(
+        copy.fetch_all("SELECT * FROM be_sessions", &[])
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        database
+            .fetch_all("SELECT * FROM be_sessions", &[])
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // It may hold the data of a running instance
+    let again = project.run(&["package", "--debug", "--output", "out/site"]);
+    assert!(errors(&again).contains("exists"), "{again:?}");
+
+    // With other passwords and another key there is nothing to warn about
+    database
+        .execute_batch("UPDATE be_users SET password = ''")
+        .unwrap();
+    let path = project.path("instance/instance.json");
+    let mut environment: Json =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    environment["confVars"]["SYS"]["encryptionKey"] = "0123456789abcdef".repeat(6).into();
+    std::fs::write(&path, environment.to_string()).unwrap();
+    let output = project.run(&["package", "--debug", "--output", "out/safe"]);
+    assert!(!errors(&output).contains("WARNING"), "{output:?}");
+
+    // The page comes from the package alone
+    drop(std::fs::remove_dir_all(project.path("packages")));
+    let (_runtime, port) = start(Config {
+        instance: project.path("out/site/instance"),
+        repository: project.path("out/site/repository"),
+        extensions: project.path("out/site/extensions"),
+        register,
+    });
+    let (status, _, body) = get(port, "/");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("Hello from Rust"), "{body}");
+    let (status, _, body) = get(port, "/typo3/login");
+    assert_eq!(status, 200, "{body}");
+    let css = get(port, "/typo3conf/ext/book_list/Resources/Public/a.css");
+    assert_eq!(css.2, "public");
+}
+
+#[test]
+#[ignore = "needs Docker and builds the whole server"]
+fn a_new_extension_works() {
+    let root = TempDir::new().unwrap();
+    for arguments in [
+        &["new-extension", "packages/book_list"][..],
+        &["snapshot"],
+        &["test"],
+    ] {
+        let status = Command::new(TOOL)
+            .args(arguments)
+            .current_dir(root.path())
+            .status()
+            .unwrap();
+        assert!(status.success(), "{arguments:?}");
+    }
+}
