@@ -167,6 +167,10 @@ impl FrontendFal {
         }
     }
 
+    pub(crate) fn is_of_host(&self) -> bool {
+        self.host.is_some()
+    }
+
     /// The FAL of an eID script: without `$GLOBALS['TYPO3_REQUEST']`.
     pub(crate) fn for_eid(
         scope: &crate::pipeline::Scope<'_>,

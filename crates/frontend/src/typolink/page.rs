@@ -109,7 +109,12 @@ impl ContentObjectRenderer<'_> {
         let mut result_type = "page".to_string();
         let page_uid = detail(&details, "pageuid");
         if php_empty(&page_uid) || page_uid == "current" {
-            details.insert("pageuid", self.request.page.id);
+            // Backend requests have a site, but no page
+            let page_id = match (self.request.page.id, &services.site) {
+                (0, Some(site)) => site.root_page_id,
+                (page_id, _) => page_id,
+            };
+            details.insert("pageuid", page_id);
         }
         let config = self.request.config.clone();
         let disable_group_access_check = if conf.contains_key("linkAccessRestrictedPages") {

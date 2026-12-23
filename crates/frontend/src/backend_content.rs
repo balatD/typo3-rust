@@ -10,7 +10,7 @@ use typo3_page::Context;
 use typo3_php::{Array, Value};
 use typo3_site::Site;
 
-use crate::fal::FrontendFal;
+use crate::fal::{FalSettings, FrontendFal};
 use crate::fluid::callbacks_on_request;
 use crate::services::Services;
 use crate::{Error, Instance, NormalizedParams, Request};
@@ -38,9 +38,14 @@ impl BackendContent {
             global_request: true,
             ..Request::default()
         };
-        // Links to "current" lead to the root page of the site
-        request.page.id = site.as_ref().map_or(0, |site| site.root_page_id);
         services.site = site.map(Rc::new);
+        let fal = files.fal();
+        services.fal_settings = Some(Rc::new(FalSettings {
+            configuration: fal.configuration.clone(),
+            case_sensitive_file_system: fal.case_sensitive_file_system,
+            http_client: None,
+        }));
+        drop(fal);
         let services = Rc::new(services);
         let files = Rc::new(FrontendFal::of_host(&services, &request, files));
         // Links to files and folders

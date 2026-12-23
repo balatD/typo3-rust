@@ -60,7 +60,10 @@ impl crate::services::Services {
                 );
                 resources.case_sensitive_file_system = settings.case_sensitive_file_system;
                 resources.request = Some(typo3_resource::Request {
-                    application: typo3_resource::ApplicationType::Frontend,
+                    application: match self.fal.get() {
+                        Some(fal) if fal.is_of_host() => typo3_resource::ApplicationType::Backend,
+                        _ => typo3_resource::ApplicationType::Frontend,
+                    },
                     entry_script_url: String::new(),
                     eid: false,
                 });
