@@ -10,7 +10,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::Value as Json;
-use support::{add_extension, get, repository, snapshot, start};
+use support::{add_extension, get, repository, snapshot, start, try_get};
 use tempfile::TempDir;
 use typo3_database::Connection;
 use typo3_server::{Config, Registration};
@@ -159,10 +159,7 @@ impl<'p> Dev<'p> {
 
     /// Id and message as the reload script gets them, empty while the server restarts.
     fn state(&self) -> (String, String) {
-        if !self.is_running() {
-            return Default::default();
-        }
-        let (_, _, body) = get(self.port, "/_typo3-rust/state?");
+        let (_, _, body) = try_get(self.port, "/_typo3-rust/state?").unwrap_or_default();
         let state: Json = serde_json::from_str(&body).unwrap_or_default();
         let text = |name: &str| state[name].as_str().unwrap_or_default().to_string();
         (text("id"), text("message"))

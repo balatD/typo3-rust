@@ -123,21 +123,25 @@ pub fn start(config: Config) -> (tokio::runtime::Runtime, u16) {
 
 /// A GET request over HTTP/1.1: status line, headers and body.
 pub fn get(port: u16, path: &str) -> (u16, String, String) {
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    try_get(port, path).unwrap()
+}
+
+/// Like `get`, for a server that may end during the request.
+pub fn try_get(port: u16, path: &str) -> std::io::Result<(u16, String, String)> {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))?;
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n"
-    )
-    .unwrap();
+    )?;
     let mut response = String::new();
-    stream.read_to_string(&mut response).unwrap();
+    stream.read_to_string(&mut response)?;
     let (head, body) = response.split_once("\r\n\r\n").unwrap_or((&response, ""));
     let status = head
         .split(' ')
         .nth(1)
         .and_then(|status| status.parse().ok())
         .unwrap_or(0);
-    (status, head.to_ascii_lowercase(), body.to_string())
+    Ok((status, head.to_ascii_lowercase(), body.to_string()))
 }
 
 /// Adds an extension outside of the checkout to the packages of an instance.
