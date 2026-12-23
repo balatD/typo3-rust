@@ -11,7 +11,6 @@ use serde_json::Value as Json;
 use super::{canonical, failed};
 
 pub const PROJECT_FILE: &str = "typo3-rust.json";
-const GIT_URL: &str = "https://github.com/balatD/typo3-rust";
 
 /// An extension outside of the checkout.
 #[derive(Clone)]
@@ -171,7 +170,7 @@ impl Project {
                 format!("{name} = {{ path = \"extensions/{}\" }}\n", package.key)
             })
             .collect();
-        // Cargo warns about patches nobody uses
+        // Cargo warns about shared dependencies nobody uses
         let manifests = self
             .crates()
             .map(|(package, _)| read(&package.directory.join("Cargo.toml")))
@@ -180,21 +179,19 @@ impl Project {
             .map_err(failed(&self.repository))?
             .filter_map(|entry| Some(entry.ok()?.file_name().to_string_lossy().into_owned()))
             .filter(|name| {
-                manifests.lines().any(|line| {
+                let is_used = |line: &str| {
                     line.trim_start()
                         .strip_prefix(&format!("typo3-{name}"))
                         .is_some_and(|rest| rest.starts_with([' ', '=', '.']))
-                })
+                };
+                ["server", "dev-server"].contains(&name.as_str()) || manifests.lines().any(is_used)
             })
             .collect();
         names.sort();
-        let mut patches = String::new();
-        if !names.is_empty() {
-            patches = format!("\n[patch.\"{GIT_URL}\"]\n");
-            for name in names {
-                patches += &format!("typo3-{name} = {{ path = {} }}\n", crates(&name));
-            }
-        }
+        let shared: String = names
+            .iter()
+            .map(|name| format!("typo3-{name} = {{ path = {} }}\n", crates(name)))
+            .collect();
         let workspace = read(&self.repository.join("Cargo.toml"))?;
         let profiles = workspace
             .find("[profile")
@@ -205,6 +202,9 @@ impl Project {
 resolver = "3"
 members = [{members}]
 
+# For `typo3-extbase.workspace = true` in the extensions
+[workspace.dependencies]
+{shared}
 [package]
 name = "{name}"
 version = "0.0.0"
@@ -224,13 +224,11 @@ path = "src/dev.rs"
 required-features = ["dev"]
 
 [dependencies]
-typo3-server = {{ path = {server} }}
-typo3-dev-server = {{ path = {dev_server}, optional = true }}
-{dependencies}{patches}
+typo3-server.workspace = true
+typo3-dev-server = {{ workspace = true, optional = true }}
+{dependencies}
 {profiles}"#,
             members = members.join(", "),
-            server = crates("server"),
-            dev_server = crates("dev-server"),
         ))
     }
 
