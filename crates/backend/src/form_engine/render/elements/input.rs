@@ -1199,18 +1199,23 @@ impl FormEngine<'_, '_, '_> {
         }
         html.extend(["</div>".to_string(), "</div>".into()]);
         let main = html.join("\n");
-        let full = self.null_checkbox_wrap(
-            data,
-            datetime.is_none(),
-            main,
-            |shortened| {
-                format!(
-                    "<div class=\"form-control-wrap\" style=\"max-width:{width}px\">\n<input type=\"text\" class=\"form-control\" disabled=\"disabled\" value=\"{}\" />\n</div>",
-                    htmlspecialchars(shortened)
-                )
-            },
-            false,
-        )?;
+        // Without a placeholder dates have no null checkbox, an empty date is null
+        let full = if config_string(&config, &["mode"]) == "useOrOverridePlaceholder" {
+            self.null_checkbox_wrap(
+                data,
+                datetime.is_none(),
+                main,
+                |shortened| {
+                    format!(
+                        "<div class=\"form-control-wrap\" style=\"max-width:{width}px\">\n<input type=\"text\" class=\"form-control\" disabled=\"disabled\" value=\"{}\" />\n</div>",
+                        htmlspecialchars(shortened)
+                    )
+                },
+                false,
+            )?
+        } else {
+            main
+        };
         result.html = format!(
             "{label}\n            <typo3-formengine-element-datetime class=\"formengine-field-item t3js-formengine-field-item\" recordFieldId=\"{}\">\n                {information}\n                {full}\n            </typo3-formengine-element-datetime>",
             htmlspecialchars(&id)

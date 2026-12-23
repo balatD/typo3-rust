@@ -37,10 +37,23 @@ fn loose_equals(a: &Value, b: &Value) -> bool {
 }
 
 impl FormEngine<'_, '_, '_> {
-    /// `FormEngineUtility::getIconHtml($icon, $alt, $title)` of icon identifiers.
-    fn select_icon_html(&self, icon: &str, title: &str) -> Result<String, Error> {
-        if icon.starts_with("EXT:") || icon.starts_with("PKG:") || icon.contains('/') {
-            return Err(Error::unsupported("image files as icons of select items"));
+    /// `FormEngineUtility::getIconHtml($icon, $title, $title)`.
+    pub(super) fn select_icon_html(&self, icon: &str, title: &str) -> Result<String, Error> {
+        let resources = &self.shell.scope.backend.resources;
+        if let Ok(resource) = resources.create_public_resource(icon) {
+            let request = crate::page::resource_request(self.shell.request);
+            let uri = resources
+                .generate_uri(&resource, Some(&request), &Default::default())
+                .map_err(crate::page::page_renderer_error)?;
+            let title_attribute = match title {
+                "" | "0" => String::new(),
+                title => format!("title=\"{}\"", htmlspecialchars(title)),
+            };
+            return Ok(format!(
+                "<img loading=\"lazy\"  src=\"{}\" alt=\"{}\" {title_attribute} />",
+                htmlspecialchars(&uri),
+                htmlspecialchars(title),
+            ));
         }
         let icon = self.icon(icon, typo3_fluid_typo3::icon::IconSize::Small)?;
         icon.set_title(Some(title));

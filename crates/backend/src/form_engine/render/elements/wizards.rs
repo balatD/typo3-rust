@@ -364,14 +364,7 @@ impl FormEngine<'_, '_, '_> {
             let label = string_of(item, "label");
             if let Some(icon) = item.get(&Key::from("icon")).filter(|v| v.to_bool()) {
                 let icon = to_string(icon);
-                if icon.starts_with("EXT:") || icon.starts_with("PKG:") || icon.contains('/') {
-                    return Err(Error::unsupported("image files as icons of select items"));
-                }
-                let rendered = self.icon(&icon, typo3_fluid_typo3::icon::IconSize::Small)?;
-                rendered.set_title(Some(&label));
-                let html = rendered
-                    .render(Some("inline"))
-                    .map_err(crate::view::fluid_error)?;
+                let html = self.select_icon_html(&icon, &label)?;
                 let active = matches!(&current, Some(Value::String(s)) if *s == to_string(&value).into_bytes());
                 icons.push((label, active, html, counter));
             }

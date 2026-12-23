@@ -576,7 +576,7 @@ impl FormEngine<'_, '_, '_> {
     }
 
     /// `removeItemsByKeepItemsPageTsConfig()`.
-    fn remove_items_by_keep_items(&self, r: &FormData, field: &str, items: Array) -> Array {
+    fn remove_items_by_keep_items(&self, r: &FormData, field: &str, mut items: Array) -> Array {
         let ts = Self::field_ts_config(r, field);
         let Some(Value::String(keep)) = ts.get(&Key::from("keepItems")) else {
             return items;
@@ -584,16 +584,16 @@ impl FormEngine<'_, '_, '_> {
         if keep.is_empty() {
             return Array::new();
         }
-        // ArrayUtility::keepItemsInArray()
+        // ArrayUtility::keepItemsInArray(): items added later must not get the keys of removed ones
         let keep: Vec<String> = trim_explode(",", &String::from_utf8_lossy(keep), false);
         let keep: Vec<Key> = keep.iter().map(|k| Key::from(k.as_str())).collect();
-        let mut result = Array::new();
-        for (key, item) in items.iter() {
-            if keep.contains(&value_key(&item_value(item))) {
-                result.insert(key.clone(), item.clone());
+        let keys: Vec<Key> = items.keys().cloned().collect();
+        for key in keys {
+            if !keep.contains(&value_key(&item_value(items.get(&key).unwrap()))) {
+                items.remove(&key);
             }
         }
-        result
+        items
     }
 
     /// `removeItemsByRemoveItemsPageTsConfig()`.
