@@ -49,8 +49,8 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 | **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions | workspaces, hooks of extensions |
 | **Backend** | `███████░░░` 72% | login, page tree, page wizard, Layout, Records and Media modules, edit forms with nested records and flex forms, link browser, clipboard | user, permission, log and site modules, multi-factor login |
-| **Extbase and plugins** | `██████░░░░` 60% | plugins and modules written in Rust: controllers, models, database access, forms, validation, uploads, events | the plugins of TYPO3 itself, such as the login form |
-| **System extensions** | `░░░░░░░░░░` 5% | filelist, rte_ckeditor, fluid_styled_content | form, install, workspaces, scheduler, redirects, search and more |
+| **Extbase and plugins** | `██████░░░░` 60% | plugins and modules written in Rust: controllers, models, database access, forms, validation, uploads, events; the login plugin with password recovery | sending mails |
+| **System extensions** | `░░░░░░░░░░` 5% | filelist, rte_ckeditor, fluid_styled_content, felogin | form, install, workspaces, scheduler, redirects, search and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
 [porting log](PORTING.md) has the recorded cases per subsystem.

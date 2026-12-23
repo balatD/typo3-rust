@@ -87,6 +87,9 @@ pub fn register(registration: &mut typo3_server::Registration) {
 }
 ```
 
+`crates/felogin/` is a complete example: the login plugin of TYPO3 with controllers, settings, database
+access, mails and events of its own.
+
 - `registration.extensions` takes the classes under their PHP names. `ext_localconf.php` and the TCA
   refer to these names, no PHP class has to exist.
 - `registration.user_functions.register("Vendor\\Class->method", …)` adds a `userFunc`.
@@ -105,6 +108,45 @@ typo3-extbase.workspace = true
 
 So Cargo builds the crate only inside of `build/`, which has a link to it. Open `build/` in the
 editor to get completion for your code.
+
+### System extensions
+
+The login plugin `felogin` is part of the server. Require it in the `composer.json` of your extension, and
+the next `typo3-rust snapshot` activates it:
+
+```json
+"require": { "typo3/cms-felogin": "^14.3" }
+```
+
+A listener takes the event by its Rust type:
+
+```rust
+use typo3_extbase::event::Event;
+use typo3_felogin::event::BeforeRedirectEvent;
+
+Extension::new("book_list").event_listener(
+    BeforeRedirectEvent::CLASS,
+    |event: &mut BeforeRedirectEvent, _| {
+        event.redirect_url = "/welcome".into();
+        Ok(())
+    },
+)?
+```
+
+Other system extensions with own plugins or modules answer with status 501.
+
+### Mails
+
+Mails go to a file (`mbox`) or nowhere (`null`); other transports answer with status 501. The settings
+belong in the `ext_localconf.php`, and `/instance` is the directory of the instance. Do not put the file
+below `typo3temp/` or `fileadmin/`, which the server publishes: the mails have links to reset passwords.
+
+```php
+$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport'] = 'mbox';
+$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport_mbox_file'] = '/instance/mails.mbox';
+$GLOBALS['TYPO3_CONF_VARS']['MAIL']['defaultMailFromAddress'] = 'me@example.com';
+$GLOBALS['TYPO3_CONF_VARS']['MAIL']['defaultMailFromName'] = 'My site';
+```
 
 `crates/extbase/tests/blog_example/` shows more of the interface: relations, validation, forms and
 own model methods.

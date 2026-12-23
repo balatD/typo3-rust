@@ -18,9 +18,9 @@ status 501 ("Not supported by the Rust port yet").
 ## Open
 
 ### Frontend
-- The Extbase plugins of TYPO3, such as the login plugin `felogin` (the demo uses a plain form)
+- Sending mails: the password recovery of the login plugin only writes them to a file (`mbox`)
 - GIFBUILDER and the SVG content object
-- Multi-factor login of website users
+- Multi-factor login of website users, and the login form on error pages
 
 ### Backend
 - Modules for users, permissions, the log, sites, TypoScript and the reports

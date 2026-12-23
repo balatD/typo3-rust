@@ -48,6 +48,8 @@ The [development server](docs/Development.md) rebuilds and restarts when you cha
 | Login, sessions, passwords | `authentication` |
 | Backend modules and forms | `backend`, `backend-utility` |
 | Controllers, models, validation for extensions | `extbase` |
+| Login plugin | `felogin` |
+| Mails | `mail` |
 | HTTP server, tools for developers | `server`, `dev-server` |
 
 In each crate, `oracle/` has the PHP side, `tests/fixtures/` the recordings and `tests/` the Rust side.
