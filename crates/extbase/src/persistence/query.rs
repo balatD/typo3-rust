@@ -7,6 +7,10 @@ use typo3_php::{Array, Value};
 
 use super::QueryResult;
 use super::storage;
+use crate::event::{
+    ModifyQueryBeforeFetchingObjectCountEvent, ModifyQueryBeforeFetchingObjectDataEvent,
+    ModifyResultAfterFetchingObjectCountEvent, ModifyResultAfterFetchingObjectDataEvent,
+};
 use crate::{Error, Extbase, Result};
 
 /// `QueryInterface::ORDER_*`.
@@ -340,12 +344,32 @@ impl Query {
 
     /// `execute(true)`: the rows with their overlays.
     pub fn execute_raw(&self) -> Result<Vec<Array>> {
-        storage::object_data(&self.extbase()?, self)
+        let extbase = self.extbase()?;
+        let modified = extbase.dispatch(|| ModifyQueryBeforeFetchingObjectDataEvent {
+            query: self.clone(),
+        })?;
+        let query = modified.as_ref().map_or(self, |event| &event.query);
+        let result = storage::object_data(&extbase, query)?;
+        let event = extbase.dispatch(|| ModifyResultAfterFetchingObjectDataEvent {
+            query: query.clone(),
+            result: result.clone(),
+        })?;
+        Ok(event.map_or(result, |event| event.result))
     }
 
     /// `count()`.
     pub fn count(&self) -> Result<usize> {
-        storage::object_count(&self.extbase()?, self)
+        let extbase = self.extbase()?;
+        let modified = extbase.dispatch(|| ModifyQueryBeforeFetchingObjectCountEvent {
+            query: self.clone(),
+        })?;
+        let query = modified.as_ref().map_or(self, |event| &event.query);
+        let result = storage::object_count(&extbase, query)?;
+        let event = extbase.dispatch(|| ModifyResultAfterFetchingObjectCountEvent {
+            query: query.clone(),
+            result,
+        })?;
+        Ok(event.map_or(result, |event| event.result))
     }
 
     /// `Typo3DbQueryParser::convertQueryToDoctrineQueryBuilder()`: the SQL of the query without

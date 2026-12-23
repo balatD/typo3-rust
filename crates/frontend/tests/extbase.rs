@@ -31,13 +31,18 @@ fn restore_recorded_mtime(fixture: &serde_json::Value) {
     icon.set_modified(std::time::UNIX_EPOCH + mtime).unwrap();
 }
 
-fn settings(environment: &serde_json::Value) -> ExtbaseSettings {
+/// `EXTCONF` of the environment with that of the scenario.
+fn settings(environment: &serde_json::Value, scenario: &serde_json::Value) -> ExtbaseSettings {
     let mut extensions = oracle_extension::extensions();
     extensions.push(blog_example::extension());
     let array = |json: &serde_json::Value| common::php_array(json.as_object().unwrap());
+    let mut configuration = environment["confVars"]["EXTCONF"].clone();
+    if let Some(changes) = scenario["configuration"]["EXTCONF"].as_object() {
+        configuration.as_object_mut().unwrap().extend(changes.clone());
+    }
     ExtbaseSettings::new(
         extensions,
-        array(&environment["confVars"]["EXTCONF"]),
+        array(&configuration),
         array(&environment["persistenceClasses"]),
     )
 }
@@ -62,7 +67,7 @@ fn replays_requests_of_extbase_plugins() {
     for (name, scenario) in scenarios.iter().filter(|(name, _)| name.contains(&filter)) {
         let differences = run_scenario(environment, name, scenario, &|instance| {
             instance.set_user_functions(user_functions());
-            instance.set_extbase(settings(environment));
+            instance.set_extbase(settings(environment, scenario));
         });
         count += 1;
         if pending.contains(&name.as_str()) {

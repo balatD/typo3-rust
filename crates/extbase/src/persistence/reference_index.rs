@@ -105,7 +105,7 @@ pub(super) fn update(
     let environment = Environment {
         connection: &connection,
         tca: &tca,
-        exec_time: services.now(),
+        exec_time: services.exec_time(),
         workspaces_loaded: false,
         page_ts_config: &NoPageTsConfig,
         labels: &NoLabels,

@@ -68,7 +68,7 @@ pub(super) fn validate_and_strip_hmac(
     Ok(text.to_owned())
 }
 
-fn hash_service(extbase: &Extbase) -> Result<HashService> {
+pub(crate) fn hash_service(extbase: &Extbase) -> Result<HashService> {
     let variables = extbase.services().configuration_variables();
     let key = match variables.get(&Key::from("SYS")) {
         Some(Value::Array(sys)) => sys.get(&Key::from("encryptionKey")).cloned(),

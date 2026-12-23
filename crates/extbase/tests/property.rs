@@ -6,6 +6,7 @@
 
 mod host;
 mod property_classes;
+mod upload_extension;
 
 use std::rc::Rc;
 
@@ -38,7 +39,7 @@ fn extbase(fixture: &Json) -> (Rc<Extbase>, Rc<Host>) {
     let registry = Registry::new([
         property_classes::type_converter_test(),
         property_classes::file_upload(),
-        property_classes::extbase_upload(),
+        upload_extension::extbase_upload(),
         property_classes::extension(),
     ]);
     (Extbase::new(registry, host.clone()), host)

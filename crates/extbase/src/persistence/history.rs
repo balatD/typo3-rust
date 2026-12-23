@@ -77,7 +77,7 @@ pub(super) fn track(extbase: &Rc<Extbase>, object: &DomainObject, action: Action
         ("originaluserid", Value::Null),
         ("tablename", table.as_str().into()),
         ("recuid", uid.into()),
-        ("tstamp", services.now().into()),
+        ("tstamp", services.exec_time().into()),
         ("workspace", 0.into()),
     ]
     .into_iter()

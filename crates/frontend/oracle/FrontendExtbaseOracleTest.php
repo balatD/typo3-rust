@@ -9,6 +9,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Package\PackageManager;
 use TYPO3\CMS\Core\Utility\ArrayUtility;
+use TYPO3\CMS\Extbase\Tests\Functional\Mvc\Controller\FileUploadControllerTest;
 use TYPO3\CMS\Frontend\Http\Application;
 
 require_once __DIR__ . '/FrontendLoginOracleTest.php';
@@ -28,6 +29,8 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
     private const PLUGIN = 'tx_rustoracleextbase_main';
     private const GUARDED = 'tx_rustoracleextbase_guarded';
     private const EDITING = 'tx_blogexample_blogpostediting';
+    private const UPLOAD = 'tx_extbaseupload_pi1';
+    private const UPLOADS = 'typo3/sysext/extbase/Tests/Functional/Mvc/Controller/Fixture/Uploads/';
 
     protected array $coreExtensionsToLoad = ['fluid_styled_content'];
 
@@ -37,6 +40,7 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
         'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/test_validators',
         'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/action_controller_test',
         'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/action_controller_argument_test',
+        'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/extbase_upload',
         'crates/extbase/oracle/Extensions/rust_oracle_extbase',
     ];
 
@@ -88,7 +92,27 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
         return parent::observedTables() + [
             'blogs' => $rows('SELECT * FROM tx_blogexample_domain_model_blog ORDER BY uid'),
             'categories' => $rows('SELECT * FROM sys_category_record_mm ORDER BY uid_foreign, uid_local'),
+            'events' => $rows('SELECT * FROM tx_rustoracleextbase_event ORDER BY uid'),
+            'items' => $rows('SELECT * FROM tx_extbaseupload_domain_model_singlefile ORDER BY uid'),
+            // creation_date is the change time of the inode
+            'files' => $rows("SELECT uid, pid, missing, storage, type, identifier, identifier_hash, folder_hash, extension, mime_type, name, sha1, size, modification_date FROM sys_file WHERE identifier LIKE '/user_upload/%' ORDER BY uid"),
+            'references' => $rows('SELECT * FROM sys_file_reference ORDER BY uid'),
+            'stored' => self::storedFiles(),
         ];
+    }
+
+    /**
+     * The uploaded files on the disk with their content hashes.
+     */
+    private static function storedFiles(): array
+    {
+        $stored = [];
+        foreach (glob(Environment::getPublicPath() . '/fileadmin/user_upload/*') as $file) {
+            if (is_file($file)) {
+                $stored[] = basename($file) . ' ' . sha1_file($file);
+            }
+        }
+        return $stored;
     }
 
     protected function environment(): array
@@ -114,6 +138,7 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
         yield from self::cacheScenarios();
         yield from self::argumentScenarios();
         yield from self::blogScenarios();
+        yield from self::uploadScenarios();
     }
 
     /**
@@ -594,6 +619,101 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
         ];
     }
 
+    private static function uploadTypoScript(): array
+    {
+        return self::typoScript(
+            "@import 'EXT:extbase_upload/Configuration/TypoScript/setup.typoscript'",
+            'page.10.extensionName = ExtbaseUpload',
+            'page.10.pluginName = Pi1',
+            'plugin.tx_extbaseupload.persistence.storagePid = 1',
+            'plugin.tx_extbaseupload.view.partialRootPaths.10 = EXT:rust_oracle_extbase/Resources/Private/Upload/Partials/',
+        );
+    }
+
+    /**
+     * @param string|string[] $files names in upstream's directory of uploads
+     */
+    private static function upload(string $property, string|array $files, array $item = [], string $action = 'create', array $body = []): array
+    {
+        $uploaded = [];
+        foreach ((array)$files as $index => $file) {
+            $field = self::UPLOAD . '[item][' . $property . ']' . (is_array($files) ? '[' . $index . ']' : '');
+            $uploaded[$field] = ['source' => self::UPLOADS . $file, 'name' => $file];
+        }
+        return ['uploadedFiles' => $uploaded] + self::submit(
+            $body + self::hiddenFields(self::UPLOAD) + ['item' => $item + ['title' => 'Uploaded']],
+            ['action' => $action],
+            self::UPLOAD
+        );
+    }
+
+    private static function uploadScenarios(): \Generator
+    {
+        $scenario = static fn(array $steps, string ...$lines): array => [$steps, [], [...self::uploadTypoScript(), ...$lines]];
+        $new = self::plugin(['action' => 'new'], [], self::UPLOAD);
+        $list = self::plugin([], [], self::UPLOAD);
+        $edit = self::plugin(['action' => 'edit', 'item' => '1'], [], self::UPLOAD);
+        foreach (FileUploadControllerTest::fileUploadDataProvider() as $name => $case) {
+            yield 'upload ' . $name => $scenario([$new, self::upload($case['property'], $case['filename'])]);
+        }
+        yield 'upload of several files' => $scenario([
+            $new,
+            self::upload('fileImageMulti', ['test.jpg', 'test.jpg']),
+            $edit,
+            self::upload('fileImageMulti', ['test.jpg', 'test.pdf'], ['__identity' => '1'], 'update'),
+            $list,
+        ]);
+        yield 'replaced upload' => $scenario([
+            $new,
+            self::upload('fileUnrestrictedSingle', 'test.jpg'),
+            $edit,
+            self::upload('fileUnrestrictedSingle', 'test.txt', ['__identity' => '1'], 'update'),
+            $edit,
+        ]);
+        $delete = static fn(string $id): array => ['@delete' => ['item' => ['x' => '{checkbox:' . $id . '}']]];
+        yield 'deleted upload' => $scenario([
+            $new,
+            self::upload('fileUnrestrictedSingle', 'test.jpg'),
+            $edit,
+            self::upload('', [], ['__identity' => '1'], 'update', $delete('delete-fileUnrestrictedSingle')),
+            $edit,
+        ]);
+        yield 'deleted upload with a forged signature' => $scenario([
+            $new,
+            self::upload('fileUnrestrictedSingle', 'test.jpg'),
+            $edit,
+            self::upload('', [], ['__identity' => '1'], 'update', ['@delete' => ['item' => ['x' => '{"property":"fileUnrestrictedSingle","fileReference":1}' . str_repeat('a', 40)]]]),
+            $edit,
+        ]);
+        yield 'deleted upload of another record' => $scenario([
+            $new,
+            self::upload('fileUnrestrictedSingle', 'test.jpg'),
+            $new,
+            self::upload('fileUnrestrictedSingle', 'test.txt'),
+            $edit,
+            self::upload('', [], ['__identity' => '2'], 'update', $delete('delete-fileUnrestrictedSingle')),
+            $list,
+        ]);
+        yield 'upload that needs a login' => $scenario([$new, self::upload('fileImageSingle', 'test.jpg', [], 'createWithLoginRequired')]);
+        yield 'upload with a rate limit' => $scenario([
+            $new,
+            self::upload('fileImageSingle', 'test.jpg', [], 'createWithRateLimit'),
+            $new,
+            self::upload('fileImageSingle', 'test.jpg', [], 'createWithRateLimit'),
+        ]);
+        yield 'upload without form' => $scenario([
+            self::upload('fileImageSingle', 'test.jpg', [], 'create', ['__trustedProperties' => '']),
+        ]);
+        yield 'upload to the plugin itself' => $scenario([
+            ['uploadedFiles' => [self::UPLOAD => ['source' => self::UPLOADS . 'test.jpg', 'name' => 'test.jpg']]]
+                + self::submit(['x' => 'y'], ['action' => 'list'], self::UPLOAD),
+        ]);
+        yield 'upload to another plugin' => $scenario([
+            ['uploadedFiles' => ['tx_other[file]' => ['source' => self::UPLOADS . 'test.jpg', 'name' => 'test.jpg'], 'file' => ['source' => self::UPLOADS . 'test.jpg', 'name' => 'test.jpg']]]
+                + self::submit(['x' => 'y'], ['action' => 'list'], self::UPLOAD),
+        ]);
+    }
+
     private static function blogScenarios(): \Generator
     {
         $typoScript = [
@@ -661,6 +781,69 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
                 $save($fields + ['blog' => ['__identity' => '1', 'title' => 'Changed']]),
                 $list,
             ]);
+        }
+        $new = self::plugin(['action' => 'new', 'controller' => 'BlogPostEditing'], [], self::EDITING, 33);
+        yield 'editing a blog with the form for new blogs' => $scenario([
+            $new,
+            $save($hidden + ['blog' => ['__identity' => '1', 'title' => 'Changed']]),
+            $list,
+        ]);
+        yield 'creating a blog with the form of another blog' => $scenario([
+            $edit,
+            $create($hidden + ['blog' => ['title' => 'Forged']]),
+            $list,
+        ]);
+        yield 'editing and creating blogs without any token' => $scenario([
+            $save(['blog' => ['__identity' => '1', 'title' => 'Changed']]),
+            $create(['blog' => ['title' => 'Forged']]),
+            $create(['blog' => []]),
+            $list,
+        ]);
+        yield 'editing another blog with the form of a blog' => $scenario([
+            $edit,
+            $save($hidden + ['blog' => ['__identity' => '2', 'title' => 'Changed']]),
+            $list,
+        ]);
+        yield 'editing a blog of another storage page' => $scenario([
+            $edit,
+            $save($hidden + ['blog' => ['__identity' => '3', 'title' => 'Changed']]),
+            $list,
+        ]);
+        foreach (['record', 'modify'] as $mode) {
+            $configuration = ['EXTCONF' => ['rust_oracle_events' => $mode]];
+            yield 'events (' . $mode . ') of a list' => [[$blogs([])], $configuration, $typoScript];
+            yield 'events (' . $mode . ') of editing' => [
+                [
+                    $edit,
+                    $save($hidden + ['blog' => ['__identity' => '1', 'title' => 'Changed', 'categories' => ['2', '3']]]),
+                    $new,
+                    $create($hidden + ['blog' => ['title' => 'New blog', 'categories' => ['1']]]),
+                    $save(['blog' => ['__identity' => '1']]),
+                ],
+                $configuration,
+                $typoScript,
+            ];
+            $guarded = static fn(string $action, array $parameters = []): array => self::plugin(['action' => $action] + $parameters, [], self::GUARDED);
+            yield 'events (' . $mode . ') of refused actions' => [
+                [
+                    $guarded('login'),
+                    $guarded('callback'),
+                    $guarded('groups'),
+                    $guarded('limitedWithMessage', ['pass' => 'yes']),
+                    $guarded('limitedWithMessage', ['pass' => 'yes', 'x' => '1']),
+                ],
+                $configuration,
+                self::typoScript('page.10.pluginName = Guarded'),
+            ];
+            yield 'events (' . $mode . ') of a content element' => [[self::get_('/plugins')], $configuration, self::contentElements()];
+            yield 'events (' . $mode . ') of an upload' => [
+                [
+                    self::plugin(['action' => 'new'], [], self::UPLOAD),
+                    self::upload('fileImageSingle', 'test.jpg'),
+                ],
+                $configuration,
+                self::uploadTypoScript(),
+            ];
         }
         yield 'editing a property that is not in the form' => $scenario([
             $edit,

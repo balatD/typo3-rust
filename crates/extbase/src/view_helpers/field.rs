@@ -2,20 +2,28 @@
 
 use std::rc::Rc;
 
+use typo3_authentication::security::HashAlgo;
 use typo3_fluid::view_helper::{ArgumentDefinitions, ViewHelperVariableContainer};
 use typo3_fluid::{Invocation, TagBased, ViewHelper};
 use typo3_fluid_typo3::php::{hsc, hsc_bytes, loose_equals, php_empty, value_to_bytes};
+use typo3_php::array::ArrayPath;
+use typo3_php::format::json_encode;
 use typo3_php::operators::to_array;
 use typo3_php::{Array, Key, Value};
 
 use super::form::ending_slash;
 use super::{
-    ExtbaseView, Result, argument, argument_default, argument_required, optional, string, tag_based,
+    ExtbaseView, Result, argument, argument_default, argument_required, optional, runtime, string,
+    tag_based,
 };
 use crate::configuration::text;
+use crate::domain::FILE_REFERENCE;
 use crate::domain_object::DomainObject;
 use crate::error::ErrorResult;
+use crate::mvc::extension_service::plugin_namespace;
 use crate::persistence::LazyLoadingProxy;
+use crate::property::file_upload::DELETE_IDENTIFIER;
+use crate::property::trusted_properties;
 use crate::reflection::ObjectAccess;
 
 pub(super) const FORM: &str = "TYPO3\\CMS\\Fluid\\ViewHelpers\\FormViewHelper";
@@ -568,6 +576,102 @@ field!(
         Ok(String::new())
     }
 );
+
+/// `f:form.uploadDeleteCheckbox`: its signed value allows to delete one file reference.
+pub struct UploadDeleteCheckbox {
+    tag: TagBased,
+}
+
+impl Default for UploadDeleteCheckbox {
+    fn default() -> Self {
+        Self {
+            tag: TagBased::new("input"),
+        }
+    }
+}
+
+const UPLOAD_DELETE_CHECKBOX: &str =
+    "TYPO3\\CMS\\Fluid\\ViewHelpers\\Form\\UploadDeleteCheckboxViewHelper";
+
+impl ViewHelper for UploadDeleteCheckbox {
+    tag_based!("TYPO3\\CMS\\Fluid\\ViewHelpers\\Form\\UploadDeleteCheckboxViewHelper");
+
+    fn initialize_arguments(&self, arguments: &mut ArgumentDefinitions) -> Result<()> {
+        TagBased::register_arguments(arguments)?;
+        argument(arguments, "id", "string")?;
+        argument_required(arguments, "property", "string")?;
+        argument_required(arguments, "fileReference", FILE_REFERENCE)
+    }
+
+    fn render(&self, this: &Invocation) -> Result<Value> {
+        let reference = LazyLoadingProxy::resolve(this.argument("fileReference"))?;
+        let Some(uid) = DomainObject::from_value(&reference)
+            .filter(|reference| reference.schema().is_a(FILE_REFERENCE))
+            .map(|reference| reference.uid())
+        else {
+            return Ok("".into());
+        };
+        let property = string(&this.argument("property"))?;
+        let view = ExtbaseView::for_form(this)?;
+        let request = &view.request;
+        if request.extension_name.is_empty() || request.plugin_name.is_empty() {
+            return Err(runtime(
+                "ExtensionName or PluginName not set in Extbase request",
+                1719660837,
+            ));
+        }
+        let namespace = plugin_namespace(
+            &view.extbase,
+            Some(&request.extension_name),
+            Some(&request.plugin_name),
+        )?;
+        let object_name = string(&container(this).get(FORM, "formObjectName"))?;
+        if php_empty(&object_name) {
+            return Err(runtime(
+                "UploadDeleteCheckboxViewHelper can only be used on Fluid form context",
+                1719655880,
+            ));
+        }
+        let uid_text = uid.map(|uid| uid.to_string()).unwrap_or_default();
+        let hash = trusted_properties::hash_service(&view.extbase)?;
+        let identifier = hash.hmac(
+            &format!("{property}{uid_text}"),
+            UPLOAD_DELETE_CHECKBOX,
+            HashAlgo::Sha1,
+        );
+        let data: Array = [("property", Value::from(property)), ("fileReference", uid.into())]
+            .into_iter()
+            .collect();
+        let data = json_encode(&data.into(), 0)
+            .and_then(|json| String::from_utf8(json).ok())
+            .ok_or_else(|| typo3_fluid_typo3::unsupported("property names that are not UTF-8"))?;
+        let signature = hash.hmac(&data, DELETE_IDENTIFIER, HashAlgo::Sha1);
+        let path = [&*namespace, DELETE_IDENTIFIER, &*object_name, &*identifier];
+        let is_checked = request.original_request.is_some()
+            && view
+                .extbase
+                .services()
+                .request()
+                .parsed_body
+                .is_some_and(|body| body.at(&path).is_some_and(Value::to_bool));
+        let field = Field {
+            this,
+            tag: &self.tag,
+        };
+        field.attribute("type", "checkbox")?;
+        field.attribute("id", optional(this, "id")?.unwrap_or_default())?;
+        let [namespace, delete, object_name, identifier] = path;
+        field.attribute(
+            "name",
+            format!("{namespace}[{delete}][{object_name}][{identifier}]"),
+        )?;
+        field.attribute("value", format!("{data}{signature}"))?;
+        if is_checked {
+            field.attribute("checked", "checked")?;
+        }
+        Ok(Value::String(self.tag.tag().render()))
+    }
+}
 
 /// The values of an array or a `Traversable`, `None` for others.
 pub(super) fn values_of(value: &Value) -> Result<Option<Vec<Value>>> {

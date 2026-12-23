@@ -1,5 +1,5 @@
 //! The classes of `oracle/PropertyFixtures.php` and the fixture extensions `type_converter_test`,
-//! `file_upload` and `extbase_upload` of `sysext/extbase`.
+//! `file_upload` of `sysext/extbase`.
 
 use std::rc::Rc;
 
@@ -529,101 +529,4 @@ pub fn file_upload() -> Extension {
                 .accessors("file"),
         )
         .class(textfield)
-}
-
-pub fn extbase_upload() -> Extension {
-    let extensions: Array = ["exe"].into_iter().collect();
-    let app_types = [
-        "application/pdf",
-        "application/x-dosexec",
-        "application/x-msdos-program",
-        "application/x-dosexec",
-        "application/x-msdownload",
-        "application/x-mz-executable",
-        "application/x-wine-extension-mz",
-        "application/x-executable",
-        "application/binary",
-        "application/x-ms-application",
-        "application/dos-exe",
-        "application/x-ms-dos-executable",
-        "application/vnd.microsoft.portable-executable",
-        "application/x-winexe",
-    ];
-    let rules = [
-        ("fileUnrestricted", Array::new(), Array::new()),
-        (
-            "fileImage",
-            options([("mimeType", mime_types(&["image/jpeg"]))]),
-            options([("mimeType", mime_types(&["image/jpeg"]))]),
-        ),
-        (
-            "fileApp",
-            options([("mimeType", mime_types(&app_types))]),
-            options([(
-                "mimeType",
-                mime_types(&["application/x-dosexec", "application/x-msdos-program"]),
-            )]),
-        ),
-    ];
-    let mut rules = rules.to_vec();
-    for (name, extension) in [
-        (
-            "fileExtension",
-            options([("allowedFileExtensions", extensions.clone())]),
-        ),
-        (
-            "fileExtensionstorage",
-            options([("useStorageDefaults", true)]),
-        ),
-        (
-            "fileExtensionstorageplus",
-            options([
-                ("allowedFileExtensions", Value::from(extensions)),
-                ("useStorageDefaults", true.into()),
-            ]),
-        ),
-    ] {
-        let rule = options([("fileExtension", extension)]);
-        rules.push((name, rule.clone(), rule));
-    }
-    let uploads = |validation: Array| FileUpload {
-        add_random_suffix: false,
-        duplication_behavior: DuplicationBehavior::Replace,
-        ..upload(validation, "1:/user_upload/")
-    };
-    let mut schema = ClassSchema::entity("TYPO3Tests\\ExtbaseUpload\\Domain\\Model\\Singlefile")
-        .property(Property::new("title", Type::string().nullable()).default(Value::Null))
-        .accessors("title");
-    for (name, mut single, _) in rules.clone() {
-        if single.is_empty() {
-            single.insert("maxFiles", 1);
-        }
-        let property = format!("{name}Single");
-        schema = schema
-            .property(
-                Property::new(&property, Type::object(FILE_REFERENCE).nullable())
-                    .default(Value::Null)
-                    .file_upload(uploads(single)),
-            )
-            .accessors(&property);
-    }
-    let mut multiple = Vec::new();
-    for (name, _, mut multi) in rules {
-        multi.insert("maxFiles", 10);
-        let property = format!("{name}Multi");
-        schema = schema
-            .property(
-                Property::new(&property, Type::object_storage(FILE_REFERENCE))
-                    .file_upload(uploads(multi)),
-            )
-            .accessors(&property);
-        multiple.push(property);
-    }
-    let schema = schema.method(Method::new("__construct", move |object, _| {
-        for property in &multiple {
-            object.write(property, ObjectStorage::new().to_value())?;
-        }
-        Ok(Value::Null)
-    }));
-    Extension::new("extbase_upload").class(schema)
 }

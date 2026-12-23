@@ -5,7 +5,7 @@ use std::rc::{Rc, Weak};
 
 use typo3_php::{Array, Object, Value};
 
-use super::{DataMapper, Query, storage};
+use super::{DataMapper, Query};
 use crate::domain_object::DomainObject;
 use crate::{Error, Result};
 
@@ -80,7 +80,7 @@ impl QueryResult {
 impl State {
     fn fetch(&self, query: &Query) -> Result<Vec<Rc<DomainObject>>> {
         let extbase = query.extbase()?;
-        let rows = storage::object_data(&extbase, query)?;
+        let rows = query.execute_raw()?;
         DataMapper::new(&extbase, Some(self.query.clone())).map(query.object_type(), &rows)
     }
 

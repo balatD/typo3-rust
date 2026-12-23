@@ -14,6 +14,10 @@ use super::{
     dates, feature, reference_index, storage,
 };
 use crate::domain_object::{DOMAIN_OBJECT_INTERFACE, DomainObject};
+use crate::event::{
+    EntityAddedToPersistenceEvent, EntityFinalizedAfterPersistenceEvent, EntityPersistedEvent,
+    EntityRemovedFromPersistenceEvent, EntityUpdatedInPersistenceEvent,
+};
 use crate::reflection::Property;
 use crate::{Error, Extbase, Result};
 
@@ -149,6 +153,9 @@ impl<'a> Backend<'a> {
         for related in queue {
             self.persist(&related)?;
         }
+        self.extbase.dispatch(|| EntityPersistedEvent {
+            object: object.clone(),
+        })?;
         Ok(())
     }
 
@@ -396,10 +403,17 @@ impl<'a> Backend<'a> {
         object.set_property("uid", uid)?;
         object.set_pid(page)?;
         history::track(self.extbase, object, Action::Add)?;
+        self.extbase.dispatch(|| EntityAddedToPersistenceEvent {
+            object: object.clone(),
+        })?;
         self.update_references(table, uid)?;
         let identifier = build_identifier(&identifier, &Default::default());
         let session = self.manager.session();
         session.borrow_mut().register(object, identifier);
+        self.extbase
+            .dispatch(|| EntityFinalizedAfterPersistenceEvent {
+                object: object.clone(),
+            })?;
         Ok(())
     }
 
@@ -415,6 +429,9 @@ impl<'a> Backend<'a> {
         }
         storage::update_row(self.extbase, &data_map.table_name, uid, &row)?;
         history::track(self.extbase, object, Action::Modify)?;
+        self.extbase.dispatch(|| EntityUpdatedInPersistenceEvent {
+            object: object.clone(),
+        })?;
         self.update_references(&data_map.table_name, uid)
     }
 
@@ -439,7 +456,7 @@ impl<'a> Backend<'a> {
 
     /// `addCommonDateFieldsToRow()`.
     fn add_dates(&self, object: &DomainObject, data_map: &DataMap, row: &mut Array) {
-        let now = self.extbase.services().now();
+        let now = self.extbase.services().exec_time();
         if let Some(column) = &data_map.creation_date_column_name
             && object.is_new()
         {
@@ -465,6 +482,10 @@ impl<'a> Backend<'a> {
             storage::remove_row(self.extbase, table, &identifiers)?;
         }
         history::track(self.extbase, object, Action::Delete)?;
+        self.extbase
+            .dispatch(|| EntityRemovedFromPersistenceEvent {
+                object: object.clone(),
+            })?;
         self.remove_related(object, &data_map)?;
         self.update_references(table, uid)
     }

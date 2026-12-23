@@ -2,37 +2,58 @@
 
 use typo3_php::Value;
 
-use super::{ActionArguments, ActionContext, Controller};
+use super::{ActionArguments, ActionContext, Controller, Response};
+use crate::event::{AuthorizationFailureReason, BeforeActionAuthorizationDeniedEvent};
 use crate::reflection::{Authorize, AuthorizeCallback};
 use crate::service::Propagation;
 use crate::{Error, Result};
 
 /// `ActionController::performAuthorizationChecks()`: ends the request with an "access denied"
-/// response unless every attribute allows the call.
+/// response unless every attribute allows the call. A listener may give another response.
 pub(super) fn check(
     controller: &dyn Controller,
     context: &ActionContext,
     attributes: &[Authorize],
     arguments: &ActionArguments,
-) -> Result<()> {
+) -> Result<Option<Response>> {
     for authorize in attributes {
-        if let Some(message) = denied(controller, context, authorize, arguments)? {
+        if let Some(failure_reason) = denied(controller, context, authorize, arguments)? {
+            let event = context
+                .extbase
+                .dispatch(|| BeforeActionAuthorizationDeniedEvent {
+                    request: context.request.clone(),
+                    controller_class_name: context.request.controller_class.clone(),
+                    action_method_name: context.method.clone(),
+                    authorize: authorize.clone(),
+                    failure_reason,
+                    response: None,
+                })?;
+            if let Some(response) = event.and_then(|event| event.response) {
+                return Ok(Some(response));
+            }
+            let message = match failure_reason {
+                AuthorizationFailureReason::NotLoggedIn => "Access denied: Login required",
+                AuthorizationFailureReason::MissingGroup => {
+                    "Access denied: Insufficient permissions"
+                }
+                AuthorizationFailureReason::CallbackDenied => "Access denied",
+            };
             return Err(context
                 .extbase
                 .services()
                 .propagate(Propagation::AccessDenied(message.into()), 1761287264));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
-/// `evaluateAuthorizeAttribute()`: the message of a denial.
+/// `evaluateAuthorizeAttribute()`: why the call is denied.
 fn denied(
     controller: &dyn Controller,
     context: &ActionContext,
     authorize: &Authorize,
     arguments: &ActionArguments,
-) -> Result<Option<&'static str>> {
+) -> Result<Option<AuthorizationFailureReason>> {
     if authorize.callback.is_none()
         && !authorize.require_login
         && authorize.require_groups.is_empty()
@@ -46,7 +67,7 @@ fn denied(
     let fluid = context.extbase.services().fluid();
     let user = &fluid.services().frontend_user;
     if authorize.require_login && !user.is_logged_in() {
-        return Ok(Some("Access denied: Login required"));
+        return Ok(Some(AuthorizationFailureReason::NotLoggedIn));
     }
     let is_member = |group: &Value| {
         let name = crate::configuration::text(Some(group));
@@ -58,7 +79,7 @@ fn denied(
         }
     };
     if !authorize.require_groups.is_empty() && !authorize.require_groups.iter().any(is_member) {
-        return Ok(Some("Access denied: Insufficient permissions"));
+        return Ok(Some(AuthorizationFailureReason::MissingGroup));
     }
     let allowed = match &authorize.callback {
         None => true,
@@ -70,5 +91,5 @@ fn denied(
             callback(context, arguments)?
         }
     };
-    Ok((!allowed).then_some("Access denied"))
+    Ok((!allowed).then_some(AuthorizationFailureReason::CallbackDenied))
 }

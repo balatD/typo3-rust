@@ -112,6 +112,10 @@ impl DataMapper {
         let object = create_empty_object(&extbase, class)?;
         manager.session().borrow_mut().register(&object, identifier);
         self.thaw(&extbase, &object, row)?;
+        extbase.dispatch(|| crate::event::AfterObjectThawedEvent {
+            object: object.clone(),
+            record: row.clone(),
+        })?;
         object.memorize_clean_state(None);
         Ok(object)
     }

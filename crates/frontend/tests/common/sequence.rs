@@ -10,6 +10,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{Value as Json, json};
+use sha1::Digest;
 use tempfile::TempDir;
 use typo3_authentication::BackendUser;
 use typo3_datahandler::records::Db;
@@ -179,16 +180,20 @@ impl Browser {
 
 /// The placeholders of the oracle's `placeholderResolver()`.
 fn resolve(template: &str, bodies: &[String], browser: &Browser) -> String {
-    Regex::new(r"\{(requestToken|cookie|field)(?::([^}]+))?\}")
+    Regex::new(r"\{(requestToken|cookie|field|checkbox)(?::([^}]+))?\}")
         .unwrap()
         .replace_all(template, |captures: &regex::Captures| {
             let argument = captures.get(2).map(|argument| argument.as_str());
             if &captures[1] == "cookie" {
                 return browser.latest[argument.unwrap()].clone();
             }
-            if &captures[1] == "field" {
+            if ["field", "checkbox"].contains(&&captures[1]) {
                 let name = regex::escape(argument.unwrap());
-                let field = Regex::new(&format!("name=\"{name}\" value=\"([^\"]*)\"")).unwrap();
+                let attributes = match &captures[1] {
+                    "field" => format!("name=\"{name}\""),
+                    _ => format!("id=\"{name}\" name=\"[^\"]*\""),
+                };
+                let field = Regex::new(&format!("{attributes} value=\"([^\"]*)\"")).unwrap();
                 let value = bodies.iter().rev().find_map(|body| field.captures(body));
                 return value.map_or_else(String::new, |found| {
                     found[1]
@@ -294,7 +299,11 @@ fn uploaded_files(
         .map(|(index, (field, file))| {
             let source = common::repository_root().join(common::string(&file["source"]));
             let path = format!("typo3temp/upload-{index}");
+            std::fs::create_dir_all(directory.join("typo3temp")).unwrap();
             std::fs::copy(source, directory.join(&path)).unwrap();
+            let copy = std::fs::File::options().write(true).open(directory.join(&path));
+            let mtime = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_733_400_000);
+            copy.unwrap().set_modified(mtime).unwrap();
             let size = std::fs::metadata(directory.join(&path)).unwrap().len();
             let file = typo3_resource::UploadedFile {
                 temporary_path: format!("{}/{path}", instance.environment.project_path),
@@ -482,8 +491,35 @@ fn observed_tables(instance: &Instance) -> Json {
         tables["blogs"] = rows("SELECT * FROM tx_blogexample_domain_model_blog ORDER BY uid");
         tables["categories"] =
             rows("SELECT * FROM sys_category_record_mm ORDER BY uid_foreign, uid_local");
+        tables["events"] = rows("SELECT * FROM tx_rustoracleextbase_event ORDER BY uid");
+        tables["items"] =
+            rows("SELECT * FROM tx_extbaseupload_domain_model_singlefile ORDER BY uid");
+        tables["files"] = rows(
+            "SELECT uid, pid, missing, storage, type, identifier, identifier_hash, folder_hash, extension, mime_type, name, sha1, size, modification_date FROM sys_file WHERE identifier LIKE '/user_upload/%' ORDER BY uid",
+        );
+        tables["references"] = rows("SELECT * FROM sys_file_reference ORDER BY uid");
+        tables["stored"] = stored_files(instance);
     }
     tables
+}
+
+/// The uploaded files on the disk with their content hashes.
+fn stored_files(instance: &Instance) -> Json {
+    let path = format!("{}/fileadmin/user_upload", instance.environment.public_path);
+    let entries = std::fs::read_dir(instance.environment.real_path(&path));
+    let mut files: Vec<String> = entries
+        .into_iter()
+        .flatten()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .map(|path| {
+            let content = std::fs::read(&path).unwrap();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            format!("{name} {:x}", sha1::Sha1::digest(&content))
+        })
+        .collect();
+    files.sort();
+    json!(files)
 }
 
 /// The recorded tables with the sessions in an order that does not depend on random ids.

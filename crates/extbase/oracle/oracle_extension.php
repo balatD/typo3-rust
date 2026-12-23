@@ -12,7 +12,10 @@ $upstream = __DIR__ . '/../../../typo3/sysext/extbase/Tests/Functional/Fixtures/
 foreach ([
     $upstream . 'action_controller_argument_test/Classes/Domain/Model/Model.php',
     $upstream . 'action_controller_argument_test/Classes/Domain/Model/ModelDto.php',
+    ...glob($upstream . 'extbase_upload/Classes/Domain/*/*.php'),
+    ...glob($upstream . 'extbase_upload/Classes/Controller/*.php'),
     ...glob($classes . 'Service/*.php'),
+    ...glob($classes . 'EventListener/*.php'),
     ...glob($classes . 'Controller/*.php'),
     ...glob($classes . 'Controller/*/*.php'),
 ] as $file) {

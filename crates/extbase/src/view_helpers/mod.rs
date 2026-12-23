@@ -134,5 +134,6 @@ pub(crate) fn register(registry: &ViewHelperRegistry) {
     add(registry, field::Textarea::default);
     add(registry, field::Textfield::default);
     add(registry, field::Upload::default);
+    add(registry, field::UploadDeleteCheckbox::default);
     add(registry, select::Select::default);
 }

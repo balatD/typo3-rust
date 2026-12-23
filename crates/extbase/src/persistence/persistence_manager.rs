@@ -180,8 +180,7 @@ impl PersistenceManager {
         Ok(())
     }
 
-    /// `persistAll()`. The `Event\Persistence` events are not dispatched; their listener
-    /// `ExtbaseHistoryTracker` is part of the port.
+    /// `persistAll()`; the listener `ExtbaseHistoryTracker` runs before those of extensions.
     pub fn persist_all(&self) -> Result<()> {
         let extbase = upgrade(&self.extbase)?;
         if [&self.added, &self.changed, &self.removed]

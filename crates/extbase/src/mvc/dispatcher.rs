@@ -26,7 +26,13 @@ impl Dispatcher {
             let response = process_request(extbase, &*controller, &request)?;
             match &response.forward {
                 Some(forward) => request = request.forwarded(forward)?,
-                None => return Ok(response),
+                None => {
+                    extbase.dispatch(|| crate::event::AfterRequestDispatchedEvent {
+                        request,
+                        response: response.clone(),
+                    })?;
+                    return Ok(response);
+                }
             }
         }
         Err(Error::new(

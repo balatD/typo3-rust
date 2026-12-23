@@ -19,6 +19,7 @@ use super::{Forward, JsonView, Request, Response, authorization};
 use crate::configuration::{ConfigurationType, array_at, text};
 use crate::domain_object::{self, DomainObject};
 use crate::error::ErrorResult;
+use crate::event::{BeforeActionCallEvent, BeforeActionRateLimitResponseEvent};
 use crate::property::file_upload::{self, FileHandlingServiceConfiguration};
 use crate::property::{PropertyMappingConfiguration, trusted_properties};
 use crate::reflection::{ClassSchema, Method};
@@ -192,7 +193,7 @@ pub struct ActionContext {
     /// `$this->view`.
     pub view: View,
     /// `$this->actionMethodName`.
-    method: String,
+    pub(super) method: String,
 }
 
 /// `processRequest()`.
@@ -335,7 +336,10 @@ fn call_action(
     }
     // A refused request must neither store nor delete files.
     let arguments = context.action_arguments();
-    authorization::check(controller, context, action.authorizations(), &arguments)?;
+    let denied = authorization::check(controller, context, action.authorizations(), &arguments)?;
+    if let Some(response) = denied {
+        return Ok(response);
+    }
     if let Some(response) = context.exceeded_rate_limit(action)? {
         return Ok(response);
     }
@@ -350,6 +354,12 @@ fn call_action(
         )?;
     }
     let arguments = context.action_arguments();
+    context.extbase.dispatch(|| BeforeActionCallEvent {
+        controller_class_name: context.request.controller_class.clone(),
+        action_method_name: context.method.clone(),
+        prepared_arguments: arguments.clone(),
+        request: context.request.clone(),
+    })?;
     let method = context.method.clone();
     controller.call_action(&method, context, &arguments)
 }
@@ -800,9 +810,18 @@ impl ActionContext {
         if message.is_none() {
             message = self.translate("ratelimit.action.defaultmessage", "extbase", None)?;
         }
-        Ok(Some(
-            Response::new("text/html; charset=utf-8", message.unwrap_or_default()).with_status(429),
-        ))
+        let response =
+            Response::new("text/html; charset=utf-8", message.unwrap_or_default()).with_status(429);
+        let event = self
+            .extbase
+            .dispatch(|| BeforeActionRateLimitResponseEvent {
+                request: self.request.clone(),
+                controller_class_name: self.request.controller_class.clone(),
+                action_method_name: self.method.clone(),
+                rate_limit: limit.clone(),
+                response: response.clone(),
+            })?;
+        Ok(Some(event.map_or(response, |event| event.response)))
     }
 }
 

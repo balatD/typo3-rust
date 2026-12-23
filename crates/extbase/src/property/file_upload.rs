@@ -1,8 +1,6 @@
 //! File uploads of `#[FileUpload]` properties: `FileUploadConfiguration`,
 //! `FileHandlingServiceConfiguration` and `Service\FileHandlingService`. Such a property is never
 //! mapped, only these checks lead to a file reference in it.
-//!
-//! The `ModifyUploadedFileTargetFilenameEvent` is not dispatched.
 
 use std::rc::Rc;
 
@@ -31,7 +29,7 @@ use crate::{Error, Extbase, Result, translation};
 
 pub const UPLOADED_FILE: &str = "TYPO3\\CMS\\Core\\Http\\UploadedFile";
 /// `FileHandlingService::DELETE_IDENTIFIER`.
-const DELETE_IDENTIFIER: &str = "@delete";
+pub(crate) const DELETE_IDENTIFIER: &str = "@delete";
 
 struct UploadedFileObject(UploadedFile);
 
@@ -607,7 +605,8 @@ fn store_files(
         &files[..files.len().min(1)]
     };
     for file in files {
-        let resource = store_file(&fal, &folder, file, configuration, &provider)?;
+        let name = target_file_name(&file.client_filename, configuration, extbase)?;
+        let resource = store_file(&fal, &folder, file, &name, configuration, &provider)?;
         if is_storage {
             let reference = extbase.create(FILE_REFERENCE, Vec::new())?;
             reference.call("setOriginalResource", vec![resource])?;
@@ -630,23 +629,23 @@ fn store_file(
     fal: &Fal,
     folder: &Folder,
     file: &UploadedFile,
+    name: &str,
     configuration: &FileUploadConfiguration,
     provider: &Rc<dyn FalProvider>,
 ) -> Result<Value> {
     let storage = folder.storage();
-    let name = target_file_name(&file.client_filename, configuration.add_random_suffix);
     // skipResourceConsistencyCheckForUploads()
     let item = ExceptionItem {
         storage: storage.clone(),
         resource: ExceptionResource::Path(file.temporary_path.clone()),
-        target_file_name: storage.uploaded_target_file_name(fal, file, Some(&name))?,
+        target_file_name: storage.uploaded_target_file_name(fal, file, Some(name))?,
     };
     add_exception_item(fal, item);
     let stored = storage.add_uploaded_file(
         fal,
         file,
         Some(folder),
-        Some(&name),
+        Some(name),
         configuration.duplication_behavior,
     )?;
     let AnyFile::File(stored) = stored else {
@@ -678,13 +677,22 @@ fn random_hex(bytes: usize) -> String {
 }
 
 /// `getTargetFilename()`.
-fn target_file_name(client_filename: &str, add_random_suffix: bool) -> String {
-    if !add_random_suffix {
-        return client_filename.to_owned();
+fn target_file_name(
+    client_filename: &str,
+    configuration: &FileUploadConfiguration,
+    extbase: &Extbase,
+) -> Result<String> {
+    let mut name = client_filename.to_owned();
+    if configuration.add_random_suffix {
+        let info = pathinfo(client_filename);
+        let extension = info.extension.map(|e| format!(".{e}")).unwrap_or_default();
+        name = format!("{}-{}{extension}", info.filename, random_hex(8));
     }
-    let info = pathinfo(client_filename);
-    let extension = info.extension.map(|e| format!(".{e}")).unwrap_or_default();
-    format!("{}-{}{extension}", info.filename, random_hex(8))
+    let event = extbase.dispatch(|| crate::event::ModifyUploadedFileTargetFilenameEvent {
+        target_filename: name.clone(),
+        configuration: configuration.clone(),
+    })?;
+    Ok(event.map_or(name, |event| event.target_filename))
 }
 
 /// `provideUploadFolder()`.

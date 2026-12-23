@@ -127,6 +127,11 @@ pub trait HostServices {
     /// `time()`.
     fn now(&self) -> i64;
 
+    /// `$GLOBALS['EXEC_TIME']`: the time of written records.
+    fn exec_time(&self) -> i64 {
+        self.fluid().services().exec_time
+    }
+
     /// `date_default_timezone_get()`.
     fn timezone(&self) -> TimeZone;
 

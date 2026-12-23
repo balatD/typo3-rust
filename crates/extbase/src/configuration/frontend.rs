@@ -100,6 +100,10 @@ fn override_from_flex_form(extbase: &Extbase, framework: &mut Array, record: &Ar
             .flex_form(&String::from_utf8_lossy(xml))?,
         _ => return Ok(()),
     };
+    if flex_form.is_empty() {
+        return Ok(());
+    }
+    let original = flex_form.clone();
     let ignored = text(framework.at(&["ignoreFlexFormSettingsIfEmpty"]));
     for setting in typo3_fluid_typo3::php::trim_explode(",", &ignored, true) {
         let path: Vec<&str> = std::iter::once("settings")
@@ -110,6 +114,12 @@ fn override_from_flex_form(extbase: &Extbase, framework: &mut Array, record: &Ar
             flex_form.unset_at(&path);
         }
     }
+    let event = extbase.dispatch(|| crate::event::BeforeFlexFormConfigurationOverrideEvent {
+        framework_configuration: framework.clone(),
+        original_flex_form_configuration: original,
+        flex_form_configuration: flex_form.clone(),
+    })?;
+    let flex_form = event.map_or(flex_form, |event| event.flex_form_configuration);
     merge_parts(framework, &flex_form);
     Ok(())
 }

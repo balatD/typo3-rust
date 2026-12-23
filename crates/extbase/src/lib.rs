@@ -13,6 +13,7 @@ mod container;
 pub mod domain;
 pub mod domain_object;
 pub mod error;
+pub mod event;
 mod exception;
 mod extension;
 pub mod mvc;

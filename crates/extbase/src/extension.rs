@@ -1,6 +1,6 @@
 //! Extensions as values: the classes an extension brings, by their PHP names.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -137,16 +137,29 @@ impl Extension {
         self
     }
 
-    /// An event listener by class name, or "Class::method" where the listener has a method name.
-    /// Which events it gets in which order is configuration.
-    pub fn event_listener(
+    /// A listener of an event of [`crate::event`] by class name. The listeners of an event run in
+    /// the order they are registered in. `Unsupported` for events the port does not dispatch.
+    pub fn event_listener<E: Any>(
         mut self,
-        class: &str,
-        listener: impl Fn(&mut dyn Any, &Extbase) -> Result<()> + 'static,
-    ) -> Self {
+        event: &str,
+        listener: impl Fn(&mut E, &Extbase) -> Result<()> + 'static,
+    ) -> Result<Self> {
+        let event = event.trim_start_matches('\\');
+        let expected = crate::event::type_of(event)
+            .ok_or_else(|| Error::unsupported(format!("listeners of the event {event}")))?;
+        if expected != TypeId::of::<E>() {
+            return Err(Error::unsupported(format!(
+                "a listener of {} for the event {event}",
+                std::any::type_name::<E>()
+            )));
+        }
+        let listener = move |event: &mut dyn Any, extbase: &Extbase| match event.downcast_mut() {
+            Some(event) => listener(event, extbase),
+            None => Ok(()),
+        };
         self.event_listeners
-            .push((class.to_owned(), Rc::new(listener)));
-        self
+            .push((event.to_owned(), Rc::new(listener)));
+        Ok(self)
     }
 
     /// The callback `[$class, $method]` of `#[Authorize]`.
@@ -210,7 +223,7 @@ pub struct Registry {
     validators: Table<Rc<dyn Validator>>,
     type_converters: Table<(Rc<str>, Rc<dyn TypeConverter>)>,
     view_helpers: Vec<(String, ViewHelperFactory)>,
-    event_listeners: Table<EventListener>,
+    event_listeners: HashMap<String, Vec<EventListener>>,
     authorizations: Table<AuthorizationCallback>,
 }
 
@@ -227,7 +240,7 @@ impl Registry {
             validators: Table::new("validator"),
             type_converters: Table::new("type converter"),
             view_helpers: Vec::new(),
-            event_listeners: Table::new("event listener"),
+            event_listeners: HashMap::new(),
             authorizations: Table::new("authorization callback"),
         };
         for extension in std::iter::once(crate::domain::extension()).chain(extensions) {
@@ -267,8 +280,11 @@ impl Registry {
             self.type_converters.insert(&class, (name, converter));
         }
         self.view_helpers.extend(extension.view_helpers);
-        for (class, listener) in extension.event_listeners {
-            self.event_listeners.insert(&class, listener);
+        for (event, listener) in extension.event_listeners {
+            self.event_listeners
+                .entry(event)
+                .or_default()
+                .push(listener);
         }
         for (name, callback) in extension.authorizations {
             self.authorizations.insert(&name, callback);
@@ -327,8 +343,8 @@ impl Registry {
         converters
     }
 
-    pub fn event_listener(&self, class: &str) -> Result<EventListener> {
-        self.event_listeners.get(class)
+    pub(crate) fn event_listeners(&self, event: &str) -> &[EventListener] {
+        self.event_listeners.get(event).map_or(&[], Vec::as_slice)
     }
 
     pub(crate) fn authorization(&self, class: &str, method: &str) -> Result<AuthorizationCallback> {

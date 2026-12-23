@@ -24,6 +24,7 @@ use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Error\Http\StatusException;
 use TYPO3\CMS\Core\Http\ImmediateResponseException;
 use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Http\UploadedFile;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Package\PackageManager;
@@ -813,6 +814,10 @@ class FrontendLoginOracleTest extends FunctionalTestCase
 
     private function executeFrontendRequest(array $request, int $offset): array
     {
+        // A request that starts and ends in different seconds has two times.
+        if (fmod(microtime(true), 1) > 0.6) {
+            time_sleep_until(ceil(microtime(true)));
+        }
         $uri = new Uri($request['url']);
         $query = [];
         parse_str($uri->getQuery(), $query);
@@ -828,7 +833,8 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 ->withAttribute('typo3.testing.context', new InternalRequestContext())
                 ->withCookieParams($request['cookies'])
                 ->withQueryParams($query)
-                ->withParsedBody($request['body'] ?? null);
+                ->withParsedBody($request['body'] ?? null)
+                ->withUploadedFiles($this->uploadedFiles($request['uploadedFiles'] ?? []));
             try {
                 $response = $this->handle($container->get(Application::class), $serverRequest);
             } catch (ImmediateResponseException $exception) {
@@ -865,6 +871,29 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 'globals' => $globals + ['timeAfter' => time()],
             ];
         }, $server, $offset);
+    }
+
+    /**
+     * The files of a step by form field, each with its 'source' below the repository and client 'name'.
+     */
+    private function uploadedFiles(array $files): array
+    {
+        $uploaded = [];
+        foreach (array_values($files) as $index => $file) {
+            $path = Environment::getPublicPath() . '/typo3temp/upload-' . $index;
+            GeneralUtility::mkdir_deep(dirname($path));
+            copy(rtrim(ORIGINAL_ROOT, '/') . '/' . $file['source'], $path);
+            touch($path, 1733400000);
+            clearstatcache();
+            $object = new UploadedFile($path, (int)filesize($path), UPLOAD_ERR_OK, $file['name'], 'application/octet-stream');
+            $names = [];
+            parse_str(array_keys($files)[$index] . '=file', $names);
+            array_walk_recursive($names, static function (mixed &$value) use ($object): void {
+                $value = $object;
+            });
+            $uploaded = array_merge_recursive($uploaded, $names);
+        }
+        return $uploaded;
     }
 
     protected function handle(Application $application, ServerRequestInterface $request): ResponseInterface
@@ -957,7 +986,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
      * `{requestToken}` is the request token of the latest login form, `{requestToken:N}` the one
      * of response N, `{cookie:<name>}` the latest value the browser received for a cookie,
      * `{forgedToken:<seconds>}` a token signed with a nonce of that age, `{field:<name>}` the
-     * latest value of a form field.
+     * latest value of a form field, `{checkbox:<id>}` that of a checkbox.
      */
     private function placeholderResolver(array $bodies, array $latest, array &$forged): \Closure
     {
@@ -969,7 +998,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 return $value;
             }
             return preg_replace_callback(
-                '/\{(requestToken|cookie|forgedToken|field)(?::([^}]+))?\}/',
+                '/\{(requestToken|cookie|forgedToken|field|checkbox)(?::([^}]+))?\}/',
                 static function (array $match) use ($bodies, $latest, &$forged): string {
                     if ($match[1] === 'cookie') {
                         return $latest[$match[2]] ?? '';
@@ -980,9 +1009,12 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                         $forged['typo3nonce_' . $nonce->getSigningIdentifier()->name] = $nonce->toHashSignedJwt();
                         return RequestToken::create('core/user-auth/fe')->toHashSignedJwt($nonce);
                     }
-                    if ($match[1] === 'field') {
+                    if ($match[1] === 'field' || $match[1] === 'checkbox') {
+                        $pattern = $match[1] === 'field'
+                            ? '/name="' . preg_quote($match[2], '/') . '" value="([^"]*)"/'
+                            : '/id="' . preg_quote($match[2], '/') . '" name="[^"]*" value="([^"]*)"/';
                         foreach (array_reverse($bodies) as $body) {
-                            if (preg_match('/name="' . preg_quote($match[2], '/') . '" value="([^"]*)"/', $body, $matches)) {
+                            if (preg_match($pattern, $body, $matches)) {
                                 return htmlspecialchars_decode($matches[1]);
                             }
                         }
