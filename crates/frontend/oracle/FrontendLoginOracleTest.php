@@ -741,7 +741,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             $resolve = $this->placeholderResolver($bodies, $latest[$browser] ?? [], $forged);
             $step['url'] = $this->resolveUrl($step['url']);
             $request = $step;
-            foreach (['body', 'headers', 'cookies'] as $part) {
+            foreach (['url', 'body', 'headers', 'cookies'] as $part) {
                 if (isset($step[$part])) {
                     $request[$part] = $resolve($step[$part]);
                 }
@@ -970,7 +970,8 @@ class FrontendLoginOracleTest extends FunctionalTestCase
      * `{requestToken}` is the request token of the latest login form, `{requestToken:N}` the one
      * of response N, `{cookie:<name>}` the latest value the browser received for a cookie,
      * `{forgedToken:<seconds>}` a token signed with a nonce of that age, `{field:<name>}` the
-     * latest value of a form field, `{checkbox:<id>}` that of a checkbox.
+     * latest value of a form field, `{checkbox:<id>}` that of a checkbox, `{mail:<part>}` a part of
+     * the latest mail.
      */
     private function placeholderResolver(array $bodies, array $latest, array &$forged): \Closure
     {
@@ -982,10 +983,13 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 return $value;
             }
             return preg_replace_callback(
-                '/\{(requestToken|cookie|forgedToken|field|checkbox)(?::([^}]+))?\}/',
+                '/\{(requestToken|cookie|forgedToken|field|checkbox|mail)(?::([^}]+))?\}/',
                 static function (array $match) use ($bodies, $latest, &$forged): string {
                     if ($match[1] === 'cookie') {
                         return $latest[$match[2]] ?? '';
+                    }
+                    if ($match[1] === 'mail') {
+                        return static::mailPart($match[2]);
                     }
                     if ($match[1] === 'forgedToken') {
                         $created = Nonce::create();
@@ -1016,6 +1020,11 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             );
         };
         return $resolve;
+    }
+
+    protected static function mailPart(string $part): string
+    {
+        return '';
     }
 
     /**

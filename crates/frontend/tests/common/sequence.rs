@@ -124,17 +124,30 @@ struct Normalizer {
 }
 
 impl Normalizer {
-    fn normalize(&mut self, text: &str) -> String {
-        let patterns = [
+    /// With `hashes`, also what is derived from a random hash: signatures and the serialized
+    /// arguments of a form.
+    fn normalize(&mut self, text: &str, hashes: bool) -> String {
+        let mut patterns = vec![
             ("jwt", r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"),
             ("nonce", r"typo3nonce_[A-Za-z0-9_-]{22}"),
             (
                 "argon2",
                 r"\$argon2id?\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+",
             ),
-            ("hex", r"[0-9a-f]{64}"),
         ];
         let mut out = text.to_string();
+        if hashes {
+            patterns.push(("hex", r"[0-9a-f]{64}"));
+            out = Regex::new(r#"(\[arguments\]\\" value=\\")([A-Za-z0-9+/=]+)([0-9a-f]{64}\\")"#)
+                .unwrap()
+                .replace_all(&out, |captures: &regex::Captures| {
+                    let arguments = typo3_php::base64::base64_decode(captures[2].as_bytes());
+                    let arguments = json!(String::from_utf8(arguments).unwrap()).to_string();
+                    let arguments = arguments.trim_matches('"');
+                    format!("{}{arguments}{}", &captures[1], &captures[3])
+                })
+                .into_owned();
+        }
         for (kind, pattern) in patterns {
             out = Regex::new(pattern)
                 .unwrap()
@@ -149,6 +162,56 @@ impl Normalizer {
         }
         out
     }
+}
+
+/// The mails of an mbox file without the soft line breaks of quoted-printable, which may be inside
+/// of random values, and with their positions; random values have the same length on both sides.
+fn mails(mbox: &str) -> String {
+    let mut text = Regex::new("<[0-9a-f]{32}@")
+        .unwrap()
+        .replace_all(mbox, "<id@")
+        .into_owned();
+    let boundaries: Vec<String> = Regex::new(r"boundary=([A-Za-z0-9_-]{8})\r\n")
+        .unwrap()
+        .captures_iter(&text)
+        .map(|found| found[1].to_string())
+        .collect();
+    for boundary in boundaries {
+        text = text.replace(&boundary, "boundary");
+    }
+    let breaks: Vec<usize> = text.match_indices("=\r\n").map(|(at, _)| at).collect();
+    format!("{}{breaks:?}", text.replace("=\r\n", ""))
+}
+
+/// `mailPart()` of EXT:felogin's oracle: the link of the latest mail or its hash.
+fn mail_part(instance: &Instance, part: &str) -> String {
+    let mbox = mbox(instance).replace("=\r\n", "");
+    let decoded =
+        Regex::new("=([0-9A-F]{2})")
+            .unwrap()
+            .replace_all(&mbox, |found: &regex::Captures| {
+                char::from(u8::from_str_radix(&found[1], 16).unwrap()).to_string()
+            });
+    let link = Regex::new(r#"https?://[^\s"<]*tx_felogin_login[^\s"<]*"#).unwrap();
+    let url = link.find_iter(&decoded).last().unwrap().as_str();
+    let url = url.replace("&amp;", "&");
+    if part == "url" {
+        return url;
+    }
+    let hash = Regex::new("%5Bhash%5D=([0-9]+)%7C([0-9a-f]+)").unwrap();
+    let hash = hash.captures(&url).unwrap();
+    format!("{}|{}", &hash[1], &hash[2])
+}
+
+fn mbox(instance: &Instance) -> String {
+    let settings = instance.extbase();
+    let file = match settings.other_configuration.get(&Key::from("MAIL")) {
+        Some(PhpValue::Array(mail)) => mail.get(&Key::from("transport_mbox_file")).cloned(),
+        _ => None,
+    };
+    let file = file.unwrap();
+    let file = instance.environment.real_path(file.as_str().unwrap());
+    std::fs::read_to_string(file).unwrap_or_default()
 }
 
 /// The cookies of a browser and the latest value it received for each name.
@@ -176,14 +239,24 @@ impl Browser {
     }
 }
 
+/// What placeholders refer to.
+struct Responses<'a> {
+    instance: &'a Instance,
+    bodies: Vec<String>,
+}
+
 /// The placeholders of the oracle's `placeholderResolver()`.
-fn resolve(template: &str, bodies: &[String], browser: &Browser) -> String {
-    Regex::new(r"\{(requestToken|cookie|field|checkbox)(?::([^}]+))?\}")
+fn resolve(template: &str, responses: &Responses, browser: &Browser) -> String {
+    let bodies = &responses.bodies;
+    Regex::new(r"\{(requestToken|cookie|field|checkbox|mail)(?::([^}]+))?\}")
         .unwrap()
         .replace_all(template, |captures: &regex::Captures| {
             let argument = captures.get(2).map(|argument| argument.as_str());
             if &captures[1] == "cookie" {
                 return browser.latest[argument.unwrap()].clone();
+            }
+            if &captures[1] == "mail" {
+                return mail_part(responses.instance, argument.unwrap());
             }
             if ["field", "checkbox"].contains(&&captures[1]) {
                 let name = regex::escape(argument.unwrap());
@@ -216,7 +289,7 @@ fn resolve(template: &str, bodies: &[String], browser: &Browser) -> String {
 }
 
 /// A request body as `$_POST`: nested arrays and strings.
-fn parsed_body(body: &Json, bodies: &[String], browser: &Browser) -> typo3_site::Array {
+fn parsed_body(body: &Json, responses: &Responses, browser: &Browser) -> typo3_site::Array {
     let children: Vec<(String, &Json)> = match body {
         Json::Object(object) => object.iter().map(|(k, v)| (k.clone(), v)).collect(),
         Json::Array(list) => (0..).map(|i: usize| i.to_string()).zip(list).collect(),
@@ -230,8 +303,8 @@ fn parsed_body(body: &Json, bodies: &[String], browser: &Browser) -> typo3_site:
             _ => typo3_site::Key::from(key.as_str()),
         };
         let value = match value {
-            Json::String(text) => typo3_site::Value::String(resolve(text, bodies, browser)),
-            nested => typo3_site::Value::Array(parsed_body(nested, bodies, browser)),
+            Json::String(text) => typo3_site::Value::String(resolve(text, responses, browser)),
+            nested => typo3_site::Value::Array(parsed_body(nested, responses, browser)),
         };
         array.insert(key, value);
     }
@@ -246,12 +319,12 @@ fn strings(json: &Json) -> IndexMap<String, String> {
         .collect()
 }
 
-fn server_request(step: &Json, bodies: &[String], browser: &Browser) -> ServerRequest {
-    let mut request = ServerRequest::get(step["url"].as_str().unwrap()).unwrap();
+fn server_request(step: &Json, responses: &Responses, browser: &Browser) -> ServerRequest {
+    let url = resolve(step["url"].as_str().unwrap(), responses, browser);
+    let mut request = ServerRequest::get(&url).unwrap();
     request.method = step["method"].as_str().unwrap().to_string();
     // the oracle hands the URL over as it is, like a web server
-    let url = step["url"].as_str().unwrap();
-    request.uri = typo3_site::uri::Uri::parse(url).unwrap();
+    request.uri = typo3_site::uri::Uri::parse(&url).unwrap();
     let target = match request.uri.query.as_str() {
         "" => request.uri.path.clone(),
         query => format!("{}?{query}", request.uri.path),
@@ -263,7 +336,7 @@ fn server_request(step: &Json, bodies: &[String], browser: &Browser) -> ServerRe
     for (name, value) in strings(&step["headers"]) {
         request
             .headers
-            .set(&name, vec![resolve(&value, bodies, browser)]);
+            .set(&name, vec![resolve(&value, responses, browser)]);
     }
     request.cookie_params = match &step["cookies"] {
         Json::Null => browser.cookies.clone(),
@@ -271,7 +344,7 @@ fn server_request(step: &Json, bodies: &[String], browser: &Browser) -> ServerRe
         cookies => {
             let mut cookies: IndexMap<String, String> = strings(cookies)
                 .into_iter()
-                .map(|(name, value)| (name, resolve(&value, bodies, browser)))
+                .map(|(name, value)| (name, resolve(&value, responses, browser)))
                 .collect();
             for (name, value) in &browser.cookies {
                 cookies.entry(name.clone()).or_insert(value.clone());
@@ -280,7 +353,7 @@ fn server_request(step: &Json, bodies: &[String], browser: &Browser) -> ServerRe
         }
     };
     if !step["body"].is_null() {
-        request.parsed_body = Some(parsed_body(&step["body"], bodies, browser));
+        request.parsed_body = Some(parsed_body(&step["body"], responses, browser));
     }
     request
 }
@@ -463,7 +536,23 @@ fn observed_tables(instance: &Instance) -> Json {
             tables[name] = rows;
         }
     }
+    if instance.packages.is_active("rust_oracle_felogin") {
+        tables["mails"] = mails(&mbox(instance)).into();
+        tables["hashes"] =
+            rows("SELECT uid, tstamp, felogin_forgotHash FROM fe_users ORDER BY uid");
+        tables["events"] = rows("SELECT * FROM tx_rustoraclefelogin_event ORDER BY uid");
+    }
     tables
+}
+
+/// Leaves the page of the identifiers, which depend on the hash in the address.
+fn hide_cache_identifiers(cache: &mut Json) {
+    let entries = cache.as_array_mut().unwrap();
+    for entry in entries.iter_mut() {
+        let identifier = entry["identifier"].as_str().unwrap();
+        entry["identifier"] = identifier.split('_').next().unwrap().into();
+    }
+    entries.sort_by_key(Json::to_string);
 }
 
 /// The recorded tables with the sessions in an order that does not depend on random ids.
@@ -477,6 +566,9 @@ fn recorded_tables(step: &Json) -> Json {
                 session["ses_id"].as_str().map(str::to_string),
             )
         });
+    }
+    if let Some(mbox) = tables["mails"].as_str() {
+        tables["mails"] = mails(mbox).into();
     }
     tables
 }
@@ -522,7 +614,11 @@ pub fn run_scenario(
     execute(&scenario["sql"]);
     let mut failures = Vec::new();
     let mut browsers: IndexMap<String, Browser> = IndexMap::new();
-    let mut bodies: Vec<String> = Vec::new();
+    let mut responses = Responses {
+        instance: &instance,
+        bodies: Vec::new(),
+    };
+    let has_random_hashes = scenario["steps"].to_string().contains("{mail:");
     let mut expected_normalizer = Normalizer::default();
     let mut actual_normalizer = Normalizer::default();
     for (index, step) in scenario["steps"].as_array().unwrap().iter().enumerate() {
@@ -535,7 +631,7 @@ pub fn run_scenario(
             } else {
                 run_data_handler(&instance, step);
             }
-            bodies.push(String::new());
+            responses.bodies.push(String::new());
         } else {
             if let Json::Object(session) = &step["session"] {
                 let row = session
@@ -554,7 +650,7 @@ pub fn run_scenario(
                 .entry(step["browser"].as_str().unwrap_or_default().to_string())
                 .or_default();
             browser.cookies.extend(strings(&step["browserCookies"]));
-            let mut request = server_request(step, &bodies, browser);
+            let mut request = server_request(step, &responses, browser);
             request.uploaded_files = uploads::files(
                 &step["uploadedFiles"],
                 &instance.environment,
@@ -575,7 +671,11 @@ pub fn run_scenario(
                 )
             };
             match Application::new(&instance).handle(request, globals) {
-                Ok(response) => {
+                Ok(mut response) => {
+                    if response.delay.is_some() {
+                        let header = ("X-Oracle-Delayed", vec!["1".into()]);
+                        response.headers.set(header.0, header.1);
+                    }
                     browser.update(&response.headers.get("Set-Cookie"));
                     let headers = |headers: Vec<(String, Vec<String>)>| -> serde_json::Map<_, _> {
                         headers
@@ -594,7 +694,8 @@ pub fn run_scenario(
                         "body": expected["body"],
                     });
                     let normalize = |value: &Json, normalizer: &mut Normalizer| -> Json {
-                        serde_json::from_str(&normalizer.normalize(&value.to_string())).unwrap()
+                        let text = normalizer.normalize(&value.to_string(), has_random_hashes);
+                        serde_json::from_str(&text).unwrap()
                     };
                     let expected = normalize(&expected, &mut expected_normalizer);
                     let actual = normalize(&actual, &mut actual_normalizer);
@@ -613,7 +714,7 @@ pub fn run_scenario(
                             head(&actual)
                         ));
                     }
-                    bodies.push(response.body);
+                    responses.bodies.push(response.body);
                 }
                 Err(typo3_frontend::Error::Status {
                     status,
@@ -631,7 +732,7 @@ pub fn run_scenario(
                     {
                         failures.push(format!("{what}: {actual} instead of {recorded}"));
                     }
-                    bodies.push(String::new());
+                    responses.bodies.push(String::new());
                 }
                 Err(error) => {
                     let recorded = &expected["exception"];
@@ -645,21 +746,27 @@ pub fn run_scenario(
                     let recorded_message = recorded_message.split(", called in").next().unwrap();
                     let root = common::repository_root();
                     let extensions = root.join("crates/extbase/oracle/Extensions");
-                    let message =
-                        message.replace(extensions.to_str().unwrap(), "/instance/typo3conf/ext");
+                    let message = message
+                        .replace(extensions.to_str().unwrap(), "/instance/typo3conf/ext")
+                        .replace(root.join("typo3").to_str().unwrap(), "/instance/typo3");
                     if recorded["code"] != code || recorded_message != message {
                         failures.push(format!("{what}: {error} instead of {recorded}"));
                         return failures;
                     }
-                    bodies.push(String::new());
+                    responses.bodies.push(String::new());
                 }
             }
         }
         let normalize = |tables: &Json, normalizer: &mut Normalizer| -> Json {
-            serde_json::from_str(&normalizer.normalize(&tables.to_string())).unwrap()
+            serde_json::from_str(&normalizer.normalize(&tables.to_string(), true)).unwrap()
         };
-        let expected = normalize(&recorded_tables(step), &mut expected_normalizer);
-        let actual = normalize(&observed_tables(&instance), &mut actual_normalizer);
+        let mut expected = normalize(&recorded_tables(step), &mut expected_normalizer);
+        let mut actual = normalize(&observed_tables(&instance), &mut actual_normalizer);
+        if has_random_hashes {
+            for tables in [&mut expected, &mut actual] {
+                hide_cache_identifiers(&mut tables["cache"]);
+            }
+        }
         compare(&what, &expected, &actual, &mut failures);
     }
     failures
