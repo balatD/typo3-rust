@@ -580,7 +580,21 @@ impl<'r> ContentObjectRenderer<'r> {
                 };
                 Value::String(php::date::date(&format, timestamp, !gmt))
             }
-            "strtotime" => return Err(Error::unsupported("stdWrap.strtotime")),
+            "strtotime" => {
+                let mut text = content.to_php_string();
+                let value = value.to_php_string();
+                if value != "1" {
+                    text = format!("{text} {value}");
+                }
+                if text.is_empty() {
+                    Value::Bool(false)
+                } else {
+                    let timestamp =
+                        typo3_fluid_typo3::date::strtotime(&text, self.request.exec_time)
+                            .map_err(|_| Error::unsupported(format!("strtotime(\"{text}\")")))?;
+                    Value::Int(timestamp)
+                }
+            }
             "strftime" => {
                 let timestamp = timestamp_of(&content, self.request.exec_time);
                 let format = if value.is_null() {

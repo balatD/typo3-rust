@@ -1406,8 +1406,14 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
                 yield self::stdWrap('grid ' . $function . ' #' . $index, $content, self::ts($function));
             }
         }
+        foreach ([
+            ['2024-12-05', '1'], ['2024-12-05 12:34:56', '1'], ['@1733400000', '1'], ['tomorrow', '1'], ['', '1'], [' ', '1'],
+            ['', '+1 day'], ['', '2024-12-05'], ['', 'yesterday'],
+        ] as [$content, $value]) {
+            yield self::stdWrap('strtotime = ' . $value . ' of "' . $content . '"', $content, ['strtotime' => $value]);
+        }
         $unsupported = [
-            'strtotime = 1', 'formattedDate = LONG',
+            'strtotime = 1', 'strtotime = + 2 weekdays', 'formattedDate = LONG',
         ];
         foreach ($unsupported as $function) {
             yield self::stdWrap('unsupported ' . $function, 'content', self::ts($function), ['unsupported' => true]);
