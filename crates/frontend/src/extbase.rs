@@ -254,8 +254,11 @@ impl HostServices for Host {
             .map_err(to_extbase_error)
     }
 
-    fn flush_page_cache(&self, tags: &[String]) -> typo3_extbase::Result<()> {
-        self.services().page_cache.flush_by_tags(tags);
+    fn flush_page_cache(&self, tags: Option<&[String]>) -> typo3_extbase::Result<()> {
+        match tags {
+            Some(tags) => self.services().page_cache.flush_by_tags(tags),
+            None => self.services().page_cache.flush(),
+        }
         Ok(())
     }
 }

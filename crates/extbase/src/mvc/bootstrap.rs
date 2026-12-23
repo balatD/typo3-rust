@@ -5,8 +5,9 @@ use std::rc::Rc;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Value};
 
+use super::cache_service::PageTsConfig;
 use super::request_builder::build;
-use super::{Dispatcher, ModuleRenderer, Request, Response};
+use super::{Dispatcher, ModuleHost, Request, Response};
 use crate::configuration::{ConfigurationType, array_at, text};
 use crate::{Error, Extbase, Result};
 
@@ -91,19 +92,19 @@ fn clear_cache_on_error(extbase: &Extbase) -> Result<()> {
     match extbase.services().request().page_id {
         Some(page) => extbase
             .services()
-            .flush_page_cache(&[format!("pageId_{page}")]),
+            .flush_page_cache(Some(&[format!("pageId_{page}")])),
         None => Ok(()),
     }
 }
 
 /// `resetSingletons()` and the page cache of the changed records.
-fn finish(extbase: &Extbase) -> Result<()> {
+fn finish(extbase: &Extbase, page_ts_config: &PageTsConfig<'_>) -> Result<()> {
     let manager = extbase.persistence_manager();
     manager.persist_all()?;
     for (table, uid) in manager.take_changed_records() {
         extbase.cache_service().clear_cache_for_record(&table, uid);
     }
-    extbase.cache_service().flush(extbase)
+    extbase.cache_service().flush(extbase, page_ts_config)
 }
 
 impl Bootstrap {
@@ -125,7 +126,7 @@ impl Bootstrap {
         if response.status == 400 {
             clear_cache_on_error(extbase)?;
         }
-        finish(extbase)?;
+        finish(extbase, &|page| extbase.services().page_ts_config(page))?;
         Ok(PluginOutcome {
             convert_to_user_int: content.cached && response.status >= 300,
             response: Some(response),
@@ -136,7 +137,7 @@ impl Bootstrap {
     pub fn handle_backend_request(
         extbase: &Rc<Extbase>,
         module: &BackendModule,
-        render: ModuleRenderer<'_>,
+        host: &dyn ModuleHost,
     ) -> Result<Response> {
         let configuration: Array = [
             ("extensionName", module.extension_name.as_str()),
@@ -148,12 +149,12 @@ impl Bootstrap {
         let request = build(extbase, Some(module))?;
         let mut response = Dispatcher::dispatch(extbase, request)?;
         if let Some(view) = response.module.take() {
-            response.body = render(extbase, &view)?;
+            response.body = host.render(extbase, &view)?;
             if let Some(error) = extbase.take_reported_error() {
                 return Err(error);
             }
         }
-        finish(extbase)?;
+        finish(extbase, &|page| host.page_ts_config(page))?;
         Ok(response)
     }
 }

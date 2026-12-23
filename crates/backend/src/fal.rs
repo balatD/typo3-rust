@@ -317,6 +317,8 @@ struct TemplateFiles {
     site_path: String,
     request_host: String,
     uri: crate::uri_builder::DetachedUriBuilder,
+    /// Whose file permissions and mounts count; templates only read files they were given.
+    user: Option<typo3_resource::User>,
 }
 
 impl typo3_fluid_typo3::resource::FalProvider for TemplateFiles {
@@ -351,29 +353,46 @@ impl typo3_fluid_typo3::resource::FalProvider for TemplateFiles {
                 .map_err(|error| typo3_resource::Error::unsupported(error.to_string()))?;
             Ok(format!("{}{uri}", self.request_host))
         }));
+        fal.user = self.user.clone();
         fal
+    }
+}
+
+fn files(shell: &Shell<'_, '_>, user: Option<typo3_resource::User>) -> TemplateFiles {
+    let scope = shell.scope;
+    let params = &shell.request.normalized_params;
+    TemplateFiles {
+        connection: scope.instance.connection.clone(),
+        tca: scope.backend.tca.clone(),
+        environment: scope.instance.environment.clone(),
+        configuration: configuration(shell),
+        exec_time: scope.globals.exec_time,
+        case_sensitive_file_system: scope.backend.configuration.case_sensitive_file_system,
+        site_url: params.site_url.clone(),
+        site_path: params.site_path.clone(),
+        request_host: params.request_host.clone(),
+        uri: shell.uri.clone(),
+        user,
     }
 }
 
 /// A file as the object templates get.
 pub(crate) fn template_file(shell: &Shell<'_, '_>, file: Rc<typo3_resource::File>) -> Value {
-    let scope = shell.scope;
-    let params = &shell.request.normalized_params;
     typo3_fluid_typo3::resource::value(
         typo3_fluid_typo3::resource::Resource::File(file),
-        Rc::new(TemplateFiles {
-            connection: scope.instance.connection.clone(),
-            tca: scope.backend.tca.clone(),
-            environment: scope.instance.environment.clone(),
-            configuration: configuration(shell),
-            exec_time: scope.globals.exec_time,
-            case_sensitive_file_system: scope.backend.configuration.case_sensitive_file_system,
-            site_url: params.site_url.clone(),
-            site_path: params.site_path.clone(),
-            request_host: params.request_host.clone(),
-            uri: shell.uri.clone(),
-        }),
+        Rc::new(files(shell, None)),
     )
+}
+
+/// The FAL of an Extbase module, with the permissions of the user.
+pub(crate) fn module_files(
+    shell: &Shell<'_, '_>,
+) -> Result<Rc<dyn typo3_fluid_typo3::resource::FalProvider>, Error> {
+    let user = fal(shell)?.fal.user.clone();
+    if user.is_none() {
+        return Err(Error::unsupported("files of a module without backend user"));
+    }
+    Ok(Rc::new(files(shell, user)))
 }
 
 /// `IconFactory::getIconForResource()` for a folder: the icon identifier and the overlay.

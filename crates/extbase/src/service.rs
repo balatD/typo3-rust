@@ -171,14 +171,15 @@ pub trait HostServices {
         Error::unsupported("responses that end the request in this host")
     }
 
-    /// `BackendUtility::getPagesTSconfig()`.
+    /// `BackendUtility::getPagesTSconfig()` for plugins; modules ask their
+    /// [`ModuleHost`](crate::mvc::ModuleHost).
     fn page_ts_config(&self, page: i64) -> Result<Array> {
         let _ = page;
         unsupported("page TSconfig")
     }
 
-    /// `CacheManager::flushCachesInGroupByTags('pages', $tags)`.
-    fn flush_page_cache(&self, tags: &[String]) -> Result<()> {
+    /// `CacheManager::flushCachesInGroupByTags('pages', $tags)`, all pages without tags.
+    fn flush_page_cache(&self, tags: Option<&[String]>) -> Result<()> {
         let _ = tags;
         unsupported("the page cache")
     }

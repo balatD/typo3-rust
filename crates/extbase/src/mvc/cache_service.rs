@@ -3,11 +3,14 @@
 use std::cell::RefCell;
 
 use typo3_database::{QueryBuilder, Restrictions};
-use typo3_php::Value;
+use typo3_php::{Array, Value};
 use typo3_php::array::ArrayPath;
 
 use crate::configuration::{ConfigurationType, text};
 use crate::{Error, Extbase, Result};
+
+/// The page TSconfig of a page.
+pub(super) type PageTsConfig<'a> = dyn Fn(i64) -> Result<Array> + 'a;
 
 /// Collects changed records until the plugin has run.
 #[derive(Default)]
@@ -28,10 +31,14 @@ impl CacheService {
     }
 
     /// `clearCachesOfRegisteredPageIds()`.
-    pub(super) fn flush(&self, extbase: &Extbase) -> Result<()> {
+    pub(super) fn flush(&self, extbase: &Extbase, page_ts_config: &PageTsConfig<'_>) -> Result<()> {
         if is_automatic(extbase)? {
             for (table, uid) in self.records.borrow().iter() {
-                self.add_tags_of_record(extbase, table, *uid)?;
+                match self.add_tags_of_record(extbase, page_ts_config, table, *uid) {
+                    // The change is saved: clear too much instead of refusing the request.
+                    Err(Error::Unsupported(_)) => return extbase.services().flush_page_cache(None),
+                    other => other?,
+                }
             }
         }
         let mut tags: Vec<String> = Vec::new();
@@ -43,11 +50,17 @@ impl CacheService {
         if tags.is_empty() {
             return Ok(());
         }
-        extbase.services().flush_page_cache(&tags)
+        extbase.services().flush_page_cache(Some(&tags))
     }
 
     /// `clearPageCacheForGivenRecord()`.
-    fn add_tags_of_record(&self, extbase: &Extbase, table: &str, uid: i64) -> Result<()> {
+    fn add_tags_of_record(
+        &self,
+        extbase: &Extbase,
+        page_ts_config: &PageTsConfig<'_>,
+        table: &str,
+        uid: i64,
+    ) -> Result<()> {
         self.push_tag(table);
         self.push_tag(&format!("{table}_{uid}"));
         let (connection, tca) = (extbase.services().connection(), extbase.services().tca());
@@ -67,7 +80,7 @@ impl CacheService {
             return Ok(());
         };
         let mut pages = vec![pid.to_string()];
-        let ts_config = extbase.services().page_ts_config(pid)?;
+        let ts_config = page_ts_config(pid)?;
         let commands = text(ts_config.at(&["TCEMAIN.", "clearCacheCmd"])).to_ascii_lowercase();
         for command in typo3_fluid_typo3::php::trim_explode(",", &commands, true) {
             let int = typo3_fluid_typo3::php::to_int(&command.as_str().into());

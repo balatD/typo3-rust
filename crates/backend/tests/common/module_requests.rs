@@ -125,7 +125,14 @@ impl Normalizer {
             ("hint", r#"live-search-hint hint="[^"]*""#),
             ("module-session", r#"s:40:\\"[0-9a-f]{40}\\""#),
         ];
-        let mut out = text.to_string();
+        // The serialized arguments of Extbase forms hold the token of the route.
+        let arguments = Regex::new(r#"value="(YT[A-Za-z0-9+/=]+)([0-9a-f]{64}")"#).unwrap();
+        let mut out = arguments
+            .replace_all(text, |captures: &regex::Captures| {
+                let decoded = typo3_php::base64::base64_decode(captures[1].as_bytes());
+                format!("value=\"{}{}", String::from_utf8_lossy(&decoded), &captures[2])
+            })
+            .into_owned();
         for (kind, pattern) in patterns {
             let regex = Regex::new(pattern).unwrap();
             out = regex

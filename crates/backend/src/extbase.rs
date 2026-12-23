@@ -9,7 +9,7 @@ use typo3_core::{PageCaches, Tca};
 use typo3_database::Connection;
 use typo3_extbase::configuration::current_page_id;
 use typo3_extbase::mvc::{
-    BackendModule, Bootstrap, ModuleView, attach_request, flash_message_queue,
+    BackendModule, Bootstrap, ModuleHost, ModuleView, attach_request, flash_message_queue,
 };
 use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
@@ -85,6 +85,7 @@ struct Host {
     request: typo3_fluid_typo3::Request,
     http: HttpRequest,
     fluid: Rc<RenderingContextFactory>,
+    files: Rc<dyn FalProvider>,
     page_show_clause: String,
     system: Array,
     rate_limits: Rc<RefCell<rate_limiter::Storage>>,
@@ -178,9 +179,12 @@ impl HostServices for Host {
     }
 
     fn files(&self) -> typo3_extbase::Result<Rc<dyn FalProvider>> {
-        Err(typo3_extbase::Error::unsupported(
-            "files in Extbase modules",
-        ))
+        Ok(self.files.clone())
+    }
+
+    /// Only the pages of the frontend collect cache tags.
+    fn add_cache_tag(&self, _: &str, _: Option<(&str, &Array)>) -> typo3_extbase::Result<()> {
+        Ok(())
     }
 
     fn now(&self) -> i64 {
@@ -218,8 +222,11 @@ impl HostServices for Host {
         typo3_extbase::Error::new(PROPAGATE_RESPONSE, code, "")
     }
 
-    fn flush_page_cache(&self, tags: &[String]) -> typo3_extbase::Result<()> {
-        self.page_cache.flush_by_tags(tags);
+    fn flush_page_cache(&self, tags: Option<&[String]>) -> typo3_extbase::Result<()> {
+        match tags {
+            Some(tags) => self.page_cache.flush_by_tags(tags),
+            None => self.page_cache.flush(),
+        }
         Ok(())
     }
 }
@@ -309,6 +316,7 @@ pub(crate) fn handle_request(
             uploaded_files: uploaded_files(&scope.globals.uploaded_files),
         },
         fluid: Rc::new(crate::view::view_factory(&shell, services)),
+        files: crate::fal::module_files(&shell)?,
         page_show_clause,
         system: instance.system.clone(),
         rate_limits: instance.rate_limits.clone(),
@@ -318,9 +326,7 @@ pub(crate) fn handle_request(
         propagated: propagated.clone(),
     };
     let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
-    let result = Bootstrap::handle_backend_request(&extbase, &module, &|extbase, view| {
-        render_module(&shell, extbase, view)
-    });
+    let result = Bootstrap::handle_backend_request(&extbase, &module, &Module(&shell));
     let result = match extbase.take_reported_error() {
         Some(error) => Err(error),
         None => result,
@@ -442,6 +448,21 @@ fn propagated_response(
             message,
         ),
         None => Err(Error::unsupported("a propagated response without content")),
+    }
+}
+
+/// The running module.
+struct Module<'m, 's, 'a>(&'m Shell<'s, 'a>);
+
+impl ModuleHost for Module<'_, '_, '_> {
+    fn render(&self, extbase: &Rc<Extbase>, view: &ModuleView) -> typo3_extbase::Result<Vec<u8>> {
+        render_module(self.0, extbase, view)
+    }
+
+    fn page_ts_config(&self, page: i64) -> typo3_extbase::Result<Array> {
+        typo3_backend_utility::tsconfig::pages_ts_config(&self.0.utility(), page)
+            .map(|ts_config| (*ts_config).clone())
+            .map_err(|error| to_extbase_error(error.into()))
     }
 }
 

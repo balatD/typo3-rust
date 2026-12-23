@@ -22,8 +22,15 @@ pub struct ModuleView {
     pub(super) request: Rc<Request>,
 }
 
-/// Renders a module view: the host has the layout of the backend modules.
-pub type ModuleRenderer<'a> = &'a dyn Fn(&Rc<Extbase>, &ModuleView) -> Result<Vec<u8>>;
+/// What a backend module needs of the running backend request, besides the services that outlive
+/// it ([`HostServices`](crate::HostServices)).
+pub trait ModuleHost {
+    /// Renders a module view in the layout of the backend modules.
+    fn render(&self, extbase: &Rc<Extbase>, view: &ModuleView) -> Result<Vec<u8>>;
+
+    /// `BackendUtility::getPagesTSconfig()`.
+    fn page_ts_config(&self, page: i64) -> Result<Array>;
+}
 
 impl ModuleView {
     pub fn request(&self) -> &Rc<Request> {

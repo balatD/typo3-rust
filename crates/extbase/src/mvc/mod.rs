@@ -25,7 +25,7 @@ pub use controller::{
 pub use dispatcher::Dispatcher;
 pub(crate) use hash::{HashScope, append_hmac};
 pub use json_view::JsonView;
-pub use module_view::{ModuleRenderer, ModuleView};
+pub use module_view::{ModuleHost, ModuleView};
 pub use request::Request;
 pub use response::{Forward, Response};
 pub use uri_builder::{ActionTarget, UriBuilder};
