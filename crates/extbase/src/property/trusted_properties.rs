@@ -68,7 +68,8 @@ pub(super) fn validate_and_strip_hmac(
     Ok(text.to_owned())
 }
 
-pub(crate) fn hash_service(extbase: &Extbase) -> Result<HashService> {
+/// `Crypto\HashService`, `$this->hashService` of a controller.
+pub fn hash_service(extbase: &Extbase) -> Result<HashService> {
     let variables = extbase.services().configuration_variables();
     let key = match variables.get(&Key::from("SYS")) {
         Some(Value::Array(sys)) => sys.get(&Key::from("encryptionKey")).cloned(),
@@ -76,7 +77,7 @@ pub(crate) fn hash_service(extbase: &Extbase) -> Result<HashService> {
     };
     let key = domain_object::string(&key.unwrap_or(Value::Null))?;
     if key.is_empty() {
-        return Err(Error::unsupported("forms without SYS/encryptionKey"));
+        return Err(Error::unsupported("signatures without SYS/encryptionKey"));
     }
     Ok(HashService {
         encryption_key: String::from_utf8_lossy(&key).into_owned(),

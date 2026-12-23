@@ -203,14 +203,19 @@ impl HostServices for Host {
         Ok(self.page_show_clause.clone())
     }
 
-    fn consume_rate_limit(&self, id: &str, limit: &RateLimit) -> typo3_extbase::Result<bool> {
+    fn consume_rate_limit(
+        &self,
+        id: &str,
+        key: Option<&str>,
+        limit: &RateLimit,
+    ) -> typo3_extbase::Result<bool> {
         rate_limiter::RequestRateLimiter {
             id,
             limit: limit.limit,
             interval: &limit.interval,
             policy: &limit.policy,
             system: &self.system,
-            remote_address: &self.remote_address,
+            key: key.unwrap_or(&self.remote_address),
             now: self.now as f64,
         }
         .consume(&mut self.rate_limits.borrow_mut())
@@ -299,20 +304,18 @@ pub(crate) fn handle_request(
         tca: scope.backend.tca.clone(),
         context,
         globals,
-        conf_vars: [
-            ("SYS", instance.system.clone()),
-            ("FE", instance.frontend.clone()),
-            ("BE", instance.backend.clone()),
-            ("EXTCONF", settings.extension_configuration.clone()),
-        ]
-        .into_iter()
-        .collect(),
+        conf_vars: settings.configuration_variables(
+            &instance.system,
+            &instance.frontend,
+            &instance.backend,
+        ),
         persistence_classes: settings.persistence_classes.clone(),
         typoscript,
         request: view_request,
         http: HttpRequest {
             method: request.server.method.clone(),
             page_arguments: Array::new(),
+            normalized_params: request.normalized_params.to_php_array(),
             uploaded_files: uploaded_files(&scope.globals.uploaded_files),
         },
         fluid: Rc::new(crate::view::view_factory(&shell, services)),

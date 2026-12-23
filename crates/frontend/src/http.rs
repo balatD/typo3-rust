@@ -2,6 +2,7 @@
 //! response with TYPO3's header semantics (`TYPO3\CMS\Core\Http\Message`).
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use indexmap::IndexMap;
 use typo3_site::uri::Uri;
@@ -133,6 +134,8 @@ pub struct Response {
     pub binary_body: Option<Vec<u8>>,
     /// The file streamed as body instead of `body` (`SelfEmittableLazyOpenStream`).
     pub file: Option<PathBuf>,
+    /// The server sends the response that much later (`usleep()` in PHP).
+    pub delay: Option<Duration>,
 }
 
 impl Response {
@@ -144,6 +147,7 @@ impl Response {
             body: String::new(),
             binary_body: None,
             file: None,
+            delay: None,
         }
     }
 

@@ -188,11 +188,19 @@ pub fn extbase(
     environment: &Json,
     extensions: impl IntoIterator<Item = typo3_extbase::Extension>,
 ) -> typo3_frontend::ExtbaseSettings {
-    typo3_frontend::ExtbaseSettings::new(
+    let variables = &environment["confVars"];
+    let mut settings = typo3_frontend::ExtbaseSettings::new(
         extensions,
-        object_array(&environment["confVars"]["EXTCONF"]),
+        object_array(&variables["EXTCONF"]),
         object_array(&environment["persistenceClasses"]),
-    )
+    );
+    for section in ["MAIL", "EXTENSIONS"] {
+        if variables[section].is_object() {
+            let configuration = object_array(&variables[section]);
+            settings.other_configuration.insert(section, configuration);
+        }
+    }
+    settings
 }
 
 /// The recorded `systemInformation`, the port's own values when the snapshot has none.

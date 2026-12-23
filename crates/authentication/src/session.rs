@@ -306,6 +306,15 @@ fn lock_ip_part(ip: &str, parts: i64, max_parts: i64, delimiter: char) -> String
     ip_parts.join(&delimiter.to_string())
 }
 
+/// `SessionManager::invalidateAllSessionsByUserId()` for the sessions of a table.
+pub fn invalidate_all_sessions_by_user_id(
+    database: &Database<'_>,
+    table: &str,
+    user_id: i64,
+) -> Result<(), Error> {
+    database.delete(table, &[("ses_userid", DbValue::Int(user_id))])
+}
+
 /// `UserSessionManager` with `DatabaseSessionBackend`.
 pub struct UserSessionManager<'a> {
     /// The table of the session backend: `be_sessions` or `fe_sessions`.

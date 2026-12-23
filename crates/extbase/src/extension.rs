@@ -1,6 +1,6 @@
 //! Extensions as values: the classes an extension brings, by their PHP names.
 
-use std::any::{Any, TypeId};
+use std::any::Any;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -8,6 +8,7 @@ use typo3_fluid::{ViewHelper, ViewHelperRegistry};
 use typo3_php::Value;
 
 use crate::domain_object::BackedEnum;
+use crate::event::Event;
 use crate::mvc::{ActionArguments, ActionContext, Controller};
 use crate::persistence::RepositoryDefinition;
 use crate::property::TypeConverter;
@@ -137,20 +138,19 @@ impl Extension {
         self
     }
 
-    /// A listener of an event of [`crate::event`] by class name. The listeners of an event run in
-    /// the order they are registered in. `Unsupported` for events the port does not dispatch.
-    pub fn event_listener<E: Any>(
+    /// A listener of an event by class name: one of [`crate::event`] or of another extension. The
+    /// listeners of an event run in the order they are registered in. `Unsupported` if the name is
+    /// not that of the event the listener takes.
+    pub fn event_listener<E: Event>(
         mut self,
         event: &str,
         listener: impl Fn(&mut E, &Extbase) -> Result<()> + 'static,
     ) -> Result<Self> {
         let event = event.trim_start_matches('\\');
-        let expected = crate::event::type_of(event)
-            .ok_or_else(|| Error::unsupported(format!("listeners of the event {event}")))?;
-        if expected != TypeId::of::<E>() {
+        if event != E::CLASS {
             return Err(Error::unsupported(format!(
                 "a listener of {} for the event {event}",
-                std::any::type_name::<E>()
+                E::CLASS
             )));
         }
         let listener = move |event: &mut dyn Any, extbase: &Extbase| match event.downcast_mut() {

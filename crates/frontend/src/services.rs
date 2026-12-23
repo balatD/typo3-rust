@@ -2,8 +2,9 @@
 //! plain values of [`crate::Request`]: database, TCA, sites and routing, the `Context`, the
 //! page renderer and Fluid. Upstream they come from the DI container and request attributes.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use typo3_core::{Environment, PackageManager, Tca};
 use typo3_database::Connection;
@@ -52,6 +53,8 @@ pub struct Services {
     pub(crate) extbase: OnceCell<Rc<typo3_extbase::Extbase>>,
     /// The response of [`Error::Propagate`].
     pub(crate) propagated: RefCell<Option<typo3_extbase::Propagation>>,
+    /// How long the response has to wait.
+    pub(crate) delay: Cell<Duration>,
     pub resources: Rc<SystemResources>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     pub page_titles: Rc<RefCell<PageTitleProviderManager>>,
@@ -119,6 +122,7 @@ impl Services {
             extbase_settings: instance.extbase(),
             extbase: OnceCell::new(),
             propagated: RefCell::new(None),
+            delay: Cell::default(),
             resources: instance.resources.clone(),
             page_renderer: request.page_renderer,
             page_titles: request.page_titles,

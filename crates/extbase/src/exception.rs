@@ -100,6 +100,38 @@ impl From<typo3_localization::Error> for Error {
     }
 }
 
+impl From<typo3_database::Error> for Error {
+    fn from(error: typo3_database::Error) -> Self {
+        Error::new(
+            "Doctrine\\DBAL\\Exception",
+            error.code as i64,
+            error.message,
+        )
+    }
+}
+
+impl From<typo3_authentication::Error> for Error {
+    fn from(error: typo3_authentication::Error) -> Self {
+        match error {
+            typo3_authentication::Error::Exception {
+                class,
+                code,
+                message,
+            }
+            | typo3_authentication::Error::Status {
+                class,
+                code,
+                message,
+                ..
+            } => Error::new(class, code, message),
+            typo3_authentication::Error::Engine(message) => {
+                Error::new(typo3_php::Error::TYPE_ERROR, 0, message)
+            }
+            typo3_authentication::Error::Unsupported(what) => Error::Unsupported(what),
+        }
+    }
+}
+
 impl From<typo3_resource::Error> for Error {
     fn from(error: typo3_resource::Error) -> Self {
         typo3_fluid_typo3::resource::fluid_error(error).into()

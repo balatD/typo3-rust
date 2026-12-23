@@ -377,6 +377,25 @@ pub struct RequestToken {
     pub signing_secret_identifier: Option<SecretIdentifier>,
 }
 
+/// The object as `f:form` takes it from a view.
+impl typo3_php::Object for RequestToken {
+    fn class_name(&self) -> &str {
+        REQUEST_TOKEN_CONTEXT
+    }
+
+    fn property(&self, name: &str) -> Option<Value> {
+        match name {
+            "scope" => Some(self.scope.as_str().into()),
+            "params" => Some(self.params.clone().into()),
+            _ => None,
+        }
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
+
 impl RequestToken {
     pub const PARAM_NAME: &'static str = "__RequestToken";
     pub const HEADER_NAME: &'static str = "X-TYPO3-RequestToken";

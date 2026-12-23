@@ -43,6 +43,12 @@ pub trait Controller {
         false
     }
 
+    /// The constructor, if it can fail: runs before anything of the request is checked.
+    fn construct(&self, extbase: &Extbase, settings: &Array) -> Result<()> {
+        let _ = (extbase, settings);
+        Ok(())
+    }
+
     /// `initializeAction()` and `initialize<Name>Action()`: runs before the arguments are
     /// converted and may change their property mapping configuration.
     fn initialize_action(&self, method: &str, context: &mut ActionContext) -> Result<()> {
@@ -224,6 +230,7 @@ pub(super) fn process_request(
         None,
         None,
     )?;
+    controller.construct(extbase, &settings)?;
     let request = Rc::new(request.clone());
     let schema = extbase.class_schema(&request.controller_class)?;
     let method = format!("{}Action", request.action_name);
@@ -810,7 +817,11 @@ impl ActionContext {
         };
         let class = self.request.controller_class.replace('\\', "-");
         let id = format!("extbase-{class}-{}", self.method).to_ascii_lowercase();
-        if self.extbase.services().consume_rate_limit(&id, limit)? {
+        if self
+            .extbase
+            .services()
+            .consume_rate_limit(&id, None, limit)?
+        {
             return Ok(None);
         }
         let mut message = None;

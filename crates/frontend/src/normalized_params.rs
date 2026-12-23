@@ -21,6 +21,39 @@ pub struct ProxyConfiguration {
 }
 
 impl NormalizedParams {
+    /// The getters by property name, as templates read them.
+    pub fn to_php_array(&self) -> typo3_php::Array {
+        use typo3_php::Value;
+        let text = |text: &String| Value::from(text.as_str());
+        [
+            ("httpHost", text(&self.http_host)),
+            ("https", self.is_https.into()),
+            ("requestHost", text(&self.request_host)),
+            ("requestHostOnly", text(&self.request_host_only)),
+            ("requestPort", self.request_port.into()),
+            ("scriptName", text(&self.script_name)),
+            ("requestUri", text(&self.request_uri)),
+            ("requestUrl", text(&self.request_url)),
+            ("requestScript", text(&self.request_script)),
+            ("requestDir", text(&self.request_dir)),
+            ("behindReverseProxy", self.is_behind_reverse_proxy.into()),
+            ("remoteAddress", text(&self.remote_address)),
+            ("scriptFilename", text(&self.script_filename)),
+            ("documentRoot", text(&self.document_root)),
+            ("siteUrl", text(&self.site_url)),
+            ("sitePath", text(&self.site_path)),
+            ("siteScript", text(&self.site_script)),
+            ("pathInfo", text(&self.path_info)),
+            ("httpReferer", text(&self.http_referer)),
+            ("httpUserAgent", text(&self.http_user_agent)),
+            ("httpAcceptLanguage", text(&self.http_accept_language)),
+            ("remoteHost", text(&self.remote_host)),
+            ("queryString", text(&self.query_string)),
+        ]
+        .into_iter()
+        .collect()
+    }
+
     /// `createFromServerParams()`: `path_this_script` is `Environment::getCurrentScript()`,
     /// `path_site` is `Environment::getPublicPath()`. `requestURIvar` is not supported.
     pub fn from_server_params(

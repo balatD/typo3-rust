@@ -71,7 +71,7 @@ impl LoginRateLimiter<'_> {
     }
 }
 
-/// `createRequestBasedLimiter()`: a limit for each client address.
+/// `createLimiter()`: a limit for each key, with `createRequestBasedLimiter()` the client address.
 pub struct RequestRateLimiter<'a> {
     pub id: &'a str,
     pub limit: i64,
@@ -79,7 +79,7 @@ pub struct RequestRateLimiter<'a> {
     pub policy: &'a str,
     /// The section `SYS` of `TYPO3_CONF_VARS`.
     pub system: &'a Array,
-    pub remote_address: &'a str,
+    pub key: &'a str,
     /// `microtime(true)`.
     pub now: f64,
 }
@@ -98,7 +98,7 @@ impl RequestRateLimiter<'_> {
                 self.policy, self.interval
             )));
         }
-        let id = format!("{}-{}", self.id, self.remote_address);
+        let id = format!("{}-{}", self.id, self.key);
         let result = consume(storage, &id, self.limit, interval, self.now);
         Ok(result == RateLimit::Accepted)
     }

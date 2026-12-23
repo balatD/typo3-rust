@@ -1,7 +1,9 @@
 //! What Extbase needs of the host it runs in.
 
 use std::rc::Rc;
+use std::time::Duration;
 
+use typo3_authentication::FrontendUser;
 use typo3_core::Tca;
 use typo3_database::Connection;
 use typo3_fluid_typo3::RenderingContextFactory;
@@ -10,6 +12,7 @@ use typo3_fluid_typo3::resource::FalProvider;
 use typo3_page::{Context, Globals};
 use typo3_php::datetime::TimeZone;
 use typo3_php::{Array, Value};
+use typo3_site::Sites;
 
 use crate::reflection::RateLimit;
 use crate::{Error, Result};
@@ -21,6 +24,8 @@ pub struct HttpRequest {
     pub method: String,
     /// `PageArguments::getArguments()` of a frontend request.
     pub page_arguments: Array,
+    /// The getters of `NormalizedParams` by property name, e.g. `siteUrl`.
+    pub normalized_params: Array,
     /// `getUploadedFiles()`, see [`uploaded_files`](crate::property::file_upload::uploaded_files).
     pub uploaded_files: Array,
 }
@@ -157,11 +162,26 @@ pub trait HostServices {
         unsupported("page permissions")
     }
 
-    /// `RateLimiterFactory::createRequestBasedLimiter()` with `consume()`: whether the client
-    /// may run the action once more.
-    fn consume_rate_limit(&self, id: &str, limit: &RateLimit) -> Result<bool> {
-        let _ = (id, limit);
+    /// `RateLimiterFactory::createLimiter()` with `consume()`: whether something may happen once
+    /// more for the key, by default the address of the client.
+    fn consume_rate_limit(&self, id: &str, key: Option<&str>, limit: &RateLimit) -> Result<bool> {
+        let _ = (id, key, limit);
         unsupported("rate limits")
+    }
+
+    /// The `frontend.user` attribute with the record, groups and session of the user.
+    fn frontend_user(&self) -> Result<FrontendUser> {
+        unsupported("the frontend user")
+    }
+
+    /// `SiteFinder::getAllSites()`.
+    fn sites(&self) -> Result<Rc<Sites>> {
+        unsupported("the sites")
+    }
+
+    /// `usleep()` before the response. The client waits, other requests should not.
+    fn delay_response(&self, delay: Duration) {
+        std::thread::sleep(delay);
     }
 
     /// A request token of the scope, signed with a nonce of the client.

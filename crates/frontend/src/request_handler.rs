@@ -100,10 +100,19 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         ),
     };
     let services = handler.render.services.clone();
-    let response = handler.respond();
-    if let (Err(Error::Propagate), Some(services)) = (&response, services) {
-        let propagated = crate::extbase::propagated_response(scope, &request, &services)?;
-        *scope.propagated.borrow_mut() = Some(propagated);
+    let mut response = handler.respond();
+    let Some(services) = services else {
+        return response;
+    };
+    match &mut response {
+        Ok(response) => {
+            response.delay = Some(services.delay.get()).filter(|delay| !delay.is_zero());
+        }
+        Err(Error::Propagate) => {
+            let propagated = crate::extbase::propagated_response(scope, &request, &services)?;
+            *scope.propagated.borrow_mut() = Some(propagated);
+        }
+        Err(_) => {}
     }
     response
 }

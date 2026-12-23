@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
+use std::time::Duration;
 
 use typo3_authentication::rate_limiter;
 use typo3_core::{PageCaches, Tca};
@@ -38,6 +39,8 @@ pub struct ExtbaseSettings {
     pub registry: Rc<Registry>,
     /// `$GLOBALS['TYPO3_CONF_VARS']['EXTCONF']`; `extbase.extensions` holds the plugins.
     pub extension_configuration: PhpArray,
+    /// The sections `MAIL` and `EXTENSIONS` of `$GLOBALS['TYPO3_CONF_VARS']`.
+    pub other_configuration: PhpArray,
     /// The merged `Configuration/Extbase/Persistence/Classes.php` files of all packages.
     pub persistence_classes: PhpArray,
 }
@@ -51,8 +54,24 @@ impl ExtbaseSettings {
         Self {
             registry: Registry::new(extensions),
             extension_configuration,
+            other_configuration: PhpArray::new(),
             persistence_classes,
         }
+    }
+
+    /// `$GLOBALS['TYPO3_CONF_VARS']` with the sections of the instance.
+    pub fn configuration_variables(
+        &self,
+        system: &PhpArray,
+        frontend: &PhpArray,
+        backend: &PhpArray,
+    ) -> PhpArray {
+        let mut variables = self.other_configuration.clone();
+        variables.insert("SYS", system.clone());
+        variables.insert("FE", frontend.clone());
+        variables.insert("BE", backend.clone());
+        variables.insert("EXTCONF", self.extension_configuration.clone());
+        variables
     }
 }
 
@@ -207,7 +226,12 @@ impl HostServices for Host {
             .map_err(to_extbase_error)
     }
 
-    fn consume_rate_limit(&self, id: &str, limit: &RateLimit) -> typo3_extbase::Result<bool> {
+    fn consume_rate_limit(
+        &self,
+        id: &str,
+        key: Option<&str>,
+        limit: &RateLimit,
+    ) -> typo3_extbase::Result<bool> {
         let services = self.services();
         let limiter = rate_limiter::RequestRateLimiter {
             id,
@@ -215,12 +239,31 @@ impl HostServices for Host {
             interval: &limit.interval,
             policy: &limit.policy,
             system: &services.system,
-            remote_address: &self.remote_address,
+            key: key.unwrap_or(&self.remote_address),
             now: self.now as f64,
         };
         limiter
             .consume(&mut services.rate_limits.borrow_mut())
             .map_err(|error| to_extbase_error(crate::middleware::authentication_error(error)))
+    }
+
+    fn frontend_user(&self) -> typo3_extbase::Result<typo3_authentication::FrontendUser> {
+        self.fluid
+            .with_current_request(|request| {
+                let user = request.frontend_user.as_ref();
+                user.map(|user| user.borrow().clone())
+                    .ok_or_else(|| Error::unsupported("a page without the frontend user"))
+            })
+            .map_err(to_extbase_error)
+    }
+
+    fn sites(&self) -> typo3_extbase::Result<Rc<typo3_site::Sites>> {
+        Ok(self.services().sites.clone())
+    }
+
+    fn delay_response(&self, delay: Duration) {
+        let services = self.services();
+        services.delay.set(services.delay.get() + delay);
     }
 
     fn request_token(&self, scope: &str, parameters: PhpArray) -> typo3_extbase::Result<String> {
@@ -287,18 +330,16 @@ impl Services {
                     .as_ref()
                     .map(|arguments| site_to_php_array(arguments.arguments()))
                     .unwrap_or_default(),
+                normalized_params: request.normalized_params.to_php_array(),
                 uploaded_files: uploaded_files(&request.uploaded_files),
             },
             remote_address: request.normalized_params.remote_address.clone(),
             now: request.now,
-            conf_vars: [
-                ("SYS", self.system.clone()),
-                ("FE", self.frontend.clone()),
-                ("BE", self.backend.clone()),
-                ("EXTCONF", settings.extension_configuration.clone()),
-            ]
-            .into_iter()
-            .collect(),
+            conf_vars: settings.configuration_variables(
+                &self.system,
+                &self.frontend,
+                &self.backend,
+            ),
         };
         let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
         let _ = self.extbase.set(extbase.clone());

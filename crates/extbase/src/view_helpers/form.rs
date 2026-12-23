@@ -2,13 +2,14 @@
 
 use std::rc::Rc;
 
+use typo3_authentication::security::RequestToken;
 use typo3_fluid::view_helper::ArgumentDefinitions;
 use typo3_fluid::{
     Exception, Invocation, ScopedVariableProvider, StandardVariableProvider, TagBased, ViewHelper,
 };
 use typo3_fluid_typo3::context::request_of;
 use typo3_fluid_typo3::php::{hsc, implode_attributes, to_int, value_to_bytes, value_to_string};
-use typo3_php::array::ArrayPath;
+use typo3_php::array::{ArrayPath, array_merge_recursive};
 use typo3_php::operators::to_array;
 use typo3_php::{Array, Value};
 
@@ -155,6 +156,7 @@ impl Form {
         action: &str,
     ) -> Result<String> {
         let token = this.argument("requestToken");
+        let mut parameters = Array::new();
         let scope = match &token {
             Value::Int(1) => action.to_owned(),
             Value::String(token) if token.is_empty() => return Ok(String::new()),
@@ -162,11 +164,16 @@ impl Form {
                 action.to_owned()
             }
             Value::String(_) => string(&token)?,
-            Value::Object(_) => {
-                return Err(typo3_fluid_typo3::unsupported(
-                    "RequestToken objects in f:form",
-                ));
-            }
+            Value::Object(object) => match object
+                .as_any()
+                .and_then(|object| object.downcast_ref::<RequestToken>())
+            {
+                Some(token) => {
+                    parameters = token.params.clone();
+                    token.scope.clone()
+                }
+                None => return Ok(String::new()),
+            },
             _ => return Ok(String::new()),
         };
         let method = string(&this.argument("method"))?;
@@ -185,8 +192,9 @@ impl Form {
                 1664260307,
             ));
         }
-        let mut parameters = Array::new();
-        parameters.set_at(&["request", "uri"], action);
+        let mut request = Array::new();
+        request.set_at(&["request", "uri"], action);
+        let parameters = array_merge_recursive(&parameters, &request);
         let token = view.extbase.services().request_token(&scope, parameters)?;
         let attributes = [
             ("type", "hidden".to_owned()),

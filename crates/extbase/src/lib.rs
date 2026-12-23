@@ -16,6 +16,7 @@ pub mod error;
 pub mod event;
 mod exception;
 mod extension;
+mod mail;
 pub mod mvc;
 pub mod pagination;
 pub mod persistence;

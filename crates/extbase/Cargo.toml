@@ -17,10 +17,12 @@ typo3-fluid = { path = "../fluid" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-html = { path = "../html" }
 typo3-localization = { path = "../localization" }
+typo3-mail = { path = "../mail" }
 typo3-page = { path = "../page" }
 typo3-page-renderer = { path = "../page-renderer" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource", features = ["datahandler"] }
+typo3-site = { path = "../site" }
 
 [dev-dependencies]
 sha1 = "0.10"
