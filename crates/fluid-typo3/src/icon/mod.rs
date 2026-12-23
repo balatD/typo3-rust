@@ -4,6 +4,7 @@
 mod factory;
 mod provider;
 mod registry;
+mod svg;
 
 use std::cell::RefCell;
 
@@ -98,8 +99,8 @@ impl IconState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum InlineMarkup {
     Markup(String),
-    /// The sanitized contents of an SVG file, which is not ported.
-    SanitizedSvg(String),
+    /// The sanitized contents of an SVG file.
+    SanitizedSvg(std::path::PathBuf),
 }
 
 /// `Icon`: identifier, size, state, overlay and the markup its provider prepared. The factory
@@ -171,11 +172,17 @@ impl Icon {
         if alternative == Some(MARKUP_IDENTIFIER_INLINE) {
             match &self.inline {
                 Some(InlineMarkup::Markup(markup)) => return Ok(markup.clone()),
-                Some(InlineMarkup::SanitizedSvg(source)) => {
-                    return Err(crate::unsupported(format!(
-                        "inline markup of the SVG icon \"{}\" ({source}) needs the SVG sanitizer",
-                        self.identifier
-                    )));
+                Some(InlineMarkup::SanitizedSvg(file)) => {
+                    let Ok(contents) = std::fs::read_to_string(file) else {
+                        return Ok(String::new());
+                    };
+                    return svg::inline_markup(&contents).ok_or_else(|| {
+                        crate::unsupported(format!(
+                            "inline markup of the SVG icon \"{}\" ({}) needs the SVG sanitizer",
+                            self.identifier,
+                            file.display()
+                        ))
+                    });
                 }
                 None => {}
             }

@@ -49,6 +49,11 @@ impl IconProvider {
                 .generate_uri(&resource, request, &UriGenerationOptions::default())
                 .map_err(crate::resource_error)
         };
+        let svg_file = |source: &str| {
+            let file =
+                typo3_core::path::get_file_abs_file_name(&resources.environment, packages, source);
+            resources.environment.real_path(&file)
+        };
         let invalid =
             |message: String, code: i64| Exception::new("InvalidArgumentException", message, code);
         match self {
@@ -66,7 +71,7 @@ impl IconProvider {
                     hsc(&public_path(sprite)?)
                 );
                 let inline = match options.source.as_deref().filter(|s| !empty_option(s)) {
-                    Some(source) => InlineMarkup::SanitizedSvg(source.to_string()),
+                    Some(source) => InlineMarkup::SanitizedSvg(svg_file(source)),
                     None => InlineMarkup::Markup(markup.clone()),
                 };
                 Ok((markup, Some(inline)))
@@ -86,7 +91,7 @@ impl IconProvider {
                     dimension.0,
                     dimension.1
                 );
-                Ok((markup, Some(InlineMarkup::SanitizedSvg(source.to_string()))))
+                Ok((markup, Some(InlineMarkup::SanitizedSvg(svg_file(source)))))
             }
             Self::Bitmap => {
                 let Some(source) = options.source.as_deref().filter(|s| !empty_option(s)) else {
