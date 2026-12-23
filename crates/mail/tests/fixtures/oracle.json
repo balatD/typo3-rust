@@ -1,0 +1,554 @@
+{
+    "headers": [
+        {
+            "text": "",
+            "string": "to@example.com",
+            "mail": "From: from@example.com\r\nTo: to@example.com, second@example.com, third@example.com\r\nReply-To: reply@example.com\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "0",
+            "string": "\"0\" <to@example.com>",
+            "mail": "From: 0 <from@example.com>\r\nTo: 0 <to@example.com>, second@example.com, 0 <third@example.com>\r\nReply-To: 0 <reply@example.com>\r\nSubject: 0\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": " ",
+            "string": "to@example.com",
+            "mail": "From: from@example.com\r\nTo: to@example.com, second@example.com, third@example.com\r\nReply-To: reply@example.com\r\nSubject:  \r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Simple",
+            "string": "\"Simple\" <to@example.com>",
+            "mail": "From: Simple <from@example.com>\r\nTo: Simple <to@example.com>, second@example.com, Simple <third@example.com>\r\nReply-To: Simple <reply@example.com>\r\nSubject: Simple\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Two words",
+            "string": "\"Two words\" <to@example.com>",
+            "mail": "From: Two words <from@example.com>\r\nTo: Two words <to@example.com>, second@example.com, Two words\r\n <third@example.com>\r\nReply-To: Two words <reply@example.com>\r\nSubject: Two words\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Jürgen",
+            "string": "\"Jürgen\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nTo: =?utf-8?Q?J=C3=BCrgen?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?J=C3=BCrgen?= <third@example.com>\r\nReply-To: =?utf-8?Q?J=C3=BCrgen?= <reply@example.com>\r\nSubject: =?utf-8?Q?J=C3=BCrgen?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Jürgen Müller",
+            "string": "\"Jürgen Müller\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <from@example.com>\r\nTo: =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <to@example.com>,\r\n second@example.com, =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <third@example.com>\r\nReply-To: =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <reply@example.com>\r\nSubject: =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "von Jürgen zu Müller",
+            "string": "\"von Jürgen zu Müller\" <to@example.com>",
+            "mail": "From: von =?utf-8?Q?J=C3=BCrgen?= zu =?utf-8?Q?M=C3=BCller?=\r\n <from@example.com>\r\nTo: von =?utf-8?Q?J=C3=BCrgen?= zu =?utf-8?Q?M=C3=BCller?= <to@example.com>,\r\n second@example.com, von =?utf-8?Q?J=C3=BCrgen?= zu =?utf-8?Q?M=C3=BCller?=\r\n <third@example.com>\r\nReply-To: von =?utf-8?Q?J=C3=BCrgen?= zu =?utf-8?Q?M=C3=BCller?=\r\n <reply@example.com>\r\nSubject: von =?utf-8?Q?J=C3=BCrgen?= zu =?utf-8?Q?M=C3=BCller?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "ä  ö",
+            "string": "\"ä  ö\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=C3=A4__=C3=B6?= <from@example.com>\r\nTo: =?utf-8?Q?=C3=A4__=C3=B6?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?=C3=A4__=C3=B6?= <third@example.com>\r\nReply-To: =?utf-8?Q?=C3=A4__=C3=B6?= <reply@example.com>\r\nSubject: =?utf-8?Q?=C3=A4__=C3=B6?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "ä \t ö",
+            "string": "\"ä \t ö\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=C3=A4_=09_=C3=B6?= <from@example.com>\r\nTo: =?utf-8?Q?=C3=A4_=09_=C3=B6?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?=C3=A4_=09_=C3=B6?= <third@example.com>\r\nReply-To: =?utf-8?Q?=C3=A4_=09_=C3=B6?= <reply@example.com>\r\nSubject: =?utf-8?Q?=C3=A4_=09_=C3=B6?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": " führend",
+            "string": "\"führend\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?f=C3=BChrend?= <from@example.com>\r\nTo: =?utf-8?Q?f=C3=BChrend?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?f=C3=BChrend?= <third@example.com>\r\nReply-To: =?utf-8?Q?f=C3=BChrend?= <reply@example.com>\r\nSubject:  =?utf-8?Q?f=C3=BChrend?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "ü ",
+            "string": "\"ü\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=C3=BC?= <from@example.com>\r\nTo: =?utf-8?Q?=C3=BC?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?=C3=BC?= <third@example.com>\r\nReply-To: =?utf-8?Q?=C3=BC?= <reply@example.com>\r\nSubject: =?utf-8?Q?=C3=BC?= \r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Müller, Jürgen",
+            "string": "\"Müller, Jürgen\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?M=C3=BCller=2C_J=C3=BCrgen?= <from@example.com>\r\nTo: =?utf-8?Q?M=C3=BCller=2C_J=C3=BCrgen?= <to@example.com>,\r\n second@example.com, =?utf-8?Q?M=C3=BCller=2C_J=C3=BCrgen?=\r\n <third@example.com>\r\nReply-To: =?utf-8?Q?M=C3=BCller=2C_J=C3=BCrgen?= <reply@example.com>\r\nSubject: =?utf-8?Q?M=C3=BCller=2C_J=C3=BCrgen?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Müller <Dr.>",
+            "string": "\"Müller <Dr.>\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?M=C3=BCller_=3CDr=2E=3E?= <from@example.com>\r\nTo: =?utf-8?Q?M=C3=BCller_=3CDr=2E=3E?= <to@example.com>,\r\n second@example.com, =?utf-8?Q?M=C3=BCller_=3CDr=2E=3E?= <third@example.com>\r\nReply-To: =?utf-8?Q?M=C3=BCller_=3CDr=2E=3E?= <reply@example.com>\r\nSubject: =?utf-8?Q?M=C3=BCller?= <Dr.>\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Smith, John",
+            "string": "\"Smith, John\" <to@example.com>",
+            "mail": "From: \"Smith, John\" <from@example.com>\r\nTo: \"Smith, John\" <to@example.com>, second@example.com, \"Smith, John\"\r\n <third@example.com>\r\nReply-To: \"Smith, John\" <reply@example.com>\r\nSubject: Smith, John\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "John \"JJ\" Smith",
+            "string": "\"John \\\"JJ\\\" Smith\" <to@example.com>",
+            "mail": "From: John \"JJ\" Smith <from@example.com>\r\nTo: John \"JJ\" Smith <to@example.com>, second@example.com, John \"JJ\" Smith\r\n <third@example.com>\r\nReply-To: John \"JJ\" Smith <reply@example.com>\r\nSubject: John \"JJ\" Smith\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "back\\slash",
+            "string": "\"back\\\\slash\" <to@example.com>",
+            "mail": "From: \"back\\\\slash\" <from@example.com>\r\nTo: \"back\\\\slash\" <to@example.com>, second@example.com, \"back\\\\slash\"\r\n <third@example.com>\r\nReply-To: \"back\\\\slash\" <reply@example.com>\r\nSubject: back\\slash\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "John (Johnny) Smith",
+            "string": "\"John (Johnny) Smith\" <to@example.com>",
+            "mail": "From: \"John (Johnny) Smith\" <from@example.com>\r\nTo: \"John (Johnny) Smith\" <to@example.com>, second@example.com, \"John\r\n (Johnny) Smith\" <third@example.com>\r\nReply-To: \"John (Johnny) Smith\" <reply@example.com>\r\nSubject: John (Johnny) Smith\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "(comment)",
+            "string": "\"(comment)\" <to@example.com>",
+            "mail": "From: \"(comment)\" <from@example.com>\r\nTo: \"(comment)\" <to@example.com>, second@example.com, \"(comment)\"\r\n <third@example.com>\r\nReply-To: \"(comment)\" <reply@example.com>\r\nSubject: (comment)\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "a.b",
+            "string": "\"a.b\" <to@example.com>",
+            "mail": "From: \"a.b\" <from@example.com>\r\nTo: \"a.b\" <to@example.com>, second@example.com, \"a.b\" <third@example.com>\r\nReply-To: \"a.b\" <reply@example.com>\r\nSubject: a.b\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "a@b",
+            "string": "\"a@b\" <to@example.com>",
+            "mail": "From: \"a@b\" <from@example.com>\r\nTo: \"a@b\" <to@example.com>, second@example.com, \"a@b\" <third@example.com>\r\nReply-To: \"a@b\" <reply@example.com>\r\nSubject: a@b\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "semi;colon",
+            "string": "\"semi;colon\" <to@example.com>",
+            "mail": "From: \"semi;colon\" <from@example.com>\r\nTo: \"semi;colon\" <to@example.com>, second@example.com, \"semi;colon\"\r\n <third@example.com>\r\nReply-To: \"semi;colon\" <reply@example.com>\r\nSubject: semi;colon\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "tab\ttab",
+            "string": "\"tab\ttab\" <to@example.com>",
+            "mail": "From: tab\ttab <from@example.com>\r\nTo: tab\ttab <to@example.com>, second@example.com, tab\ttab\r\n <third@example.com>\r\nReply-To: tab\ttab <reply@example.com>\r\nSubject: tab\ttab\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "O'Neill",
+            "string": "\"O'Neill\" <to@example.com>",
+            "mail": "From: O'Neill <from@example.com>\r\nTo: O'Neill <to@example.com>, second@example.com, O'Neill\r\n <third@example.com>\r\nReply-To: O'Neill <reply@example.com>\r\nSubject: O'Neill\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "x=?y?=z",
+            "string": "\"x=?y?=z\" <to@example.com>",
+            "mail": "From: x=?y?=z <from@example.com>\r\nTo: x=?y?=z <to@example.com>, second@example.com, x=?y?=z\r\n <third@example.com>\r\nReply-To: x=?y?=z <reply@example.com>\r\nSubject: x=?y?=z\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "日本語",
+            "string": "\"日本語\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E?= <from@example.com>\r\nTo: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E?= <to@example.com>,\r\n second@example.com, =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E?=\r\n <third@example.com>\r\nReply-To: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E?= <reply@example.com>\r\nSubject: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "日本語のとても長い名前がここにあります。もっと長い名前がここにあります。",
+            "string": "\"日本語のとても長い名前がここにあります。もっと長い名前がここにあります。\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E=E3=81=AE?=\r\n =?utf-8?Q?=E3=81=A8=E3=81=A6=E3=82=82=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?=\r\n =?utf-8?Q?=E3=82=82=E3=81=A3=E3=81=A8=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?= <from@example.com>\r\nTo: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E=E3=81=AE?=\r\n =?utf-8?Q?=E3=81=A8=E3=81=A6=E3=82=82=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?=\r\n =?utf-8?Q?=E3=82=82=E3=81=A3=E3=81=A8=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?= <to@example.com>,\r\n second@example.com, =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E=E3=81=AE?=\r\n =?utf-8?Q?=E3=81=A8=E3=81=A6=E3=82=82=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?=\r\n =?utf-8?Q?=E3=82=82=E3=81=A3=E3=81=A8=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?= <third@example.com>\r\nReply-To: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E=E3=81=AE?=\r\n =?utf-8?Q?=E3=81=A8=E3=81=A6=E3=82=82=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?=\r\n =?utf-8?Q?=E3=82=82=E3=81=A3=E3=81=A8=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?= <reply@example.com>\r\nSubject: =?utf-8?Q?=E6=97=A5=E6=9C=AC=E8=AA=9E=E3=81=AE?=\r\n =?utf-8?Q?=E3=81=A8=E3=81=A6=E3=82=82=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?=\r\n =?utf-8?Q?=E3=82=82=E3=81=A3=E3=81=A8=E9=95=B7?=\r\n =?utf-8?Q?=E3=81=84=E5=90=8D=E5=89=8D=E3=81=8C?=\r\n =?utf-8?Q?=E3=81=93=E3=81=93=E3=81=AB=E3=81=82?=\r\n =?utf-8?Q?=E3=82=8A=E3=81=BE=E3=81=99=E3=80=82?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+            "string": "\"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\" <to@example.com>",
+            "mail": "From: word word word word word word word word word word word word word word\r\n word word word word word word word word word word word word word word word\r\n word <from@example.com>\r\nTo: word word word word word word word word word word word word word word\r\n word word word word word word word word word word word word word word word\r\n word <to@example.com>, second@example.com, word word word word word word\r\n word word word word word word word word word word word word word word word\r\n word word word word word word word word word <third@example.com>\r\nReply-To: word word word word word word word word word word word word word\r\n word word word word word word word word word word word word word word word\r\n word word <reply@example.com>\r\nSubject: word word word word word word word word word word word word word\r\n word word word word word word word word word word word word word word word\r\n word word \r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd ",
+            "string": "\"wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd wörd\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w?=\r\n =?utf-8?Q?=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w?=\r\n =?utf-8?Q?=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd?= <from@example.com>\r\nTo: =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6r?=\r\n =?utf-8?Q?d_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_?=\r\n =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6r?=\r\n =?utf-8?Q?d_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_?=\r\n =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n <to@example.com>, second@example.com,\r\n =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6r?=\r\n =?utf-8?Q?d_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_?=\r\n =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6r?=\r\n =?utf-8?Q?d_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_?=\r\n =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n <third@example.com>\r\nReply-To: =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w?=\r\n =?utf-8?Q?=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w?=\r\n =?utf-8?Q?=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd?= <reply@example.com>\r\nSubject: =?utf-8?Q?w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w?=\r\n =?utf-8?Q?=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w?=\r\n =?utf-8?Q?=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd_w=C3=B6rd?=\r\n =?utf-8?Q?_w=C3=B6rd?= \r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong",
+            "string": "\"longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong\" <to@example.com>",
+            "mail": "From: longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong\r\n <from@example.com>\r\nTo: longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong\r\n <to@example.com>, second@example.com,\r\n longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong\r\n <third@example.com>\r\nReply-To: longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong\r\n <reply@example.com>\r\nSubject: longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "länglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglängläng",
+            "string": "\"länglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglänglängläng\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n <from@example.com>\r\nTo: =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n <to@example.com>, second@example.com,\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n <third@example.com>\r\nReply-To: =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ng?= <reply@example.com>\r\nSubject: =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ngl=C3=A4ng?=\r\n =?utf-8?Q?l=C3=A4ng?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ü",
+            "string": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ü\" <to@example.com>",
+            "mail": "From: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n =?utf-8?Q?=C3=BC?= <from@example.com>\r\nTo: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n =?utf-8?Q?=C3=BC?= <to@example.com>, second@example.com,\r\n aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n =?utf-8?Q?=C3=BC?= <third@example.com>\r\nReply-To: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n =?utf-8?Q?=C3=BC?= <reply@example.com>\r\nSubject: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n =?utf-8?Q?=C3=BC?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "0ä",
+            "string": "\"0ä\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?0=C3=A4?= <from@example.com>\r\nTo: =?utf-8?Q?0=C3=A4?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?0=C3=A4?= <third@example.com>\r\nReply-To: =?utf-8?Q?0=C3=A4?= <reply@example.com>\r\nSubject: =?utf-8?Q?0=C3=A4?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "ä0",
+            "string": "\"ä0\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=C3=A40?= <from@example.com>\r\nTo: =?utf-8?Q?=C3=A40?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?=C3=A40?= <third@example.com>\r\nReply-To: =?utf-8?Q?=C3=A40?= <reply@example.com>\r\nSubject: =?utf-8?Q?=C3=A40?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "a\r\nBcc: evil@example.com",
+            "string": "\"aBcc: evil@example.com\" <to@example.com>",
+            "mail": "From: \"aBcc: evil@example.com\" <from@example.com>\r\nTo: \"aBcc: evil@example.com\" <to@example.com>, second@example.com, \"aBcc:\r\n evil@example.com\" <third@example.com>\r\nReply-To: \"aBcc: evil@example.com\" <reply@example.com>\r\nSubject: =?utf-8?Q?a?=\r\n =?utf-8?Q?Bcc=3A?= evil@example.com\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "a\nb",
+            "string": "\"ab\" <to@example.com>",
+            "mail": "From: ab <from@example.com>\r\nTo: ab <to@example.com>, second@example.com, ab <third@example.com>\r\nReply-To: ab <reply@example.com>\r\nSubject: =?utf-8?Q?a=0Ab?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "null\u0000byte",
+            "string": "\"nullbyte\" <to@example.com>",
+            "mail": "From: nullbyte <from@example.com>\r\nTo: nullbyte <to@example.com>, second@example.com, nullbyte\r\n <third@example.com>\r\nReply-To: nullbyte <reply@example.com>\r\nSubject: =?utf-8?Q?null=00byte?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "del",
+            "string": "\"del\" <to@example.com>",
+            "mail": "From: del <from@example.com>\r\nTo: del <to@example.com>, second@example.com, del <third@example.com>\r\nReply-To: del <reply@example.com>\r\nSubject: =?utf-8?Q?del=7F?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Your new password for the site & more",
+            "string": "\"Your new password for the site & more\" <to@example.com>",
+            "mail": "From: Your new password for the site & more <from@example.com>\r\nTo: Your new password for the site & more <to@example.com>,\r\n second@example.com, Your new password for the site & more\r\n <third@example.com>\r\nReply-To: Your new password for the site & more <reply@example.com>\r\nSubject: Your new password for the site & more\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "Ihr neues Passwort für die Website „Beispiel“ – bitte innerhalb von zwölf Stunden ändern",
+            "string": "\"Ihr neues Passwort für die Website „Beispiel“ – bitte innerhalb von zwölf Stunden ändern\" <to@example.com>",
+            "mail": "From: Ihr neues Passwort =?utf-8?Q?f=C3=BCr?= die Website\r\n =?utf-8?Q?=E2=80=9EBeispiel=E2=80=9C_=E2=80=93?= bitte innerhalb von\r\n =?utf-8?Q?zw=C3=B6lf?= Stunden =?utf-8?Q?=C3=A4ndern?= <from@example.com>\r\nTo: Ihr neues Passwort =?utf-8?Q?f=C3=BCr?= die Website\r\n =?utf-8?Q?=E2=80=9EBeispiel=E2=80=9C_=E2=80=93?= bitte innerhalb von\r\n =?utf-8?Q?zw=C3=B6lf?= Stunden =?utf-8?Q?=C3=A4ndern?= <to@example.com>,\r\n second@example.com, Ihr neues Passwort =?utf-8?Q?f=C3=BCr?= die Website\r\n =?utf-8?Q?=E2=80=9EBeispiel=E2=80=9C_=E2=80=93?= bitte innerhalb von\r\n =?utf-8?Q?zw=C3=B6lf?= Stunden =?utf-8?Q?=C3=A4ndern?= <third@example.com>\r\nReply-To: Ihr neues Passwort =?utf-8?Q?f=C3=BCr?= die Website\r\n =?utf-8?Q?=E2=80=9EBeispiel=E2=80=9C_=E2=80=93?= bitte innerhalb von\r\n =?utf-8?Q?zw=C3=B6lf?= Stunden =?utf-8?Q?=C3=A4ndern?= <reply@example.com>\r\nSubject: Ihr neues Passwort =?utf-8?Q?f=C3=BCr?= die Website\r\n =?utf-8?Q?=E2=80=9EBeispie?=\r\n =?utf-8?Q?l=E2=80=9C_=E2=80=93?= bitte innerhalb von =?utf-8?Q?zw=C3=B6lf?=\r\n Stunden =?utf-8?Q?=C3=A4ndern?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "ä?_=ö",
+            "string": "\"ä?_=ö\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=C3=A4=3F=5F=3D=C3=B6?= <from@example.com>\r\nTo: =?utf-8?Q?=C3=A4=3F=5F=3D=C3=B6?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?=C3=A4=3F=5F=3D=C3=B6?= <third@example.com>\r\nReply-To: =?utf-8?Q?=C3=A4=3F=5F=3D=C3=B6?= <reply@example.com>\r\nSubject: =?utf-8?Q?=C3=A4=3F=5F=3D=C3=B6?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "emoji 😀 text",
+            "string": "\"emoji 😀 text\" <to@example.com>",
+            "mail": "From: emoji =?utf-8?Q?=F0=9F=98=80?= text <from@example.com>\r\nTo: emoji =?utf-8?Q?=F0=9F=98=80?= text <to@example.com>,\r\n second@example.com, emoji =?utf-8?Q?=F0=9F=98=80?= text <third@example.com>\r\nReply-To: emoji =?utf-8?Q?=F0=9F=98=80?= text <reply@example.com>\r\nSubject: emoji =?utf-8?Q?=F0=9F=98=80?= text\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "[Oracle] ünd",
+            "string": "\"[Oracle] ünd\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=5BOracle=5D_=C3=BCnd?= <from@example.com>\r\nTo: =?utf-8?Q?=5BOracle=5D_=C3=BCnd?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?=5BOracle=5D_=C3=BCnd?= <third@example.com>\r\nReply-To: =?utf-8?Q?=5BOracle=5D_=C3=BCnd?= <reply@example.com>\r\nSubject: [Oracle] =?utf-8?Q?=C3=BCnd?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "a ä b ö c",
+            "string": "\"a ä b ö c\" <to@example.com>",
+            "mail": "From: a =?utf-8?Q?=C3=A4?= b =?utf-8?Q?=C3=B6?= c <from@example.com>\r\nTo: a =?utf-8?Q?=C3=A4?= b =?utf-8?Q?=C3=B6?= c <to@example.com>,\r\n second@example.com, a =?utf-8?Q?=C3=A4?= b =?utf-8?Q?=C3=B6?= c\r\n <third@example.com>\r\nReply-To: a =?utf-8?Q?=C3=A4?= b =?utf-8?Q?=C3=B6?= c <reply@example.com>\r\nSubject: a =?utf-8?Q?=C3=A4?= b =?utf-8?Q?=C3=B6?= c\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": "one ö  ö two",
+            "string": "\"one ö  ö two\" <to@example.com>",
+            "mail": "From: one =?utf-8?Q?=C3=B6__=C3=B6?= two <from@example.com>\r\nTo: one =?utf-8?Q?=C3=B6__=C3=B6?= two <to@example.com>, second@example.com,\r\n one =?utf-8?Q?=C3=B6__=C3=B6?= two <third@example.com>\r\nReply-To: one =?utf-8?Q?=C3=B6__=C3=B6?= two <reply@example.com>\r\nSubject: one =?utf-8?Q?=C3=B6__=C3=B6?= two\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        },
+        {
+            "text": " nbsp",
+            "string": "\" nbsp\" <to@example.com>",
+            "mail": "From: =?utf-8?Q?=C2=A0nbsp?= <from@example.com>\r\nTo: =?utf-8?Q?=C2=A0nbsp?= <to@example.com>, second@example.com,\r\n =?utf-8?Q?=C2=A0nbsp?= <third@example.com>\r\nReply-To: =?utf-8?Q?=C2=A0nbsp?= <reply@example.com>\r\nSubject: =?utf-8?Q?=C2=A0nbsp?=\r\nX-Mailer: TYPO3\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx"
+        }
+    ],
+    "bodies": [
+        {
+            "body": "",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "0",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n0",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n0",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n0\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>0\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "a\n",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>a\r\n\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "a\r\nb",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\nb",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\nb",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\nb\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>a\r\nb\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "a\rb",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\nb",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\nb",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\nb\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>a\r\nb\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "trailing \nspace ",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ntrailing=20\r\nspace=20",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ntrailing=20\r\nspace=20",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ntrailing=20\r\nspace=20\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>trailing=20\r\nspace=20\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "trailing\t\ntab\t",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ntrailing=09\r\ntab=09",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ntrailing=09\r\ntab=09",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ntrailing=09\r\ntab=09\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>trailing=09\r\ntab=09\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": " ",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=20",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=20",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=20\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=20\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "\t",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=09",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=09",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=09\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=09\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "=\n",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=3D\r\n\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "a=b",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na=3Db",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na=3Db",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na=3Db\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>a=3Db\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naaa\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\na",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\na",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\na\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naaaa\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naa",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naa",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naa\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naaaaa\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaä",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=C3=A4",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=C3=A4",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=C3=A4\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naa=C3=A4\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaä",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=C3=A4",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=C3=A4",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=C3=A4\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\na=C3=A4\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa€",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa€",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=E2=82=AC\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n=F0=9F=98=80\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=\r\n=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=\r\n=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=\r\n=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=\r\n=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=\r\n=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=A4=C3=\r\n=A4\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "========================================",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nword word word word word word word word word word word word word word word =\r\nword word word word word word word word word word word word word word word =\r\nword word word word word word word word word word=20",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nword word word word word word word word word word word word word word word =\r\nword word word word word word word word word word word word word word word =\r\nword word word word word word word word word word=20",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nword word word word word word word word word word word word word word word =\r\nword word word word word word word word word word word word word word word =\r\nword word word word word word word word word word=20\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>word word word word word word word word word word word word word word wo=\r\nrd word word word word word word word word word word word word word word wo=\r\nrd word word word word word word word word word word=20\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "word word word word word word word word word word word word word word word \n next",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nword word word word word word word word word word word word word word word =\r\n\r\n next",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nword word word word word word word word word word word word word word word =\r\n\r\n next",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nword word word word word word word word word word word word word word word =\r\n\r\n next\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>word word word word word word word word word word word word word word wo=\r\nrd=20\r\n next\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \nb",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa =\r\n\r\nb",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa =\r\n\r\nb",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa =\r\n\r\nb\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naa=20\r\nb\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n\r\nb",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n\r\nb",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\n\r\nb\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\r\naaa\r\nb\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "\u0000\u0001",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=00=01=7F",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=00=01=7F",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=00=01=7F\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=00=01=7F\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": {
+                "hex": "fffe20696e76616c6964"
+            },
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=FF=FE invalid",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=FF=FE invalid",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=FF=FE invalid\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=FF=FE invalid\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": ".\n..\nFrom me\n",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n.\r\n..\r\nFrom me\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n.\r\n..\r\nFrom me\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n.\r\n..\r\nFrom me\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>.\r\n..\r\nFrom me\r\n\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "a\n\nb\n",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\n\r\nb\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\n\r\nb\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na\r\n\r\nb\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>a\r\n\r\nb\r\n\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "a \r\n \r\nb",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na=20\r\n=20\r\nb",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na=20\r\n=20\r\nb",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\na=20\r\n=20\r\nb\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>a=20\r\n=20\r\nb\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "line €\nline €\nline €\nline €\nline €\n",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =\r\n=E2=82=AC\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =\r\n=E2=82=AC\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =\r\n=E2=82=AC\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>line =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline =E2=82=AC\r\nline=\r\n =E2=82=AC\r\n\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "=========================",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "==========================",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=3D=\r\n=3D=3D\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "\n\r",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\r\n\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\r\n\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\r\n\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>\r\n\r\n\r\n--BOUNDARY--\r\n"
+        },
+        {
+            "body": "\r\r\n",
+            "text": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\r\n\r\n",
+            "html": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\r\n\r\n",
+            "both": "From: from@example.com\r\nTo: to@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=BOUNDARY\r\n\r\n--BOUNDARY\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n\r\n\r\n\r\n--BOUNDARY\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>\r\n\r\n\r\n--BOUNDARY--\r\n"
+        }
+    ],
+    "several": "From: =?utf-8?Q?=C3=84?= <a@example.com>, b@example.com\r\nTo: to@example.com\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?=C3=84?= <a@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nx",
+    "addresses": [
+        [
+            "a@example.com",
+            "a@example.com"
+        ],
+        [
+            " a@example.com ",
+            "a@example.com"
+        ],
+        [
+            "",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a@",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a@\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "@example.com",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"@example.com\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a@example.com\nBcc: b@example.com",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\InvalidArgumentException",
+                "message": "Email address contains control characters."
+            }
+        ],
+        [
+            "a b@example.com",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a b@example.com\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a@example",
+            "a@example"
+        ],
+        [
+            "a.b+c@example.com",
+            "a.b+c@example.com"
+        ],
+        [
+            "\"a b\"@example.com",
+            "\"a b\"@example.com"
+        ],
+        [
+            "a@@example.com",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a@@example.com\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a@b@example.com",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a@b@example.com\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a..b@example.com",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a..b@example.com\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a@-example.com",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a@-example.com\" does not comply with addr-spec of RFC 2822."
+            }
+        ],
+        [
+            "a@example.com.",
+            {
+                "class": "Symfony\\Component\\Mime\\Exception\\RfcComplianceException",
+                "message": "Email \"a@example.com.\" does not comply with addr-spec of RFC 2822."
+            }
+        ]
+    ]
+}

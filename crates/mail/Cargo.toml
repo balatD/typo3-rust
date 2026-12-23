@@ -1,0 +1,18 @@
+[package]
+name = "typo3-mail"
+description = "Mails with Fluid templates, ported from typo3/cms-core and symfony/mime"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+typo3-authentication = { path = "../authentication" }
+typo3-core = { path = "../core" }
+typo3-fluid = { path = "../fluid" }
+typo3-fluid-typo3 = { path = "../fluid-typo3" }
+typo3-html = { path = "../html" }
+typo3-php = { path = "../php" }
+typo3-site = { path = "../site" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
