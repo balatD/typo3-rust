@@ -94,10 +94,7 @@ fn parse_configuration(source: &str) -> Result<Array, Error> {
 }
 
 /// `DataProviderCollection::getBackendLayout()` with the core's providers.
-fn backend_layout(
-    services: &Services,
-    combined: &str,
-) -> Result<Option<BackendLayout>, Error> {
+fn backend_layout(services: &Services, combined: &str) -> Result<Option<BackendLayout>, Error> {
     let (provider, identifier) = match combined.split_once("__") {
         Some((provider, identifier)) => (provider, identifier),
         None => ("default", combined),

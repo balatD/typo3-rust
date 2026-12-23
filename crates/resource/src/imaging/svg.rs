@@ -165,7 +165,10 @@ fn used_namespaces(
         if let Some(declaration) = scope.iter().find(|(declared, _)| declared == prefix)
             && !used.contains(declaration)
         {
-            if used.iter().any(|(p, u)| *p == declaration.0 || *u == declaration.1) {
+            if used
+                .iter()
+                .any(|(p, u)| *p == declaration.0 || *u == declaration.1)
+            {
                 return Err(unsupported());
             }
             used.push(declaration.clone());
@@ -213,14 +216,11 @@ fn write_element(out: &mut String, element: &Element, level: usize, format: bool
     }
     out.push('>');
     let format = format
-        && !element
-            .children
-            .iter()
-            .any(|child| match child {
-                Node::Text(_) => true,
-                Node::Verbatim(markup) => markup.starts_with("<![CDATA["),
-                Node::Element(_) => false,
-            });
+        && !element.children.iter().any(|child| match child {
+            Node::Text(_) => true,
+            Node::Verbatim(markup) => markup.starts_with("<![CDATA["),
+            Node::Element(_) => false,
+        });
     for child in &element.children {
         if format {
             out.push('\n');

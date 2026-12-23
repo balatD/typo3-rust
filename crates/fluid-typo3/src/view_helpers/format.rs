@@ -2,9 +2,9 @@
 
 use typo3_fluid::view_helper::ArgumentDefinitions;
 use typo3_fluid::{Exception, Invocation, ViewHelper};
+use typo3_php::datetime::DateTime;
 use typo3_php::format::{RoundingMode, number_format, round};
 use typo3_php::string::{ENT_COMPAT, ENT_NOQUOTES, ENT_QUOTES};
-use typo3_php::datetime::DateTime;
 use typo3_php::{Key, Object, Value};
 
 use super::{arg, arg_default, arg_required, class, request, services, string};
@@ -451,7 +451,9 @@ fn date_locale(services: &Services, request: Option<&Request>) -> String {
     }
     match services.backend_user.as_ref().map(BackendUser::lang) {
         Some(language) if !crate::php::php_empty(&language) => {
-            typo3_localization::Locale::new(&language, None).name().to_string()
+            typo3_localization::Locale::new(&language, None)
+                .name()
+                .to_string()
         }
         _ => "en".into(),
     }
@@ -459,7 +461,8 @@ fn date_locale(services: &Services, request: Option<&Request>) -> String {
 
 /// `DateFormatter::format()` with "SHORTDATE" or a pattern of numeric date fields.
 fn icu_format(format: &str, date: DateTime, locale: &str) -> Result<String> {
-    let unsupported = || crate::unsupported(format!("the ICU date format \"{format}\" in {locale}"));
+    let unsupported =
+        || crate::unsupported(format!("the ICU date format \"{format}\" in {locale}"));
     let locale = if locale == "C" { "en-US" } else { locale };
     let short = short_date_pattern(locale).ok_or_else(unsupported)?;
     let pattern = match format.to_ascii_uppercase().as_str() {

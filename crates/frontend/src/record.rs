@@ -247,9 +247,7 @@ impl RecordObject {
         let computed = &self.raw.computed;
         match id {
             "_LOCALIZED_UID" => computed.localized_uid.map(Value::Int),
-            "_REQUESTED_OVERLAY_LANGUAGE" => {
-                computed.requested_overlay_language_id.map(Value::Int)
-            }
+            "_REQUESTED_OVERLAY_LANGUAGE" => computed.requested_overlay_language_id.map(Value::Int),
             "_ORIG_uid" => computed.versioned_uid.map(Value::Int),
             "_TRANSLATION_SOURCE" => {
                 Some(computed.translation_source.clone()).filter(|source| !source.is_null())
@@ -346,14 +344,17 @@ fn transform_lazy(
         _ => raw.uid,
     };
     let relationship = field.config("relationship").map(string).unwrap_or_default();
-    let has_one = field.config("MM").is_none()
-        && (relationship == "oneToOne" || relationship == "manyToOne");
+    let has_one =
+        field.config("MM").is_none() && (relationship == "oneToOne" || relationship == "manyToOne");
     let field_value = raw
         .properties
         .get(&Key::from(field.name.as_str()))
         .cloned()
         .unwrap_or(Value::Null);
-    if matches!(field.kind().as_str(), "group" | "inline" | "category" | "select") {
+    if matches!(
+        field.kind().as_str(),
+        "group" | "inline" | "category" | "select"
+    ) {
         let rows = crate::relation::resolve(services, &raw.main_type, field, uid, &field_value)
             .map_err(to_php)?;
         let mut records = Vec::new();
@@ -418,7 +419,10 @@ fn transform_lazy(
             )
         })
         .collect();
-    Ok(Value::object(LazyFileReferenceCollection { field_value, items }))
+    Ok(Value::object(LazyFileReferenceCollection {
+        field_value,
+        items,
+    }))
 }
 
 /// `DateTimeFactory::createFromDatabaseValue()` with the format and nullability of

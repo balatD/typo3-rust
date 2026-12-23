@@ -5,8 +5,8 @@ use indexmap::IndexMap;
 use md5::{Digest, Md5};
 use typo3_page_renderer::page_title::convert_typoscript_array_to_plain_array;
 use typo3_page_renderer::{
-    UriGenerationOptions,
-    CssOptions, DocType, FileArgument, JsOptions, PageTitleProviderManager, UrlConfig,
+    CssOptions, DocType, FileArgument, JsOptions, PageTitleProviderManager, UriGenerationOptions,
+    UrlConfig,
 };
 use typo3_typoscript::{ArrayValue, FrontendTypoScript, TypoScriptArray};
 
@@ -561,7 +561,9 @@ impl Handler<'_, '_> {
             .add_inline_comment(&inline_header_comment(&year));
 
         if ts_truthy(&page, "shortcutIcon") {
-            let icon = ts_string(&page, "shortcutIcon").unwrap_or("Array").to_string();
+            let icon = ts_string(&page, "shortcutIcon")
+                .unwrap_or("Array")
+                .to_string();
             self.set_shortcut_icon(&icon)?;
         }
 
@@ -732,7 +734,9 @@ impl Handler<'_, '_> {
         let resources = self.scope.page_renderer.borrow().resources().clone();
         // The storages of files are not known to the system resources of the frontend
         if icon.starts_with(&resources.fileadmin_dir) || icon.starts_with("FAL:") {
-            return Err(Error::unsupported("page.shortcutIcon with a file of a storage"));
+            return Err(Error::unsupported(
+                "page.shortcutIcon with a file of a storage",
+            ));
         }
         let Ok(resource) = resources.create_public_resource(icon) else {
             return Ok(());
@@ -743,9 +747,8 @@ impl Handler<'_, '_> {
             };
             let services = self.renderer().services()?;
             let files = services.fal(&self.render)?;
-            let mime_type =
-                typo3_resource::mime::file_info_mime_type(&files.get(), &path, "")
-                    .map_err(crate::fal::fal_error)?;
+            let mime_type = typo3_resource::mime::file_info_mime_type(&files.get(), &path, "")
+                .map_err(crate::fal::fal_error)?;
             let mime_type = mime_type.unwrap_or_default();
             self.scope
                 .page_renderer
