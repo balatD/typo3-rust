@@ -48,7 +48,7 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 | **Frontend rendering** | `█████████░` 88% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links, website login, page cache | GIFBUILDER, some content objects |
 | **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions | workspaces, hooks of extensions |
-| **Backend** | `███████░░░` 68% | login, page tree, page wizard, Layout, Records and Media modules, edit forms with nested records and flex forms, link browser, clipboard | user, permission, log and site modules, URL suggestions, multi-factor login |
+| **Backend** | `███████░░░` 72% | login, page tree, page wizard, Layout, Records and Media modules, edit forms with nested records and flex forms, link browser, clipboard | user, permission, log and site modules, multi-factor login |
 | **Extbase and plugins** | `██████░░░░` 60% | plugins and modules written in Rust: controllers, models, database access, forms, validation, uploads, events | the plugins of TYPO3 itself, such as the login form |
 | **System extensions** | `░░░░░░░░░░` 5% | filelist, rte_ckeditor, fluid_styled_content | form, install, workspaces, scheduler, redirects, search and more |
 
@@ -57,7 +57,7 @@ The percentages are estimates. [Status](docs/Status.md) lists what is missing, a
 
 <p align="center">
   <img src="docs/images/camino.jpg" alt="Start page of TYPO3's default theme Camino: header with menu, language and color mode switch, and a hero with a photo" width="100%">
-  <br><em>Camino, the default theme of TYPO3 v14, unchanged and rendered by the Rust port. <a href="#try-it">Try it</a>.</em>
+  <br><em>Camino, the default theme of TYPO3 v14, unchanged, rendered by the Rust port and editable in its backend. <a href="#try-it">Try it</a>.</em>
 </p>
 
 <p align="center">

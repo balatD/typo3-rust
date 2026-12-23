@@ -15,10 +15,6 @@ status 501 ("Not supported by the Rust port yet").
 - **Setup:** an instance starts from a snapshot that the PHP original writes. There is no installer.
 - **Security:** the code has had no security audit.
 
-## In progress
-
-- Editing websites with TYPO3's default theme Camino in the backend; the website itself works
-
 ## Open
 
 ### Frontend
@@ -28,7 +24,6 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Backend
 - Modules for users, permissions, the log, sites, TypoScript and the reports
-- URL suggestions while typing a page title
 - Multi-factor login and login notification mails
 - Workspaces
 - Some form fields, such as the country select, and form functions of extensions
