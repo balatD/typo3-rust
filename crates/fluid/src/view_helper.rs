@@ -146,10 +146,16 @@ pub trait ViewHelper: Any {
         Ok(())
     }
 
+    /// The arguments of the class, computed once. Classes standing in for a registered one with
+    /// other arguments compute their own.
+    fn argument_definitions(&self) -> Result<Rc<ArgumentDefinitions>> {
+        cached_argument_definitions(self)
+    }
+
     /// `prepareArguments()`; only components compute their arguments per node.
     fn prepare_arguments(&self, node: &ViewHelperNode) -> Result<Rc<ArgumentDefinitions>> {
         let _ = node;
-        cached_argument_definitions(self)
+        self.argument_definitions()
     }
 
     /// `$escapeOutput`.
@@ -392,7 +398,7 @@ pub fn invoke(
 ) -> Result<Value> {
     let definitions = match node.map(|n| &**n) {
         Some(Node::ViewHelper(vh_node)) => view_helper.prepare_arguments(vh_node)?,
-        _ => cached_argument_definitions(&**view_helper)?,
+        _ => view_helper.argument_definitions()?,
     };
     let result = (|| -> Result<Value> {
         let mut evaluated: IndexMap<Key, Value> = IndexMap::new();
