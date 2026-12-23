@@ -45,13 +45,14 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  *
  * Placeholders of the request templates are resolved from the responses before:
  * `{requestToken}`, `{token:<path>}`, `{location}`, `{formAction}`, `{popViewId}`,
- * `{new:<table>}`, `{context:<object group>}` (the signed configuration of a file field as the
- * JavaScript sends it), `{imageManipulation:arguments|signature}` (the payload of the latest
- * image manipulation trigger) and `{imageProcess}` (the latest processing URL of a thumbnail).
+ * `{slugSignature}`, `{new:<table>}`, `{context:<object group>}` (the signed configuration of a
+ * file field or an inline field as the JavaScript sends it, `~` stands for NEW ids),
+ * `{imageManipulation:arguments|signature}` (the payload of the latest image manipulation
+ * trigger) and `{imageProcess}` (the latest processing URL of a thumbnail).
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/FormEngineFilesOracleTest.php
  */
-final class FormEngineFilesOracleTest extends FunctionalTestCase
+class FormEngineFilesOracleTest extends FunctionalTestCase
 {
     use SiteBasedTestTrait;
 
@@ -71,12 +72,16 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
         ],
     ];
 
-    private const PASSWORD = 'password';
+    protected const FIXTURE = 'form-engine-files.json';
+
+    protected const SITE = 'files';
+
+    protected const PASSWORD = 'password';
 
     /**
      * The modification time of the files and folders the scenarios start with.
      */
-    private const MTIME = 1767225600;
+    protected const MTIME = 1767225600;
 
     private const IMAGES = 'typo3/sysext/core/Tests/Functional/Imaging/Fixtures/';
 
@@ -116,7 +121,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
     /**
      * The tables written after every request, with the columns and order they are compared in.
      */
-    private const OBSERVED_TABLES = [
+    protected const OBSERVED_TABLES = [
         'be_sessions' => ['*', 'ses_id'],
         'be_users' => ['uid, username, lastlogin, uc, user_settings', 'uid'],
         'sys_log' => ['*', 'uid'],
@@ -296,6 +301,11 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->provideInstance();
+    }
+
+    protected function provideInstance(): void
+    {
         $this->importCSVDataSet(__DIR__ . '/FormEngineFilesFixtures/files.csv');
         $this->writeSiteConfiguration(
             'files',
@@ -315,19 +325,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
             GeneralUtility::mkdir_deep(dirname($this->instancePath . '/' . $file));
             file_put_contents($this->instancePath . '/' . $file, self::content($content));
         }
-        $paths = [];
-        $iterator = new \RecursiveIteratorIterator(
-            new \RecursiveDirectoryIterator($this->instancePath . '/fileadmin', \FilesystemIterator::SKIP_DOTS),
-            \RecursiveIteratorIterator::CHILD_FIRST
-        );
-        foreach ($iterator as $path) {
-            $paths[] = $path->getPathname();
-        }
-        $paths[] = $this->instancePath . '/fileadmin';
-        foreach ($paths as $path) {
-            touch($path, self::MTIME);
-        }
-        clearstatcache();
+        $this->touchFiles();
         // index the files in their order, the metadata of the first image has texts
         $storage = $this->get(StorageRepository::class)->findByUid(1);
         foreach (array_keys(self::FILES) as $file) {
@@ -342,6 +340,34 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
         foreach (self::REFERENCES as $reference) {
             $connectionPool->getConnectionForTable('sys_file_reference')->insert('sys_file_reference', $reference + ['tstamp' => 1700000000, 'crdate' => 1700000000]);
         }
+    }
+
+    /**
+     * Gives the files and folders of `fileadmin/` the modification time of the scenarios.
+     */
+    protected function touchFiles(): void
+    {
+        $paths = [];
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->instancePath . '/fileadmin', \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($iterator as $path) {
+            $paths[] = $path->getPathname();
+        }
+        $paths[] = $this->instancePath . '/fileadmin';
+        foreach ($paths as $path) {
+            touch($path, self::MTIME);
+        }
+        clearstatcache();
+    }
+
+    /**
+     * The configuration files of the site.
+     */
+    protected function siteFiles(): array
+    {
+        return ['config.yaml' => file_get_contents($this->instancePath . '/typo3conf/sites/' . static::SITE . '/config.yaml')];
     }
 
     private static function content(string $content): string
@@ -373,6 +399,8 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
         $recorded = [];
         $bodies = [];
         $locations = [];
+        $lastTables = [];
+        $lastFiles = [];
         foreach ($steps as $index => $step) {
             [$method, $url] = $step;
             $options = $step[2] ?? [];
@@ -400,18 +428,23 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
             if ($location !== '') {
                 $locations[] = $location;
             }
+            // tables and files are recorded when the step changed them
+            $tables = $this->observedTables();
+            $currentFiles = $this->fileSystem();
             $recorded[] = [
                 'request' => $request,
-                'response' => $response,
-                'database' => $this->observedTables(),
-                'files' => $this->fileSystem(),
-            ];
+                'response' => $request['compare'] ? $response : ['body' => ''] + $response,
+                'database' => array_filter($tables, static fn(array $rows, string $table): bool => $rows !== ($lastTables[$table] ?? null), ARRAY_FILTER_USE_BOTH),
+            ] + ($currentFiles !== $lastFiles ? ['files' => $currentFiles] : []);
+            $lastTables = $tables;
+            $lastFiles = $currentFiles;
         }
 
         self::$scenarios[$this->dataName()] = [
             'tsConfig' => $tsConfig,
             'database' => $database,
             'files' => $files,
+            'site' => $this->siteFiles(),
             'steps' => $recorded,
         ];
         self::$environment = $this->environment();
@@ -427,7 +460,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
         );
         $root = rtrim(ORIGINAL_ROOT, '/');
         $json = str_replace([Environment::getProjectPath(), $root], ['/instance', '/repository'], $json);
-        file_put_contents(__DIR__ . '/../tests/fixtures/form-engine-files.json', $json . "\n");
+        file_put_contents(__DIR__ . '/../tests/fixtures/' . static::FIXTURE, $json . "\n");
     }
 
     /**
@@ -472,7 +505,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
             return $value;
         }
         $value = str_replace('{languageDomainCacheBust}', self::$languageDomainCacheBust, $value);
-        return preg_replace_callback('/\\{(requestToken|token:[^}]+|location|formAction|popViewId|new:[a-z_]+|context:[^}]+|imageManipulation:[a-z]+|imageProcess)\\}/', static function (array $placeholder) use ($bodies, $locations): string {
+        return preg_replace_callback('/\\{(requestToken|token:[^}]+|location|formAction|popViewId|slugSignature|new:[a-z_]+|context:[^}]+|imageManipulation:[a-z]+|imageProcess)\\}/', static function (array $placeholder) use ($bodies, $locations): string {
             $name = $placeholder[1];
             if ($name === 'location') {
                 return (string)end($locations);
@@ -486,11 +519,13 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
                 $transform = static fn(string $value): string => htmlspecialchars_decode($value);
             } elseif ($name === 'popViewId') {
                 $pattern = '/name="popViewId" value="([^"]*)"/';
+            } elseif ($name === 'slugSignature') {
+                $pattern = '/"signature":"([0-9a-f]{40})","command":"/';
             } elseif (str_starts_with($name, 'new:')) {
                 $pattern = '/data\[' . preg_quote(substr($name, 4), '/') . '\]\[(NEW[0-9a-zA-Z]+)\]/';
             } elseif (str_starts_with($name, 'context:')) {
                 // `JSON.stringify()` of the context in `TYPO3.settings.FormEngineInline`
-                $pattern = '/"' . preg_quote(substr($name, 8), '/') . '":\{"min":.*?"context":(\{"config":"(?:[^"\\\\]|\\\\.)*","hmac":"[0-9a-f]+"\})/';
+                $pattern = '/"' . str_replace('~', 'NEW[0-9a-zA-Z]+', preg_quote(substr($name, 8), '/')) . '":\{(?:"min"|"top"):.*?"context":(\{"config":"(?:[^"\\\\]|\\\\.)*","hmac":"[0-9a-f]+"\})/';
                 $transform = static fn(string $value): string => (string)json_encode(json_decode($value, true), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             } elseif (str_starts_with($name, 'imageManipulation:')) {
                 $pattern = '/data-payload="([^"]*)"/';
@@ -671,7 +706,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];
-        foreach (self::OBSERVED_TABLES as $table => [$columns, $order]) {
+        foreach (static::OBSERVED_TABLES as $table => [$columns, $order]) {
             $rows = $connection
                 ->executeQuery('SELECT ' . $columns . ' FROM ' . $table . ' ORDER BY ' . $order)
                 ->fetchAllAssociative();
@@ -691,7 +726,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
      * The files and folders of `fileadmin/` and of the processing folder of the fallback storage:
      * type, size and SHA1 of the files, the modification time of both.
      */
-    private function fileSystem(): array
+    protected function fileSystem(): array
     {
         clearstatcache();
         $entries = [];
@@ -849,7 +884,7 @@ final class FormEngineFilesOracleTest extends FunctionalTestCase
             'routes' => $routes,
             'modules' => self::moduleConfigurations($this->get(PackageManager::class)),
             'systemInformation' => self::systemInformation(),
-            'sites' => ['files' => file_get_contents($this->instancePath . '/typo3conf/sites/files/config.yaml')],
+            'site' => static::SITE,
             'mtime' => self::MTIME,
             'backendIconsCacheIdentifier' => $this->get(IconRegistry::class)->getBackendIconsCacheIdentifier(),
             'javaScriptLanguageDomainCacheIdentifier' => $cacheIdentifier->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString(),
