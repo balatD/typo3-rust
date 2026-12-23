@@ -16,7 +16,7 @@ It listens on `127.0.0.1` only; `--port 8081` chooses another port.
 | You change | What happens | Takes about |
 |---|---|---|
 | Template, TypoScript, TSconfig, YAML, XLIFF, FlexForm, CSS, JavaScript, image | The site boots again in the running server | 0.2 to 0.5 s |
-| Rust code of an extension or in `crates/` | Build, then restart | 6 to 10 s |
+| Rust code of an extension or in `crates/` | Build, then restart; the old server answers until the new one is ready | 3 to 10 s |
 | TCA, `ext_localconf.php`, `ext_tables.sql`, `composer.json`, `Services.yaml` | Terminal and page say that `typo3-rust snapshot` has to run | 7 s for the snapshot |
 
 The times are from an Apple laptop with the debug build. The browser reloads by itself. Logins and

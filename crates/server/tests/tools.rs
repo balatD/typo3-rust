@@ -30,7 +30,7 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$target/debug"
 rm -f "$target/debug/$bin"
-printf '#!/bin/sh\nSITE="$*" exec "%s" --exact site --nocapture\n' "$TEST_BINARY" > "$target/debug/$bin"
+printf '#!/bin/sh\necho "$*" >> "$PROJECT/starts.log"\nSITE="$*" exec "%s" --exact site --nocapture\n' "$TEST_BINARY" > "$target/debug/$bin"
 chmod +x "$target/debug/$bin"
 "#;
 
@@ -258,6 +258,9 @@ fn development_server_follows_the_files() {
     project.append("packages/book_list/src/lib.rs", "// repaired\n");
     let id = dev.wait_for_boot(&id);
     dev.wait("message", |dev| dev.state().1.contains("snapshot"));
+    let starts = std::fs::read_to_string(project.path("starts.log")).unwrap();
+    let starts: Vec<bool> = starts.lines().map(|line| line == "--help").collect();
+    assert_eq!(starts, [true, false, true, false], "first start of a binary");
     assert!(!dev.state().1.contains("compile"));
 
     // The new snapshot

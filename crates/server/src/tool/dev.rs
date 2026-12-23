@@ -221,7 +221,12 @@ impl Dev<'_> {
         let sender = self.sender.clone();
         let project = self.project.clone();
         std::thread::spawn(move || {
-            let _ = sender.send(Event::Built(project.build(Binary::Dev, false)));
+            let result = project.build(Binary::Dev, false);
+            if let Ok(binary) = &result {
+                // macOS checks a new binary at its first start; the old server answers meanwhile
+                let _ = Command::new(binary).arg("--help").output();
+            }
+            let _ = sender.send(Event::Built(result));
         });
     }
 
