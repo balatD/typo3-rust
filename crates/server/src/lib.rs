@@ -403,23 +403,24 @@ fn content_type(path: &Path) -> &'static str {
     }
 }
 
-/// A public file for the URL path, if there is one.
+/// A public file for the URL path, if there is one. Neither the path nor a symbolic link leads out
+/// of the public directory; `typo3temp/var/` is private as in the `.htaccess` of TYPO3.
 fn public_file(shared: &Shared, path: &str) -> Option<PathBuf> {
     let decoded =
         String::from_utf8_lossy(&typo3_routing::php::rawurldecode(path.as_bytes())).into_owned();
-    if decoded
-        .split('/')
-        .any(|segment| segment == ".." || segment == ".")
-    {
-        return None;
-    }
-    shared
+    let (prefix, directory) = shared
         .public_directories
         .iter()
         .filter(|(prefix, _)| decoded.starts_with(prefix.as_str()))
-        .max_by_key(|(prefix, _)| prefix.len())
-        .map(|(prefix, directory)| directory.join(&decoded[prefix.len()..]))
-        .filter(|file| file.is_file())
+        .max_by_key(|(prefix, _)| prefix.len())?;
+    let directory = directory.canonicalize().ok()?;
+    let file = directory
+        .join(decoded[prefix.len()..].trim_start_matches('/'))
+        .canonicalize()
+        .ok()?;
+    let relative = file.strip_prefix(&directory).ok()?;
+    let private = prefix == "/typo3temp/" && relative.starts_with("var");
+    (file.is_file() && !private).then_some(file)
 }
 
 async fn dispatch(
