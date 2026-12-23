@@ -74,11 +74,11 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   preview image are the only requests the server sends to the network (`src/http_client.rs`, with
   TYPO3's default `HTTP` settings); without network the video gets its id as name and no preview.
 - With a backend login, the frontend shows hidden pages with the preview badge.
-- Frontend login: the page "Login" (<http://127.0.0.1:8080/login>) has a plain HTML form for the
-  user `member` with the password `password`. Logged in, the menu shows the page "Members" and
-  "About us" an additional element. The request token of the form comes from the user function
-  `LoginForm->requestToken` of the sitepackage; the server registers its Rust counterpart
-  (`src/demo.rs`), as PHP functions do not run.
+- Frontend login: the page "Login" (<http://127.0.0.1:8080/login>) has the login plugin of
+  EXT:felogin for the user `member` with the password `password`. A login leads to the page
+  "Members"; the menu and "About us" show an additional entry then. The mail of "Forgot your
+  password?" is not sent but written to `var/demo-instance/typo3temp/var/log/mails.mbox`. Its link has no
+  host, as in TYPO3, because the site has the base `/`.
 - Pages are cached in memory until their records change in the backend, their cache is cleared or
   the server restarts.
 
@@ -106,13 +106,13 @@ cargo run --release -p typo3-server -- --instance var/camino-instance --listen 1
 - Backend: users `admin` and `editor` with the password `password`. The editor may edit the pages
   and content elements in English and German and the files in `fileadmin/camino/` and
   `fileadmin/user_upload/`.
-- Plugins like the login form of EXT:felogin, which the theme styles as well, are not part of it:
-  they need a Rust extension (see below).
+- The login form of EXT:felogin, which the theme styles as well, is not part of it.
 
 ## Extensions
 
 The Rust code of extensions is compiled in: `Config::register` adds it to a `Registration`. The binary
-of this repository has none, so plugins and modules of other extensions answer 501. See
+of this repository has only that of EXT:felogin, for instances where it is active; plugins and modules of
+other extensions answer 501. See
 [Writing extensions](../../docs/Extensions.md) for projects with own extensions and
 [Development server and final package](../../docs/Development.md) for the other commands of
 `typo3-rust`.

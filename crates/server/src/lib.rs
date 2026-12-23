@@ -21,7 +21,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, PoisonError, RwLock, mpsc};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -538,8 +538,8 @@ async fn dispatch(
     }
     match response.await {
         Ok(response) => {
-            if let Some(delay) = response.delay {
-                tokio::time::sleep(delay).await;
+            if response.delay > 0 {
+                tokio::time::sleep(Duration::from_millis(response.delay.into())).await;
             }
             http_response(response)
         }
@@ -750,4 +750,27 @@ fn http_response(response: Response) -> HttpResponse {
             .or_insert(HeaderValue::from_static("text/html; charset=UTF-8"));
     }
     builder.body(body).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_active_system_extensions_are_registered() {
+        let keys = |packages: Json| {
+            let extensions = system_extensions(&serde_json::json!({ "packages": packages }));
+            let keys = extensions
+                .iter()
+                .map(|extension| extension.key().to_owned());
+            keys.collect::<Vec<_>>()
+        };
+        let package = |key: &str| serde_json::json!({ "key": key });
+        assert!(keys(Json::Null).is_empty());
+        assert!(keys(vec![package("core")].into()).is_empty());
+        assert_eq!(
+            keys(vec![package("core"), package("felogin")].into()),
+            ["felogin"]
+        );
+    }
 }
