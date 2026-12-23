@@ -187,6 +187,9 @@ impl HostServices for Host {
     fn now(&self) -> i64 {
         self.time
     }
+    fn exec_time(&self) -> i64 {
+        self.time
+    }
     fn timezone(&self) -> TimeZone {
         TimeZone::Utc
     }

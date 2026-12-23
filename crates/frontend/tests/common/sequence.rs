@@ -4,13 +4,11 @@
 //! session ids, password hashes) are numbered by first appearance on both sides; request id and
 //! clock come from the recording.
 
-use std::path::Path;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{Value as Json, json};
-use sha1::Digest;
 use tempfile::TempDir;
 use typo3_authentication::BackendUser;
 use typo3_datahandler::records::Db;
@@ -23,7 +21,7 @@ use typo3_frontend::{
 };
 use typo3_php::{Array as PhpArray, Key, Value as PhpValue};
 
-use crate::common;
+use crate::{common, uploads};
 
 /// `Classes/UserFunctions.php` of the fixture extension "rust_oracle_login".
 pub fn user_functions() -> UserFunctions {
@@ -287,37 +285,6 @@ fn server_request(step: &Json, bodies: &[String], browser: &Browser) -> ServerRe
     request
 }
 
-/// The uploaded files of a step: form field => source below the repository and client name.
-fn uploaded_files(
-    instance: &Instance,
-    step: &Json,
-    directory: &Path,
-) -> Vec<(String, typo3_resource::UploadedFile)> {
-    let files = step["uploadedFiles"].as_object().into_iter().flatten();
-    files
-        .enumerate()
-        .map(|(index, (field, file))| {
-            let source = common::repository_root().join(common::string(&file["source"]));
-            let path = format!("typo3temp/upload-{index}");
-            std::fs::create_dir_all(directory.join("typo3temp")).unwrap();
-            std::fs::copy(source, directory.join(&path)).unwrap();
-            let copy = std::fs::File::options().write(true).open(directory.join(&path));
-            let mtime = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_733_400_000);
-            copy.unwrap().set_modified(mtime).unwrap();
-            let size = std::fs::metadata(directory.join(&path)).unwrap().len();
-            let file = typo3_resource::UploadedFile {
-                temporary_path: format!("{}/{path}", instance.environment.project_path),
-                size: size as i64,
-                error: 0,
-                client_filename: common::string(&file["name"]),
-                client_media_type: "application/octet-stream".into(),
-                is_array: false,
-            };
-            (field.clone(), file)
-        })
-        .collect()
-}
-
 /// The page TSconfig of the root line, one `path = value` per line.
 struct PageTsConfig;
 
@@ -492,34 +459,11 @@ fn observed_tables(instance: &Instance) -> Json {
         tables["categories"] =
             rows("SELECT * FROM sys_category_record_mm ORDER BY uid_foreign, uid_local");
         tables["events"] = rows("SELECT * FROM tx_rustoracleextbase_event ORDER BY uid");
-        tables["items"] =
-            rows("SELECT * FROM tx_extbaseupload_domain_model_singlefile ORDER BY uid");
-        tables["files"] = rows(
-            "SELECT uid, pid, missing, storage, type, identifier, identifier_hash, folder_hash, extension, mime_type, name, sha1, size, modification_date FROM sys_file WHERE identifier LIKE '/user_upload/%' ORDER BY uid",
-        );
-        tables["references"] = rows("SELECT * FROM sys_file_reference ORDER BY uid");
-        tables["stored"] = stored_files(instance);
+        for (name, rows) in uploads::observed(&instance.connection, &instance.environment) {
+            tables[name] = rows;
+        }
     }
     tables
-}
-
-/// The uploaded files on the disk with their content hashes.
-fn stored_files(instance: &Instance) -> Json {
-    let path = format!("{}/fileadmin/user_upload", instance.environment.public_path);
-    let entries = std::fs::read_dir(instance.environment.real_path(&path));
-    let mut files: Vec<String> = entries
-        .into_iter()
-        .flatten()
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.is_file())
-        .map(|path| {
-            let content = std::fs::read(&path).unwrap();
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            format!("{name} {:x}", sha1::Sha1::digest(&content))
-        })
-        .collect();
-    files.sort();
-    json!(files)
 }
 
 /// The recorded tables with the sessions in an order that does not depend on random ids.
@@ -611,7 +555,8 @@ pub fn run_scenario(
                 .or_default();
             browser.cookies.extend(strings(&step["browserCookies"]));
             let mut request = server_request(step, &bodies, browser);
-            request.uploaded_files = uploaded_files(&instance, step, directory.path());
+            request.uploaded_files =
+                uploads::files(&step["uploadedFiles"], &instance.environment, directory.path());
             let expected = &step["response"];
             let globals = &expected["globals"];
             let exec_time = globals["execTime"].as_i64().unwrap();

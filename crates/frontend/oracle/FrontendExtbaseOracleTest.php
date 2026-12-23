@@ -8,12 +8,13 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Package\PackageManager;
-use TYPO3\CMS\Core\Utility\ArrayUtility;
 use TYPO3\CMS\Extbase\Tests\Functional\Mvc\Controller\FileUploadControllerTest;
 use TYPO3\CMS\Frontend\Http\Application;
+use TYPO3\CMS\RustOracle\Extbase\ExtbaseRecording;
 
 require_once __DIR__ . '/FrontendLoginOracleTest.php';
 require_once __DIR__ . '/../../extbase/oracle/oracle_extension.php';
+require_once __DIR__ . '/../../extbase/oracle/ExtbaseRecording.php';
 
 /**
  * Records requests of pages with Extbase plugins: which controller and action runs, forwards,
@@ -24,6 +25,8 @@ require_once __DIR__ . '/../../extbase/oracle/oracle_extension.php';
  */
 final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
 {
+    use ExtbaseRecording;
+
     protected const FIXTURE = 'frontend-extbase.json';
 
     private const PLUGIN = 'tx_rustoracleextbase_main';
@@ -93,40 +96,14 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
             'blogs' => $rows('SELECT * FROM tx_blogexample_domain_model_blog ORDER BY uid'),
             'categories' => $rows('SELECT * FROM sys_category_record_mm ORDER BY uid_foreign, uid_local'),
             'events' => $rows('SELECT * FROM tx_rustoracleextbase_event ORDER BY uid'),
-            'items' => $rows('SELECT * FROM tx_extbaseupload_domain_model_singlefile ORDER BY uid'),
-            // creation_date is the change time of the inode
-            'files' => $rows("SELECT uid, pid, missing, storage, type, identifier, identifier_hash, folder_hash, extension, mime_type, name, sha1, size, modification_date FROM sys_file WHERE identifier LIKE '/user_upload/%' ORDER BY uid"),
-            'references' => $rows('SELECT * FROM sys_file_reference ORDER BY uid'),
-            'stored' => self::storedFiles(),
-        ];
-    }
-
-    /**
-     * The uploaded files on the disk with their content hashes.
-     */
-    private static function storedFiles(): array
-    {
-        $stored = [];
-        foreach (glob(Environment::getPublicPath() . '/fileadmin/user_upload/*') as $file) {
-            if (is_file($file)) {
-                $stored[] = basename($file) . ' ' . sha1_file($file);
-            }
-        }
-        return $stored;
+        ] + self::uploads($rows);
     }
 
     protected function environment(): array
     {
-        $classes = [];
-        foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {
-            $file = $package->getPackagePath() . 'Configuration/Extbase/Persistence/Classes.php';
-            if (file_exists($file)) {
-                ArrayUtility::mergeRecursiveWithOverrule($classes, require $file, true, false);
-            }
-        }
         $environment = parent::environment();
         $environment['confVars']['EXTCONF']['extbase'] = $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['extbase'];
-        return $environment + ['persistenceClasses' => $classes];
+        return $environment + ['persistenceClasses' => self::persistenceClasses($this->get(PackageManager::class))];
     }
 
     public static function scenarios(): \Generator
@@ -392,6 +369,10 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
         yield 'paginated lists with invalid pages' => self::scenario([
             self::plugin(['action' => 'pages', 'page' => '0']),
             self::plugin(['action' => 'pages', 'size' => '0']),
+            ...array_map(
+                static fn(array $parameters): array => self::plugin(['action' => 'blogs'] + $parameters),
+                [[], ['page' => '2'], ['page' => '9'], ['size' => '1', 'page' => '2'], ['size' => '10'], ['page' => '0'], ['size' => '0']]
+            ),
         ]);
         yield 'flash messages' => self::scenario([
             self::plugin(['action' => 'flash']),

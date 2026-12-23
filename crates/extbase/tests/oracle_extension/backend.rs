@@ -4,7 +4,7 @@ use typo3_extbase::configuration::ConfigurationType;
 use typo3_extbase::mvc::{
     ActionArguments, ActionContext, ActionTarget, Controller, Forward, Response, UriBuilder,
 };
-use typo3_extbase::reflection::{Authorize, ClassSchema, Method, RateLimit};
+use typo3_extbase::reflection::{Authorize, ClassSchema, Method, Parameter, RateLimit, Type};
 use typo3_extbase::{Error, Result};
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_php::array::ArrayPath;
@@ -12,9 +12,10 @@ use typo3_php::format::{JSON_UNESCAPED_SLASHES, json_encode};
 use typo3_php::{Array, Value};
 
 use super::class;
+use super::upload_extension::{REPOSITORY, SINGLE_FILE};
 
 /// `$this->request->getArguments()` without the token of the backend route.
-fn arguments(context: &ActionContext) -> Array {
+fn request_arguments(context: &ActionContext) -> Array {
     let mut arguments = context.request.arguments.clone();
     arguments.remove(&"token".into());
     arguments
@@ -40,7 +41,7 @@ impl ModuleController {
             ("controller", request.controller_name.as_str().into()),
             ("action", request.action_name.as_str().into()),
             ("format", request.format.as_str().into()),
-            ("arguments", arguments(context).into()),
+            ("arguments", request_arguments(context).into()),
             ("framework", framework.into()),
         ]
         .into_iter()
@@ -115,6 +116,10 @@ impl ModuleController {
 impl Controller for ModuleController {
     fn schema(&self) -> ClassSchema {
         let mut schema = ClassSchema::controller(class!("Controller\\Backend\\ModuleController"))
+            .method(
+                Method::action("createFileAction")
+                    .parameter(Parameter::new("item", Type::object(SINGLE_FILE))),
+            )
             .method(Method::action("guardedAction").authorize(Authorize {
                 require_login: true,
                 ..Authorize::default()
@@ -139,6 +144,7 @@ impl Controller for ModuleController {
             "form",
             "exception",
             "secret",
+            "newFile",
         ] {
             schema = schema.method(Method::action(&format!("{name}Action")));
         }
@@ -149,7 +155,7 @@ impl Controller for ModuleController {
         &self,
         method: &str,
         context: &mut ActionContext,
-        _: &ActionArguments,
+        arguments: &ActionArguments,
     ) -> Result<Response> {
         let shown_now = |message: &str, severity| FlashMessage {
             message: message.into(),
@@ -209,6 +215,21 @@ impl Controller for ModuleController {
                 1766500001,
                 "Failure of the module",
             )),
+            "newFileAction" => {
+                let item = context.extbase.create(SINGLE_FILE, Vec::new())?;
+                context.assign("item", item.to_value())?;
+                context.html_response(None)
+            }
+            "createFileAction" => {
+                let item = arguments.required_object("item")?;
+                item.set_pid(2)?;
+                let extbase = context.extbase.clone();
+                extbase
+                    .persistence_manager()
+                    .repository(REPOSITORY)?
+                    .add(&item)?;
+                context.redirect("info", None, None, &Array::new())
+            }
             "secretAction" => context.html_response(Some("secret")),
             _ => context.unknown_action(method),
         }
@@ -233,7 +254,7 @@ impl Controller for SecondController {
         match method {
             "indexAction" => context.html_response(Some("second index")),
             "showAction" => {
-                let arguments = json(arguments(context), 0);
+                let arguments = json(request_arguments(context), 0);
                 let html = format!("show {} {arguments}", context.request.plugin_name);
                 context.html_response(Some(&html))
             }

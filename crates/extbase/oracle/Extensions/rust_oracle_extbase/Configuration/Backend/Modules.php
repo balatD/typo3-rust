@@ -16,7 +16,7 @@ return [
         'controllerActions' => [
             ModuleController::class => [
                 'index', 'plain', 'info', 'uris', 'flash', 'messages', 'redirect', 'forward', 'status', 'failed', 'json',
-                'guarded', 'limited', 'form', 'exception',
+                'guarded', 'limited', 'form', 'exception', 'newFile', 'createFile',
             ],
             SecondController::class => 'index, show',
         ],

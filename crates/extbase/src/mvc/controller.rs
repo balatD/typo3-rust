@@ -114,6 +114,23 @@ pub struct Argument {
 }
 
 impl Argument {
+    /// A required argument that nothing may be mapped to yet.
+    pub fn new(name: &str, data_type: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            data_type: data_type.to_owned(),
+            required: true,
+            default_value: Value::Null,
+            property_mapping_configuration: PropertyMappingConfiguration::default(),
+            file_handling: FileHandlingServiceConfiguration::default(),
+            uploaded_files: Array::new(),
+            value: Value::Null,
+            validator: None,
+            validation_results: ErrorResult::new(),
+            has_been_validated: false,
+        }
+    }
+
     /// `getValue()`: the default value for null.
     pub fn value(&self) -> &Value {
         if self.value.is_null() {
@@ -288,22 +305,12 @@ fn action_arguments(
             "bool" => "boolean".to_owned(),
             _ => data_type,
         };
-        arguments.insert(
-            parameter.name().to_owned(),
-            Argument {
-                name: parameter.name().to_owned(),
-                data_type,
-                required: !parameter.is_optional(),
-                default_value: parameter.default_value().cloned().unwrap_or(Value::Null),
-                property_mapping_configuration: PropertyMappingConfiguration::default(),
-                file_handling: FileHandlingServiceConfiguration::default(),
-                uploaded_files: Array::new(),
-                value: Value::Null,
-                validator: None,
-                validation_results: ErrorResult::new(),
-                has_been_validated: false,
-            },
-        );
+        let argument = Argument {
+            required: !parameter.is_optional(),
+            default_value: parameter.default_value().cloned().unwrap_or(Value::Null),
+            ..Argument::new(parameter.name(), &data_type)
+        };
+        arguments.insert(parameter.name().to_owned(), argument);
     }
     let resolver = extbase.validator_resolver();
     for (parameter, argument) in action.parameters().iter().zip(arguments.values_mut()) {

@@ -5,6 +5,7 @@ use typo3_extbase::mvc::{
     ActionArguments, ActionContext, ActionTarget, Controller, Forward, Redirect, Response,
     UriBuilder, View,
 };
+use typo3_extbase::persistence::SortDirection;
 use typo3_extbase::pagination::{Pagination, Paginator};
 use typo3_extbase::reflection::{ClassSchema, Method, Parameter, Type};
 use typo3_extbase::{Error, Result};
@@ -252,6 +253,7 @@ impl Controller for PluginController {
             "messages",
             "translate",
             "pages",
+            "blogs",
             "form",
             "fields",
             "layout",
@@ -396,6 +398,29 @@ impl Controller for PluginController {
                     "simple",
                     Value::object(Pagination::simple(paginator.clone())),
                 )?;
+                context.assign(
+                    "sliding",
+                    Value::object(Pagination::sliding_window(paginator, links)),
+                )?;
+                context.html_response(None)
+            }
+            "blogsAction" => {
+                let extbase = context.extbase.clone();
+                let blogs = "TYPO3Tests\\BlogExample\\Domain\\Repository\\BlogRepository";
+                let mut query = extbase
+                    .persistence_manager()
+                    .repository(blogs)?
+                    .create_query()?
+                    .set_orderings([("uid", SortDirection::Ascending)]);
+                query.settings.respect_storage_page = false;
+                let paginator = Paginator::of_query_result(
+                    &query.execute()?,
+                    number(context, "page", 1),
+                    number(context, "size", 2),
+                )?;
+                let links = number(context, "links", 3);
+                context.assign("paginator", Value::object(paginator.clone()))?;
+                context.assign("simple", Value::object(Pagination::simple(paginator.clone())))?;
                 context.assign(
                     "sliding",
                     Value::object(Pagination::sliding_window(paginator, links)),

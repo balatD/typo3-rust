@@ -243,6 +243,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 'cookies' => $jar,
                 'body' => $body,
                 'template' => $template,
+                'uploadedFiles' => $options['uploadedFiles'] ?? [],
                 'compare' => $options['compare'] ?? true,
             ];
             $response = $this->executeRequest($request);
@@ -309,6 +310,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
             $serverRequest = (new ServerRequest($uri, $request['method'], 'php://input', $request['headers'], $server))
                 ->withCookieParams($request['cookies'])
                 ->withQueryParams($query)
+                ->withUploadedFiles($this->uploadedFiles($request['uploadedFiles']))
                 ->withAttribute('typo3.testing.context', new InternalRequestContext());
             if ($request['body'] !== null) {
                 $serverRequest = $serverRequest->withParsedBody($request['body']);
@@ -407,7 +409,15 @@ class BackendModulesOracleTest extends FunctionalTestCase
             return $value;
         }
         $value = str_replace('{languageDomainCacheBust}', self::$languageDomainCacheBust, $value);
-        return preg_replace_callback('/\\{(requestToken|token:[^}]+)\\}/', static function (array $placeholder) use ($bodies): string {
+        return preg_replace_callback('/\\{(requestToken|token:[^}]+|field:[^}]+)\\}/', static function (array $placeholder) use ($bodies): string {
+            if (str_starts_with($placeholder[1], 'field:')) {
+                foreach (array_reverse($bodies) as $body) {
+                    if (preg_match('/name="' . preg_quote(substr($placeholder[1], 6), '/') . '" value="([^"]*)"/', $body, $matches)) {
+                        return htmlspecialchars_decode($matches[1]);
+                    }
+                }
+                return '';
+            }
             $pattern = $placeholder[1] === 'requestToken'
                 ? '/(?:name="__RequestToken" value="|"requestToken":")([^"]*)"/'
                 : '#' . str_replace('/', '\\\\?/', preg_quote(substr($placeholder[1], 6), '#')) . '\\?token=([0-9a-f]+)#';
@@ -418,6 +428,14 @@ class BackendModulesOracleTest extends FunctionalTestCase
             }
             return '';
         }, $value);
+    }
+
+    /**
+     * The uploaded files of a step.
+     */
+    protected function uploadedFiles(array $files): array
+    {
+        return [];
     }
 
     private function updateJar(array $jar, array $setCookies): array
@@ -440,7 +458,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
         return $jar;
     }
 
-    private function observedTables(): array
+    protected function observedTables(): array
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];

@@ -20,7 +20,8 @@ use typo3_extbase::persistence::{LazyLoadingProxy, ObjectStorage, RelationLoader
 use typo3_extbase::reflection::{
     AuthorizeCallback, ClassSchema, Method, Parameter, Property, Type, ValidatorDefinition,
 };
-use typo3_extbase::{Error, Extbase, HostServices, Registry, Result};
+use typo3_extbase::event::EntityPersistedEvent;
+use typo3_extbase::{Error, Extbase, Extension, HostServices, Registry, Result};
 use typo3_fluid::{
     RenderingContext, StandardVariableProvider, TemplateView, VariableProvider, ViewHelperRegistry,
 };
@@ -355,7 +356,21 @@ fn undeclared_classes_are_unsupported() {
     assert!(registry.repository(class).is_err_and(named));
     assert!(registry.validator(class).is_err_and(named));
     assert!(registry.type_converter(class).is_err_and(named));
-    assert!(registry.event_listener(class).is_err_and(named));
+}
+
+#[test]
+fn listeners_of_unknown_events_are_unsupported() {
+    let unsupported = |result: Result<Extension>, name: &str| match result {
+        Err(Error::Unsupported(what)) => assert!(what.contains(name), "{what}"),
+        _ => panic!("a listener of {name} that is never called"),
+    };
+    let event = "TYPO3\\CMS\\Core\\Cache\\Event\\AddCacheTagEvent";
+    let extension = || Extension::new("test");
+    let listener = extension().event_listener(event, |_: &mut EntityPersistedEvent, _| Ok(()));
+    unsupported(listener, event);
+    let event = "TYPO3\\CMS\\Extbase\\Event\\Mvc\\BeforeActionCallEvent";
+    let listener = extension().event_listener(event, |_: &mut EntityPersistedEvent, _| Ok(()));
+    unsupported(listener, event);
 }
 
 // Scenarios

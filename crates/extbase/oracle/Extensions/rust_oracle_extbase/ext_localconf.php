@@ -16,7 +16,7 @@ defined('TYPO3') or die();
 
 $actions = [
     'list', 'info', 'uncached', 'forward', 'loop', 'redirect', 'redirectUri', 'status', 'header', 'failed', 'json',
-    'flash', 'messages', 'translate', 'pages', 'form', 'fields', 'layout', 'withoutTemplate', 'assets', 'uris',
+    'flash', 'messages', 'translate', 'pages', 'blogs', 'form', 'fields', 'layout', 'withoutTemplate', 'assets', 'uris',
     'typed', 'exception', 'missingMethod',
 ];
 ExtensionUtility::configurePlugin(

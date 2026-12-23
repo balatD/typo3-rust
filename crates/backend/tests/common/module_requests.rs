@@ -11,6 +11,7 @@ use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::Value as Json;
 use tempfile::TempDir;
+use crate::uploads;
 use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::snapshot::configurations;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
@@ -207,9 +208,22 @@ fn update_jar(jar: &mut IndexMap<String, String>, headers: &[(String, Vec<String
 
 /// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
 fn resolve(template: &str, bodies: &[String]) -> String {
-    let placeholder = Regex::new(r"\{(requestToken|token:[^}]+)\}").unwrap();
+    let placeholder = Regex::new(r"\{(requestToken|token:[^}]+|field:[^}]+)\}").unwrap();
     placeholder
         .replace_all(template, |captures: &regex::Captures| {
+            if let Some(name) = captures[1].strip_prefix("field:") {
+                let field = format!(r#"name="{}" value="([^"]*)""#, regex::escape(name));
+                let field = Regex::new(&field).unwrap();
+                let value = bodies.iter().rev().find_map(|body| field.captures(body));
+                return value.map_or_else(String::new, |found| {
+                    found[1]
+                        .replace("&quot;", "\"")
+                        .replace("&#039;", "'")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">")
+                        .replace("&amp;", "&")
+                });
+            }
             let pattern = if &captures[1] == "requestToken" {
                 r#"(?:name="__RequestToken" value="|"requestToken":")([^"]*)""#.to_string()
             } else {
@@ -291,13 +305,20 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
         .collect()
 }
 
-fn observed_tables(connection: &Connection) -> Json {
-    serde_json::json!({
+fn observed_tables(instance: &Instance) -> Json {
+    let connection = &instance.connection;
+    let mut tables = serde_json::json!({
         "be_sessions": table_rows(connection, "be_sessions", "*", "ses_id"),
         "sys_log": table_rows(connection, "sys_log", "*", "uid"),
         "be_users": table_rows(connection, "be_users", "uid, username, lastlogin, uc, user_settings", "uid"),
         "sys_registry": table_rows(connection, "sys_registry", "*", "uid"),
-    })
+    });
+    if instance.packages.is_active("extbase_upload") {
+        for (name, rows) in uploads::observed(connection, &instance.environment) {
+            tables[name] = rows;
+        }
+    }
+    tables
 }
 
 /// Runs a scenario; the differences found.
@@ -373,22 +394,11 @@ fn run_scenario(
                 nonce: globals["requestId"]["nonce"].as_str().unwrap().to_string(),
             },
             collect_garbage: false,
-            uploaded_files: step["uploadedFiles"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|name| {
-                    let file = typo3_resource::UploadedFile {
-                        temporary_path: String::new(),
-                        size: 0,
-                        error: 0,
-                        client_filename: "file.txt".into(),
-                        client_media_type: "text/plain".into(),
-                        is_array: false,
-                    };
-                    (name.as_str().unwrap().to_owned(), file)
-                })
-                .collect(),
+            uploaded_files: uploads::files(
+                &request["uploadedFiles"],
+                &instance.environment,
+                directory.path(),
+            ),
         };
         let frontend_globals = typo3_frontend::RequestGlobals::at(
             request_globals.exec_time,
@@ -479,7 +489,7 @@ fn run_scenario(
         }
         let expected_tables = expected_normalizer.normalize(&step["database"].to_string());
         let actual_tables =
-            actual_normalizer.normalize(&observed_tables(&instance.connection).to_string());
+            actual_normalizer.normalize(&observed_tables(&instance).to_string());
         if expected_tables != actual_tables {
             let start = expected_tables
                 .chars()

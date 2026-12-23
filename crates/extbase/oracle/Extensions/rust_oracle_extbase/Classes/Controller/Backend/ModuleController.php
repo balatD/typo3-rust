@@ -7,11 +7,14 @@ namespace TYPO3\CMS\RustOracleExtbase\Controller\Backend;
 use Psr\Http\Message\ResponseInterface;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Attribute\Authorize;
 use TYPO3\CMS\Extbase\Attribute\RateLimit;
 use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 use TYPO3\CMS\Extbase\Http\ForwardResponse;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
+use TYPO3Tests\ExtbaseUpload\Domain\Model\Singlefile;
+use TYPO3Tests\ExtbaseUpload\Domain\Repository\SinglefileRepository;
 
 class ModuleController extends ActionController
 {
@@ -116,6 +119,19 @@ class ModuleController extends ActionController
     public function formAction(): ResponseInterface
     {
         return $this->htmlResponse();
+    }
+
+    public function newFileAction(): ResponseInterface
+    {
+        $this->view->assign('item', new Singlefile());
+        return $this->htmlResponse();
+    }
+
+    public function createFileAction(Singlefile $item): ResponseInterface
+    {
+        $item->setPid(2);
+        GeneralUtility::makeInstance(SinglefileRepository::class)->add($item);
+        return $this->redirect('info');
     }
 
     public function exceptionAction(): ResponseInterface

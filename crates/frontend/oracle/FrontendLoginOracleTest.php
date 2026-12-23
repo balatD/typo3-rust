@@ -24,7 +24,6 @@ use TYPO3\CMS\Core\DataHandling\DataHandler;
 use TYPO3\CMS\Core\Error\Http\StatusException;
 use TYPO3\CMS\Core\Http\ImmediateResponseException;
 use TYPO3\CMS\Core\Http\ServerRequest;
-use TYPO3\CMS\Core\Http\UploadedFile;
 use TYPO3\CMS\Core\Http\Uri;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Package\PackageManager;
@@ -874,26 +873,11 @@ class FrontendLoginOracleTest extends FunctionalTestCase
     }
 
     /**
-     * The files of a step by form field, each with its 'source' below the repository and client 'name'.
+     * The uploaded files of a step.
      */
-    private function uploadedFiles(array $files): array
+    protected function uploadedFiles(array $files): array
     {
-        $uploaded = [];
-        foreach (array_values($files) as $index => $file) {
-            $path = Environment::getPublicPath() . '/typo3temp/upload-' . $index;
-            GeneralUtility::mkdir_deep(dirname($path));
-            copy(rtrim(ORIGINAL_ROOT, '/') . '/' . $file['source'], $path);
-            touch($path, 1733400000);
-            clearstatcache();
-            $object = new UploadedFile($path, (int)filesize($path), UPLOAD_ERR_OK, $file['name'], 'application/octet-stream');
-            $names = [];
-            parse_str(array_keys($files)[$index] . '=file', $names);
-            array_walk_recursive($names, static function (mixed &$value) use ($object): void {
-                $value = $object;
-            });
-            $uploaded = array_merge_recursive($uploaded, $names);
-        }
-        return $uploaded;
+        return [];
     }
 
     protected function handle(Application $application, ServerRequestInterface $request): ResponseInterface

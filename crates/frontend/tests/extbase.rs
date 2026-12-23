@@ -10,6 +10,8 @@ mod sequence;
 mod blog_example;
 #[path = "../../extbase/tests/oracle_extension/mod.rs"]
 mod oracle_extension;
+#[path = "../../extbase/tests/uploads/mod.rs"]
+mod uploads;
 
 use sequence::{run_scenario, user_functions};
 use typo3_frontend::ExtbaseSettings;

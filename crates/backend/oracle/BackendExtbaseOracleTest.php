@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Backend;
 
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Package\PackageManager;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
+use TYPO3\CMS\RustOracle\Extbase\ExtbaseRecording;
 
 require_once __DIR__ . '/BackendModulesOracleTest.php';
 require_once __DIR__ . '/../../extbase/oracle/oracle_extension.php';
+require_once __DIR__ . '/../../extbase/oracle/ExtbaseRecording.php';
 
 /**
  * Records the requests of a backend module whose controllers are Extbase controllers: module
@@ -18,11 +22,17 @@ require_once __DIR__ . '/../../extbase/oracle/oracle_extension.php';
  */
 final class BackendExtbaseOracleTest extends BackendModulesOracleTest
 {
+    use ExtbaseRecording;
+
     protected const FIXTURE = 'backend-extbase.json';
+
+    private const FILES = ['fileadmin/user_upload/index.html' => '', 'fileadmin/other/index.html' => ''];
 
     protected array $testExtensionsToLoad = [
         'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/action_controller_test',
         'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/action_controller_argument_test',
+        'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/blog_example',
+        'typo3/sysext/extbase/Tests/Functional/Fixtures/Extensions/extbase_upload',
         'crates/extbase/oracle/Extensions/rust_oracle_extbase',
     ];
 
@@ -49,6 +59,22 @@ final class BackendExtbaseOracleTest extends BackendModulesOracleTest
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_template');
         $connection->update('sys_template', ['constants' => 'title = Constant title', 'config' => self::TYPOSCRIPT], ['pid' => 1]);
         $connection->executeStatement("UPDATE be_groups SET groupMods = groupMods || ',oracle_extbase'");
+        GeneralUtility::rmdir($this->instancePath . '/fileadmin/user_upload', true);
+        foreach (self::FILES as $file => $content) {
+            GeneralUtility::mkdir_deep(dirname($this->instancePath . '/' . $file));
+            file_put_contents($this->instancePath . '/' . $file, $content);
+        }
+        // The editor of some scenarios has a file mount
+        $mount = match ($this->dataName()) {
+            'editor upload into the mount', 'editor upload without permission' => '1:/user_upload/',
+            'editor upload outside of the mount' => '1:/other/',
+            default => null,
+        };
+        if ($mount !== null) {
+            $connection->insert('sys_filemounts', ['uid' => 1, 'title' => 'Mount', 'identifier' => $mount]);
+            $permissions = 'readFolder,readFile' . ($this->dataName() !== 'editor upload without permission' ? ',addFile,writeFile' : '');
+            $connection->update('be_groups', ['file_mountpoints' => '1', 'file_permissions' => $permissions], ['uid' => 1]);
+        }
         // A page the editor may not see
         $connection->update('pages', ['perms_everybody' => 0, 'perms_groupid' => 0], ['uid' => 18]);
     }
@@ -57,7 +83,16 @@ final class BackendExtbaseOracleTest extends BackendModulesOracleTest
     {
         $environment = parent::environment();
         $environment['confVars']['EXTCONF']['extbase'] = $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['extbase'];
+        $environment['files'] += self::FILES;
+        $environment['persistenceClasses'] = self::persistenceClasses($this->get(PackageManager::class));
         return $environment;
+    }
+
+    protected function observedTables(): array
+    {
+        $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
+        return parent::observedTables()
+            + self::uploads(static fn(string $query): array => $connection->executeQuery($query)->fetchAllAssociative());
     }
 
     public static function scenarios(): \Generator
@@ -127,6 +162,46 @@ final class BackendExtbaseOracleTest extends BackendModulesOracleTest
                 $request('', 'controller=Plugin&action=list'),
                 $action('exception'),
             ]];
+            $upload = static function (array $files) use ($path, $https): array {
+                $field = static fn(string $name): string => '{field:__referrer[' . $name . ']}';
+                return [
+                    'POST',
+                    $https . $path . '/Backend%5CModule/createFile?token={token:' . $path . '/Backend%5CModule/createFile}',
+                    [
+                        'headers' => ['Referer' => $https . '/typo3/main'],
+                        'body' => [
+                            '__referrer' => [
+                                '@extension' => $field('@extension'),
+                                '@controller' => $field('@controller'),
+                                '@action' => $field('@action'),
+                                'arguments' => $field('arguments'),
+                                '@request' => $field('@request'),
+                            ],
+                            '__trustedProperties' => '{field:__trustedProperties}',
+                            'item' => ['title' => 'Uploaded'],
+                        ],
+                        'uploadedFiles' => array_map(
+                            static fn(string $file): array => ['source' => 'typo3/sysext/extbase/Tests/Functional/Mvc/Controller/Fixture/Uploads/' . $file, 'name' => $file],
+                            $files
+                        ),
+                    ],
+                ];
+            };
+            yield $user . ' upload' => [[
+                ...$start($user),
+                $module,
+                $action('newFile'),
+                $upload(['item[fileImageSingle]' => 'test.jpg', 'item[fileImageMulti][0]' => 'test.jpg']),
+                $action('newFile'),
+                $upload(['item[fileImageSingle]' => 'test.pdf']),
+                $action('newFile'),
+                $upload(['item[fileUnrestrictedSingle]' => 'test.txt']),
+            ]];
+            if ($user === 'editor') {
+                foreach (['into the mount', 'without permission', 'outside of the mount'] as $name) {
+                    yield 'editor upload ' . $name => [[...$start($user), $module, $action('newFile'), $upload(['item[fileImageSingle]' => 'test.jpg'])]];
+                }
+            }
             yield $user . ' form' => [[...$start($user), $module, $action('form')]];
         }
     }

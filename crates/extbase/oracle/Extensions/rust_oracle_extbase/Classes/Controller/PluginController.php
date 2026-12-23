@@ -9,9 +9,12 @@ use TYPO3\CMS\Core\Pagination\ArrayPaginator;
 use TYPO3\CMS\Core\Pagination\SimplePagination;
 use TYPO3\CMS\Core\Pagination\SlidingWindowPagination;
 use TYPO3\CMS\Core\Type\ContextualFeedbackSeverity;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Extbase\Configuration\ConfigurationManagerInterface;
 use TYPO3\CMS\Extbase\Http\ForwardResponse;
 use TYPO3\CMS\Extbase\Mvc\Controller\ActionController;
+use TYPO3\CMS\Extbase\Pagination\QueryResultPaginator;
+use TYPO3Tests\BlogExample\Domain\Repository\BlogRepository;
 
 /**
  * Actions without parameters: they show what the framework makes of a request, without the
@@ -132,6 +135,20 @@ class PluginController extends ActionController
     public function pagesAction(): ResponseInterface
     {
         $paginator = new ArrayPaginator(range(1, 23), (int)$this->raw('page', '1'), (int)$this->raw('size', '5'));
+        $this->view->assignMultiple([
+            'paginator' => $paginator,
+            'simple' => new SimplePagination($paginator),
+            'sliding' => new SlidingWindowPagination($paginator, (int)$this->raw('links', '3')),
+        ]);
+        return $this->htmlResponse();
+    }
+
+    public function blogsAction(): ResponseInterface
+    {
+        $query = GeneralUtility::makeInstance(BlogRepository::class)->createQuery();
+        $query->getQuerySettings()->setRespectStoragePage(false);
+        $query->setOrderings(['uid' => 'ASC']);
+        $paginator = new QueryResultPaginator($query->execute(), (int)$this->raw('page', '1'), (int)$this->raw('size', '2'));
         $this->view->assignMultiple([
             'paginator' => $paginator,
             'simple' => new SimplePagination($paginator),

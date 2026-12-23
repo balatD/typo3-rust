@@ -7,6 +7,8 @@
 //! by first appearance on both sides; request id and clock come from the recording.
 
 mod common;
+#[path = "../../extbase/tests/uploads/mod.rs"]
+mod uploads;
 #[path = "common/sequence.rs"]
 mod sequence;
 
