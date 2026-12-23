@@ -12,6 +12,7 @@ use common::{
 use regex::Regex;
 use serde_json::Value as Json;
 use tempfile::TempDir;
+use typo3_database::{Connection, Value};
 use typo3_frontend::{Application, Error, Instance, RequestGlobals, ServerRequest};
 
 /// Command lines with a placeholder for the hash of the absolute path and `uniqid()`.
@@ -23,6 +24,30 @@ fn commands(arguments: impl IntoIterator<Item = Vec<String>>) -> Vec<String> {
             unique_id
                 .replace(&argv.join(" "), "<temporary>")
                 .into_owned()
+        })
+        .collect()
+}
+
+/// The rows of `sys_file_processedfile` without their numbers and times.
+fn processed_files(connection: &Connection) -> Vec<Json> {
+    let rows = connection
+        .fetch_all("SELECT * FROM sys_file_processedfile", &[])
+        .expect("table");
+    rows.into_iter()
+        .map(|row| {
+            row.into_iter()
+                .filter(|(column, _)| !["uid", "tstamp", "crdate"].contains(&column.as_str()))
+                .map(|(column, value)| {
+                    let value = match value {
+                        Value::Null => Json::Null,
+                        Value::Int(i) => i.into(),
+                        Value::Float(f) => f.into(),
+                        Value::Text(s) => s.into(),
+                        Value::Blob(b) => String::from_utf8(b).expect("text").into(),
+                    };
+                    (column, value)
+                })
+                .collect()
         })
         .collect()
 }
@@ -105,6 +130,13 @@ fn renders_the_theme_camino() {
             for difference in differences(&instance, request) {
                 failures.push(format!("{name} {}: {difference}", request["url"]));
             }
+        }
+        let processed = processed_files(&instance.connection);
+        if Json::from(processed.clone()) != scenario["processed"] {
+            failures.push(format!(
+                "{name}: processed files {processed:#?} instead of {:#}",
+                scenario["processed"]
+            ));
         }
         let expected = commands(scenario["executions"].as_array().unwrap().iter().map(|e| {
             let argv = e["argv"].as_array().unwrap();

@@ -231,6 +231,11 @@ final class CaminoOracleTest extends FunctionalTestCase
             ];
             $executed = count($executions);
         }
+        // The processed files; identifiers of SVG files, which run no command, are recorded, too
+        $scenario['processed'] = array_map(
+            static fn(array $row): array => array_diff_key($row, array_flip(['uid', 'tstamp', 'crdate'])),
+            $this->rows('sys_file_processedfile')
+        );
         self::$scenarios[$this->dataName()] = $scenario;
         self::$environment = $this->environment();
         self::assertCount(count($paths), $scenario['requests']);

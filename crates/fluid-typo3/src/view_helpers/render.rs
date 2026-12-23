@@ -12,7 +12,7 @@ use typo3_php::{Array, Key, Value};
 use super::{arg, arg_default, arg_required, class, request, services, string};
 use crate::Result;
 
-const RECORD_INTERFACE: &str = "TYPO3\\CMS\\Core\\Domain\\RecordInterface";
+pub(super) const RECORD_INTERFACE: &str = "TYPO3\\CMS\\Core\\Domain\\RecordInterface";
 const CONTENT_AREA: &str = "TYPO3\\CMS\\Core\\Page\\ContentArea";
 const PAGE_INFORMATION: &str = "TYPO3\\CMS\\Frontend\\Page\\PageInformation";
 
