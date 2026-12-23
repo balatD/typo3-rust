@@ -56,6 +56,11 @@ The percentages are estimates. [Status](docs/Status.md) lists what is missing, a
 [porting log](PORTING.md) has the recorded cases per subsystem.
 
 <p align="center">
+  <img src="docs/images/camino.jpg" alt="Start page of TYPO3's default theme Camino: header with menu, language and color mode switch, and a hero with a photo" width="100%">
+  <br><em>Camino, the default theme of TYPO3 v14, unchanged and rendered by the Rust port. The code for it follows with the next update.</em>
+</p>
+
+<p align="center">
   <img src="docs/images/backend-layout.png" alt="Layout module of the backend with the page tree and content elements with image previews" width="100%">
 </p>
 
