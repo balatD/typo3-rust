@@ -501,7 +501,7 @@ namespace TYPO3\CMS\RustOracle\Frontend {
                 'http://website.local.evil.example/', 'http://website.local:8080/public', 'http://second.local:8080/x', 'http://second.local@evil.example/',
                 'http://evil.example/http://website.local/', 'http://evil.example#website.local/', 'http://evil.example?http://second.local/',
                 'javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,x', 'ftp://second.local/', 'mailto:me@website.local', '" onmouseover="alert(1)"', '<script>', "/public\n", "/public\r\nX-Injected: 1",
-                'http://second.local/a b', 'http://second.local/ä', 'http://sec<>ond.local/', 'http://second.local\\x', '/ä', '/a:b', 'a:b', 'a*b', "http://second.local/x\n",
+                'http://second.local/a b', 'http://second.local/ä', 'http://sec<>ond.local/', 'http://second.local\\x', '/ä', '/a:b', 'a:b', 'a*b', '%20/public', '%09/public', "http://second.local/x\n",
             ];
             $modes = ['redirect_url' => 'getpost', 'return_url' => 'getpost', 'referer' => 'referer'];
             foreach ($modes as $parameter => $mode) {
@@ -515,6 +515,16 @@ namespace TYPO3\CMS\RustOracle\Frontend {
             yield 'addresses in a subdirectory' => [
                 array_map(static fn(string $url): array => self::post(['redirect_url' => $url], $subdirectory, 'http://second.local/sub/login'), [
                     '/', '/sub', '/sub/', '/sub/public', '/public', '/sub/../public', '/sub/%2e%2e/public', 'public', '../public', '/subpublic', 'http://second.local/', 'http://second.local/sub/x', 'http://website.local/', 'http://evil.example/sub/',
+                ]),
+            ];
+            // The directory of the instance counts as local, but not as part of the site.
+            $instance = static::getInstancePath() . '/public';
+            yield 'path of the instance as address' => [[self::post(['redirect_url' => $instance], $subdirectory, 'http://second.local/sub/login')]];
+            // The host of the request is that of no site.
+            $proxy = ['server' => ['SCRIPT_NAME' => '/sub/index.php', 'HTTP_HOST' => 'proxy.local']];
+            yield 'addresses on the host of no site' => [
+                array_map(static fn(string $url): array => self::post(['redirect_url' => $url], $proxy, 'http://second.local/sub/login'), [
+                    'http://proxy.local/sub/x', 'https://proxy.local/sub/x', 'http://proxy.local/x', 'http://proxy.local', 'http://proxy.local.evil.example/sub/', 'http://proxy.local@evil.example/sub/', 'ftp://proxy.local/sub/x',
                 ]),
             ];
             foreach ([
@@ -543,6 +553,19 @@ namespace TYPO3\CMS\RustOracle\Frontend {
                 ['redirectMode' => 'referer'],
                 self::signIn('member', [self::NAMESPACE => ['redirectReferrer' => 'off'], 'referer' => '/public']),
             );
+            // A forward to the overview loses the option, only the overview itself respects it.
+            $overview = static fn(array $parameters, string $referrer): array => [
+                'method' => 'POST',
+                'body' => ['referer' => $referrer] + self::LOGIN,
+            ] + self::plugin(['action' => 'overview'] + $parameters);
+            foreach (['referer', 'refererDomains'] as $mode) {
+                foreach (['off', 'other', ''] as $option) {
+                    yield 'login on the overview with ' . $mode . ' and the option "' . $option . '"' => $scenario(
+                        ['redirectMode' => $mode, 'domains' => 'website.local'],
+                        $overview($option === '' ? [] : ['redirectReferrer' => $option], 'http://website.local/public'),
+                    );
+                }
+            }
             yield 'referrer option as array' => $scenario(
                 ['redirectMode' => 'referer'],
                 self::plugin(['redirectReferrer' => ['off']]),
@@ -582,6 +605,12 @@ namespace TYPO3\CMS\RustOracle\Frontend {
             yield 'recovery with a link' => [[self::plugin(['action' => 'recovery', 'controller' => 'PasswordRecovery', 'userIdentifier' => 'member'])]];
             yield 'recovery without form' => [[self::submit('recovery', ['userIdentifier' => 'member', '__trustedProperties' => '', '__referrer' => ''])]];
             yield 'recovery with changed trusted properties' => [[self::recoveryForm(), self::submit('recovery', ['userIdentifier' => 'member', '__trustedProperties' => 'x'])]];
+            yield 'recovery for a username that a user without mail has, too' => [
+                [self::recoveryForm(), self::recover('nomail')],
+                [],
+                [],
+                ["UPDATE fe_users SET username = 'nomail' WHERE uid = 12"],
+            ];
             yield 'recovery with recursive storage pages' => [
                 [self::recoveryForm(), self::recover('child'), self::recover('elsewhere')],
                 [],
