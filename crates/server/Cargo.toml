@@ -18,6 +18,7 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync",
 typo3-backend = { path = "../backend" }
 typo3-database = { path = "../database" }
 typo3-frontend = { path = "../frontend" }
+typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource" }
 typo3-routing = { path = "../routing" }
 ureq = "3"

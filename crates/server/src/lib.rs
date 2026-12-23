@@ -33,6 +33,7 @@ use tokio::sync::oneshot;
 use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::{Backend, CoreApplication, RequestGlobals};
 use typo3_frontend::{Instance, Response};
+use typo3_php::{Array, Key, Value};
 
 /// Where the instance comes from.
 #[derive(Debug, Clone)]
@@ -111,7 +112,8 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         now(),
     );
     backend.http_client = Some(Rc::new(http_client::UreqClient::default()));
-    let mut fal = typo3_frontend::FalSettings {
+    find_processor(&mut backend.graphics);
+    let fal = typo3_frontend::FalSettings {
         configuration: typo3_frontend::fal_configuration(
             &instance.system,
             &instance.backend,
@@ -120,7 +122,6 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         case_sensitive_file_system: backend.case_sensitive_file_system,
         http_client: backend.http_client.clone(),
     };
-    disable_missing_processor(&mut fal.configuration.graphics);
     let instance = Instance::boot(instance)
         .map_err(|error| Error(format!("instance does not boot: {error}")))?;
     instance.set_fal(fal);
@@ -130,28 +131,42 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
     Ok((instance, backend))
 }
 
-/// Without the configured GraphicsMagick or ImageMagick binary on this host, images are not
-/// processed, as upstream with `GFX/processor_enabled = false`: the frontend shows the
-/// original files.
-fn disable_missing_processor(graphics: &mut typo3_resource::config::Graphics) {
-    if !graphics.processor_enabled {
+/// Finds the GraphicsMagick or ImageMagick binary on this host: in `GFX/processor_path` or else
+/// in `PATH`. Without it images are not processed, as upstream with
+/// `GFX/processor_enabled = false`: the frontend shows the original files.
+fn find_processor(graphics: &mut Array) {
+    let setting = |name: &str| {
+        graphics
+            .get(&Key::from(name))
+            .cloned()
+            .unwrap_or(Value::Null)
+    };
+    if !setting("processor_enabled").to_bool() {
         return;
     }
-    let binary = if graphics.processor == "GraphicsMagick" {
+    let string = |name: &str| setting(name).as_str().unwrap_or_default().to_string();
+    let binary = if string("processor") == "GraphicsMagick" {
         "gm"
     } else {
         "convert"
     };
-    let directory = graphics
-        .host_binary_path
-        .as_deref()
-        .unwrap_or(&graphics.processor_path);
-    if !Path::new(directory).join(binary).is_file() {
-        eprintln!(
-            "{}{binary} not found: image processing disabled (GFX/processor_enabled = false)",
-            directory
-        );
-        graphics.processor_enabled = false;
+    if Path::new(&string("processor_path")).join(binary).is_file() {
+        return;
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    match std::env::split_paths(&path).find(|directory| directory.join(binary).is_file()) {
+        Some(directory) => {
+            graphics.insert(
+                "processor_path",
+                format!("{}/", directory.display()).as_str(),
+            );
+        }
+        None => {
+            eprintln!(
+                "{binary} not found: image processing disabled (GFX/processor_enabled = false)"
+            );
+            graphics.insert("processor_enabled", false);
+        }
     }
 }
 
