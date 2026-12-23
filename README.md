@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
-  <img src="https://img.shields.io/badge/progress-~50%25-ffb066" alt="Progress: about 50 percent">
+  <img src="https://img.shields.io/badge/progress-~55%25-ffb066" alt="Progress: about 55 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
   <img src="https://img.shields.io/badge/database-SQLite-003b57?logo=sqlite" alt="Database: SQLite">
@@ -39,17 +39,17 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 
 ## Progress
 
-**Overall: about 50%**
+**Overall: about 55%**
 
-`████████████████████░░░░░░░░░░░░░░░░░░░░`
+`██████████████████████░░░░░░░░░░░░░░░░░░`
 
 | Area | Progress | Works | Open |
 |---|---|---|---|
-| **Frontend rendering** | `█████████░` 88% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links, website login, page cache | GIFBUILDER, Extbase plugins (in progress), some content objects |
+| **Frontend rendering** | `█████████░` 88% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links, website login, page cache | GIFBUILDER, some content objects |
 | **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions | workspaces, hooks of extensions |
 | **Backend** | `███████░░░` 68% | login, page tree, page wizard, Layout, Records and Media modules, edit forms with nested records and flex forms, link browser, clipboard | user, permission, log and site modules, URL suggestions, multi-factor login |
-| **Extbase and plugins** | `░░░░░░░░░░` 5% | form and link ViewHelpers | controllers, persistence, validation (all in progress) |
+| **Extbase and plugins** | `██████░░░░` 60% | plugins and modules written in Rust: controllers, models, database access, forms, validation, uploads, events | the plugins of TYPO3 itself, such as the login form |
 | **System extensions** | `░░░░░░░░░░` 5% | filelist, rte_ckeditor, fluid_styled_content | form, install, workspaces, scheduler, redirects, search and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
@@ -63,11 +63,12 @@ The percentages are estimates. [Status](docs/Status.md) lists what is missing, a
 
 TYPO3 relies on many habits of PHP. To give the same answers, the port rebuilds them in Rust: loose
 comparison, ordered arrays, `serialize()`, `preg_match()`, date formats and more. No PHP runs in the
-server, so **existing TYPO3 extensions do not work**. See [PHP emulation](docs/PhpEmulation.md).
+server, so **existing TYPO3 extensions do not work**. Their templates, TypoScript and
+configuration do, but their PHP classes have to be written in Rust. See [PHP emulation](docs/PhpEmulation.md).
 
 ## Try it
 
-You need Rust (edition 2024, built with 1.96), Docker and Git. PHP runs only in Docker, and only
+You need Rust (edition 2024, built with 1.100), Docker and Git. PHP runs only in Docker, and only
 to create the demo data.
 
 ```bash

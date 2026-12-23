@@ -346,8 +346,8 @@ pub fn preg_split(
                 }
             }
             if delim_capture {
-                for i in 1..found.count {
-                    let group = found.groups[i].unwrap_or((0, 0));
+                for group in &found.groups[1..found.count] {
+                    let group = group.unwrap_or((0, 0));
                     if !no_empty || group.0 != group.1 {
                         pieces.push(subject[group.0..group.1].to_vec());
                     }
