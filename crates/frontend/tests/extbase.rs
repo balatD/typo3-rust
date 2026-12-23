@@ -40,7 +40,10 @@ fn settings(environment: &serde_json::Value, scenario: &serde_json::Value) -> Ex
     let array = |json: &serde_json::Value| common::php_array(json.as_object().unwrap());
     let mut configuration = environment["confVars"]["EXTCONF"].clone();
     if let Some(changes) = scenario["configuration"]["EXTCONF"].as_object() {
-        configuration.as_object_mut().unwrap().extend(changes.clone());
+        configuration
+            .as_object_mut()
+            .unwrap()
+            .extend(changes.clone());
     }
     ExtbaseSettings::new(
         extensions,

@@ -3,8 +3,8 @@
 use std::cell::RefCell;
 
 use typo3_database::{QueryBuilder, Restrictions};
-use typo3_php::{Array, Value};
 use typo3_php::array::ArrayPath;
+use typo3_php::{Array, Value};
 
 use crate::configuration::{ConfigurationType, text};
 use crate::{Error, Extbase, Result};

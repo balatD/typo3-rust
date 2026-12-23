@@ -17,11 +17,11 @@ use super::field::{FORM, prefix_field_name, render_hidden_identity_field};
 use super::{
     ExtbaseView, Result, argument, argument_default, optional, runtime, string, tag_based,
 };
+use crate::domain_object;
 use crate::error::ErrorResult;
 use crate::mvc::extension_service::plugin_namespace;
-use crate::property::trusted_properties;
-use crate::domain_object;
 use crate::mvc::{ActionTarget, HashScope, UriBuilder, append_hmac};
+use crate::property::trusted_properties;
 
 const CHECKBOX: &str = "TYPO3\\CMS\\Fluid\\ViewHelpers\\Form\\CheckboxViewHelper";
 

@@ -22,7 +22,9 @@ fn record(event: &str, detail: String, extbase: &Extbase) -> bool {
     .into_iter()
     .collect();
     let connection = extbase.services().connection();
-    connection.insert("tx_rustoracleextbase_event", &row).unwrap();
+    connection
+        .insert("tx_rustoracleextbase_event", &row)
+        .unwrap();
     mode.as_str() == Some("modify")
 }
 

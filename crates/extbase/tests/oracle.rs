@@ -16,11 +16,11 @@ use typo3_core::Tca;
 use typo3_database::Connection;
 use typo3_extbase::domain_object::DomainObject;
 use typo3_extbase::error::{ErrorResult, Message, MessageKind};
+use typo3_extbase::event::EntityPersistedEvent;
 use typo3_extbase::persistence::{LazyLoadingProxy, ObjectStorage, RelationLoader, SortDirection};
 use typo3_extbase::reflection::{
     AuthorizeCallback, ClassSchema, Method, Parameter, Property, Type, ValidatorDefinition,
 };
-use typo3_extbase::event::EntityPersistedEvent;
 use typo3_extbase::{Error, Extbase, Extension, HostServices, Registry, Result};
 use typo3_fluid::{
     RenderingContext, StandardVariableProvider, TemplateView, VariableProvider, ViewHelperRegistry,

@@ -639,9 +639,12 @@ impl ViewHelper for UploadDeleteCheckbox {
             UPLOAD_DELETE_CHECKBOX,
             HashAlgo::Sha1,
         );
-        let data: Array = [("property", Value::from(property)), ("fileReference", uid.into())]
-            .into_iter()
-            .collect();
+        let data: Array = [
+            ("property", Value::from(property)),
+            ("fileReference", uid.into()),
+        ]
+        .into_iter()
+        .collect();
         let data = json_encode(&data.into(), 0)
             .and_then(|json| String::from_utf8(json).ok())
             .ok_or_else(|| typo3_fluid_typo3::unsupported("property names that are not UTF-8"))?;

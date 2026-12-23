@@ -15,7 +15,6 @@ use typo3_extbase::reflection::{
 };
 use typo3_extbase::{Extbase, Extension, Result};
 use typo3_php::{Array, Value};
-use typo3_resource::DuplicationBehavior;
 
 macro_rules! own {
     ($name:literal) => {

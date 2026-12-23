@@ -66,17 +66,28 @@ pub fn observed(connection: &Connection, environment: &Environment) -> Vec<(&'st
         .filter(|path| path.is_file())
         .map(|path| {
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            format!("{name} {:x}", sha1::Sha1::digest(std::fs::read(&path).unwrap()))
+            format!(
+                "{name} {:x}",
+                sha1::Sha1::digest(std::fs::read(&path).unwrap())
+            )
         })
         .collect();
     stored.sort();
     vec![
-        ("items", rows("SELECT * FROM tx_extbaseupload_domain_model_singlefile ORDER BY uid")),
+        (
+            "items",
+            rows("SELECT * FROM tx_extbaseupload_domain_model_singlefile ORDER BY uid"),
+        ),
         (
             "files",
-            rows("SELECT uid, pid, missing, storage, type, identifier, identifier_hash, folder_hash, extension, mime_type, name, sha1, size, modification_date FROM sys_file WHERE identifier LIKE '/user_upload/%' ORDER BY uid"),
+            rows(
+                "SELECT uid, pid, missing, storage, type, identifier, identifier_hash, folder_hash, extension, mime_type, name, sha1, size, modification_date FROM sys_file WHERE identifier LIKE '/user_upload/%' ORDER BY uid",
+            ),
         ),
-        ("references", rows("SELECT * FROM sys_file_reference ORDER BY uid")),
+        (
+            "references",
+            rows("SELECT * FROM sys_file_reference ORDER BY uid"),
+        ),
         ("stored", json!(stored)),
     ]
 }

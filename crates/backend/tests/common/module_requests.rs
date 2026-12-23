@@ -7,11 +7,11 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::uploads;
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::Value as Json;
 use tempfile::TempDir;
-use crate::uploads;
 use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::snapshot::configurations;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
@@ -131,7 +131,11 @@ impl Normalizer {
         let mut out = arguments
             .replace_all(text, |captures: &regex::Captures| {
                 let decoded = typo3_php::base64::base64_decode(captures[1].as_bytes());
-                format!("value=\"{}{}", String::from_utf8_lossy(&decoded), &captures[2])
+                format!(
+                    "value=\"{}{}",
+                    String::from_utf8_lossy(&decoded),
+                    &captures[2]
+                )
             })
             .into_owned();
         for (kind, pattern) in patterns {
@@ -488,8 +492,7 @@ fn run_scenario(
             continue;
         }
         let expected_tables = expected_normalizer.normalize(&step["database"].to_string());
-        let actual_tables =
-            actual_normalizer.normalize(&observed_tables(&instance).to_string());
+        let actual_tables = actual_normalizer.normalize(&observed_tables(&instance).to_string());
         if expected_tables != actual_tables {
             let start = expected_tables
                 .chars()

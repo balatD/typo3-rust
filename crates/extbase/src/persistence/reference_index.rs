@@ -6,11 +6,11 @@ use std::rc::Rc;
 
 use typo3_authentication::BackendUser;
 use typo3_authentication::user::GroupData;
+use typo3_database::Row;
 use typo3_datahandler::context::{
     Ctx, Environment, NoContentRestrictions, NoItemsProcessors, NoLabels, NoRichtextProcessor,
     PageTsConfigProvider,
 };
-use typo3_database::Row;
 use typo3_datahandler::php::{int_at, string_at};
 use typo3_datahandler::records::Db;
 use typo3_datahandler::schema::SchemaFactory;
@@ -153,10 +153,11 @@ pub(crate) fn delete_file_reference(
 ) -> Result<()> {
     const TABLE: &str = "sys_file_reference";
     let services = extbase.services();
-    let error = |error: typo3_database::Error| {
-        Error::new("Doctrine\\DBAL\\Exception", 0, error.message)
-    };
-    let uid: Row = [("uid".to_owned(), reference.uid().into())].into_iter().collect();
+    let error =
+        |error: typo3_database::Error| Error::new("Doctrine\\DBAL\\Exception", 0, error.message);
+    let uid: Row = [("uid".to_owned(), reference.uid().into())]
+        .into_iter()
+        .collect();
     let affected = match services.tca().soft_delete_field(TABLE) {
         Some(field) => {
             let deleted: Row = [(field, 1.into())].into_iter().collect();
@@ -168,7 +169,10 @@ pub(crate) fn delete_file_reference(
     if affected != 1 {
         return Ok(());
     }
-    let schema = extbase.persistence_manager().schema_factory(extbase).clone();
+    let schema = extbase
+        .persistence_manager()
+        .schema_factory(extbase)
+        .clone();
     let properties = reference.reference_properties();
     let table = string_at(&properties, "tablenames");
     let record = int_at(&properties, "uid_foreign");

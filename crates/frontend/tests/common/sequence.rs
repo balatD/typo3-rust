@@ -555,8 +555,11 @@ pub fn run_scenario(
                 .or_default();
             browser.cookies.extend(strings(&step["browserCookies"]));
             let mut request = server_request(step, &bodies, browser);
-            request.uploaded_files =
-                uploads::files(&step["uploadedFiles"], &instance.environment, directory.path());
+            request.uploaded_files = uploads::files(
+                &step["uploadedFiles"],
+                &instance.environment,
+                directory.path(),
+            );
             let expected = &step["response"];
             let globals = &expected["globals"];
             let exec_time = globals["execTime"].as_i64().unwrap();

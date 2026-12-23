@@ -147,9 +147,9 @@ impl Argument {
                 let result = validator.validate(&self.value, extbase)?;
                 self.validation_results.merge(&result);
             }
-            let files =
-                self.file_handling
-                    .validate(&self.value, &self.uploaded_files, extbase)?;
+            let files = self
+                .file_handling
+                .validate(&self.value, &self.uploaded_files, extbase)?;
             self.validation_results.merge(&files);
             self.has_been_validated = true;
         }
@@ -253,7 +253,10 @@ pub(super) fn process_request(
             ..message
         })?;
     }
-    let token = context.request.internal_argument("__trustedProperties").cloned();
+    let token = context
+        .request
+        .internal_argument("__trustedProperties")
+        .cloned();
     trusted_properties::initialize_property_mapping(
         extbase,
         &token.unwrap_or(Value::Null),

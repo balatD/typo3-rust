@@ -11,8 +11,7 @@ use typo3_php::{Array, Value};
 use typo3_resource::DuplicationBehavior;
 
 pub const SINGLE_FILE: &str = "TYPO3Tests\\ExtbaseUpload\\Domain\\Model\\Singlefile";
-pub const REPOSITORY: &str =
-    "TYPO3Tests\\ExtbaseUpload\\Domain\\Repository\\SinglefileRepository";
+pub const REPOSITORY: &str = "TYPO3Tests\\ExtbaseUpload\\Domain\\Repository\\SinglefileRepository";
 
 fn options<V: Into<Value>>(entries: impl IntoIterator<Item = (&'static str, V)>) -> Array {
     entries.into_iter().map(|(k, v)| (k, v.into())).collect()

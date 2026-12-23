@@ -5,8 +5,8 @@ use typo3_extbase::mvc::{
     ActionArguments, ActionContext, ActionTarget, Controller, Forward, Redirect, Response,
     UriBuilder, View,
 };
-use typo3_extbase::persistence::SortDirection;
 use typo3_extbase::pagination::{Pagination, Paginator};
+use typo3_extbase::persistence::SortDirection;
 use typo3_extbase::reflection::{ClassSchema, Method, Parameter, Type};
 use typo3_extbase::{Error, Result};
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
@@ -420,7 +420,10 @@ impl Controller for PluginController {
                 )?;
                 let links = number(context, "links", 3);
                 context.assign("paginator", Value::object(paginator.clone()))?;
-                context.assign("simple", Value::object(Pagination::simple(paginator.clone())))?;
+                context.assign(
+                    "simple",
+                    Value::object(Pagination::simple(paginator.clone())),
+                )?;
                 context.assign(
                     "sliding",
                     Value::object(Pagination::sliding_window(paginator, links)),

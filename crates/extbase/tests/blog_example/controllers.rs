@@ -32,7 +32,9 @@ fn structure(entities: &Value, extbase: &Extbase) -> Result<Array> {
                 typo3_php::Key::String(name) => std::str::from_utf8(name).unwrap(),
                 typo3_php::Key::Int(_) => unreachable!("a property without name"),
             };
-            let column = data_map.column_map(name).map(|column| column.column_name.clone());
+            let column = data_map
+                .column_map(name)
+                .map(|column| column.column_name.clone());
             let value = match value {
                 Value::Object(object) if object.instance_of("Iterator") => {
                     structure_of(value, extbase)?

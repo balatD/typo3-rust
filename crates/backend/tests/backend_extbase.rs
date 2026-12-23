@@ -2,12 +2,12 @@
 //! `Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/BackendExtbaseOracleTest.php`.
 
 mod common;
-#[path = "../../extbase/tests/uploads/mod.rs"]
-mod uploads;
 #[path = "common/module_requests.rs"]
 mod module_requests;
 #[path = "../../extbase/tests/oracle_extension/mod.rs"]
 mod oracle_extension;
+#[path = "../../extbase/tests/uploads/mod.rs"]
+mod uploads;
 
 use typo3_frontend::Instance;
 

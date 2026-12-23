@@ -462,7 +462,7 @@ impl ModuleHost for Module<'_, '_, '_> {
     fn page_ts_config(&self, page: i64) -> typo3_extbase::Result<Array> {
         typo3_backend_utility::tsconfig::pages_ts_config(&self.0.utility(), page)
             .map(|ts_config| (*ts_config).clone())
-            .map_err(|error| to_extbase_error(error.into()))
+            .map_err(to_extbase_error)
     }
 }
 

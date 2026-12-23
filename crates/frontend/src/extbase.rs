@@ -156,7 +156,9 @@ impl HostServices for Host {
             collector.add_tag(tag, lifetime);
             Ok(())
         };
-        self.fluid.with_current_request(add).map_err(to_extbase_error)
+        self.fluid
+            .with_current_request(add)
+            .map_err(to_extbase_error)
     }
 
     fn files(&self) -> typo3_extbase::Result<Rc<dyn FalProvider>> {

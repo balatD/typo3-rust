@@ -30,9 +30,11 @@ pub fn extensions() -> Vec<Extension> {
         .controller(guarded::GuardedController)
         .controller(backend::ModuleController)
         .controller(backend::SecondController)
-        .authorization(class!("Service\\AccessService"), "isAllowed", |context, _| {
-            guarded::is_member(context)
-        });
+        .authorization(
+            class!("Service\\AccessService"),
+            "isAllowed",
+            |context, _| guarded::is_member(context),
+        );
     vec![
         upstream::action_controller_test(),
         upstream::action_controller_argument_test(),

@@ -4,10 +4,10 @@
 //! entry point.
 
 mod common;
-#[path = "../../extbase/tests/uploads/mod.rs"]
-mod uploads;
 #[path = "common/module_requests.rs"]
 mod module_requests;
+#[path = "../../extbase/tests/uploads/mod.rs"]
+mod uploads;
 
 #[test]
 fn replays_recorded_requests() {

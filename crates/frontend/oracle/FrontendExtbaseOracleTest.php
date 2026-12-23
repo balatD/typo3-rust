@@ -732,6 +732,8 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
         ]);
         yield 'editing a blog' => $scenario([
             $blogs([]),
+            // Only cleared by the clearCacheCmd of the storage page
+            $blogs(['action' => 'testForm']),
             $edit,
             $save($hidden + ['blog' => ['__identity' => '1', 'title' => 'Changed', 'categories' => ['2', '3']], 'submit' => 'save']),
             $list,
