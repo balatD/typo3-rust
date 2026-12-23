@@ -90,7 +90,7 @@ fn blog(extbase: &Rc<Extbase>) -> Result<Value> {
 /// 2013-08-15 15:25:30 in Los Angeles.
 fn dates(extbase: &Rc<Extbase>) -> Result<Value> {
     let dates = extbase.create(&format!("{MODEL}DateExample"), Vec::new())?;
-    let zone = TimeZone::parse("America/Los_Angeles").expect("a zone");
+    let zone = TimeZone::parse("-07:00").expect("a zone");
     let date = PhpDateTime::new(1_376_605_530, zone, false);
     dates.call("setDatetimeText", vec![Value::object(date)])?;
     Ok(dates.to_value())

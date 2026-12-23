@@ -213,14 +213,15 @@ impl Controller for AccessCheckController {
 }
 
 pub fn action_controller_argument_test() -> Extension {
-    let model = |class: &str| {
-        ClassSchema::entity(class)
+    let model = |schema: ClassSchema| {
+        let class = schema.class_name().to_owned();
+        schema
             .property(Property::untyped("value").documented(Type::string()))
-            .property(Property::untyped("model").documented(Type::object(class)))
+            .property(Property::untyped("model").documented(Type::object(&class)))
             .getter("value")
             .setter("value", Type::string())
             .getter("model")
-            .setter("model", Type::object(class))
+            .setter("model", Type::object(&class))
     };
     Extension::new("action_controller_argument_test")
         .class(model(ClassSchema::entity(ARGUMENT_MODEL)))
