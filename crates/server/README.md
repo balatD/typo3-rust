@@ -86,6 +86,29 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
 the one the binary was built from). Use `--release`: password hashing (Argon2) is slow in
 debug builds.
 
+## Camino instance
+
+A second instance shows the default theme of TYPO3 v14, `typo3/sysext/theme_camino`, unchanged:
+the content of its distribution (imported by EXT:impexp), with the color mode toggle, two pages
+below "Packing List" for the submenu, and German translations of the start page and "Packing
+List" for the language navigation. It is a demo of this port, not a site of the TYPO3 project.
+
+```bash
+Build/Scripts/rustFunctionalOracle.sh crates/server/demo/CaminoInstanceTest.php
+cargo run --release -p typo3-server -- --instance var/camino-instance --listen 127.0.0.1:8080
+```
+
+- Frontend: <http://127.0.0.1:8080/> and <http://127.0.0.1:8080/de/>. Color scheme, fixed header
+  and the type of the toggle are site settings (`camino.*`) in
+  `var/camino-instance/typo3conf/sites/camino/settings.yaml`; restart the server after a change.
+- The first request of a page processes its images (WebP in responsive sizes and crops) with
+  GraphicsMagick or ImageMagick; without either the pages show the original files.
+- Backend: users `admin` and `editor` with the password `password`. The editor may edit the pages
+  and content elements in English and German and the files in `fileadmin/camino/` and
+  `fileadmin/user_upload/`.
+- Plugins like the login form of EXT:felogin, which the theme styles as well, are not part of it:
+  they need a Rust extension (see below).
+
 ## Extensions
 
 Extbase controllers are Rust code. `Config::extensions` of `typo3_server::serve` takes the

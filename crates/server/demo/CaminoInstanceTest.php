@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Server;
 
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Filesystem\Filesystem;
 use TYPO3\CMS\Core\Crypto\PasswordHashing\PasswordHashFactory;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\DataHandling\DataHandler;
@@ -57,7 +58,7 @@ final class CaminoInstanceTest extends FunctionalTestCase
     /** The tables of the content an editor changes. */
     private const EDITOR_TABLES = ['pages', 'tt_content', 'tx_themecamino_list_item', 'sys_file', 'sys_file_metadata', 'sys_file_reference'];
 
-    /** German texts by the English header (or title or link label) of the record. */
+    /** German texts by the English header (or title) of the record, or "link" and its label. */
     private const TRANSLATIONS = [
         'pages' => [
             'Camino' => ['title' => 'Jakobsweg'],
@@ -135,7 +136,7 @@ final class CaminoInstanceTest extends FunctionalTestCase
             'Camino del Norte' => ['text' => 'Entlang der spanischen Nordküste: anspruchsvoller, ruhiger und mit weiten Ausblicken auf das Meer.', 'link_label' => 'Mehr'],
             'Camino Primitivo' => ['text' => 'Der älteste Weg führt durch die Berge und Wälder Asturiens und Galiciens.', 'link_label' => 'Mehr'],
             'Camino Inglés & Other Routes' => ['header' => 'Camino Inglés und andere Wege', 'text' => 'Weniger bekannte Wege für alle, die nur wenig Zeit haben.', 'link_label' => 'Mehr'],
-            'Packing List' => ['link_label' => 'Packliste'],
+            'link Packing List' => ['link_label' => 'Packliste'],
         ],
     ];
 
@@ -176,9 +177,11 @@ final class CaminoInstanceTest extends FunctionalTestCase
         GeneralUtility::rmdir($target, true);
         GeneralUtility::mkdir_deep($target . '/typo3conf/sites/camino');
         GeneralUtility::mkdir_deep($target . '/typo3temp');
-        GeneralUtility::copyDirectory($this->instancePath . '/fileadmin', $target . '/fileadmin');
+        (new Filesystem())->mirror($this->instancePath . '/fileadmin', $target . '/fileadmin');
         copy($this->instancePath . '/typo3conf/sites/camino/config.yaml', $target . '/typo3conf/sites/camino/config.yaml');
         file_put_contents($target . '/typo3conf/sites/camino/settings.yaml', "camino:\n  darkLightToggle:\n    type: ThreeButtons\n");
+        // The theme has no favicon, which browsers would miss at /favicon.ico
+        file_put_contents($target . '/typo3conf/sites/camino/setup.typoscript', "page.shortcutIcon = EXT:theme_camino/Resources/Public/Icons/Extension.svg\n");
         $this->writeInstance($target);
     }
 
@@ -197,10 +200,18 @@ final class CaminoInstanceTest extends FunctionalTestCase
         return (int)$connection->lastInsertId();
     }
 
+    /**
+     * The records with the given values, hidden ones included.
+     */
     private function rows(string $table, array $identifiers = []): array
     {
-        return $this->get(ConnectionPool::class)->getConnectionForTable($table)
-            ->select(['*'], $table, $identifiers + ['deleted' => 0], [], ['uid' => 'ASC'])->fetchAllAssociative();
+        $queryBuilder = $this->get(ConnectionPool::class)->getQueryBuilderForTable($table);
+        $queryBuilder->getRestrictions()->removeAll();
+        $queryBuilder->select('*')->from($table)->orderBy('uid');
+        foreach ($identifiers + ['deleted' => 0] as $field => $value) {
+            $queryBuilder->andWhere($queryBuilder->expr()->eq($field, $queryBuilder->createNamedParameter($value)));
+        }
+        return $queryBuilder->executeQuery()->fetchAllAssociative();
     }
 
     private function provideStorage(): void
@@ -278,8 +289,8 @@ final class CaminoInstanceTest extends FunctionalTestCase
             foreach ($translations as $translation) {
                 $parent = $parents[$translation[$parentField]];
                 $name = $parent['title'] ?? (string)$parent['header'];
-                if ($name === '') {
-                    $name = (string)($parent['link_label'] ?? '');
+                if ($name === '' && $table === 'tx_themecamino_list_item') {
+                    $name = 'link ' . $parent['link_label'];
                 }
                 // Localized records are hidden and their texts start with a prefix
                 $fields = ['hidden' => 0];

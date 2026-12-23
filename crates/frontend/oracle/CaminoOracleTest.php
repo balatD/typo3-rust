@@ -121,6 +121,7 @@ final class CaminoOracleTest extends FunctionalTestCase
         yield 'people' => [[], ['/people', '/people/sidebar'], 'providePeople'];
         yield 'links' => [[], ['/links', '/links/child', '/links/child/grandchild'], 'provideLinks'];
         yield 'pages' => [[], ['/generic', '/no-layout', '/unknown-layout', '/menu', '/menu/second', '/menu/second/third'], 'providePages'];
+        yield 'shortcut icons' => [[], ['/icon-1', '/icon-2', '/icon-3', '/icon-4', '/icon-5', '/icon-6', '/icon-1'], 'provideShortcutIcons'];
         yield 'logo' => [[], ['/', '/imprint'], 'provideLogo'];
         yield 'vector logo' => [[], ['/', '/imprint'], 'provideVectorLogo'];
     }
@@ -576,6 +577,19 @@ final class CaminoOracleTest extends FunctionalTestCase
         $this->page('/menu/hidden', ['hidden' => 1], $menu);
         $this->page('/menu/external', ['doktype' => 3, 'link' => 'https://typo3.org/', 'target' => '_blank'], $menu);
         $this->page('/menu/spacer', ['doktype' => 199], $menu);
+    }
+
+    private function provideShortcutIcons(): void
+    {
+        $typoScript = '';
+        foreach ([
+            'EXT:theme_camino/Resources/Public/Icons/Extension.svg', 'EXT:backend/Resources/Public/Icons/favicon.ico', 'https://typo3.org/a.ico?a=1&b=2',
+            'EXT:theme_camino/Resources/Public/Icons/Missing.svg', 'EXT:theme_camino/Resources/Private/Language/messages.xlf', 'EXT:unknown/icon.svg',
+        ] as $index => $icon) {
+            $uid = $this->page('/icon-' . ($index + 1), ['nav_hide' => 1]);
+            $typoScript .= '[page["uid"] == ' . $uid . "]\npage.shortcutIcon = " . $icon . "\n[end]\n";
+        }
+        GeneralUtility::writeFile($this->instancePath . '/typo3conf/sites/camino/setup.typoscript', $typoScript);
     }
 
     private function provideLogo(): void
