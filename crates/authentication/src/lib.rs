@@ -2,7 +2,7 @@
 //! application and the frontend: `BackendUserAuthentication` with its groups, user TSconfig and
 //! page permissions, `FrontendUserAuthentication` with its groups and session data, user
 //! sessions with their cookie, request tokens and nonces, login rate limiting, form protection
-//! tokens and password hashing.
+//! tokens, password hashing and password policies.
 //!
 //! Upstream reads `$GLOBALS['TYPO3_CONF_VARS']`, the database connection and the clock from
 //! globals; here they are the explicit [`Context`] of the request.
@@ -11,6 +11,7 @@ pub mod database;
 pub mod form_protection;
 pub mod frontend;
 pub mod password_hashing;
+pub mod password_policy;
 pub mod php;
 pub mod rate_limiter;
 pub mod request_token;

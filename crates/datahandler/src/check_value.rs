@@ -1,6 +1,8 @@
 //! `checkValue()` and the evaluation of each TCA field type: `eval` rules, ranges, required
 //! values, uniqueness, and the relations of group, select, category, inline and file fields.
 
+use typo3_authentication::password_hashing::PasswordHashFactory;
+use typo3_authentication::password_policy::{ContextData, PasswordPolicyValidator};
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
@@ -13,6 +15,13 @@ use crate::schema::TranslationBehaviour;
 
 /// The result of a check: `Some(value)` for `['value' => $value]`, `None` for `[]`.
 pub(crate) type Checked = Option<Value>;
+
+fn policy_error(error: typo3_authentication::Error) -> Error {
+    match error {
+        typo3_authentication::Error::Unsupported(what) => Error::unsupported(what),
+        error => Error::exception("RuntimeException", error.code(), error.to_string()),
+    }
+}
 
 impl<'c, 'a> Instance<'c, 'a> {
     /// `checkValue()`.
@@ -502,7 +511,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             .filter(|configuration| matches!(configuration, Value::Array(_)))
             .cloned()
             .unwrap_or(default_configuration);
-        let factory = typo3_authentication::password_hashing::PasswordHashFactory {
+        let factory = PasswordHashFactory {
             available: &available,
             frontend: Some(&configuration),
             backend: Some(&configuration),
@@ -514,7 +523,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         if factory.get(&value, mode).is_ok() {
             return Ok(Some(Value::from(value)));
         }
-        let violations = self.password_policy_violations(&value, config)?;
+        let violations = self.password_policy_violations(&value, config, mode, &factory)?;
         if !violations.is_empty() {
             let message = self.ctx.env.labels.label(
                 "LLL:EXT:core/Resources/Private/Language/locallang_password_policy.xlf:dataHandler.passwordNotSaved",
@@ -552,64 +561,31 @@ impl<'c, 'a> Instance<'c, 'a> {
         &self,
         password: &str,
         config: &Array,
+        mode: &str,
+        factory: &PasswordHashFactory<'_>,
     ) -> Result<Vec<String>, Error> {
         let policy = match get(config, "passwordPolicy") {
             Some(Value::String(policy)) => String::from_utf8_lossy(policy).into_owned(),
             _ => String::new(),
         };
-        let mut violations = Vec::new();
         let policies = &self.ctx.env.password_policies;
-        let Some(validators) =
-            array_at(policies, &policy).and_then(|policy| array_at(policy, "validators"))
-        else {
-            return Ok(violations);
+        let context = ContextData {
+            login_mode: mode.to_owned(),
+            ..ContextData::default()
         };
-        for (class, settings) in validators.iter() {
-            let Value::Array(settings) = settings else {
-                continue;
-            };
-            if array_at(settings, "excludeActions").is_some_and(|actions| {
-                actions
-                    .values()
-                    .any(|a| php::string(a) == "newUserPassword")
-            }) {
-                continue;
+        let validator = PasswordPolicyValidator::new(policies, "newUserPassword", &policy)
+            .map_err(policy_error)?;
+        let violations = validator
+            .violations(password.as_bytes(), &context, factory)
+            .map_err(policy_error)?;
+        let violations = violations.into_iter().map(|violation| {
+            let label = self.ctx.env.labels.label(&violation.label);
+            match violation.minimum_length {
+                Some(length) => php::sprintf(&label, &[Value::Int(length)]).unwrap_or_default(),
+                None => label,
             }
-            let class = php::key_string(class);
-            if class != "TYPO3\\CMS\\Core\\PasswordPolicy\\Validator\\CorePasswordValidator" {
-                return Err(Error::unsupported(format!(
-                    "the password validator {class}"
-                )));
-            }
-            let options = array_at(settings, "options").cloned().unwrap_or_default();
-            let error = |name: &str| {
-                self.ctx.env.labels.label(&format!(
-                    "LLL:EXT:core/Resources/Private/Language/locallang_password_policy.xlf:error.{name}"
-                ))
-            };
-            let minimum = get(&options, "minimumLength").map_or(8, php::int);
-            if (password.len() as i64) < minimum {
-                violations.push(
-                    php::sprintf(&error("minimumLength"), &[Value::Int(minimum)])
-                        .unwrap_or_default(),
-                );
-            }
-            let has = |matches: fn(&char) -> bool| password.chars().any(|c| matches(&c));
-            for (name, fulfilled) in [
-                ("upperCaseCharacterRequired", has(char::is_ascii_uppercase)),
-                ("lowerCaseCharacterRequired", has(char::is_ascii_lowercase)),
-                ("digitCharacterRequired", has(char::is_ascii_digit)),
-                (
-                    "specialCharacterRequired",
-                    has(|c| !c.is_ascii_alphanumeric()),
-                ),
-            ] {
-                if php::bool_at(&options, name) && !fulfilled {
-                    violations.push(error(name));
-                }
-            }
-        }
-        Ok(violations)
+        });
+        Ok(violations.collect())
     }
 
     /// `checkValueForSlug()`.
