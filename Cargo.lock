@@ -1502,7 +1502,6 @@ dependencies = [
  "typo3-database",
  "typo3-localization",
  "typo3-php",
- "typo3-typoscript",
 ]
 
 [[package]]

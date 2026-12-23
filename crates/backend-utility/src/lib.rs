@@ -50,11 +50,17 @@ pub type ItemsProcessor<'a> =
 /// The title of a site language of a page (`TranslationConfigurationProvider`).
 pub type SystemLanguageTitle<'a> = Box<dyn Fn(i64, i64) -> Result<Option<String>, Error> + 'a>;
 
+/// `PageTsConfigFactory::create()`: the page id, its root line from the tree root down, the full
+/// page record and the overrides of the user TSconfig.
+pub type PageTsConfigFactory<'a> =
+    Box<dyn Fn(i64, &[Array], &Array, &str) -> Result<Array, Error> + 'a>;
+
 /// Services of other subsystems the helpers call.
 #[derive(Default)]
 pub struct Hooks<'a> {
     pub items_processor: Option<ItemsProcessor<'a>>,
     pub system_language_title: Option<SystemLanguageTitle<'a>>,
+    pub page_ts_config: Option<PageTsConfigFactory<'a>>,
 }
 
 #[derive(Default)]

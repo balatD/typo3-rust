@@ -348,6 +348,17 @@ struct Callbacks {
     bridge: Rc<Bridge>,
 }
 
+/// The links of views that belong to no renderer, on a request of their own.
+pub(crate) fn callbacks_on_request(request: Request) -> Rc<dyn LinkFactory> {
+    let bridge = Rc::new(Bridge::default());
+    bridge.frames.borrow_mut().push(Frame {
+        request: Rc::new(RefCell::new(request)),
+        data: Array::new(),
+        current_record: String::new(),
+    });
+    Rc::new(Callbacks { bridge })
+}
+
 impl Callbacks {
     /// Runs `f` with a new content object renderer on the current view's request, with the
     /// view's renderer as parent (`currentContentObject`).

@@ -133,9 +133,23 @@ pub(crate) struct FrontendFal {
     /// mode (frontend restrictions, `PublicUrlPrefixer`, metadata overlays).
     global_request: bool,
     cache_collector: Rc<RefCell<CacheDataCollector>>,
+    /// The FAL of the backend, which replaces the one of the frontend.
+    host: Option<Rc<dyn typo3_fluid_typo3::resource::FalProvider>>,
 }
 
 impl FrontendFal {
+    /// The file fields of records in the backend, with its FAL.
+    pub(crate) fn of_host(
+        services: &Services,
+        request: &Request,
+        host: Rc<dyn typo3_fluid_typo3::resource::FalProvider>,
+    ) -> Self {
+        FrontendFal {
+            host: Some(host),
+            ..Self::new(services, Rc::default(), request)
+        }
+    }
+
     pub(crate) fn new(services: &Services, settings: Rc<FalSettings>, request: &Request) -> Self {
         FrontendFal {
             connection: services.connection.clone(),
@@ -149,6 +163,7 @@ impl FrontendFal {
             globals: services.globals,
             global_request: request.global_request,
             cache_collector: request.cache_collector.clone(),
+            host: None,
         }
     }
 
@@ -177,11 +192,15 @@ impl FrontendFal {
             globals: scope.page_globals(),
             global_request: false,
             cache_collector: scope.cache_collector.clone(),
+            host: None,
         })
     }
 
     /// The `typo3-resource` FAL.
     pub(crate) fn get(&self) -> Fal<'_> {
+        if let Some(host) = &self.host {
+            return host.fal();
+        }
         let mut fal = Fal::new(
             &self.connection,
             &self.tca,

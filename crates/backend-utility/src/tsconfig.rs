@@ -1,13 +1,11 @@
-//! `BackendUtility::getPagesTSconfig()` with `PageTsConfigFactory` and `TsConfigTreeBuilder`:
-//! the `page.tsconfig` files of the packages, the `TSconfig` field of the pages in the root line
-//! and the `page.` overrides of the user TSconfig. Site sets and site `page.tsconfig` files,
-//! `tsconfig_includes` of pages, conditions and imports are not supported.
+//! `BackendUtility::getPagesTSconfig()`: the root line, the full page record and the `page.`
+//! overrides of the user TSconfig for the `PageTsConfigFactory` of the host.
 
 use std::rc::Rc;
 
 use typo3_php::{Array, Value};
 
-use crate::php::{get_string, to_string};
+use crate::php::to_string;
 use crate::{Context, Error};
 
 /// `BackendUtility::getPagesTSconfig($pageUid)`: the page TSconfig of a page, with dots.
@@ -17,31 +15,6 @@ pub fn pages_ts_config(ctx: &Context<'_>, page_uid: i64) -> Result<Rc<Array>, Er
     }
     let mut root_line = typo3_authentication::user::be_root_line(&ctx.auth, page_uid, "", &[])?;
     root_line.reverse();
-    let mut sources: Vec<String> = Vec::new();
-    for package in &ctx.auth.packages.active {
-        for file in ["Configuration/page.tsconfig", "Configuration/Page.tsconfig"] {
-            let path = format!("{}{file}", package.path);
-            if ctx.auth.environment.is_file(&path) {
-                if let Ok(contents) = std::fs::read_to_string(ctx.auth.environment.real_path(&path))
-                {
-                    sources.push(contents);
-                }
-                break;
-            }
-        }
-    }
-    for page in &root_line {
-        if crate::php::get_int(page, "uid") == 0 {
-            continue;
-        }
-        if !get_string(page, "tsconfig_includes").trim().is_empty() {
-            return Err(Error::unsupported("tsconfig_includes of pages"));
-        }
-        let ts_config = get_string(page, "TSconfig");
-        if !ts_config.is_empty() && ts_config != "0" {
-            sources.push(ts_config);
-        }
-    }
     let user_ts_config = ctx.user_ts_config()?;
     let mut overrides = String::new();
     for (identifier, value) in flatten(&user_ts_config, "") {
@@ -49,33 +22,14 @@ pub fn pages_ts_config(ctx: &Context<'_>, page_uid: i64) -> Result<Rc<Array>, Er
             overrides.push_str(&format!("{path} = {value}\n"));
         }
     }
-    if !overrides.is_empty() {
-        sources.push(overrides);
-    }
-    let mut combined = String::new();
-    for source in &sources {
-        if source.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with('[')
-                || line.starts_with("@import")
-                || line.starts_with("<INCLUDE_TYPOSCRIPT")
-        }) {
-            return Err(Error::unsupported(
-                "conditions and imports in page TSconfig",
-            ));
-        }
-        combined.push_str(source);
-        combined.push('\n');
-    }
-    let ast =
-        typo3_typoscript::parse(&combined, &std::collections::HashMap::new()).map_err(|error| {
-            Error::exception(
-                "TYPO3\\CMS\\Core\\TypoScript\\Exception",
-                error.code as i64,
-                error.message,
-            )
-        })?;
-    let array = Rc::new(typo3_authentication::typoscript_array(&ast.to_array()));
+    let factory = (ctx.hooks.page_ts_config.as_ref())
+        .ok_or_else(|| Error::unsupported("page TSconfig without a factory"))?;
+    let last = root_line
+        .last()
+        .map_or(0, |page| crate::php::get_int(page, "uid"));
+    let page = crate::record::get_record(ctx, "pages", &Value::Int(last), "*", "", true)?
+        .unwrap_or_default();
+    let array = Rc::new(factory(page_uid, &root_line, &page, &overrides)?);
     ctx.cache_page_ts_config(page_uid, array.clone());
     Ok(array)
 }

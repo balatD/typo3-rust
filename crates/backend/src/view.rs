@@ -234,6 +234,20 @@ pub(crate) fn create_backend_view_keeping_icons(
     Ok(TemplateView::new(Some(context)))
 }
 
+/// `ViewFactoryInterface::create()` without template paths, for a view with links to content.
+pub(crate) fn create_content_view(
+    shell: &crate::shell::Shell<'_, '_>,
+    links: Rc<dyn typo3_fluid_typo3::context::LinkFactory>,
+) -> Result<TemplateView, Error> {
+    let services = view_services(shell, shell.renderer.clone(), shell.flash_messages.clone());
+    let mut services = Rc::into_inner(services).expect("services of this view");
+    services.link_factory = Some(links);
+    let factory = view_factory(shell, Rc::new(services));
+    let request = Some(fluid_request(shell.request));
+    let context = factory.create(&TemplatePathsArray::default(), request);
+    Ok(TemplateView::new(Some(context)))
+}
+
 /// `RenderingContextFactory` with the ViewHelpers of the extensions.
 pub(crate) fn view_factory(
     shell: &crate::shell::Shell<'_, '_>,
@@ -244,6 +258,7 @@ pub(crate) fn view_factory(
     extensions
         .registry
         .register_view_helpers(factory.registry());
+    crate::view_helpers::sanitize::register(shell, factory.registry());
     factory
 }
 

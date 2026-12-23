@@ -218,8 +218,39 @@ struct Richtext<'s, 'a> {
     parser: RefCell<RteHtmlParser>,
 }
 
-/// The environment of the `RteHtmlParser` of a backend request: the sanitizer presets of
-/// `SYS/htmlSanitizer`, the link handlers of `SYS/linkHandler` with the files and folders of FAL
+/// `SanitizerBuilderFactory` with the presets of `SYS/htmlSanitizer`.
+pub(crate) fn sanitizer_builders(
+    shell: &Shell<'_, '_>,
+) -> (
+    typo3_html::SanitizerBuilderFactory,
+    typo3_html::RequestContext,
+) {
+    let scope = shell.scope;
+    let lock_root_paths = match path(&scope.instance.backend, &["lockRootPath"]) {
+        Some(Value::Array(paths)) => paths
+            .values()
+            .map(|path| to_string(path).into_bytes())
+            .collect(),
+        Some(path) if !to_string(path).is_empty() => vec![to_string(path).into_bytes()],
+        _ => Vec::new(),
+    };
+    let params = &shell.request.normalized_params;
+    let context = typo3_html::RequestContext {
+        request_host: Some(params.request_host.clone().into_bytes()),
+        project_path: scope.instance.environment.project_path.clone().into_bytes(),
+        lock_root_paths,
+    };
+    let mut factory = typo3_html::SanitizerBuilderFactory::with_default_presets(context.clone());
+    if let Some(Value::Array(presets)) = scope.sys(&["htmlSanitizer"]) {
+        factory.presets = presets
+            .iter()
+            .map(|(key, class)| (crate::php::key_string(key), to_string(class)))
+            .collect();
+    }
+    (factory, context)
+}
+
+/// The environment of the `RteHtmlParser` of a backend request: the sanitizers, the link handlers of `SYS/linkHandler` with the files and folders of FAL
 /// as the user of the request sees them.
 pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> Result<RteEnvironment, Error> {
     let scope = shell.scope;
@@ -235,30 +266,7 @@ pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> Result<RteEnvironment, E
             _ => None,
         }
     };
-    let lock_root_paths = match path(&scope.instance.backend, &["lockRootPath"]) {
-        Some(Value::Array(paths)) => paths
-            .values()
-            .map(|path| to_string(path).into_bytes())
-            .collect(),
-        Some(path) if !to_string(path).is_empty() => vec![to_string(path).into_bytes()],
-        _ => Vec::new(),
-    };
-    let context = typo3_html::RequestContext {
-        request_host: Some(
-            shell
-                .request
-                .normalized_params
-                .request_host
-                .clone()
-                .into_bytes(),
-        ),
-        project_path: scope.instance.environment.project_path.clone().into_bytes(),
-        lock_root_paths,
-    };
-    let mut sanitizers = typo3_html::SanitizerBuilderFactory::with_default_presets(context);
-    if let Some(presets) = pairs(system("htmlSanitizer")) {
-        sanitizers.presets = presets;
-    }
+    let (sanitizers, _) = sanitizer_builders(shell);
     let instance = scope.instance;
     let mut resources = typo3_resource::link_service::LinkResources::new(
         instance.connection.clone(),

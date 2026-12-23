@@ -125,6 +125,18 @@ impl<'s, 'a> Shell<'s, 'a> {
         context.hooks.items_processor = Some(Box::new(|table, field, row, items| {
             crate::items_processors::process(self, table, field, row, items)
         }));
+        context.hooks.page_ts_config = Some(Box::new(|page_id, root_line, page, overrides| {
+            typo3_frontend::backend_page_ts_config(
+                self.scope.instance,
+                &crate::extbase::context(self.scope),
+                self.scope.user.borrow().as_ref(),
+                page_id,
+                root_line,
+                page,
+                overrides,
+            )
+            .map_err(crate::extbase::frontend_error)
+        }));
         context
     }
 

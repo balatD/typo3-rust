@@ -338,7 +338,9 @@ fn prepare_files(
             )
         })
         .collect();
-    Ok(format!("<div class=\"preview-thumbnails\">{elements}</div>"))
+    Ok(format!(
+        "<div class=\"preview-thumbnails\">{elements}</div>"
+    ))
 }
 
 /// The shortcut list of `CType=shortcut`.
@@ -814,12 +816,18 @@ fn fluid_preview(
     if path.is_empty() {
         return Ok(None);
     }
-    let view = crate::view::create_backend_view_keeping_icons(shell, shell.renderer.clone(), &[])?;
+    let (content, files) = controller.content()?;
+    let view = crate::view::create_content_view(shell, content.links())?;
+    let files = typo3_fluid_typo3::resource::Files(files.clone());
+    view.rendering_context()
+        .set_attribute(std::rc::Rc::new(files));
+    let record = content
+        .record(&item.record.table, item.record.row.clone())
+        .map_err(crate::extbase::frontend_error)?;
     view.rendering_context()
         .template_paths()
         .set_template_path_and_filename(&instance.environment.real_path(&path).to_string_lossy());
-    view.assign("record", item.record.to_fluid())
-        .map_err(fluid_error)?;
+    view.assign("record", record).map_err(fluid_error)?;
     match view.render(None) {
         Ok(content) => Ok(Some(crate::view::value_string(&content))),
         Err(error) if typo3_fluid_typo3::is_unsupported(&error) => {

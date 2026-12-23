@@ -10,16 +10,19 @@ mod preview;
 mod record;
 mod sanitizer;
 
+use std::rc::Rc;
+
 use typo3_authentication::Permission;
 use typo3_backend_utility::php::{get, get_int, sprintf};
 use typo3_fluid_typo3::icon::IconSize;
 use typo3_fluid_typo3::messaging::Severity;
+use typo3_fluid_typo3::resource::FalProvider;
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
-use crate::page_context::PageContext;
+use crate::page_context::{BackendSite, PageContext};
 use crate::php::{htmlspecialchars, to_int, to_string};
 use crate::shell::Shell;
 use crate::template::{
@@ -64,6 +67,8 @@ pub(crate) struct Controller<'h, 's, 'a> {
     pub module_data: Array,
     /// The FAL of the request, created on first use.
     pub fal: std::cell::OnceCell<crate::fal::BackendFal<'h>>,
+    /// Records and links of the Fluid previews, created on first use.
+    pub content: std::cell::OnceCell<(typo3_frontend::BackendContent, Rc<dyn FalProvider>)>,
 }
 
 impl<'h> Controller<'h, '_, '_> {
@@ -74,6 +79,30 @@ impl<'h> Controller<'h, '_, '_> {
         }
         let fal = crate::fal::fal(self.shell)?;
         Ok(self.fal.get_or_init(|| fal))
+    }
+
+    /// The records and links of the Fluid previews with their FAL.
+    pub(crate) fn content(
+        &self,
+    ) -> Result<&(typo3_frontend::BackendContent, Rc<dyn FalProvider>), Error> {
+        if let Some(content) = self.content.get() {
+            return Ok(content);
+        }
+        let scope = self.shell.scope;
+        let site = match crate::page_context::site_of_page(scope, self.page_context.page_id)? {
+            BackendSite::Site(site) => Some(*site),
+            BackendSite::Null => None,
+        };
+        let files = crate::fal::view_files(self.shell)?;
+        let content = typo3_frontend::BackendContent::new(
+            scope.instance,
+            crate::extbase::context(scope),
+            &self.shell.request.normalized_params,
+            site,
+            files.clone(),
+        )
+        .map_err(crate::extbase::frontend_error)?;
+        Ok(self.content.get_or_init(|| (content, files)))
     }
 }
 
@@ -113,6 +142,7 @@ pub(crate) fn main_action(
         page_context: &page_context,
         module_data: module_data.clone(),
         fal: std::cell::OnceCell::new(),
+        content: std::cell::OnceCell::new(),
     };
     let page_layout_context = controller.create_page_layout_context()?;
     controller.update_module_data()?;

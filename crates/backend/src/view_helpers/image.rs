@@ -160,6 +160,13 @@ impl ImageRequests {
 }
 
 /// The arguments of `ImageViewHelper` and `Uri\ImageViewHelper`.
+/// The definitions without the cache by class name, which holds those of `typo3-fluid-typo3`.
+pub(super) fn own_arguments(view_helper: &dyn ViewHelper) -> typo3_fluid::Result<Rc<ArgumentDefinitions>> {
+    let mut definitions = ArgumentDefinitions::default();
+    view_helper.initialize_arguments(&mut definitions)?;
+    Ok(Rc::new(definitions))
+}
+
 fn image_arguments(arguments: &mut ArgumentDefinitions) -> typo3_fluid::Result<()> {
     let definitions = [
         ("src", "string", Some(Value::from(""))),
@@ -241,6 +248,10 @@ impl ViewHelper for Image {
     fn initialize_arguments(&self, arguments: &mut ArgumentDefinitions) -> typo3_fluid::Result<()> {
         TagBased::register_arguments(arguments)?;
         image_arguments(arguments)
+    }
+
+    fn argument_definitions(&self) -> typo3_fluid::Result<Rc<ArgumentDefinitions>> {
+        own_arguments(self)
     }
 
     fn validate_additional_arguments(
@@ -327,6 +338,10 @@ impl ViewHelper for UriImage {
 
     fn initialize_arguments(&self, arguments: &mut ArgumentDefinitions) -> typo3_fluid::Result<()> {
         image_arguments(arguments)
+    }
+
+    fn argument_definitions(&self) -> typo3_fluid::Result<Rc<ArgumentDefinitions>> {
+        own_arguments(self)
     }
 
     fn render(&self, this: &Invocation) -> typo3_fluid::Result<Value> {

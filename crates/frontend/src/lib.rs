@@ -23,6 +23,7 @@
 //! by all renderers of a request.
 
 mod application;
+mod backend_content;
 mod backend_typoscript;
 mod bridge;
 mod conditions;
@@ -67,6 +68,7 @@ mod utility;
 mod value;
 
 pub use application::{Application, RequestGlobals, RequestId};
+pub use backend_content::BackendContent;
 pub use backend_typoscript::backend_typoscript_setup;
 pub use extbase::ExtbaseSettings;
 pub use fal::{FalSettings, configuration as fal_configuration};
@@ -74,6 +76,7 @@ pub use http::{Headers, Response, ServerRequest};
 pub use instance::{Instance, InstanceConfiguration, config_path};
 pub use normalized_params::{ProxyConfiguration, cmp_ip, valid_ip};
 pub use page_cache::{CacheDataCollector, CacheInstruction, PageCache, PageCacheEntry};
+pub use page_ts_config::backend_page_ts_config;
 pub use renderer::{ContentObjectRenderer, UserObjectType};
 pub use request::{
     Context, Locale, NormalizedParams, NotCachedElement, PageInformation, PageParts, Register,

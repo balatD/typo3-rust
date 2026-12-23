@@ -1,24 +1,35 @@
-//! The page TSconfig of the current page in the frontend
-//! (`DatabaseRecordLinkBuilder::getPageTsConfig()`): the sources `TsConfigTreeBuilder`
-//! collects from packages, site sets, the site and the root line.
+//! `PageTsConfigFactory`: page TSconfig of the sources `TsConfigTreeBuilder` collects from
+//! packages, site sets, the site and the root line, for the current page in the frontend
+//! (`DatabaseRecordLinkBuilder::getPageTsConfig()`) and for `BackendUtility::getPagesTSconfig()`.
 
 use std::rc::Rc;
 
+use typo3_condition::objects::record;
 use typo3_core::path::{DEFAULT_FILE_DENY_PATTERN, FileNameValidator, get_file_abs_file_name};
 use typo3_core::php::{trim, trim_explode};
+use typo3_core::{Environment, PackageManager};
 use typo3_page::{Field, Record};
-use typo3_site::Site;
+use typo3_php::Array;
+use typo3_site::site::Sites;
+use typo3_site::{SetRegistry, Site};
 use typo3_typoscript::include_tree::Context;
 use typo3_typoscript::{TypoScriptArray, page_ts_config};
 
-use crate::Error;
+use crate::bridge::{php_path, php_string, typoscript_to_php};
 use crate::services::{Services, page_error};
+use crate::{Error, Instance, conditions};
 
 /// Name, path and content of a source.
 type Source = (String, String, String);
 
-fn string(record: &Record, field: &str) -> String {
-    record.get(field).map(Field::as_string).unwrap_or_default()
+fn string(record: &Array, field: &str) -> String {
+    php_path(record, &[field])
+        .map(php_string)
+        .unwrap_or_default()
+}
+
+fn uid(page: &Array) -> i64 {
+    php_path(page, &["uid"]).map_or(0, |uid| php_string(uid).parse().unwrap_or(0))
 }
 
 fn is_empty(content: &str) -> bool {
@@ -40,9 +51,8 @@ impl Services {
         &self,
         root_line: &[Record],
     ) -> Result<Rc<TypoScriptArray>, Error> {
-        let root_line: Vec<&Record> = root_line.iter().rev().collect();
         let page_id = root_line
-            .last()
+            .first()
             .and_then(|page| page.get("uid"))
             .map_or(0, Field::as_int);
         let page = self
@@ -50,17 +60,76 @@ impl Services {
             .get_raw_record("pages", page_id, &["*"])
             .map_err(page_error)?
             .unwrap_or_default();
-        let matcher = crate::conditions::page_ts_config_matcher(
-            &self.conditions,
-            self.site.as_deref(),
-            page_id,
-            &page,
-            &root_line,
-        )?;
-        let settings = self
-            .site
-            .as_ref()
-            .map(|site| site.typoscript_site(&self.set_registry).settings)
+        let root_line: Vec<Array> = root_line.iter().rev().map(record).collect();
+        let factory = Factory {
+            environment: &self.environment,
+            packages: &self.packages,
+            sites: &self.sites,
+            set_registry: &self.set_registry,
+        };
+        factory
+            .create(
+                &self.conditions,
+                self.site.as_deref(),
+                &root_line,
+                &record(&page),
+                "",
+            )
+            .map(Rc::new)
+    }
+}
+
+/// `BackendUtility::getPagesTSconfig()`: `root_line` runs from the tree root down to the page,
+/// `page` is its full record, `overrides` are the `page.` settings of the user TSconfig.
+pub fn backend_page_ts_config(
+    instance: &Instance,
+    context: &typo3_page::Context,
+    backend_user: Option<&typo3_authentication::BackendUser>,
+    page_id: i64,
+    root_line: &[Array],
+    page: &Array,
+    overrides: &str,
+) -> Result<Array, Error> {
+    let uids: Vec<i64> = root_line.iter().rev().map(uid).collect();
+    let factory = Factory {
+        environment: &instance.environment,
+        packages: &instance.packages,
+        sites: instance.sites(),
+        set_registry: &instance.set_registry,
+    };
+    factory
+        .create(
+            &conditions::request_environment(instance, context, backend_user, None),
+            instance.sites().by_page_id(page_id, &uids).ok(),
+            root_line,
+            page,
+            overrides,
+        )
+        .map(|page_ts_config| typoscript_to_php(&page_ts_config))
+}
+
+struct Factory<'a> {
+    environment: &'a Environment,
+    packages: &'a PackageManager,
+    sites: &'a Sites,
+    set_registry: &'a SetRegistry,
+}
+
+impl Factory<'_> {
+    /// `PageTsConfigFactory::create()`.
+    fn create(
+        &self,
+        environment: &typo3_condition::Environment,
+        site: Option<&Site>,
+        root_line: &[Array],
+        page: &Array,
+        overrides: &str,
+    ) -> Result<TypoScriptArray, Error> {
+        let page_id = root_line.last().map_or(0, uid);
+        let matcher =
+            conditions::page_ts_config_matcher(environment, site, page_id, page, root_line)?;
+        let settings = site
+            .map(|site| site.typoscript_site(self.set_registry).settings)
             .unwrap_or_default();
         let context = Context {
             environment: self.environment.clone(),
@@ -68,18 +137,17 @@ impl Services {
             file_name_validator: FileNameValidator::new(DEFAULT_FILE_DENY_PATTERN),
             ..Context::default()
         };
-        let page_ts_config = page_ts_config::create(
-            &context,
-            &self.page_ts_config_sources(&root_line),
-            &settings,
-            &mut matcher.evaluator(),
-        )
-        .map_err(|error| Error::exception(error.code, error.message))?;
-        Ok(Rc::new(page_ts_config))
+        let mut sources = self.page_ts_config_sources(root_line);
+        if !overrides.is_empty() {
+            let name = "pageTsConfig-overrides-by-userTsConfig";
+            sources.push((name.into(), String::new(), overrides.into()));
+        }
+        page_ts_config::create(&context, &sources, &settings, &mut matcher.evaluator())
+            .map_err(|error| Error::exception(error.code, error.message))
     }
 
     /// `getPagesTsConfigTree()`.
-    fn page_ts_config_sources(&self, root_line: &[&Record]) -> Vec<Source> {
+    fn page_ts_config_sources(&self, root_line: &[Array]) -> Vec<Source> {
         let mut sources = Vec::new();
         for package in &self.packages.active {
             let file = ["page.tsconfig", "Page.tsconfig"]
@@ -102,7 +170,7 @@ impl Services {
             .enumerate()
             .rev()
             .find_map(|(index, page)| {
-                let uid = page.get("uid").map_or(0, Field::as_int);
+                let uid = uid(page);
                 let site = self.sites.by_root_page_id(uid).ok()?;
                 (uid != 0 && site.is_typoscript_root()).then_some((index, site))
             });
@@ -112,7 +180,7 @@ impl Services {
             self.add_site_sources(site, &mut sources);
         }
         for page in root_line {
-            let uid = page.get("uid").map_or(0, Field::as_int);
+            let uid = uid(page);
             if uid == 0 {
                 continue;
             }
@@ -139,7 +207,7 @@ impl Services {
             let Some(file) = &set.pagets else {
                 continue;
             };
-            let file = get_file_abs_file_name(&self.environment, &self.packages, file);
+            let file = get_file_abs_file_name(self.environment, self.packages, file);
             if !self.environment.file_exists(&file) {
                 continue;
             }
@@ -151,12 +219,12 @@ impl Services {
         }
         let file = format!(
             "{}/sites/{}/page.tsconfig",
-            crate::instance::config_path(&self.environment),
+            crate::instance::config_path(self.environment),
             site.identifier
         );
         sources.push((
             format!("pageTsConfig-site-{}", site.identifier),
-            get_file_abs_file_name(&self.environment, &self.packages, &file),
+            get_file_abs_file_name(self.environment, self.packages, &file),
             site.page_tsconfig.clone().unwrap_or_default(),
         ));
     }

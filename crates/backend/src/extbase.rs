@@ -113,7 +113,7 @@ fn to_extbase_error(error: Error) -> typo3_extbase::Error {
     }
 }
 
-fn frontend_error(error: typo3_frontend::Error) -> Error {
+pub(crate) fn frontend_error(error: typo3_frontend::Error) -> Error {
     match error {
         typo3_frontend::Error::Exception { code, message } => {
             Error::exception("Exception", code as i64, message)
@@ -232,7 +232,7 @@ impl HostServices for Host {
 }
 
 /// The `Context` of a backend request.
-fn context(scope: &Scope<'_>) -> Context {
+pub(crate) fn context(scope: &Scope<'_>) -> Context {
     let user = scope.user.borrow();
     Context {
         date: DateTimeAspect {
@@ -316,7 +316,7 @@ pub(crate) fn handle_request(
             uploaded_files: uploaded_files(&scope.globals.uploaded_files),
         },
         fluid: Rc::new(crate::view::view_factory(&shell, services)),
-        files: crate::fal::module_files(&shell)?,
+        files: crate::fal::view_files(&shell)?,
         page_show_clause,
         system: instance.system.clone(),
         rate_limits: instance.rate_limits.clone(),

@@ -384,13 +384,13 @@ pub(crate) fn template_file(shell: &Shell<'_, '_>, file: Rc<typo3_resource::File
     )
 }
 
-/// The FAL of an Extbase module, with the permissions of the user.
-pub(crate) fn module_files(
+/// The FAL of a view, with the permissions of the user.
+pub(crate) fn view_files(
     shell: &Shell<'_, '_>,
 ) -> Result<Rc<dyn typo3_fluid_typo3::resource::FalProvider>, Error> {
     let user = fal(shell)?.fal.user.clone();
     if user.is_none() {
-        return Err(Error::unsupported("files of a module without backend user"));
+        return Err(Error::unsupported("files of a view without backend user"));
     }
     Ok(Rc::new(files(shell, user)))
 }

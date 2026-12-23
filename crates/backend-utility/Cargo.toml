@@ -13,4 +13,3 @@ typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-localization = { path = "../localization" }
 typo3-php = { path = "../php" }
-typo3-typoscript = { path = "../typoscript" }
