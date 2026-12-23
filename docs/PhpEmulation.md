@@ -22,7 +22,8 @@ same strange answer. Several crates still have their own copies of PHP functions
 `typo3-php`.
 
 PHP functions that TYPO3 configuration calls by name (`userFunc`, `itemsProcFunc`) need a Rust
-version. Without one, the request answers with status 501.
+version. Without one, a form with an `itemsProcFunc` answers with status 501, and a `userFunc` is
+skipped, as TYPO3 does when the class does not exist.
 
 ## The plan after 100%
 

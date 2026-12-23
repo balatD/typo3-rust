@@ -7,6 +7,7 @@ mod oracle_extension;
 mod support;
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use support::{get, repository, snapshot, start};
 use typo3_server::Config;
@@ -22,7 +23,11 @@ fn serves_frontend_backend_and_resources() {
         register: |registration| {
             registration
                 .extensions
-                .extend(oracle_extension::extensions())
+                .extend(oracle_extension::extensions());
+            registration.user_functions.register(
+                "Vendor\\Demo->hello",
+                Rc::new(|_, _, _| Ok("hello from a user function".into())),
+            );
         },
     };
     let (_runtime, port) = start(config);
@@ -31,6 +36,7 @@ fn serves_frontend_backend_and_resources() {
     assert_eq!(status, 200, "{body}");
     assert!(body.contains("<h1>Hello from Rust</h1>"), "{body}");
     assert!(body.contains("second index"), "{body}");
+    assert!(body.contains("hello from a user function"), "{body}");
 
     let (status, head, body) = get(port, "/typo3/login");
     assert_eq!(status, 200, "{body}");

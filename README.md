@@ -69,7 +69,7 @@ The percentages are estimates. [Status](docs/Status.md) lists what is missing, a
 TYPO3 relies on many habits of PHP. To give the same answers, the port rebuilds them in Rust: loose
 comparison, ordered arrays, `serialize()`, `preg_match()`, date formats and more. No PHP runs in the
 server, so **existing TYPO3 extensions do not work**. Their templates, TypoScript and
-configuration do, but their PHP classes have to be written in Rust. See [PHP emulation](docs/PhpEmulation.md).
+configuration do, but their PHP classes have to be [written in Rust](docs/Extensions.md). See [PHP emulation](docs/PhpEmulation.md).
 
 This is a stage, not the goal. First the port has to reach 100% and behave like the original. After
 that, the plan is to replace the emulated PHP parts with native Rust components, one at a time, to
@@ -108,6 +108,9 @@ These logins are for the local demos only. Keep the server on `127.0.0.1`.
 - [Status](docs/Status.md): what is open and what is limited
 - [PHP emulation](docs/PhpEmulation.md): which parts of PHP are rebuilt, and where
 - [Building and testing](docs/Building.md): crates, builds, tests and recordings
+- [Contributing](CONTRIBUTING-RUST.md): how to port something, with a complete example
+- [Writing extensions](docs/Extensions.md): extensions with Rust code, outside of this repository
+- [Development server and final package](docs/Development.md): reloading on changes, a package without this checkout
 - [Porting log](PORTING.md): every subsystem with its recorded cases and known gaps
 - [Demo server](crates/server/README.md): the demo instance and the server options
 

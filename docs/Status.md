@@ -11,7 +11,7 @@ status 501 ("Not supported by the Rust port yet").
 - **Database:** SQLite only. MySQL, MariaDB and PostgreSQL are not supported.
 - **One request at a time:** the server handles TYPO3 requests on a single thread.
 - **Cache:** the page cache lives in memory and is empty after a restart.
-- **Extensions:** PHP code does not run, so extensions need a Rust version.
+- **Extensions:** PHP code does not run, so extensions need a [Rust version](Extensions.md).
 - **Setup:** an instance starts from a snapshot that the PHP original writes. There is no installer.
 - **Security:** the code has had no security audit.
 
@@ -38,7 +38,5 @@ status 501 ("Not supported by the Rust port yet").
 
 ## After the port
 
-1. **Tools for developers:** a guide for contributors, a development server with hot reloading, a way to
-   add extensions to the server without changing its code, and a build of the finished package.
-2. **Native Rust instead of emulated PHP**, for more requests and more speed; see
-   [PHP emulation](PhpEmulation.md#the-plan-after-100).
+**Native Rust instead of emulated PHP**, for more requests and more speed; see
+[PHP emulation](PhpEmulation.md#the-plan-after-100).

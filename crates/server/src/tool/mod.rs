@@ -68,6 +68,13 @@ impl Arguments {
 }
 
 pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
+    if command == "help" {
+        println!("{USAGE}");
+        return Ok(());
+    }
+    if !["new-extension", "snapshot", "dev", "test", "package"].contains(&command) {
+        return Err(USAGE.into());
+    }
     let arguments = Arguments::parse(command, arguments)?;
     let repository = canonical(
         &arguments
@@ -91,7 +98,7 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
             project.check_snapshot()?;
             project.test()
         }
-        "package" => {
+        _ => {
             project.check_snapshot()?;
             let output = arguments
                 .output
@@ -105,7 +112,6 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
             let binary = project.build(Binary::Site, !arguments.debug)?;
             package::write(&project, &binary, &output)
         }
-        _ => Err(USAGE.into()),
     }
 }
 

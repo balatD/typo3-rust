@@ -97,7 +97,7 @@ pub fn snapshot(directory: &Path) {
                 ("pid", Value::Int(1)),
                 ("root", Value::Int(1)),
                 ("clear", Value::Int(3)),
-                ("config", Value::from("page = PAGE\npage.10 = TEXT\npage.10.field = title\npage.10.wrap = <h1>|</h1>\npage.20 = EXTBASEPLUGIN\npage.20.extensionName = RustOracleExtbase\npage.20.pluginName = Server")),
+                ("config", Value::from("page = PAGE\npage.10 = TEXT\npage.10.field = title\npage.10.wrap = <h1>|</h1>\npage.20 = EXTBASEPLUGIN\npage.20.extensionName = RustOracleExtbase\npage.20.pluginName = Server\npage.30 = USER\npage.30.userFunc = Vendor\\Demo->hello")),
             ]),
         )
         .unwrap();

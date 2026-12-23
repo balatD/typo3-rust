@@ -111,16 +111,17 @@ cargo run --release -p typo3-server -- --instance var/camino-instance --listen 1
 
 ## Extensions
 
-Extbase controllers are Rust code. `Config::extensions` of `typo3_server::serve` takes the
-extensions (`typo3_extbase::Extension`) whose plugins and backend modules the server runs; their
-registration, TypoScript, TCA and templates come from the snapshot. The binary has none: plugins
-and modules of other extensions answer 501.
+The Rust code of extensions is compiled in: `Config::register` adds it to a `Registration`. The binary
+of this repository has none, so plugins and modules of other extensions answer 501. See
+[Writing extensions](../../docs/Extensions.md) for projects with own extensions and
+[Development server and final package](../../docs/Development.md) for the other commands of
+`typo3-rust`.
 
 ## Snapshot directory
 
 - `instance.json`: packages, TCA, `TYPO3_CONF_VARS`, paths and backend data (route table of the
-  modules, import maps, cache identifiers), with `/instance` for the snapshot directory and
-  `/repository` for the checkout
+  modules, import maps, cache identifiers), with `/instance` for the snapshot directory,
+  `/repository` for the checkout and `/extensions` for the packages outside of it
 - `database.sqlite`: the database, written to by sessions and logs
 - `typo3conf/sites/`: the site configuration
 - `typo3temp/`: files the frontend writes, uploads in `typo3temp/var/transient/`
