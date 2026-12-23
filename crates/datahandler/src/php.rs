@@ -129,16 +129,11 @@ pub fn is_integer_string(value: &str) -> bool {
 
 /// `MathUtility::forceIntegerInRange()`.
 pub fn force_integer_in_range(value: &Value, min: i64, max: i64, default: i64) -> i64 {
-    let value = if can_be_interpreted_as_integer(value) || matches!(value, Value::Float(_)) {
-        int(value)
-    } else if let Value::String(_) = value {
-        int(value)
-    } else if value.is_null() {
-        default
-    } else {
-        int(value)
+    let value = match int(value) {
+        0 => default,
+        value => value,
     };
-    value.clamp(min, max)
+    value.max(min).min(max)
 }
 
 /// PHP `trim()` with the default characters.

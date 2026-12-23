@@ -466,7 +466,10 @@ impl<'c, 'a> Instance<'c, 'a> {
         let ctype = string_at(&record, "CType");
         if self.is_content_type_disallowed(page_id, col_pos, &ctype)? {
             let data: Array = [
-                Value::from(php::string(id)),
+                match php::can_be_interpreted_as_integer(id) {
+                    true => Value::Int(php::int(id)),
+                    false => id.clone(),
+                },
                 Value::from(ctype.as_str()),
                 Value::Int(col_pos),
             ]
