@@ -7,13 +7,90 @@ use indexmap::IndexMap;
 use typo3_core::Tca;
 use typo3_database::Connection;
 use typo3_page::{Context, Field, Globals, LanguageAspect, PageRepository, Record};
-use typo3_php::{Array, Key, Value};
+use typo3_php::{Array, Key, Object, Value};
 use typo3_routing::{PageRouter, RouteTarget, UriType};
 use typo3_site::{Site, SiteLanguage, Sites};
 
 use crate::context::{LinkFactory, LinkResult, Request};
 use crate::php::{php_empty, php_trim, value_to_string};
 use crate::{Exception, Result};
+
+/// `TypolinkParameter`: the parts of a decoded typolink.
+#[derive(Debug, Clone)]
+pub struct TypolinkParameter {
+    parts: IndexMap<String, String>,
+}
+
+const TYPOLINK_PARTS: [&str; 5] = ["url", "target", "class", "title", "additionalParams"];
+
+impl TypolinkParameter {
+    /// `createFromTypolinkParts()`.
+    pub fn new(mut parts: IndexMap<String, String>) -> Self {
+        let mut ordered: IndexMap<String, String> = TYPOLINK_PARTS
+            .iter()
+            .map(|name| {
+                let part = parts.shift_remove(*name).unwrap_or_default();
+                ((*name).to_string(), part)
+            })
+            .collect();
+        ordered.extend(parts);
+        Self { parts: ordered }
+    }
+
+    /// `toArray()`.
+    pub fn parts(&self) -> &IndexMap<String, String> {
+        &self.parts
+    }
+}
+
+impl Object for TypolinkParameter {
+    fn class_name(&self) -> &str {
+        "TYPO3\\CMS\\Core\\LinkHandling\\TypolinkParameter"
+    }
+
+    fn property(&self, name: &str) -> Option<Value> {
+        self.properties().get(&Key::from(name)).cloned()
+    }
+
+    fn properties(&self) -> Array {
+        let mut properties = Array::new();
+        let mut custom = Array::new();
+        for (name, value) in &self.parts {
+            if TYPOLINK_PARTS.contains(&name.as_str()) {
+                properties.insert(name.as_str(), value.as_str());
+            } else {
+                custom.insert(name.as_str(), value.as_str());
+            }
+        }
+        properties.insert("customParams", Value::Array(custom));
+        properties
+    }
+
+    fn instance_of(&self, class: &str) -> bool {
+        class.eq_ignore_ascii_case(self.class_name())
+            || class.eq_ignore_ascii_case("JsonSerializable")
+    }
+
+    fn has_method(&self, name: &str) -> bool {
+        matches!(
+            name.to_ascii_lowercase().as_str(),
+            "toarray" | "jsonserialize"
+        )
+    }
+
+    fn call_method(&self, _name: &str, _arguments: Vec<Value>) -> Result<Value, typo3_php::Error> {
+        let parts = self.parts.iter();
+        Ok(Value::Array(
+            parts
+                .map(|(name, value)| (name.as_str(), Value::from(value.as_str())))
+                .collect(),
+        ))
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
 
 /// `str_getcsv($typoLink, ' ', '"', '\\')`.
 fn str_getcsv(s: &str) -> Vec<String> {

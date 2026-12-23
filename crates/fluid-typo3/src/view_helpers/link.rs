@@ -9,6 +9,7 @@ use typo3_php::{Array, Key, Object, Value};
 
 use super::{arg, arg_default, arg_required, class, request, services, string};
 use crate::Result;
+use crate::link::TypolinkParameter;
 use crate::context::{ROUTE_NOT_FOUND_EXCEPTION, Request, extbase_of};
 use crate::php::{hsc, php_empty, url_scheme};
 
@@ -613,21 +614,30 @@ impl ViewHelper for LinkPage {
     }
 }
 
-/// `TypoLinkCodecService::decode()` and `encode()` around `TypolinkParameter`: the typolink
-/// VHs merge target, class, title and additionalParams into the parameter.
-fn merged_typolink(this: &Invocation, with_attributes: bool) -> Result<String> {
+/// The typolink parts of the argument "parameter" with the other arguments merged into them
+/// (`mergeTypoLinkConfiguration()`).
+fn typolink_parts(
+    this: &Invocation,
+    with_attributes: bool,
+) -> Result<indexmap::IndexMap<String, String>> {
     let parameter = this.argument("parameter");
-    if matches!(parameter, Value::Object(_)) {
-        return Err(crate::unsupported("TypolinkParameter objects"));
-    }
-    let parameter = match &parameter {
-        Value::Null | Value::Array(_) => String::new(),
-        other => string(other)?,
+    let object = match &parameter {
+        Value::Object(object) => object
+            .as_any()
+            .and_then(|any| any.downcast_ref::<TypolinkParameter>()),
+        _ => None,
     };
-    let mut parts = crate::link::decode_typolink(&parameter);
-    if parts.is_empty() {
-        return Ok(String::new());
-    }
+    let mut parts = match (object, &parameter) {
+        (Some(parameter), _) => parameter.parts().clone(),
+        (None, Value::Null | Value::Array(_) | Value::Object(_)) => {
+            TypolinkParameter::new(indexmap::IndexMap::new())
+                .parts()
+                .clone()
+        }
+        (None, scalar) => TypolinkParameter::new(crate::link::decode_typolink(&string(scalar)?))
+            .parts()
+            .clone(),
+    };
     if with_attributes {
         let target = string(&this.argument("target"))?;
         if !php_empty(&target) {
@@ -636,9 +646,7 @@ fn merged_typolink(this: &Invocation, with_attributes: bool) -> Result<String> {
         let class = string(&this.argument("class"))?;
         if !php_empty(&class) {
             let mut classes: Vec<String> = Vec::new();
-            let existing =
-                crate::php::php_trim(parts.get("class").map(String::as_str).unwrap_or_default())
-                    .to_string();
+            let existing = crate::php::php_trim(&parts["class"]).to_string();
             for name in format!("{existing} {}", crate::php::php_trim(&class)).split(' ') {
                 if !php_empty(name) && !classes.iter().any(|c| c == name) {
                     classes.push(name.to_string());
@@ -653,27 +661,9 @@ fn merged_typolink(this: &Invocation, with_attributes: bool) -> Result<String> {
     }
     let additional = string(&this.argument("additionalParams"))?;
     if !php_empty(&additional) {
-        let entry = parts.entry("additionalParams".into()).or_default();
-        entry.push_str(&additional);
+        parts["additionalParams"].push_str(&additional);
     }
-    Ok(crate::link::encode_typolink(&parts))
-}
-
-/// `TypolinkParameter::createFromTypolinkParts($parts)->toArray()`: the five known parts first.
-fn typolink_parameter_parts(
-    mut parts: indexmap::IndexMap<String, String>,
-) -> indexmap::IndexMap<String, String> {
-    let mut result = indexmap::IndexMap::new();
-    for name in ["url", "target", "class", "title", "additionalParams"] {
-        result.insert(
-            name.to_string(),
-            parts.shift_remove(name).unwrap_or_default(),
-        );
-    }
-    for (name, value) in parts {
-        result.insert(name, value);
-    }
-    result
+    Ok(parts)
 }
 
 fn typolink_instructions(this: &Invocation, typolink: &str) -> Result<Array> {
@@ -824,44 +814,7 @@ impl ViewHelper for LinkTypolink {
     }
 
     fn render(&self, this: &Invocation) -> Result<Value> {
-        let parameter = this.argument("parameter");
-        if matches!(parameter, Value::Object(_)) {
-            return Err(crate::unsupported("TypolinkParameter objects"));
-        }
-        let decoded = match &parameter {
-            Value::Null | Value::Array(_) => indexmap::IndexMap::new(),
-            other => crate::link::decode_typolink(&string(other)?),
-        };
-        let mut parts = typolink_parameter_parts(decoded);
-        let target = string(&this.argument("target"))?;
-        if !php_empty(&target) {
-            parts.insert("target".into(), target);
-        }
-        let class = string(&this.argument("class"))?;
-        if !php_empty(&class) {
-            let existing =
-                crate::php::php_trim(parts.get("class").map(String::as_str).unwrap_or_default())
-                    .to_string();
-            let mut classes: Vec<String> = Vec::new();
-            for name in format!("{existing} {}", crate::php::php_trim(&class)).split(' ') {
-                if !php_empty(name) && !classes.iter().any(|c| c == name) {
-                    classes.push(name.to_string());
-                }
-            }
-            parts.insert("class".into(), classes.join(" "));
-        }
-        let title = string(&this.argument("title"))?;
-        if !php_empty(&title) {
-            parts.insert("title".into(), title);
-        }
-        let additional = string(&this.argument("additionalParams"))?;
-        if !php_empty(&additional) {
-            parts
-                .entry("additionalParams".into())
-                .or_default()
-                .push_str(&additional);
-        }
-        let parts = typolink_parameter_parts(parts);
+        let parts = typolink_parts(this, true)?;
         let mut parts_as = this.argument("partsAs");
         if parts_as.is_null() {
             parts_as = this.argument("parts-as");
@@ -951,7 +904,7 @@ impl ViewHelper for UriTypolink {
     }
 
     fn render(&self, this: &Invocation) -> Result<Value> {
-        let typolink = merged_typolink(this, false)?;
+        let typolink = crate::link::encode_typolink(&typolink_parts(this, false)?);
         if typolink.is_empty() {
             return Ok(Value::from(""));
         }

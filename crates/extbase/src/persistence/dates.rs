@@ -116,14 +116,27 @@ pub(super) fn from_database(
             None => DateTime::new(int(value), TimeZone::Offset(timezone.offset())),
         }));
     }
+    let format = column.date_time_format.as_deref().unwrap_or("datetime");
+    create_from_database_value(value, column.is_nullable, format, storage, timezone)
+}
+
+/// `DateTimeFactory::createFromDatabaseValue()` with the options of the field.
+pub fn create_from_database_value(
+    value: &Value,
+    is_nullable: bool,
+    format: &str,
+    storage: Option<&str>,
+    timezone: TimeZone,
+) -> Result<Option<DateTime>> {
+    let offset = i64::from(timezone.offset());
+    let local_time = |text: &str| Ok::<_, crate::Error>(strtotime(text, 0)? - offset);
+    let text = string(value);
     if text.is_empty() {
         return Ok(None);
     }
-    let format = column.date_time_format.as_deref().unwrap_or("datetime");
     let is_time = format == "time" || format == "timesec";
     let empty_value = empty_format(storage).unwrap_or("0");
-    if text == empty_value && (!column.is_nullable || matches!(storage, Some("date" | "datetime")))
-    {
+    if text == empty_value && (!is_nullable || matches!(storage, Some("date" | "datetime"))) {
         return Ok(None);
     }
     let timestamp = if !can_be_interpreted_as_integer(value) {

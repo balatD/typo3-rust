@@ -2,8 +2,8 @@
 //! `Record`, `RawRecord` and `ComputedProperties`, as `typo3-php` objects for Fluid. Field
 //! values are transformed (`RecordFieldTransformer`) when they are read; file fields resolve to
 //! file references, relations (select with a foreign table, group, inline, category) to
-//! records of the live workspace; folders, flex forms, dates, links and countries are not ported
-//! and fail when read.
+//! records of the live workspace; folders, flex forms and countries are not ported and
+//! fail when read.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,6 +11,8 @@ use std::rc::Rc;
 
 use indexmap::IndexMap;
 use typo3_backend_utility::{Field, TcaSchema};
+use typo3_fluid_typo3::date::PhpDateTime;
+use typo3_fluid_typo3::link::TypolinkParameter;
 use typo3_php::{Array, Error as PhpError, Key, Object, Value};
 
 use crate::Error;
@@ -369,6 +371,18 @@ fn transform_lazy(
             items: records.into_iter().collect(),
         }));
     }
+    if field.kind() == "link" {
+        let nullable = field.config("nullable").is_some_and(Value::to_bool);
+        if field_value.is_null() && nullable {
+            return Ok(Value::Null);
+        }
+        return Ok(Value::object(TypolinkParameter::new(
+            crate::typolink::decode(&string(&field_value)),
+        )));
+    }
+    if field.kind() == "datetime" {
+        return date_time(field, &field_value, services).map_err(to_php);
+    }
     if field.kind() != "file" {
         return Err(unsupported());
     }
@@ -405,6 +419,40 @@ fn transform_lazy(
         })
         .collect();
     Ok(Value::object(LazyFileReferenceCollection { field_value, items }))
+}
+
+/// `DateTimeFactory::createFromDatabaseValue()` with the format and nullability of
+/// `DateTimeFieldType`.
+fn date_time(field: &Field, value: &Value, services: &Services) -> Result<Value, Error> {
+    let config = |name: &str| field.config(name).map(string);
+    let storage = config("dbType").filter(|t| matches!(t.as_str(), "date" | "datetime" | "time"));
+    let format = config("format").unwrap_or_default();
+    let format = match (format.as_str(), storage.as_deref()) {
+        ("datetime" | "date", Some("time")) => "timesec",
+        ("time" | "timesec", Some("date")) => "date",
+        ("datetime" | "date" | "time" | "timesec" | "datetimesec", _) => format.as_str(),
+        (_, Some("time")) => "timesec",
+        (_, Some(storage)) => storage,
+        _ => "datetime",
+    };
+    let nullable = match field.config("nullable") {
+        Some(nullable) => nullable.to_bool(),
+        None => storage.is_some(),
+    };
+    let name = services.time_zone();
+    let zone = typo3_fluid_typo3::date::timezone(&name)
+        .ok_or_else(|| Error::unsupported(format!("time zone {name}")))?;
+    let date = typo3_extbase::persistence::create_from_database_value(
+        value,
+        nullable,
+        format,
+        storage.as_deref(),
+        zone,
+    )
+    .map_err(|error| crate::fluid::fluid_error(error.into()))?;
+    Ok(date.map_or(Value::Null, |date| {
+        Value::object(PhpDateTime::new(date.timestamp, date.timezone, true))
+    }))
 }
 
 /// `LazyRecordCollection`, resolved when the property is read.

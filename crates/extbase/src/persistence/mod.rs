@@ -24,7 +24,7 @@ use typo3_php::{Array, Value};
 
 pub use data_map::{ColumnMap, DataMap, Relation};
 pub use data_mapper::DataMapper;
-pub use dates::create_date;
+pub use dates::{create_date, create_from_database_value};
 pub(crate) use dates::date_of;
 pub use lazy::{LAZY_LOADING_PROXY, LAZY_OBJECT_STORAGE, LazyLoadingProxy, RelationLoader};
 pub use object_storage::{OBJECT_STORAGE, ObjectStorage};

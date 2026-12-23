@@ -4,10 +4,12 @@ use typo3_fluid::view_helper::ArgumentDefinitions;
 use typo3_fluid::{Exception, Invocation, ViewHelper};
 use typo3_php::format::{RoundingMode, number_format, round};
 use typo3_php::string::{ENT_COMPAT, ENT_NOQUOTES, ENT_QUOTES};
+use typo3_php::datetime::DateTime;
 use typo3_php::{Key, Object, Value};
 
 use super::{arg, arg_default, arg_required, class, request, services, string};
 use crate::Result;
+use crate::context::{BackendUser, Request, Services};
 use crate::date::{PhpDateTime, strtotime, timezone};
 use crate::php::{to_float, to_int};
 
@@ -416,23 +418,109 @@ impl ViewHelper for Date {
                 ))
             }
         };
+        let locale = || match this.argument("locale") {
+            Value::Null => Ok(date_locale(&services, request(this).as_deref())),
+            other => string(&other),
+        };
         if !pattern.is_null() {
-            return Err(crate::unsupported("ICU date patterns (IntlDateFormatter)"));
+            let timestamp = to_int(&date_time.call_method("getTimestamp", Vec::new())?);
+            // IntlDateFormatter uses its own time zone, not the one of the date
+            let zone = timezone(&services.timezone)
+                .ok_or_else(|| crate::unsupported(format!("time zone {}", services.timezone)))?;
+            return Ok(Value::from(icu_format(
+                &string(&pattern)?,
+                DateTime::new(timestamp, zone),
+                &locale()?,
+            )?));
         }
         if format.contains('%') {
-            let locale = match this.argument("locale") {
-                Value::Null => {
-                    let request = request(this);
-                    services
-                        .locale_from_request(request.as_deref())
-                        .name()
-                        .to_string()
-                }
-                other => string(&other)?,
-            };
+            let locale = locale()?;
             return Ok(Value::from(strftime(&format, &*date_time, &locale)?));
         }
         Ok(date_time.call_method("format", vec![Value::from(format)])?)
+    }
+}
+
+/// `DateViewHelper::resolveLocale()`.
+fn date_locale(services: &Services, request: Option<&Request>) -> String {
+    if let Some(request) = request.filter(|request| request.is_frontend()) {
+        return match &request.language {
+            Some(language) => language.locale.name().to_string(),
+            None => "en".into(),
+        };
+    }
+    match services.backend_user.as_ref().map(BackendUser::lang) {
+        Some(language) if !crate::php::php_empty(&language) => {
+            typo3_localization::Locale::new(&language, None).name().to_string()
+        }
+        _ => "en".into(),
+    }
+}
+
+/// `DateFormatter::format()` with "SHORTDATE" or a pattern of numeric date fields.
+fn icu_format(format: &str, date: DateTime, locale: &str) -> Result<String> {
+    let unsupported = || crate::unsupported(format!("the ICU date format \"{format}\" in {locale}"));
+    let locale = if locale == "C" { "en-US" } else { locale };
+    let short = short_date_pattern(locale).ok_or_else(unsupported)?;
+    let pattern = match format.to_ascii_uppercase().as_str() {
+        "SHORTDATE" => short,
+        "FULL" | "FULLDATE" | "FULLTIME" | "LONG" | "LONGDATE" | "LONGTIME" | "MEDIUM"
+        | "MEDIUMDATE" | "MEDIUMTIME" | "SHORT" | "SHORTTIME" => return Err(unsupported()),
+        _ => format,
+    };
+    let bytes = pattern.as_bytes();
+    let mut out = Vec::new();
+    let mut quoted = false;
+    let mut index = 0;
+    while index < bytes.len() {
+        let letter = bytes[index];
+        let length = bytes[index..].iter().take_while(|b| **b == letter).count();
+        if letter == b'\'' {
+            // Two quotes are one quote, inside of a quoted text as well
+            if length > 1 {
+                out.push(letter);
+                index += 2;
+            } else {
+                quoted = !quoted;
+                index += 1;
+            }
+            continue;
+        }
+        if quoted || !letter.is_ascii_alphabetic() {
+            out.push(letter);
+            index += 1;
+            continue;
+        }
+        let php: &[u8] = match (letter, length) {
+            (b'd', 1) => b"j",
+            (b'd', 2) => b"d",
+            (b'M', 1) => b"n",
+            (b'M', 2) => b"m",
+            (b'y', 1 | 4) => b"Y",
+            (b'y', 2) => b"y",
+            _ => return Err(unsupported()),
+        };
+        out.extend(date.format(php));
+        index += length;
+    }
+    String::from_utf8(out).map_err(|_| unsupported())
+}
+
+/// The short date pattern of a locale or its closest parent; `None` for unknown locales and
+/// those with other digits than the Latin ones.
+fn short_date_pattern(locale: &str) -> Option<&'static str> {
+    const PATTERNS: &str = include_str!("../short_date_patterns.tsv");
+    let locale = locale.replace('-', "_");
+    let mut name = locale.as_str();
+    loop {
+        let found = PATTERNS
+            .lines()
+            .filter_map(|line| line.split_once('\t'))
+            .find(|(candidate, _)| *candidate == name);
+        if let Some((_, pattern)) = found {
+            return Some(pattern).filter(|pattern| !pattern.is_empty());
+        }
+        name = name.rsplit_once('_')?.0;
     }
 }
 
@@ -941,4 +1029,42 @@ fn strftime(format: &str, date: &dyn Object, locale: &str) -> Result<String> {
         index = cursor + 1;
     }
     Ok(out.replace("%%", "%"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use typo3_php::datetime::TimeZone;
+
+    /// Recorded by `oracle/DatePatternOracleTest.php`.
+    #[test]
+    fn formats_short_dates_like_icu() {
+        let recorded: Vec<(String, i64, String)> =
+            serde_json::from_str(include_str!("../../tests/fixtures/short-dates.json")).unwrap();
+        assert!(recorded.len() > 2000);
+        let mut unsupported = std::collections::BTreeSet::new();
+        for (locale, timestamp, expected) in recorded {
+            let date = DateTime::new(timestamp, TimeZone::Utc);
+            match icu_format("SHORTDATE", date, &locale) {
+                Ok(actual) => assert_eq!(actual, expected, "{locale}"),
+                Err(_) => {
+                    let digits = expected.bytes().any(|byte| byte.is_ascii_digit());
+                    unsupported.insert(locale.clone());
+                    assert!(!digits || locale.starts_with("ja"), "{locale}: {expected}");
+                }
+            }
+        }
+        assert!(!unsupported.contains("de-DE"), "{unsupported:?}");
+    }
+
+    #[test]
+    fn formats_numeric_icu_patterns() {
+        let date = DateTime::new(1_104_969_600, TimeZone::Utc);
+        let format = |pattern| icu_format(pattern, date, "de-DE").ok();
+        assert_eq!(format("dd.MM.yyyy").as_deref(), Some("06.01.2005"));
+        assert_eq!(format("d/M/yy").as_deref(), Some("6/1/05"));
+        assert_eq!(format("d 'of' ''M''").as_deref(), Some("6 of '1'"));
+        assert_eq!(format("dd. MMMM y"), None);
+        assert_eq!(format("LONGDATE"), None);
+    }
 }
