@@ -10,7 +10,6 @@
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
-mod demo;
 mod http_client;
 mod run;
 pub mod testing;
@@ -180,6 +179,17 @@ fn load_environment(config: &Config) -> Result<Json, Error> {
     Ok(environment)
 }
 
+/// The Rust code of the active system extensions.
+fn system_extensions(environment: &Json) -> Vec<Extension> {
+    let packages = environment["packages"].as_array();
+    let is_active = |key: &str| packages.is_some_and(|all| all.iter().any(|p| p["key"] == key));
+    let mut extensions = Vec::new();
+    if is_active("felogin") {
+        extensions.push(typo3_felogin::extension());
+    }
+    extensions
+}
+
 /// Boots the instance from the snapshot.
 fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Error> {
     let database = config.instance.join("database.sqlite");
@@ -193,8 +203,8 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         now(),
     );
     let mut registration = Registration {
-        extensions: Vec::new(),
-        user_functions: demo::user_functions(),
+        extensions: system_extensions(environment),
+        user_functions: UserFunctions::default(),
         items_processors: HashMap::new(),
     };
     (config.register)(&mut registration);
@@ -527,7 +537,12 @@ async fn dispatch(
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
     match response.await {
-        Ok(response) => http_response(response),
+        Ok(response) => {
+            if let Some(delay) = response.delay {
+                tokio::time::sleep(delay).await;
+            }
+            http_response(response)
+        }
         Err(_) => status(StatusCode::INTERNAL_SERVER_ERROR),
     }
 }

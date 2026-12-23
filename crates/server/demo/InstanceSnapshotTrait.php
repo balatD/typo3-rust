@@ -144,6 +144,7 @@ trait InstanceSnapshotTrait
                 'BE' => $GLOBALS['TYPO3_CONF_VARS']['BE'],
                 'GFX' => $GLOBALS['TYPO3_CONF_VARS']['GFX'],
                 'SYS' => ['displayErrors' => 0, 'debugExceptionHandler' => ''] + $GLOBALS['TYPO3_CONF_VARS']['SYS'],
+                'MAIL' => $GLOBALS['TYPO3_CONF_VARS']['MAIL'],
                 'EXTENSIONS' => $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS'] ?? [],
                 'EXTCONF' => [
                     'backend' => $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['backend'] ?? [],

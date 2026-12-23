@@ -1,0 +1,6 @@
+felogin:
+  showForgotPassword: true
+  redirectMode: getpost,login,logout
+  redirectFirstMethod: true
+  redirectPageLogin: 31
+  redirectPageLogout: 30

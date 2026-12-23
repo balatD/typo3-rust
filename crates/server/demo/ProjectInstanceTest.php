@@ -48,6 +48,13 @@ final class ProjectInstanceTest extends FunctionalTestCase
             $this->testExtensionsToLoad[] = getenv('TYPO3_RUST_SNAPSHOT') . '/extensions/' . $key;
             $directory = $this->snapshot . '/extensions/' . $key . '/';
             $composer = json_decode(file_get_contents($directory . 'composer.json'), true);
+            // System extensions the extension requires, such as "typo3/cms-felogin".
+            foreach (array_keys($composer['require'] ?? []) as $package) {
+                $systemExtension = str_replace(['typo3/cms-', '-'], ['', '_'], $package);
+                if (str_starts_with($package, 'typo3/cms-') && !in_array($systemExtension, [...$this->coreExtensionsToLoad, 'core', 'backend', 'frontend', 'extbase', 'fluid'], true)) {
+                    $this->coreExtensionsToLoad[] = $systemExtension;
+                }
+            }
             foreach ($composer['autoload']['psr-4'] ?? [] as $namespace => $path) {
                 $loader->addPsr4($namespace, $directory . $path);
             }

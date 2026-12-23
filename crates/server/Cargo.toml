@@ -15,11 +15,12 @@ indexmap = "2"
 md-5 = "0.10"
 notify = "8"
 serde_json = { version = "1", features = ["preserve_order"] }
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "fs", "signal"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "fs", "signal", "time"] }
 typo3-authentication = { path = "../authentication" }
 typo3-backend = { path = "../backend" }
 typo3-database = { path = "../database" }
 typo3-extbase = { path = "../extbase" }
+typo3-felogin = { path = "../felogin" }
 typo3-frontend = { path = "../frontend" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource" }

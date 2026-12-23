@@ -12,8 +12,6 @@ use TYPO3\CMS\Core\Tests\Functional\SiteHandling\SiteBasedTestTrait;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
-// The autoloader of the repository does not know the classes of the sitepackage.
-require_once __DIR__ . '/Extensions/rust_demo/Classes/LoginForm.php';
 require_once __DIR__ . '/InstanceSnapshotTrait.php';
 
 /**
@@ -43,7 +41,7 @@ final class DemoInstanceTest extends FunctionalTestCase
         'DE' => ['id' => 1, 'title' => 'Deutsch', 'locale' => 'de_DE.UTF-8'],
     ];
 
-    protected array $coreExtensionsToLoad = ['fluid_styled_content', 'rte_ckeditor', 'filelist', 'info', 'setup', 'belog', 'beuser', 'tstemplate', 'viewpage'];
+    protected array $coreExtensionsToLoad = ['fluid_styled_content', 'felogin', 'rte_ckeditor', 'filelist', 'info', 'setup', 'belog', 'beuser', 'tstemplate', 'viewpage'];
 
     /**
      * The sitepackage: the site set `rust-demo/site` with a PAGEVIEW template, menus and the
@@ -54,6 +52,13 @@ final class DemoInstanceTest extends FunctionalTestCase
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
             'sitename' => 'TYPO3 Rust Demo',
+        ],
+        // Mails are only written to a file, nothing is sent.
+        'MAIL' => [
+            'transport' => 'mbox',
+            'transport_mbox_file' => '/instance/typo3temp/var/log/mails.mbox',
+            'defaultMailFromAddress' => 'demo@example.com',
+            'defaultMailFromName' => 'TYPO3 Rust Demo',
         ],
     ];
 
@@ -110,7 +115,7 @@ final class DemoInstanceTest extends FunctionalTestCase
         $target = rtrim(ORIGINAL_ROOT, '/') . '/var/demo-instance';
         GeneralUtility::rmdir($target, true);
         GeneralUtility::mkdir_deep($target . '/typo3conf/sites/demo');
-        GeneralUtility::mkdir_deep($target . '/typo3temp');
+        GeneralUtility::mkdir_deep($target . '/typo3temp/var/log');
         GeneralUtility::mkdir_deep($target . '/fileadmin/user_upload/drafts');
         GeneralUtility::mkdir_deep($target . '/fileadmin/documents');
         file_put_contents($target . '/fileadmin/user_upload/notes.txt', "Notes of the editors\n");
@@ -209,21 +214,22 @@ final class DemoInstanceTest extends FunctionalTestCase
     }
 
     /**
-     * The page "Login" with the login form of the sitepackage, the page "Members" and a content
-     * element of the page "About us" for the frontend user "member" of the group "Members".
+     * The page "Login" with the login form of EXT:felogin, the page "Members" and a content element
+     * of the page "About us" for the frontend user "member" of the group "Members".
      */
     private function provideLogin(): void
     {
         $pool = $this->get(ConnectionPool::class);
         $hash = GeneralUtility::makeInstance(PasswordHashFactory::class)->getDefaultHashInstance('FE')->getHashedPassword('password');
         $pool->getConnectionForTable('fe_groups')->insert('fe_groups', ['uid' => 1, 'pid' => 0, 'title' => 'Members']);
-        $pool->getConnectionForTable('fe_users')->insert('fe_users', ['uid' => 1, 'pid' => 0, 'username' => 'member', 'password' => $hash, 'usergroup' => '1']);
+        $pool->getConnectionForTable('fe_users')->insert('fe_users', ['uid' => 1, 'pid' => 0, 'username' => 'member', 'password' => $hash, 'usergroup' => '1', 'email' => 'member@example.com', 'first_name' => 'Mia', 'last_name' => 'Member']);
         $pages = $pool->getConnectionForTable('pages');
         $page = $pages->select(['*'], 'pages', ['uid' => 2])->fetchAssociative();
         $pages->insert('pages', array_replace($page, ['uid' => 30, 'sorting' => 1160, 'title' => 'Login', 'slug' => '/login']));
         $pages->insert('pages', array_replace($page, ['uid' => 31, 'sorting' => 1170, 'title' => 'Members', 'slug' => '/members', 'fe_group' => '1']));
         $content = $pool->getConnectionForTable('tt_content');
         $element = ['colPos' => 0, 'CType' => 'text', 'frame_class' => 'default', 'tstamp' => 1733400000, 'crdate' => 1733400000];
+        $content->insert('tt_content', ['uid' => 49, 'pid' => 30, 'sorting' => 256, 'CType' => 'felogin_login'] + $element);
         $content->insert('tt_content', $element + ['uid' => 50, 'pid' => 31, 'sorting' => 256, 'header' => 'Members', 'bodytext' => '<p>Only members see this page.</p>']);
         $content->insert('tt_content', $element + ['uid' => 51, 'pid' => 2, 'sorting' => 512, 'header' => 'For members', 'bodytext' => '<p>Only members see this element.</p>', 'fe_group' => '1']);
     }
