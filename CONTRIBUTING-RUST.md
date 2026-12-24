@@ -21,8 +21,8 @@ that is nearly right is worse than a 501, because nobody notices it.
 
 ```bash
 Build/Scripts/runTests.sh -b docker -s composer -- install      # once, PHP packages for the oracles
-Build/Scripts/rustFunctionalOracle.sh crates/server/demo/DemoInstanceTest.php
 cargo build -p typo3-server
+target/debug/typo3-rust demo demo
 target/debug/typo3-rust dev --instance var/demo-instance
 ```
 
@@ -181,7 +181,7 @@ cargo test -p typo3-frontend                                     # one crate
 cargo test -p typo3-frontend --test oracle                       # one file in tests/
 cargo test -p typo3-server --bin typo3-rust tool::dev            # tests by name
 cargo tree --workspace --invert typo3-html --depth 1             # which crates use this one
-cargo test -p typo3-server --test tools -- --ignored             # new extension for real, with Docker
+cargo test -p typo3-server --test tools -- --ignored             # new extension for real
 ```
 
 The tests of `typo3-backend` and `typo3-datahandler` take longest. Before a pull request run

@@ -2,9 +2,8 @@
 
 [Back to the README](../README.md)
 
-**State: in progress.** The TCA and `TYPO3_CONF_VARS` of all system extensions are computed from YAML
-and equal to those of the original. The server does not use it yet: `typo3-rust snapshot` still
-evaluates the PHP files.
+The TCA and `TYPO3_CONF_VARS` of all system extensions are computed from YAML and equal to those of
+the original. No PHP is involved.
 
 TYPO3 keeps its configuration in PHP files, which have to be executed. The port replaces them with
 YAML files that the server combines itself, for the active extensions and in their loading order.
@@ -36,13 +35,33 @@ file in the directory of a system extension comes before the embedded one.
 docker run --rm -v "$PWD":/app -w /app php:8.3-cli php crates/configuration/oracle/convert.php
 ```
 
-An instance has its settings next to its sites, in `typo3conf/system/` (`config/system/` with
-Composer):
+## An instance
+
+An instance has its settings next to its sites, in `typo3conf/system/`:
 
 | PHP | YAML |
 |---|---|
+| `PackageStates.php` | `extensions.yaml`, a list of extension keys |
 | `settings.php` | `settings.yaml`, a mapping with the same keys, which tools may write |
 | `additional.php` | `additional.yaml`, a list of operations written by hand |
+
+```yaml
+# extensions.yaml
+- fluid_styled_content
+- my_site
+```
+
+- `core`, `backend`, `frontend`, `extbase` and `fluid` are always active, and so are the system
+  extensions an active extension requires in its `composer.json`. The loading order follows from the
+  requirements, the order in the file does not matter.
+- An extension is the directory with its key in `typo3/sysext/`, in the directory of the option
+  `--extensions` (the extensions of a project) or in `typo3conf/ext/` of the instance.
+- The [tools](Extensions.md#creating-and-updating-the-instance) add and remove the extensions of a
+  project. Tables of an extension you add by hand come with the next `typo3-rust snapshot`.
+- The server never publishes these files. `settings.yaml` has the encryption key and is readable only
+  for its owner.
+- `TYPO3_CONTEXT` in the environment sets the application context, `Production` without it.
+- `SERVER.maxRequestSize` is the [size of requests](Development.md#the-size-of-requests).
 
 ```yaml
 # settings.yaml
@@ -57,10 +76,18 @@ EXTENSIONS: {backend: {loginLogo: 'EXT:my_site/Resources/Public/logo.svg'}}
   merge: {path: [], value: {MAIL: {transport: smtp, transport_smtp_server: 'localhost:1025'}}}
 ```
 
-`typo3_configuration::settings::write()` creates `settings.yaml` for an instance that has only the
-snapshot of PHP, from `confVars` in `instance.json`:
+### An instance that PHP recorded
 
-- It writes what differs from the default configuration and does not come from an extension, then
+Before these files existed, PHP recorded the whole configuration in `instance.json`. A server still
+starts from it when there is no `extensions.yaml`. `typo3-rust snapshot --instance <directory>`, or
+`typo3-rust dev`, gives such an instance its files. Afterwards `instance.json` is not used any more. It
+is neither changed nor deleted; remove it yourself, because it has the encryption key, too.
+
+1. `settings.yaml` gets the settings from `confVars`, with the same encryption key.
+2. An extension that lies elsewhere in the checkout gets a link in `typo3conf/ext/`.
+3. When everything can be loaded, `extensions.yaml` is written. Until then the recording is used.
+
+- `settings.yaml` has what differs from the default configuration and does not come from an extension. The tool
   checks that the result is the configuration of the snapshot. If a value would be lost, it writes
   nothing and names the value, for example one that an `ext_localconf.yaml` sets afterwards.
 - The file is readable only for its owner, because it has the encryption key. Sessions and form tokens
@@ -222,6 +249,7 @@ order.
 
 | Test | Compares |
 |---|---|
+| `environment.rs` in `typo3-server` | everything the server reads for the demo instances with a recording of PHP; the test lists the intended differences |
 | `files.rs` | the generated files with the values of the PHP files |
 | `tca.rs` | the TCA of each system extension alone with its requirements, of all together, of the demo instances, and with other settings |
 | `localconf.rs` | `TYPO3_CONF_VARS` and `T3_SERVICES` for the same sets, and for settings of an instance |

@@ -78,15 +78,14 @@ change.
 
 ## Try it
 
-You need Rust (edition 2024, built with 1.100), Docker and Git. PHP runs only in Docker, and only
-to create the demo data.
+You need Rust (edition 2024, built with 1.100) and Git, no PHP and no Docker.
 
 ```bash
 git clone https://github.com/balatD/typo3-rust.git
 cd typo3-rust
-Build/Scripts/runTests.sh -b docker -s composer -- install
-Build/Scripts/rustFunctionalOracle.sh crates/server/demo/DemoInstanceTest.php
-cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127.0.0.1:8080
+cargo build --release -p typo3-server
+target/release/typo3-rust demo demo           # creates var/demo-instance
+target/release/typo3-rust --instance var/demo-instance --listen 127.0.0.1:8080
 ```
 
 | | Address | Login |
@@ -94,11 +93,11 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
 | Website | <http://127.0.0.1:8080/> | `member` / `password` (page "Login") |
 | Backend | <http://127.0.0.1:8080/typo3/> | `admin` / `password` or `editor` / `password` |
 
-To see the theme Camino with its demo website instead, create its data and start it:
+To see the theme Camino with its demo website instead:
 
 ```bash
-Build/Scripts/rustFunctionalOracle.sh crates/server/demo/CaminoInstanceTest.php
-cargo run --release -p typo3-server -- --instance var/camino-instance --listen 127.0.0.1:8081
+target/release/typo3-rust demo camino         # creates var/camino-instance
+target/release/typo3-rust --instance var/camino-instance --listen 127.0.0.1:8081
 ```
 
 These logins are for the local demos only. Keep the server on `127.0.0.1`.

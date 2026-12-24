@@ -9,7 +9,7 @@ lie anywhere on disk, and adding one changes nothing in this repository.
 |---|---|
 | Templates, labels, TypoScript, site sets, FlexForms, CSS, JavaScript | the files, read by the Rust server |
 | TCA, `ext_localconf` and other configuration | [YAML files](Configuration.md) instead of PHP; `typo3-rust convert` translates existing ones |
-| `ext_tables.sql`, `Services.yaml` | the files, evaluated by **PHP in Docker** with `typo3-rust snapshot` |
+| `ext_tables.sql`, `ext_conf_template.txt`, `composer.json` | the files |
 | Controllers, models, repositories, validators, ViewHelpers, event listeners, `userFunc`, `itemsProcFunc` | the Rust crate, compiled into the server |
 
 There are no plugins at runtime: Rust has no stable binary interface. The tool generates a small
@@ -17,10 +17,9 @@ crate that depends on the server and your extensions, and builds one binary from
 
 ## First extension
 
-You need Rust, Docker and, once, the PHP packages and the tool:
+You need Rust and, once, the tool:
 
 ```bash
-Build/Scripts/runTests.sh -b docker -s composer -- install
 cargo build -p typo3-server
 export PATH="$PWD/target/debug:$PATH"
 ```
@@ -29,7 +28,7 @@ Then, in any empty directory:
 
 ```bash
 typo3-rust new-extension packages/book_list
-typo3-rust snapshot
+typo3-rust snapshot        # creates the instance
 typo3-rust test
 typo3-rust dev
 ```
@@ -44,7 +43,7 @@ The project now has this structure:
 |---|---|
 | `typo3-rust.json` | the list of extensions |
 | `packages/book_list/` | the extension |
-| `instance/` | database, sites, files and the snapshot of PHP (`instance.json`) |
+| `instance/` | database, sites, files, and in `typo3conf/system/` the [settings and the list of extensions](Configuration.md#an-instance) |
 | `build/` | the generated crate; do not edit it, do not commit it |
 
 ## The project file
@@ -56,7 +55,7 @@ The project now has this structure:
 ```
 
 Paths are relative to the file or absolute. An extension without `Cargo.toml`, such as a theme, is
-only listed. After a change of the list run `typo3-rust snapshot` and start `typo3-rust dev` again.
+only listed. After a change of the list start `typo3-rust dev` again.
 
 ## Converting an extension
 
@@ -68,7 +67,7 @@ typo3-rust convert packages/my_shop            # writes the YAML files next to t
 typo3-rust convert packages/my_shop --force    # replaces YAML files that exist
 ```
 
-The PHP files stay as they are. `typo3-rust snapshot` still reads them and not yet the YAML files. Run the command where `typo3-rust.json` is, so that it finds the
+The PHP files stay as they are and are not used any more. Run the command where `typo3-rust.json` is, so that it finds the
 classes of the other extensions in the list. Packages of Composer are found in the `vendor/` directory
 of the extension.
 
@@ -120,20 +119,28 @@ would ignore it.
 Commands for the scheduler need a line in `Configuration/SchedulableCommands.yaml`, the converter does not
 write it.
 
-## The snapshot
+## Creating and updating the instance
 
-`typo3-rust snapshot` runs the original TYPO3 in Docker with your extensions and stores the result
-in `instance/`.
+`typo3-rust snapshot` creates the instance or brings it up to date. It needs neither PHP nor Docker.
+`typo3-rust dev` does the same at its start and when a file changes, so you need the command only
+before `typo3-rust test` and `typo3-rust package`. (It is named after the recording of PHP it once
+wrote.)
 
-- **The first time** it creates the instance: a page "Home", one page for each plugin, the
-  administrator `admin` and an own encryption key. The site uses the site sets of the extensions; if
-  none defines a `PAGE`, `instance/typo3conf/sites/main/setup.typoscript` has a simple one.
-- **Later** it updates the configuration and adds new tables, fields and indexes to the database.
-  Records, files and sites stay. Fields and tables that are gone from the TCA or changed their type
-  stay as they are. A new plugin gets no page; add it in the backend.
+- **The first time** it creates a page "Home", one page for each plugin, the administrator `admin`
+  with the password `password` and an own encryption key. The site uses the site sets of the
+  extensions; if none defines a `PAGE`, `instance/typo3conf/sites/main/setup.typoscript` has a simple
+  one.
+- **Later** it adds new extensions to the list, removes those that are gone, and adds new tables,
+  fields and indexes to the database. Records, files, sites and settings stay. A new plugin gets no
+  page; add it in the backend.
+- **The database is copied before each change** to `instance/database.sqlite.<date>-<time>`, if it has
+  content. Delete old copies yourself.
+- What could change or remove content is only reported, such as fields that are gone from the TCA or
+  have another type.
+- **An error changes nothing** and names the file and the entry.
 
-Settings of `TYPO3_CONF_VARS` belong in an `ext_localconf.php`, because `instance.json` is written
-again each time.
+Settings of `TYPO3_CONF_VARS` belong in `instance/typo3conf/system/settings.yaml` or in the
+`ext_localconf.yaml` of an extension.
 
 ## The Rust crate
 
@@ -175,7 +182,7 @@ editor to get completion for your code.
 ### System extensions
 
 The login plugin `felogin` is part of the server. Require it in the `composer.json` of your extension, and
-the next `typo3-rust snapshot` activates it:
+it is active from the next start:
 
 ```json
 "require": { "typo3/cms-felogin": "^14.3" }
@@ -201,14 +208,15 @@ Other system extensions with own plugins or modules answer with status 501.
 ### Mails
 
 Mails go to a file (`mbox`) or nowhere (`null`); other transports answer with status 501. The settings
-belong in the `ext_localconf.php`, and `/instance` is the directory of the instance. Do not put the file
+belong in `settings.yaml`, and `/instance` is the directory of the instance. Do not put the file
 below `typo3temp/` or `fileadmin/`, which the server publishes: the mails have links to reset passwords.
 
-```php
-$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport'] = 'mbox';
-$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport_mbox_file'] = '/instance/mails.mbox';
-$GLOBALS['TYPO3_CONF_VARS']['MAIL']['defaultMailFromAddress'] = 'me@example.com';
-$GLOBALS['TYPO3_CONF_VARS']['MAIL']['defaultMailFromName'] = 'My site';
+```yaml
+MAIL:
+  transport: mbox
+  transport_mbox_file: /instance/mails.mbox
+  defaultMailFromAddress: me@example.com
+  defaultMailFromName: My site
 ```
 
 `crates/extbase/tests/blog_example/` shows more of the interface: relations, validation, forms and
@@ -225,4 +233,4 @@ instance with records of the test and answers requests without a network; see
 - Linux and macOS only: the generated crate uses symbolic links.
 - Files are public only below `Resources/Public/`. Links that lead out of it are not served.
 - The extension runs with all rights of the server. Compile only code you trust.
-- PHP classes in `Classes/` are used only during `typo3-rust snapshot`, for example by `Services.yaml`.
+- PHP classes in `Classes/` and `Services.yaml` are not used.

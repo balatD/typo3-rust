@@ -17,7 +17,7 @@ It listens on `127.0.0.1` only; `--port 8081` chooses another port.
 |---|---|---|
 | Template, TypoScript, TSconfig, YAML, XLIFF, FlexForm, CSS, JavaScript, image | The site boots again in the running server | 0.2 to 0.5 s |
 | Rust code of an extension or in `crates/` | Build, then restart; the old server answers until the new one is ready | 3 to 10 s |
-| TCA, `ext_localconf.php`, `ext_tables.sql`, `composer.json`, `Services.yaml` | Terminal and page say that `typo3-rust snapshot` has to run | 7 s for the snapshot |
+| TCA, `ext_localconf.yaml`, `ext_tables.sql`, `composer.json`, `settings.yaml` | [The instance is updated](Extensions.md#creating-and-updating-the-instance), new tables and fields included, then the site boots again | 0.5 s |
 
 The times are from an Apple laptop with the debug build. The browser reloads by itself. Logins and
 the database stay.
@@ -26,8 +26,9 @@ the database stay.
   compiler, and the pages show a bar.
 - **The site does not boot,** for example because of invalid YAML: the old state stays, with the error
   in the terminal and on the pages.
-- **The snapshot is outdated:** run `typo3-rust snapshot` in a second terminal. The server notices the
-  result.
+- **The instance cannot be updated,** for example because of an unknown operation in
+  `ext_localconf.yaml` or a PHP file without its YAML file: the same. The message names the file and
+  the entry.
 
 Not watched: `fileadmin/`, `typo3temp/`, the database, `Classes/`, `Tests/` and the list in
 `typo3-rust.json`. After a change in `crates/server/src/tool/`, build the tool itself again.
@@ -56,8 +57,11 @@ checkout, Rust, Docker or PHP:
 - Left out: sessions, `typo3temp/`, processed images (they come back on the first request), and
   everything of an extension besides `Configuration/`, `Resources/`, `composer.json` and `ext_*`.
 - An existing directory is never overwritten, because it may hold the data of a running instance.
-- **Warnings:** the command names every user with the password `password` and says when the instance
-  has the public encryption key of the demos. Fix both before anybody else can reach the server.
+- **Refused:** an instance with the public encryption key of the PHP tests, with which everybody could
+  sign logins. Recordings of PHP have it. The message says how to replace it; all sessions end.
+- **Warnings:** the command names every user with the password `password`. Change it before anybody
+  else can reach the server.
+- Files keep their modes: `settings.yaml` stays readable only for its owner.
 - The server speaks plain HTTP. Put a proxy with TLS in front of it.
 
 ### Docker image for Linux
@@ -72,6 +76,15 @@ docker run --rm -p 127.0.0.1:8080:8080 my-site
 
 `--build-arg PACKAGE_OPTIONS=--debug` makes the build faster. All extensions have to lie below the
 directory of the project. `/typo3/instance` is a volume with the database and the files.
+
+## The size of requests
+
+A request, such as an upload, may have 16 MiB. A larger one is answered with status 413. This setting
+in `typo3conf/system/settings.yaml` changes it, in MiB, and also the limit the backend shows:
+
+```yaml
+SERVER: {maxRequestSize: 64}
+```
 
 ## All commands
 
