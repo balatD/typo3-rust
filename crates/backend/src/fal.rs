@@ -384,6 +384,13 @@ pub(crate) fn template_file(shell: &Shell<'_, '_>, file: Rc<typo3_resource::File
     )
 }
 
+/// The FAL of a view that only processes and links files.
+pub(crate) fn view_files_without_user(
+    shell: &Shell<'_, '_>,
+) -> Rc<dyn typo3_fluid_typo3::resource::FalProvider> {
+    Rc::new(files(shell, None))
+}
+
 /// The FAL of a view, with the permissions of the user.
 pub(crate) fn view_files(
     shell: &Shell<'_, '_>,

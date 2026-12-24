@@ -71,6 +71,18 @@ const CORE_PROCESSORS: &[(&str, CoreProcessor)] = &[
         "TYPO3\\CMS\\Core\\Authentication\\Mfa\\MfaProviderRegistry->allowedProvidersItemsProcFunc",
         mfa_providers,
     ),
+    (
+        "TYPO3\\CMS\\Backend\\UserFunctions\\UserSettingsItemsProcFunc->addLanguageItems",
+        super::super::user_settings::languages,
+    ),
+    (
+        "TYPO3\\CMS\\Backend\\UserFunctions\\UserSettingsItemsProcFunc->renderStartModuleSelect",
+        super::super::user_settings::start_modules,
+    ),
+    (
+        "TYPO3\\CMS\\Backend\\UserFunctions\\UserSettingsItemsProcFunc->renderDateTimeFirstDayOfWeekSelect",
+        super::super::user_settings::first_days_of_week,
+    ),
 ];
 
 impl FormEngine<'_, '_, '_> {

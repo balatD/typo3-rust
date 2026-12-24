@@ -151,6 +151,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\Security\\SudoModeController::verifyAction" => {
             crate::sudo_mode::verify_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\SetupModuleController::mainAction" => {
+            crate::user_settings::main_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\StateTrackerController::mainAction" => {
             Ok(Response::html("", 200, &[]))
         }

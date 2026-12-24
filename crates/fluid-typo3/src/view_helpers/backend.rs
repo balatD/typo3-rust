@@ -11,6 +11,7 @@ use crate::Result;
 use crate::context::Services;
 use crate::icon::IconSize;
 use crate::php::{hsc, to_int};
+use crate::resource::{files_of, fluid_error};
 
 /// `be:avatar`.
 #[derive(Default)]
@@ -98,6 +99,7 @@ impl ViewHelper for Avatar {
         let size = to_int(&this.argument("size"));
         let show_icon = this.argument("showIcon").to_bool();
         Ok(Value::from(render_avatar(
+            &this.rendering_context(),
             &services,
             request(this).as_deref(),
             &user,
@@ -107,17 +109,105 @@ impl ViewHelper for Avatar {
     }
 }
 
-/// `Avatar::render()` with the default avatar of users without avatar image.
+/// `DefaultAvatarProvider::getAvatarFileUid()`: the `sys_file` uid of the image of a backend
+/// user, 0 without one.
+pub fn avatar_file_uid(connection: &typo3_database::Connection, user: i64) -> Result<i64> {
+    let rows = connection
+        .fetch_all(
+            "SELECT \"uid_local\" FROM \"sys_file_reference\" WHERE \"tablenames\" = 'be_users' AND \"fieldname\" = 'avatar' AND \"uid_foreign\" = :user AND \"deleted\" = 0 AND \"hidden\" = 0",
+            &[(":user".to_string(), typo3_database::Value::Int(user))],
+        )
+        .map_err(|error| Exception::new("RuntimeException", error.message, error.code as i64))?;
+    Ok(rows
+        .first()
+        .and_then(|row| row.get("uid_local"))
+        .map_or(0, typo3_database::Value::as_int))
+}
+
+/// `DefaultAvatarProvider::getImage()`: URL, width and height of the image of a backend user.
+pub fn avatar_image(
+    connection: &typo3_database::Connection,
+    fal: &typo3_resource::Fal,
+    user: i64,
+    size: i64,
+) -> Result<Option<(String, i64, i64)>> {
+    let file = avatar_file_uid(connection, user)?;
+    if file == 0 {
+        return Ok(None);
+    }
+    let file = match typo3_resource::factory::get_file_object(fal, file, None) {
+        Ok(file) => file,
+        Err(typo3_resource::Error::Exception { class, .. })
+            if class.ends_with("\\FileDoesNotExistException") =>
+        {
+            return Ok(None);
+        }
+        Err(error) => return Err(fluid_error(error)),
+    };
+    let instructions: Array = [
+        ("width", format!("{size}c").as_str()),
+        ("height", format!("{size}c").as_str()),
+    ]
+    .into_iter()
+    .collect();
+    let processed = file
+        .process(
+            fal,
+            typo3_resource::processing::CONTEXT_IMAGE_CROP_SCALE_MASK,
+            &instructions,
+        )
+        .map_err(fluid_error)?;
+    let url = processed.public_url(fal).map_err(fluid_error)?;
+    let Some(url) = url.filter(|url| !url.is_empty() && url != "0") else {
+        return Ok(None);
+    };
+    let dimension = |name: &str| {
+        processed
+            .property(fal, name)
+            .map(|value| to_int(&value))
+            .map_err(fluid_error)
+    };
+    Ok(Some((url, dimension("width")?, dimension("height")?)))
+}
+
+/// The URL of the avatar of users without image.
+fn default_avatar(
+    services: &Services,
+    request: Option<&crate::context::Request>,
+) -> Result<String> {
+    let resource = services
+        .resources
+        .create_public_resource(
+            "EXT:core/Resources/Public/Icons/T3Icons/svgs/avatar/avatar-default.svg",
+        )
+        .map_err(crate::resource_error)?;
+    services
+        .resources
+        .generate_uri(
+            &resource,
+            request.map(|r| r.resource_request()).as_ref(),
+            &Default::default(),
+        )
+        .map_err(crate::resource_error)
+}
+
+/// `Avatar::render()`.
 fn render_avatar(
+    context: &typo3_fluid::RenderingContext,
     services: &Services,
     request: Option<&crate::context::Request>,
     user: &Array,
     size: i64,
     show_icon: bool,
 ) -> Result<String> {
-    if user.get(&Key::from("avatar")).is_some_and(Value::to_bool) {
-        return Err(crate::unsupported("avatar images (FAL)"));
-    }
+    let uid = user.get(&Key::from("uid")).map_or(0, to_int);
+    let image = match &services.connection {
+        Some(connection) if avatar_file_uid(connection, uid)? != 0 => {
+            let files = files_of(context)?;
+            avatar_image(connection, &files.fal(), uid, size)?
+        }
+        _ => None,
+    };
     let icon = if show_icon {
         services
             .icon_factory
@@ -126,22 +216,12 @@ fn render_avatar(
     } else {
         String::new()
     };
-    let resource = services
-        .resources
-        .create_public_resource(
-            "EXT:core/Resources/Public/Icons/T3Icons/svgs/avatar/avatar-default.svg",
-        )
-        .map_err(crate::resource_error)?;
-    let url = services
-        .resources
-        .generate_uri(
-            &resource,
-            request.map(|r| r.resource_request()).as_ref(),
-            &Default::default(),
-        )
-        .map_err(crate::resource_error)?;
+    let (url, width, height) = match image {
+        Some(image) => image,
+        None => (default_avatar(services, request)?, size, size),
+    };
     let image = format!(
-        "<img src=\"{}\" width=\"{size}\" height=\"{size}\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" />",
+        "<img src=\"{}\" width=\"{width}\" height=\"{height}\" alt=\"\" aria-hidden=\"true\" loading=\"lazy\" />",
         hsc(&url)
     );
     Ok(format!(

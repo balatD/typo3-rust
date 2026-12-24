@@ -735,7 +735,12 @@ pub(crate) fn set_update_signal(
 
 /// `ImmediateActionElement::dispatchCustomEvent($name, null, true)` as markup.
 fn dispatch_custom_event(name: &str) -> String {
-    let arguments: Array = [Value::from(name), Value::Null, Value::Bool(true)]
+    dispatch_custom_event_with(name, Value::Null)
+}
+
+/// `ImmediateActionElement::dispatchCustomEvent($name, $details, true)` as markup.
+fn dispatch_custom_event_with(name: &str, details: Value) -> String {
+    let arguments: Array = [Value::from(name), details, Value::Bool(true)]
         .into_iter()
         .collect();
     format!(
@@ -755,6 +760,17 @@ fn dispatch_custom_event(name: &str) -> String {
     )
 }
 
+/// `ImmediateActionElement::forAction($action)` as markup.
+fn immediate_action(action: &str) -> String {
+    format!(
+        "<typo3-immediate-action {}></typo3-immediate-action>",
+        typo3_backend_utility::php::implode_attributes(&[(
+            "action".to_string(),
+            action.to_string()
+        )])
+    )
+}
+
 /// `BackendUtility::getUpdateSignalDetails()`: the markup of the pending update signals, which
 /// are reset.
 pub(crate) fn update_signal_details(shell: &Shell<'_, '_>) -> Result<Vec<String>, Error> {
@@ -769,14 +785,58 @@ pub(crate) fn update_signal_details(shell: &Shell<'_, '_>) -> Result<Vec<String>
         return Ok(Vec::new());
     };
     let mut html = Vec::new();
-    for (set, _) in data.iter() {
+    let event = "typo3:system-information-menu:update";
+    for (set, signal) in data.iter() {
         let set = crate::php::key_string(set);
+        let parameter = match signal {
+            Value::Array(signal) => signal.get(&Key::from("parameter")).cloned(),
+            _ => None,
+        }
+        .unwrap_or(Value::Null);
+        let detail = |entries: &[(&str, Value)]| {
+            Value::Array(entries.iter().map(|(k, v)| (*k, v.clone())).collect())
+        };
+        let part = |name: &str| match &parameter {
+            Value::Array(parameter) => parameter.get(&Key::from(name)).cloned(),
+            _ => None,
+        };
         match set.as_str() {
             "updatePageTree" => html.push(dispatch_custom_event("typo3:pagetree:refresh")),
             "updateFolderTree" => html.push(dispatch_custom_event("typo3:filestoragetree:refresh")),
-            "updateSystemInformationMenu" => html.push(dispatch_custom_event(
-                "typo3:system-information-menu:update",
+            "updateSystemInformationMenu" => html.push(dispatch_custom_event(event)),
+            "updateColorScheme" => html.push(dispatch_custom_event_with(
+                "typo3:color-scheme:update",
+                detail(&[("colorScheme", parameter)]),
             )),
+            "updateTheme" => html.push(dispatch_custom_event_with(
+                "typo3:theme:update",
+                detail(&[("theme", parameter)]),
+            )),
+            "updateTitleFormat" => html.push(dispatch_custom_event_with(
+                "typo3:title-format:update",
+                detail(&[("format", parameter)]),
+            )),
+            "updateDateTimeFirstDayOfWeek" => html.push(dispatch_custom_event_with(
+                "typo3:date-time-first-day-of-week:update",
+                detail(&[("dow", parameter)]),
+            )),
+            "updateBackendLanguage" => html.push(dispatch_custom_event_with(
+                "typo3:backend-language:update",
+                detail(&[("language", part("language").unwrap_or(Value::Null))]),
+            )),
+            // upstream updates the system information as well
+            "updatePersistent" => {
+                let empty = || Value::from("");
+                html.push(dispatch_custom_event_with(
+                    "typo3:persistent:update",
+                    detail(&[
+                        ("fieldName", part("fieldName").unwrap_or_else(empty)),
+                        ("value", part("value").unwrap_or_else(empty)),
+                    ]),
+                ));
+                html.push(dispatch_custom_event(event));
+            }
+            "updateTopbar" => html.push(immediate_action("TYPO3.Backend.Topbar.refresh")),
             other => {
                 return Err(Error::unsupported(format!("the update signal {other}")));
             }

@@ -67,6 +67,7 @@ mod view;
 mod view_helpers;
 
 pub use typo3_authentication::{Error, password_hashing, security, session};
+mod user_settings;
 
 pub use application::{
     Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,

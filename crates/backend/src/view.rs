@@ -231,6 +231,9 @@ pub(crate) fn create_backend_view_keeping_icons(
     }
     let factory = view_factory(shell, services);
     let context = factory.create(&paths, Some(fluid_request(shell.request)));
+    context.set_attribute(Rc::new(typo3_fluid_typo3::resource::Files(
+        crate::fal::view_files_without_user(shell),
+    )));
     Ok(TemplateView::new(Some(context)))
 }
 

@@ -213,12 +213,12 @@ impl FormEngine<'_, '_, '_> {
             | "textTable"
             | "user"
             | "userSysFileStorageIsPublic"
-            | "mfaInfo"
             | "country"
-            | "belayoutwizard"
-            | "avatar" => Err(Error::unsupported(format!(
+            | "belayoutwizard" => Err(Error::unsupported(format!(
                 "the FormEngine node {render_type}"
             ))),
+            "avatar" => self.avatar_element(data),
+            "mfaInfo" => self.mfa_info_element(data),
             "file" => self.files_control_container(data),
             "fileReferenceContainer" => self.file_reference_container(data),
             // field information and wizards

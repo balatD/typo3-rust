@@ -755,7 +755,12 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
                 shell.locale.name(),
             )?;
         }
-        Ok(Self {
+        Ok(Self::with_prepared_renderer(shell, module))
+    }
+
+    /// A template for a page renderer that is set up already.
+    pub fn with_prepared_renderer(shell: &'h Shell<'s, 'a>, module: &str) -> Self {
+        Self {
             shell,
             module_name: module.to_string(),
             title: String::new(),
@@ -767,7 +772,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             shared_icons: false,
             flash_message_queue: crate::data_handler::FLASH_MESSAGES.to_string(),
             prepare_context: None,
-        })
+        }
     }
 
     /// `setTitle($title, $context)`.

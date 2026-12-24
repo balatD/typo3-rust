@@ -668,6 +668,11 @@ impl<'c, 'a> Instance<'c, 'a> {
             return Ok(());
         }
         let is_current_user_maintainer = self.is_admin()
+            && self
+                .ctx
+                .user
+                .original_user_id_when_in_switch_user_mode()
+                .is_none()
             && (self.ctx.env.system_maintainers.is_empty()
                 || self
                     .ctx

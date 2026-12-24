@@ -8,8 +8,10 @@ mod flex;
 mod items;
 pub(crate) mod relations;
 mod tca;
+mod user_settings;
 
 pub(crate) use items::{backend_layout_items, col_pos_list_items};
+pub(crate) use user_settings::has_active_mfa_provider;
 
 use std::rc::Rc;
 
@@ -173,6 +175,9 @@ impl FormEngine<'_, '_, '_> {
             "TcaInlineIsOnSymmetricSide" => self.tca_inline_is_on_symmetric_side(r),
             "TcaRecordTitle" => self.tca_record_title(r),
             "EvaluateDisplayConditions" => self.evaluate_display_conditions(r),
+            "UserSettingsDatabaseEditRow" => self.user_settings_database_edit_row(r),
+            "UserSettingsDisabledFields" => self.user_settings_disabled_fields(r),
+            "UserSettingsOverrideFields" => self.user_settings_override_fields(r),
             "SystemMaintainerAsReadonly" => self.system_maintainer_as_readonly(r),
             other => Err(Error::unsupported(format!(
                 "the form data provider {PROVIDER_NAMESPACE}{other}"

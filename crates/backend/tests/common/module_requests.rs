@@ -86,7 +86,20 @@ fn boot(
     for (file, content) in environment["files"].as_object().into_iter().flatten() {
         let path = directory.join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content.as_str().unwrap()).unwrap();
+        let content = content.as_str().unwrap();
+        match content.strip_prefix('@') {
+            Some(source) => std::fs::write(
+                &path,
+                std::fs::read(repository_root().join(source)).unwrap(),
+            ),
+            None => std::fs::write(&path, content),
+        }
+        .unwrap();
+        if let Some(mtime) = environment["mtime"].as_u64() {
+            let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(mtime);
+            let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+            file.set_modified(time).unwrap();
+        }
     }
     let environment = environment.clone();
     let (instance, mut backend) = configurations(
@@ -97,7 +110,7 @@ fn boot(
         0,
     );
     // the oracle runs on the command line: flash messages are plain text
-    backend.cli = true;
+    backend.cli = environment["cli"].as_bool().unwrap_or(true);
     let mut instance = Instance::boot(instance).expect("instance boots");
     prepare(&environment, &mut instance);
     let backend = Backend::boot(&instance, backend).expect("backend boots");
@@ -117,7 +130,7 @@ impl Normalizer {
             ("nonce", r"(?:__Secure-)?typo3nonce_[A-Za-z0-9_-]{22}"),
             (
                 "argon2",
-                r"\$argon2id?\$v=19\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+",
+                r"\$argon2id?\$v=19\$m=\d+,t=\d+,p=\d+\$(?:\\*[A-Za-z0-9+/])+\$(?:\\*[A-Za-z0-9+/])+",
             ),
             ("bcrypt", r"\$2[abxy]\$\d\d\$[./A-Za-z0-9]{53}"),
             ("hex", r"[0-9a-f]{64}"),
@@ -125,6 +138,7 @@ impl Normalizer {
             ("request-time", r"requestTime=\d+"),
             ("hint", r#"live-search-hint hint="[^"]*""#),
             ("module-session", r#"s:40:\\"[0-9a-f]{40}\\""#),
+            ("correlation", r"\$[A-Za-z0-9_-]{32}:"),
             ("claim", r"claim=[0-9a-f]{40}"),
             ("claim-id", r#"[0-9a-f]{40}\\""#),
         ];
@@ -140,11 +154,29 @@ impl Normalizer {
                 )
             })
             .into_owned();
+        // StringUtility::getUniqueId(): 13 hexadecimal and 9 decimal digits at the end of a run
+        // of hexadecimal digits (prefixes like "slug-id" end in hexadecimal letters)
+        let unique = Regex::new(r"\b[0-9a-f]*?([0-9a-f]{13}[0-9]{9})\b").unwrap();
+        out = unique
+            .replace_all(&out, |captures: &regex::Captures| {
+                let whole = &captures[0];
+                if whole.len() > 32 {
+                    return whole.to_string();
+                }
+                let count = self.seen.len() + 1;
+                let placeholder = self
+                    .seen
+                    .entry(captures[1].to_string())
+                    .or_insert_with(|| format!("<uniqid:{count}>"));
+                format!("{}{placeholder}", &whole[..whole.len() - 22])
+            })
+            .into_owned();
         for (kind, pattern) in patterns {
             let regex = Regex::new(pattern).unwrap();
             out = regex
                 .replace_all(&out, |captures: &regex::Captures| {
-                    let value = captures[0].to_string();
+                    // slashes of a password hash are escaped in JSON
+                    let value = captures[0].replace("\\", "");
                     let count = self.seen.len() + 1;
                     self.seen
                         .entry(value)

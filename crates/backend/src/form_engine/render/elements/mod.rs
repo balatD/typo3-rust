@@ -6,6 +6,7 @@ mod group;
 mod image_manipulation;
 mod input;
 mod typed;
+mod user_settings;
 mod wizards;
 
 use typo3_php::{Array, Value};

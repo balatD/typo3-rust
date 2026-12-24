@@ -17,7 +17,7 @@ pub use image::location_header_url;
 pub use translate::translate;
 
 mod asset;
-mod backend;
+pub mod backend;
 mod be;
 mod core;
 mod form;

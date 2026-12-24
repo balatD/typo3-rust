@@ -677,8 +677,11 @@ impl BackendUser {
         action: i64,
         error: i64,
         details: &str,
-        data: Array,
+        mut data: Array,
     ) -> Result<(), Error> {
+        if let Some(original_user) = self.original_user_id_when_in_switch_user_mode() {
+            data.insert("originalUser", original_user);
+        }
         let log_data = if data.is_empty() {
             String::new()
         } else {
@@ -1239,8 +1242,14 @@ impl BackendUser {
         Ok(())
     }
 
+    /// `resetUC()`: the defaults of the instance and user TSconfig.
+    pub fn reset_uc(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
+        self.uc = Array::new();
+        self.backend_set_uc(ctx)
+    }
+
     /// `overrideUC()`.
-    fn override_uc(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
+    pub fn override_uc(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
         let ts_config = self.ts_config(ctx)?;
         if let Some(Value::Array(overrides)) = path(&ts_config, &["setup.", "override."]) {
             self.uc = typo3_php::array::array_merge(&[&self.uc, overrides]);
@@ -1391,10 +1400,11 @@ pub fn typoscript_array(array: &typo3_typoscript::TypoScriptArray) -> Array {
 /// `UserSettingsSchema::getJsonFieldSettingKeys()` with the defaults, from the TCA of
 /// `be_users.user_settings`.
 fn user_settings_schema(ctx: &Context<'_>) -> Vec<(String, Value)> {
-    let columns = ctx
+    let user_columns = ctx
         .tca
         .table("be_users")
-        .and_then(|table| table.get("columns"))
+        .and_then(|table| table.get("columns"));
+    let columns = user_columns
         .and_then(|columns| columns.get("user_settings"))
         .and_then(|column| column.get("columns"))
         .and_then(serde_json::Value::as_object);
@@ -1410,7 +1420,8 @@ fn user_settings_schema(ctx: &Context<'_>) -> Vec<(String, Value)> {
             .get("type")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("text");
-        if table == "be_users" || matches!(field_type, "button" | "mfa") {
+        let is_user_column = user_columns.is_some_and(|columns| columns.get(name).is_some());
+        if table == "be_users" || is_user_column || matches!(field_type, "button" | "mfa") {
             continue;
         }
         let default = config

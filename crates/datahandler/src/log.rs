@@ -85,10 +85,14 @@ pub fn write_log_entry(
     record_uid: i64,
     event_pid: i64,
 ) -> Result<i64, Error> {
+    let mut data = data.clone();
+    if let Some(original_user) = ctx.user.original_user_id_when_in_switch_user_mode() {
+        data.insert("originalUser", original_user);
+    }
     let log_data = if data.is_empty() {
         String::new()
     } else {
-        php::json_encode(&Value::Array(data.clone())).unwrap_or_default()
+        php::json_encode(&Value::Array(data)).unwrap_or_default()
     };
     let mut row = Array::new();
     row.insert("userid", ctx.user.user_id().unwrap_or(0));

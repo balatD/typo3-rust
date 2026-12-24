@@ -84,6 +84,11 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
         definition
     }
 
+    /// Adds a table that only exists for a form.
+    pub fn define_table(&self, table: &str, tca: Array) {
+        self.tca.borrow_mut().insert(table.to_string(), Some(tca));
+    }
+
     /// Whether the TCA has the table (`TcaSchemaFactory::has()`).
     pub fn has_table(&self, table: &str) -> bool {
         self.shell.scope.instance.tca.has(table)

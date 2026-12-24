@@ -15,7 +15,7 @@ use crate::uri_builder::UriBuilder;
 use crate::view::fluid_error;
 
 /// `array_replace_recursive()` of two arrays.
-fn replace_recursive(base: &Array, replacement: &Array) -> Array {
+pub(crate) fn replace_recursive(base: &Array, replacement: &Array) -> Array {
     let mut result = base.clone();
     for (key, value) in replacement.iter() {
         match (result.get(key), value) {

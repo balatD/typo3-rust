@@ -586,7 +586,7 @@ impl<'r> ModuleProvider<'r> {
     }
 
     /// The accessible sub modules of a module, recursively (`filterInaccessibleSubModules()`).
-    fn accessible_sub_modules(&self, identifier: &str, user: &ModuleUser<'_>) -> Vec<String> {
+    pub(crate) fn accessible_sub_modules(&self, identifier: &str, user: &ModuleUser<'_>) -> Vec<String> {
         self.registry
             .sub_modules(identifier)
             .iter()
