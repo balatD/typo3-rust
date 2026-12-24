@@ -274,6 +274,20 @@ final class SudoModeOracleTest extends BackendModulesOracleTest
             $verify(self::INSTALL_TOOL_PASSWORD, ['useInstallToolPassword' => '1']),
             $verify(self::PASSWORD, ['useInstallToolPassword' => '1']),
         ]];
+        // Nothing of these is a failed login in the log, except for the text without a hash to compare with
+        yield 'empty passwords' => [[
+            ...$start('admin'),
+            $save('be_users', 2, ['email' => 'empty@example.com']),
+            $dialog,
+            $verify(''),
+            $verify('   '),
+            ['POST', $https . '{url:/typo3/ajax/sudo-mode/verify}', ['headers' => ['Referer' => $https . '/typo3/main'], 'body' => ['other' => 'x']]],
+            $with($verify(''), ['sql' => ["UPDATE be_users SET password = '' WHERE uid = 1"]]),
+            $verify('   '),
+            $verify('', ['useInstallToolPassword' => '1']),
+            $verify(self::PASSWORD),
+            $save('be_users', 2, ['email' => 'empty@example.com']),
+        ]];
         yield 'routes and modules' => [[
             ...$start('admin'),
             $save('be_users', 2, ['email' => 'users@example.com']),
