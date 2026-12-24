@@ -1602,6 +1602,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-beuser"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "regex",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "typo3-authentication",
+ "typo3-backend",
+ "typo3-backend-utility",
+ "typo3-core",
+ "typo3-database",
+ "typo3-extbase",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
+ "typo3-frontend",
+ "typo3-php",
+ "typo3-resource",
+ "typo3-routing",
+]
+
+[[package]]
 name = "typo3-condition"
 version = "0.1.0"
 dependencies = [
@@ -1678,6 +1701,7 @@ dependencies = [
  "sha1",
  "sha2",
  "typo3-authentication",
+ "typo3-backend-utility",
  "typo3-core",
  "typo3-database",
  "typo3-datahandler",
@@ -1919,6 +1943,7 @@ dependencies = [
  "tokio",
  "typo3-authentication",
  "typo3-backend",
+ "typo3-beuser",
  "typo3-database",
  "typo3-dev-server",
  "typo3-extbase",

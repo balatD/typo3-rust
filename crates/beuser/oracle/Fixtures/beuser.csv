@@ -1,0 +1,32 @@
+"be_groups"
+,"uid","pid","title","description","subgroup","hidden","deleted","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","file_mountpoints","file_permissions","non_exclude_fields","explicit_allowdeny","allowed_languages","category_perms","TSconfig"
+,2,0,"Base <group> & co","Reads ""everything""","",0,0,"web_layout,unknown_module,media_management","pages,tt_content,unknown_table,be_users","tt_content,sys_category","1,3,199","2,4","1,3","readFolder,writeFolder,readFile,unknownPermission","pages:hidden,pages:unknown_field,tt_content:header_link,unknown_table:field,broken","tt_content:CType:text,tt_content:CType:unknown_type,broken:entry","1,0,7","1,99","options.saveDocNew = 1"
+,3,0,"Middle","",2,0,0,"records","sys_file","","","14,999","2","","","","2","","options.saveDocNew = 0
+options.nested.value = <b>&"
+,4,0,"Nested","Has subgroups","3,1",0,0,"","","","","","","","","","","",""
+,5,0,"Hidden group","",1,1,0,"","","","","","","","","","","",""
+,6,0,"Deleted group","","",0,1,"web_layout","","","","","","","","","","",""
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","description","email","lang","options","deleted","disable","starttime","endtime","lastlogin","mfa","allowed_languages","db_mountpoints","file_mountpoints","userMods","category_perms","TSconfig"
+,3,0,"maintainer","",1,"","The Maintainer","","maintainer@example.com","default",3,0,0,0,0,1700000000,"","","","","","",""
+,4,0,"second-admin","",1,"1","","Another administrator","second@example.com","default",3,0,0,0,0,0,"","","","","","",""
+,5,0,"disabled","",0,"1","Dis Abled","","disabled@example.com","default",3,0,1,0,0,1600000000,"","","","","","",""
+,6,0,"deleted","",0,"1","Deleted","","deleted@example.com","default",3,1,0,0,0,0,"","","","","","",""
+,7,0,"expired","",0,"1","","","expired@example.com","default",3,0,0,0,1000000000,0,"","","","","","",""
+,8,0,"future","",0,"1","","","future@example.com","default",3,0,0,4102444800,0,0,"","","","","","",""
+,9,0,"mfa-user","",0,"4","With MFA","","mfa@example.com","default",3,0,0,0,0,0,"{""totp"":{""secret"":""KRMVATZTJFZUC53FONXW2ZJB"",""active"":true,""attempts"":0}}","","","","","",""
+,10,0,"mfa-locked","",0,"2","","","locked@example.com","default",3,0,0,0,0,0,"{""totp"":{""secret"":""KRMVATZTJFZUC53FONXW2ZJB"",""active"":true,""attempts"":3}}","","","","","",""
+,11,0,"no-groups","",0,"","","","","default",3,0,0,0,0,0,"","","","","","",""
+,12,0,"nested","",0,"4,5,6,2","Nested <i>User</i> & ""Co""","First line
+second <line>","nested@example.com","default",3,0,0,946684800,4102444800,1700000500,"","2","6","2","tools_toolsmaintenance,web_info","3","options.clearCache.pages = 1
+page.mod.x = y"
+,13,0,"shared-one","",0,"","","","shared@example.com","default",0,0,0,0,0,0,"","","","","","",""
+,14,0,"shared_two%","",0,"14","","","shared@example.com","default",0,0,0,0,0,0,"","","","","","",""
+,15,0,"mfa-codes-used","",0,"","","","codes@example.com","default",3,0,0,0,0,0,"{""totp"":{""secret"":""KRMVATZTJFZUC53FONXW2ZJB"",""active"":true,""attempts"":0},""recovery-codes"":{""codes"":[],""active"":true}}","","","","","",""
+,16,0,"mfa-inactive","",0,"","","","inactive@example.com","default",3,0,0,0,0,0,"{""totp"":{""secret"":"""",""active"":true,""attempts"":5},""recovery-codes"":{""codes"":[""x""],""active"":true}}","","","","","",""
+"sys_filemounts"
+,"uid","pid","title","description","identifier","hidden","read_only","deleted"
+,1,0,"User uploads","","1:/user_upload/",0,0,0
+,2,0,"Read <only>","Hidden & read only","1:/user_upload/sub/",1,1,0
+,3,0,"Elsewhere","","9:/nowhere/",0,0,0
+,4,0,"Deleted","","1:/deleted/",0,0,1

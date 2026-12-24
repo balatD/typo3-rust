@@ -187,6 +187,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     if is_active("felogin") {
         extensions.push(typo3_felogin::extension());
     }
+    if is_active("beuser") {
+        extensions.push(typo3_beuser::extension());
+    }
     extensions
 }
 
@@ -772,5 +775,6 @@ mod tests {
             keys(vec![package("core"), package("felogin")].into()),
             ["felogin"]
         );
+        assert_eq!(keys(vec![package("beuser")].into()), ["beuser"]);
     }
 }
