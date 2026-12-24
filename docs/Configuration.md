@@ -18,8 +18,15 @@ Logic belongs in Rust.
 | other files below `Configuration/` that return an array | the same path with `.yaml` |
 
 An extension has them in its own directory. Those of the system extensions are in
-`crates/configuration/data/<extension key>/`, because `typo3/sysext/` stays the unchanged original.
-They are generated where the PHP file only returns data, and written by hand where it has code.
+`crates/configuration/data/<extension key>/`, because `typo3/sysext/` stays the unchanged original,
+and are part of the binary. They are generated where the PHP file only returns data, and written by
+hand where it has code; [code.txt](../crates/configuration/oracle/code.txt) lists the files with code.
+A PHP file without a YAML file is an error when it is needed, and never ignored.
+
+```bash
+# converts the PHP files again and records their values for the test
+docker run --rm -v "$PWD":/app -w /app php:8.3-cli php crates/configuration/oracle/convert.php
+```
 
 `ext_tables.sql`, `ext_conf_template.txt`, TypoScript, labels and site sets are not PHP and stay.
 

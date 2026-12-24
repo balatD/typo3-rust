@@ -1,0 +1,7 @@
+# Generated from typo3/sysext/theme_camino/Configuration/Icons.php by oracle/convert.php
+theme-camino-record-listitem:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\SvgIconProvider
+  source: 'EXT:theme_camino/Resources/Public/Icons/record-listitem.svg'
+theme-camino-content-socialmedia:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\SvgIconProvider
+  source: 'EXT:theme_camino/Resources/Public/Icons/content-socialmedia.svg'

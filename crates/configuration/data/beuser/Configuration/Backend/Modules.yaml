@@ -1,0 +1,45 @@
+# Generated from typo3/sysext/beuser/Configuration/Backend/Modules.php by oracle/convert.php
+permissions_pages:
+  parent: admin
+  position:
+    after: scheduler
+  access: admin
+  path: /module/users/permissions
+  iconIdentifier: module-permission
+  navigationComponent: '@typo3/backend/tree/page-tree-element'
+  labels: beuser.modules.permissions
+  aliases:
+    - system_BeuserTxPermission
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Beuser\Controller\PermissionController::handleRequest'
+backend_user_management:
+  parent: admin
+  position:
+    before: '*'
+  access: admin
+  path: /module/users/management
+  iconIdentifier: module-user
+  labels: beuser.modules.user_management
+  aliases:
+    - system_BeuserTxBeuser
+  extensionName: Beuser
+  controllerActions:
+    TYPO3\CMS\Beuser\Controller\BackendUserController:
+      - index
+      - list
+      - show
+      - addToCompareList
+      - removeFromCompareList
+      - removeAllFromCompareList
+      - compare
+      - online
+      - terminateBackendUserSession
+      - initiatePasswordReset
+      - groups
+      - showGroup
+      - addGroupToCompareList
+      - removeGroupFromCompareList
+      - removeAllGroupsFromCompareList
+      - compareGroups
+      - filemounts

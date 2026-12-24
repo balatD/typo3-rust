@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/indexed_search/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/indexed-search/': 'EXT:indexed_search/Resources/Public/JavaScript/'

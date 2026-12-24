@@ -1,0 +1,18 @@
+# Generated from typo3/sysext/workspaces/Configuration/Backend/AjaxRoutes.php by oracle/convert.php
+workspace_info:
+  path: /workspace/info
+  methods:
+    - GET
+  target: 'TYPO3\CMS\Workspaces\Controller\WorkspacesAjaxController::getWorkspaceInfoAction'
+workspace_switch:
+  path: /workspace/switch
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Workspaces\Controller\WorkspacesAjaxController::switchWorkspaceAction'
+workspace_dispatch:
+  path: /workspace/dispatch
+  target: 'TYPO3\CMS\Workspaces\Controller\WorkspacesAjaxController::dispatch'
+  inheritAccessFromModule: workspaces_publish
+workspace_preview:
+  path: /workspace/preview
+  target: 'TYPO3\CMS\Workspaces\Controller\WorkspacesAjaxController::preview'

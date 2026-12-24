@@ -1,0 +1,10 @@
+# Generated from typo3/sysext/styleguide/Configuration/Icons.php by oracle/convert.php
+tcarecords-tx_styleguide_forms-default:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\SvgIconProvider
+  source: 'EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg'
+provider-svg:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\SvgIconProvider
+  source: 'EXT:styleguide/Resources/Public/Icons/provider_svg_icon.svg'
+provider-bitmap:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\BitmapIconProvider
+  source: 'EXT:styleguide/Resources/Public/Icons/provider_bitmap_icon.png'

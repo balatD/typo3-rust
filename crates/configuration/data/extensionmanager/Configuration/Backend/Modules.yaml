@@ -1,0 +1,50 @@
+# Generated from typo3/sysext/extensionmanager/Configuration/Backend/Modules.php by oracle/convert.php
+extensionmanager:
+  parent: system
+  access: systemMaintainer
+  iconIdentifier: module-extensionmanager
+  position:
+    before: '*'
+  labels: extensionmanager.module
+  aliases:
+    - tools_ExtensionmanagerExtensionmanager
+  path: /module/extensions
+  extensionName: Extensionmanager
+  controllerActions:
+    TYPO3\CMS\Extensionmanager\Controller\ListController:
+      - index
+      - ter
+      - showAllVersions
+      - distributions
+    TYPO3\CMS\Extensionmanager\Controller\ActionController:
+      - checkExtensionDependencies
+      - toggleExtensionInstallationState
+      - installExtensionWithoutSystemDependencyCheck
+      - removeExtension
+      - downloadExtensionZip
+      - reloadExtensionData
+    TYPO3\CMS\Extensionmanager\Controller\DownloadController:
+      - checkDependencies
+      - checkDistributionDependencies
+      - installFromTer
+      - installExtensionWithoutSystemDependencyCheck
+      - installDistribution
+      - installDistributionWithoutDependencyCheck
+      - updateExtension
+      - updateCommentForUpdatableVersions
+    TYPO3\CMS\Extensionmanager\Controller\UpdateFromTerController:
+      - updateExtensionListFromTer
+    TYPO3\CMS\Extensionmanager\Controller\UploadExtensionFileController:
+      - form
+      - extract
+    TYPO3\CMS\Extensionmanager\Controller\DistributionController:
+      - show
+    TYPO3\CMS\Extensionmanager\Controller\ExtensionComposerStatusController:
+      - list
+      - detail
+  routeOptions:
+    sudoMode:
+      group: systemMaintainer
+      lifetime: medium
+  moduleData:
+    filter: ''

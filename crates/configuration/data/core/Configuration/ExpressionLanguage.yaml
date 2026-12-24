@@ -1,0 +1,5 @@
+# Generated from typo3/sysext/core/Configuration/ExpressionLanguage.php by oracle/convert.php
+typoscript:
+  - TYPO3\CMS\Core\ExpressionLanguage\TypoScriptConditionProvider
+routing:
+  - TYPO3\CMS\Core\ExpressionLanguage\RoutingConditionProvider

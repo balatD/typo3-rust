@@ -1,0 +1,18 @@
+# Generated from typo3/sysext/filelist/Configuration/Backend/Modules.php by oracle/convert.php
+media_management:
+  parent: media
+  access: user
+  path: /module/file/list
+  iconIdentifier: module-file
+  labels: filelist.module
+  aliases:
+    - file_FilelistList
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Filelist\Controller\FileListController::handleRequest'
+  moduleData:
+    displayThumbs: true
+    clipBoard: true
+    sortField: name
+    sortDirection: asc
+    viewMode: null

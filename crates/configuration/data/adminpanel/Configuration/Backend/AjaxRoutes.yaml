@@ -1,0 +1,7 @@
+# Generated from typo3/sysext/adminpanel/Configuration/Backend/AjaxRoutes.php by oracle/convert.php
+adminPanel_saveForm:
+  path: /adminpanel/form/save
+  target: 'TYPO3\CMS\Adminpanel\Controller\AjaxController::saveDataAction'
+adminPanel_toggle:
+  path: /adminpanel/toggleActiveState
+  target: 'TYPO3\CMS\Adminpanel\Controller\AjaxController::toggleActiveState'

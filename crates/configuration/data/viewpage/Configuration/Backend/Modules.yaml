@@ -1,0 +1,14 @@
+# Generated from typo3/sysext/viewpage/Configuration/Backend/Modules.php by oracle/convert.php
+page_preview:
+  parent: content
+  position:
+    after: records
+  access: user
+  path: /module/page-preview
+  iconIdentifier: module-viewpage
+  labels: viewpage.module
+  aliases:
+    - web_ViewpageView
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Viewpage\Controller\ViewModuleController::handleRequest'

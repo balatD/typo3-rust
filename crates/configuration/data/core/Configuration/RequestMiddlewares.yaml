@@ -1,0 +1,12 @@
+# Generated from typo3/sysext/core/Configuration/RequestMiddlewares.php by oracle/convert.php
+core:
+  typo3/cms-core/verify-host-header:
+    target: TYPO3\CMS\Core\Middleware\VerifyHostHeader
+  typo3/cms-core/normalized-params-attribute:
+    target: TYPO3\CMS\Core\Middleware\NormalizedParamsAttribute
+    after:
+      - typo3/cms-core/verify-host-header
+  typo3/cms-core/response-propagation:
+    target: TYPO3\CMS\Core\Middleware\ResponsePropagation
+    after:
+      - typo3/cms-core/verify-host-header

@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/opendocs/Configuration/Backend/AjaxRoutes.php by oracle/convert.php
+opendocs_list:
+  path: /opendocs/list
+  target: 'TYPO3\CMS\Opendocs\Controller\OpenDocumentController::list'

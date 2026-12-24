@@ -1,0 +1,16 @@
+# Generated from typo3/sysext/belog/Configuration/Backend/Modules.php by oracle/convert.php
+system_log:
+  parent: admin
+  position:
+    after: integrations
+  access: user
+  iconIdentifier: module-belog
+  labels: belog.module
+  path: /module/system/log
+  aliases:
+    - system_BelogLog
+  extensionName: Belog
+  controllerActions:
+    TYPO3\CMS\Belog\Controller\BackendLogController:
+      - list
+      - deleteMessage

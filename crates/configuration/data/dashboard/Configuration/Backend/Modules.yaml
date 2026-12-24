@@ -1,0 +1,12 @@
+# Generated from typo3/sysext/dashboard/Configuration/Backend/Modules.php by oracle/convert.php
+dashboard:
+  position:
+    before: '*'
+  standalone: true
+  access: user
+  path: /module/dashboard
+  iconIdentifier: module-dashboard
+  labels: dashboard.module
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Dashboard\Controller\DashboardController::mainAction'

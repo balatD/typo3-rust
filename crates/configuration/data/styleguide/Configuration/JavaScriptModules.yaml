@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/styleguide/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - core
+  - backend
+imports:
+  '@typo3/styleguide/': 'EXT:styleguide/Resources/Public/JavaScript/'

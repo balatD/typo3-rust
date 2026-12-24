@@ -1,0 +1,161 @@
+# Generated from typo3/sysext/core/Configuration/TCA/sys_file_reference.php by oracle/convert.php
+ctrl:
+  title: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference'
+  label: uid_local
+  tstamp: tstamp
+  crdate: crdate
+  type: 'uid_local:type'
+  hideTable: true
+  delete: deleted
+  versioningWS: true
+  languageField: sys_language_uid
+  transOrigPointerField: l10n_parent
+  transOrigDiffSourceField: l10n_diffsource
+  rootLevel: -1
+  enablecolumns:
+    disabled: hidden
+  typeicon_classes:
+    default: mimetypes-other-other
+  security:
+    ignoreWebMountRestriction: true
+    ignoreRootLevelRestriction: true
+columns:
+  uid_local:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.uid_local'
+    config:
+      type: group
+      size: 1
+      relationship: manyToOne
+      allowed: sys_file
+      hideSuggest: true
+  uid_foreign:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.uid_foreign'
+    config:
+      type: number
+      size: 10
+  tablenames:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.tablenames'
+    config:
+      type: input
+      size: 30
+      max: 64
+      eval: trim
+  fieldname:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.fieldname'
+    config:
+      type: input
+      max: 64
+      size: 30
+  sorting_foreign:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.sorting_foreign'
+    config:
+      type: number
+      size: 4
+      default: 0
+  title:
+    l10n_mode: prefixLangTitle
+    exclude: true
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.title'
+    config:
+      type: input
+      size: 20
+      max: 255
+      nullable: true
+      placeholder: __row|uid_local|metadata|title
+      mode: useOrOverridePlaceholder
+      default: null
+  link:
+    exclude: true
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.link'
+    config:
+      type: link
+      size: 20
+      appearance:
+        browserTitle: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.link'
+  description:
+    l10n_mode: prefixLangTitle
+    exclude: true
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.description'
+    config:
+      type: text
+      cols: 20
+      rows: 5
+      nullable: true
+      placeholder: __row|uid_local|metadata|description
+      mode: useOrOverridePlaceholder
+      default: null
+  alternative:
+    l10n_mode: prefixLangTitle
+    exclude: true
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.alternative'
+    description: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file.alternative.description'
+    config:
+      type: input
+      size: 20
+      nullable: true
+      placeholder: __row|uid_local|metadata|alternative
+      mode: useOrOverridePlaceholder
+      default: null
+  crop:
+    exclude: true
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.crop'
+    config:
+      type: imageManipulation
+  autoplay:
+    exclude: true
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.autoplay'
+    config:
+      type: check
+      renderType: checkboxToggle
+      default: 0
+types:
+  - showitem: "\
+      \n\
+      \t\t\t\t--palette--;;basicoverlayPalette,\n\
+      \t\t\t\t--palette--;;filePalette"
+  - showitem: "\
+      \n\
+      \t\t\t\t--palette--;;basicoverlayPalette,\n\
+      \t\t\t\t--palette--;;filePalette"
+  - showitem: "\
+      \n\
+      \t\t\t\t--palette--;;imageoverlayPalette,\n\
+      \t\t\t\t--palette--;;filePalette"
+  - showitem: "\
+      \n\
+      \t\t\t\t--palette--;;audioOverlayPalette,\n\
+      \t\t\t\t--palette--;;filePalette"
+  - showitem: "\
+      \n\
+      \t\t\t\t--palette--;;videoOverlayPalette,\n\
+      \t\t\t\t--palette--;;filePalette"
+  - showitem: "\
+      \n\
+      \t\t\t\t--palette--;;basicoverlayPalette,\n\
+      \t\t\t\t--palette--;;filePalette"
+palettes:
+  basicoverlayPalette:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.basicoverlayPalette'
+    showitem: 'title,description'
+  imageoverlayPalette:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.imageoverlayPalette'
+    showitem: "\
+      \n\
+      \t\t\t\talternative,description,--linebreak--,\n\
+      \t\t\t\tlink,title,--linebreak--,crop\n\
+      \t\t\t\t"
+  videoOverlayPalette:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.videoOverlayPalette'
+    showitem: "\
+      \n\
+      \t\t\t\ttitle,description,--linebreak--,autoplay\n\
+      \t\t\t\t"
+  audioOverlayPalette:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_file_reference.audioOverlayPalette'
+    showitem: "\
+      \n\
+      \t\t\t\ttitle,description,--linebreak--,autoplay\n\
+      \t\t\t\t"
+  filePalette:
+    showitem: 'uid_local, hidden, sys_language_uid, l10n_parent'
+    isHiddenPalette: true

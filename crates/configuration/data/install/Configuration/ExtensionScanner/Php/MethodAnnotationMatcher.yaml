@@ -1,0 +1,10 @@
+# Generated from typo3/sysext/install/Configuration/ExtensionScanner/Php/MethodAnnotationMatcher.php by oracle/convert.php
+'@ignorevalidation':
+  restFiles:
+    - Feature-83094-ReplaceIgnorevalidationWithTYPO3CMSExtbaseAnnotationIgnoreValidation.rst
+    - Deprecation-83094-ReplaceIgnorevalidationWithTYPO3CMSExtbaseAnnotationIgnoreValidation.rst
+    - Breaking-87193-DeprecatedFunctionalityRemoved.rst
+'@cli':
+  restFiles:
+    - Deprecation-85977-ExtbaseCommandControllersAndCliAnnotation.rst
+    - Breaking-87193-DeprecatedFunctionalityRemoved.rst

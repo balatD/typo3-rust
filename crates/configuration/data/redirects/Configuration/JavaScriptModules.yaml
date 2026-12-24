@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/redirects/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/redirects/': 'EXT:redirects/Resources/Public/JavaScript/'

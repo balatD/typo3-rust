@@ -1,0 +1,15 @@
+# Generated from typo3/sysext/install/Configuration/ExtensionScanner/Php/MethodCallArgumentValueMatcher.php by oracle/convert.php
+TYPO3\CMS\Core\Utility\ExtensionManagementUtility->addPlugin:
+  argumentMatches:
+    - argumentIndex: 2
+      argumentValue: list_type
+  restFiles:
+    - Deprecation-105076-PluginContentElementAndPluginSubTypes.rst
+    - Breaking-105377-DeprecatedFunctionalityRemoved.rst
+TYPO3\CMS\Extbase\Utility\ExtensionUtility->configurePlugin:
+  argumentMatches:
+    - argumentIndex: 5
+      argumentValue: list_type
+  restFiles:
+    - Deprecation-105076-PluginContentElementAndPluginSubTypes.rst
+    - Breaking-105377-DeprecatedFunctionalityRemoved.rst

@@ -35,6 +35,7 @@ The [development server](docs/Development.md) rebuilds and restarts when you cha
 | PHP values, arrays, comparison, regular expressions, `serialize()` | `php` |
 | Database connection, queries, restrictions | `database` |
 | Paths, packages, TCA access | `core` |
+| TCA and other configuration of extensions, from YAML | `configuration` |
 | TypoScript, conditions | `typoscript`, `condition`, `expression-language` |
 | Sites, settings, URLs | `site`, `routing` |
 | Labels | `localization` |

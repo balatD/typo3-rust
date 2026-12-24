@@ -1,0 +1,13 @@
+# Generated from typo3/sysext/webhooks/Configuration/Backend/Modules.php by oracle/convert.php
+integrations_webhooks:
+  parent: integrations
+  access: admin
+  workspaces: live
+  path: /module/integrations/webhooks
+  iconIdentifier: module-webhooks
+  labels: webhooks.module
+  aliases:
+    - webhooks_management
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Webhooks\Controller\ManagementController::overviewAction'

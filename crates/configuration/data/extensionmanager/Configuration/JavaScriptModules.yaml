@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/extensionmanager/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/extensionmanager/': 'EXT:extensionmanager/Resources/Public/JavaScript/'

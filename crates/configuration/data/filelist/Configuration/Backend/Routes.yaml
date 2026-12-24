@@ -1,0 +1,14 @@
+# Generated from typo3/sysext/filelist/Configuration/Backend/Routes.php by oracle/convert.php
+file_edit:
+  path: /file/editcontent
+  target: 'TYPO3\CMS\Filelist\Controller\File\EditFileController::mainAction'
+file_download:
+  path: /file/download
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Filelist\Controller\FileDownloadController::handleRequest'
+file_update_online_media:
+  path: /file/update-online-media
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Filelist\Controller\FileUpdateOnlineMediaController::handleRequest'

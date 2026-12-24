@@ -1,0 +1,374 @@
+# Generated from typo3/sysext/styleguide/Configuration/TCA/tx_styleguide_flex.php by oracle/convert.php
+ctrl:
+  title: 'Form engine - flex'
+  label: uid
+  tstamp: tstamp
+  crdate: crdate
+  delete: deleted
+  sortby: sorting
+  iconfile: 'EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg'
+  versioningWS: true
+  languageField: sys_language_uid
+  transOrigPointerField: l10n_parent
+  transOrigDiffSourceField: l10n_diffsource
+  translationSource: l10n_source
+  enablecolumns:
+    disabled: hidden
+  security:
+    ignorePageTypeRestriction: true
+columns:
+  flex_file_1:
+    label: 'flex_file_1 simple flexform in external file'
+    description: 'field description'
+    config:
+      type: flex
+      ds: 'FILE:EXT:styleguide/Configuration/FlexForms/Simple.xml'
+  flex_file_2:
+    label: 'flex_file_2 more complex flexform in external file'
+    description: 'field description'
+    config:
+      type: flex
+      ds: 'FILE:EXT:styleguide/Configuration/FlexForms/MultipleSheets.xml'
+  flex_5:
+    label: 'flex_5 no sheets description'
+    description: 'field description'
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <ROOT>\n\
+        \        <type>array</type>\n\
+        \        <el>\n\
+        \            <input_1>\n\
+        \                <label>input_1</label>\n\
+        \                <config>\n\
+        \                    <type>input</type>\n\
+        \                </config>\n\
+        \            </input_1>\n\
+        \            <input_2>\n\
+        \                <label>input_2, default value</label>\n\
+        \                <config>\n\
+        \                    <type>input</type>\n\
+        \                    <default>foo</default>\n\
+        \                </config>\n\
+        \            </input_2>\n\
+        \            <passthrough_1>\n\
+        \                <label>passthrough_1</label>\n\
+        \                <config>\n\
+        \                    <type>passthrough</type>\n\
+        \                </config>\n\
+        \            </passthrough_1>\n\
+        \            <passthrough_2>\n\
+        \                <label>passthrough_2 with default value</label>\n\
+        \                <config>\n\
+        \                    <type>passthrough</type>\n\
+        \                    <default>passthrough default</default>\n\
+        \                </config>\n\
+        \            </passthrough_2>\n\
+        \            <checkbox_1>\n\
+        \               <label>checkbox_1 one checkbox with label</label>\n\
+        \               <config>\n\
+        \                   <type>check</type>\n\
+        \                   <items type=\"array\">\n\
+        \                       <numIndex index=\"0\" type=\"array\">\n\
+        \                           <label>foo</label>\n\
+        \                           <value></value>\n\
+        \                       </numIndex>\n\
+        \                   </items>\n\
+        \               </config>\n\
+        \            </checkbox_1>\n\
+        \            <checkbox_2>\n\
+        \               <label>checkbox_2 cols=3</label>\n\
+        \               <config>\n\
+        \                   <type>check</type>\n\
+        \                   <items type=\"array\">\n\
+        \                       <numIndex index=\"0\" type=\"array\">\n\
+        \                           <label>foo1</label>\n\
+        \                           <value></value>\n\
+        \                       </numIndex>\n\
+        \                       <numIndex index=\"1\" type=\"array\">\n\
+        \                           <label>foo2</label>\n\
+        \                           <value></value>\n\
+        \                       </numIndex>\n\
+        \                       <numIndex index=\"2\" type=\"array\">\n\
+        \                           <label>foo3</label>\n\
+        \                           <value></value>\n\
+        \                       </numIndex>\n\
+        \                       <numIndex index=\"3\" type=\"array\">\n\
+        \                           <label>foo4</label>\n\
+        \                           <value></value>\n\
+        \                       </numIndex>\n\
+        \                   </items>\n\
+        \                   <cols>3</cols>\n\
+        \               </config>\n\
+        \            </checkbox_2>\n\
+        \        </el>\n\
+        \    </ROOT>\n\
+        </T3DataStructure>\n\
+        \                "
+  flex_1:
+    label: 'flex_1 sheet description'
+    description: 'field description'
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \        <sSheetdescription_1>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>sheet description 1</sheetTitle>\n\
+        \                <sheetDescription>\n\
+        \                    sheetDescription: Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n\
+        \                    Nam id ante ornare, iaculis elit a, malesuada augue. Etiam neque odio,\n\
+        \                    condimentum sed dolor vitae, sollicitudin varius lacus. Pellentesque sit amet aliquam arcu.\n\
+        \                    Phasellus ut euismod felis. Fusce at tempor turpis.\n\
+        \n\
+        \                    Nam eu arcu id lorem vestibulum tristique vel in erat. Phasellus maximus, arcu nec\n\
+        \                    condimentum venenatis, mauris nisl venenatis tellus, eget suscipit arcu nunc et purus.\n\
+        \                    Nunc luctus congue vulputate. Donec placerat, lorem vitae rhoncus euismod, ipsum ligula\n\
+        \                    tempor sapien, ac sodales metus mauris et lacus. Donec in ante a lectus semper rutrum nec\n\
+        \                    ut orci. Quisque id mi ultrices lacus fermentum consequat quis sed odio. Sed quis turpis\n\
+        \                    rutrum, convallis sem vitae, cursus enim. Maecenas sit amet sem nisi.\n\
+        \                </sheetDescription>\n\
+        \                <sheetShortDescr>\n\
+        \                    sheetShortDescr: Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n\
+        \                    Nam id ante ornare, iaculis elit a, malesuada augue. Etiam neque odio,\n\
+        \                    condimentum sed dolor vitae, sollicitudin varius lacus. Pellentesque sit amet aliquam arcu.\n\
+        \                    Phasellus ut euismod felis. Fusce at tempor turpis.\n\
+        \                </sheetShortDescr>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <input_1>\n\
+        \                        <label>input_1</label>\n\
+        \                        <config>\n\
+        \                            <type>input</type>\n\
+        \                        </config>\n\
+        \                    </input_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sSheetdescription_1>\n\
+        \        <sSheetdescription_2>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>sheet description 2</sheetTitle>\n\
+        \                <sheetDescription>\n\
+        \                    foo\n\
+        \                </sheetDescription>\n\
+        \                <sheetShortDescr>\n\
+        \                    bar\n\
+        \               </sheetShortDescr>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <input_2>\n\
+        \                        <label>input_2</label>\n\
+        \                        <config>\n\
+        \                            <type>input</type>\n\
+        \                        </config>\n\
+        \                    </input_2>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sSheetdescription_2>\n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \                "
+  flex_2:
+    label: 'flex_2 section container'
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \        <sSection>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>section</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <section_1>\n\
+        \                        <title>section_1</title>\n\
+        \                        <type>array</type>\n\
+        \                        <section>1</section>\n\
+        \                        <el>\n\
+        \                            <container_1>\n\
+        \                                <type>array</type>\n\
+        \                                <title>container_1</title>\n\
+        \                                <el>\n\
+        \                                    <input_1>\n\
+        \                                        <label>input_1 description</label>\n\
+        \                                        <description>field description</description>\n\
+        \                                        <config>\n\
+        \                                            <type>input</type>\n\
+        \                                        </config>\n\
+        \                                    </input_1>\n\
+        \                                    <color_1>\n\
+        \                                        <label>color_1</label>\n\
+        \                                        <config>\n\
+        \                                            <type>color</type>\n\
+        \                                            <size>10</size>\n\
+        \                                        </config>\n\
+        \                                    </color_1>\n\
+        \                                </el>\n\
+        \                            </container_1>\n\
+        \                            <container_2>\n\
+        \                                <type>array</type>\n\
+        \                                <title>container_2</title>\n\
+        \                                <el>\n\
+        \                                    <text_1>\n\
+        \                                        <label>text_1 default \"foo\"</label>\n\
+        \                                        <config>\n\
+        \                                            <type>text</type>\n\
+        \                                            <default>foo</default>\n\
+        \                                        </config>\n\
+        \                                    </text_1>\n\
+        \                                </el>\n\
+        \                            </container_2>\n\
+        \                        </el>\n\
+        \                    </section_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sSection>\n\
+        \        <sSection2>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>section2</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <settings.section>\n\
+        \                        <title>settings.section dotted name</title>\n\
+        \                        <type>array</type>\n\
+        \                        <section>1</section>\n\
+        \                        <el>\n\
+        \                            <container_1>\n\
+        \                                <type>array</type>\n\
+        \                                <title>container_1</title>\n\
+        \                                <el>\n\
+        \                                    <input_1>\n\
+        \                                        <label>input_1 description</label>\n\
+        \                                        <description>field description</description>\n\
+        \                                        <config>\n\
+        \                                            <type>input</type>\n\
+        \                                        </config>\n\
+        \                                    </input_1>\n\
+        \                                    <color_1>\n\
+        \                                        <label>color_1</label>\n\
+        \                                        <config>\n\
+        \                                            <type>color</type>\n\
+        \                                            <size>10</size>\n\
+        \                                        </config>\n\
+        \                                    </color_1>\n\
+        \                                </el>\n\
+        \                            </container_1>\n\
+        \                            <container_2>\n\
+        \                                <type>array</type>\n\
+        \                                <title>container_2</title>\n\
+        \                                <el>\n\
+        \                                    <text_1>\n\
+        \                                        <label>text_1 default \"foo\"</label>\n\
+        \                                        <config>\n\
+        \                                            <type>text</type>\n\
+        \                                            <default>foo</default>\n\
+        \                                        </config>\n\
+        \                                    </text_1>\n\
+        \                                </el>\n\
+        \                            </container_2>\n\
+        \                        </el>\n\
+        \                    </settings.section>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sSection2>\n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \                "
+  flex_3:
+    label: 'flex_3 inline'
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \        <sInline>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>inline</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <inline_1>\n\
+        \                        <label>inline_1</label>\n\
+        \                        <config>\n\
+        \                            <type>inline</type>\n\
+        \                            <foreign_table>tx_styleguide_flex_flex_3_inline_1_child</foreign_table>\n\
+        \                            <foreign_field>parentid</foreign_field>\n\
+        \                            <foreign_table_field>parenttable</foreign_table_field>\n\
+        \                            <overrideChildTca>\n\
+        \                                <columns>\n\
+        \                                    <file_1>\n\
+        \                                        <description>Overridden description via overrideChildTca in flex</description>\n\
+        \                                        <config>\n\
+        \                                            <allowed>common-image-types</allowed>\n\
+        \                                        </config>\n\
+        \                                    </file_1>\n\
+        \                                </columns>\n\
+        \                            </overrideChildTca>\n\
+        \                        </config>\n\
+        \                    </inline_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sInline>\n\
+        \n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \                "
+  flex_6:
+    label: 'flex_6 file'
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \        <sInline>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>file</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <file_1>\n\
+        \                        <label>file_1</label>\n\
+        \                        <config>\n\
+        \                            <type>file</type>\n\
+        \                            <allowed>common-media-types</allowed>\n\
+        \                            <maxitems>5</maxitems>\n\
+        \                        </config>\n\
+        \                    </file_1>\n\
+        \                    <file.one>\n\
+        \                        <label>file.one</label>\n\
+        \                        <config>\n\
+        \                            <type>file</type>\n\
+        \                            <allowed>common-image-types</allowed>\n\
+        \                            <maxitems>2</maxitems>\n\
+        \                        </config>\n\
+        \                    </file.one>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sInline>\n\
+        \n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \            "
+types:
+  - showitem: "\
+      \n\
+      \                --div--;simple,\n\
+      \                    flex_file_1,\n\
+      \                --div--;complex,\n\
+      \                    flex_file_2,\n\
+      \                --div--;no sheets,\n\
+      \                    flex_5,\n\
+      \                --div--;sheet description,\n\
+      \                    flex_1,\n\
+      \                --div--;section container,\n\
+      \                    flex_2,\n\
+      \                --div--;inline,\n\
+      \                    flex_3,\n\
+      \                --div--;file,\n\
+      \                    flex_6,\n\
+      \            "

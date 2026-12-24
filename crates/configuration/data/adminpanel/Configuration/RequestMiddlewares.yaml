@@ -1,0 +1,24 @@
+# Generated from typo3/sysext/adminpanel/Configuration/RequestMiddlewares.php by oracle/convert.php
+frontend:
+  typo3/cms-adminpanel/initiator:
+    target: TYPO3\CMS\Adminpanel\Middleware\AdminPanelInitiator
+    before:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+      - typo3/cms-frontend/tsfe
+      - typo3/cms-frontend/page-resolver
+      - typo3/cms-frontend/preview-simulator
+    after:
+      - typo3/cms-frontend/authentication
+      - typo3/cms-frontend/backend-user-authentication
+  typo3/cms-adminpanel/sql-logging:
+    target: TYPO3\CMS\Adminpanel\Middleware\SqlLogging
+    after:
+      - typo3/cms-frontend/authentication
+      - typo3/cms-frontend/backend-user-authentication
+    before:
+      - typo3/cms-frontend/tsfe
+  typo3/cms-adminpanel/renderer:
+    target: TYPO3\CMS\Adminpanel\Middleware\AdminPanelRenderer
+    after:
+      - typo3/cms-adminpanel/initiator
+      - typo3/cms-frontend/content-length-headers

@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/form/Configuration/ExpressionLanguage.php by oracle/convert.php
+form:
+  - TYPO3\CMS\Core\ExpressionLanguage\TypoScriptConditionProvider
+  - TYPO3\CMS\Form\Domain\Condition\ConditionProvider

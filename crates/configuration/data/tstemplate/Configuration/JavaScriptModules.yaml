@@ -1,0 +1,8 @@
+# Generated from typo3/sysext/tstemplate/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+tags:
+  - backend.module
+imports:
+  '@typo3/tstemplate/': 'EXT:tstemplate/Resources/Public/JavaScript/'

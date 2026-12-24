@@ -1,0 +1,14 @@
+[package]
+name = "typo3-configuration"
+description = "Configuration of the active extensions computed from YAML files instead of PHP"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+typo3-core = { path = "../core" }
+typo3-site = { path = "../site" }
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"

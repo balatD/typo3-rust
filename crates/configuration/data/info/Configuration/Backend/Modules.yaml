@@ -1,0 +1,30 @@
+# Generated from typo3/sysext/info/Configuration/Backend/Modules.php by oracle/convert.php
+web_info_overview:
+  parent: content_status
+  position:
+    before: '*'
+  access: user
+  path: /module/web/info/overview
+  iconIdentifier: module-info
+  labels: info.modules.overview
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Info\Controller\PageInformationController::handleRequest'
+  moduleData:
+    pages: '0'
+    depth: 0
+    lang: 0
+web_info_translations:
+  parent: content_status
+  position:
+    after: web_info_overview
+  access: user
+  path: /module/web/info/translations
+  iconIdentifier: module-info
+  labels: info.modules.translations
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Info\Controller\TranslationStatusController::handleRequest'
+  moduleData:
+    depth: 0
+    lang: 0

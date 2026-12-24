@@ -1,0 +1,173 @@
+# Generated from typo3/sysext/backend/Configuration/Backend/Routes.php by oracle/convert.php
+login:
+  path: /login
+  access: public
+  referrer: refresh-cross-site
+  target: 'TYPO3\CMS\Backend\Controller\LoginController::formAction'
+main:
+  path: /main
+  referrer: 'required,refresh-always'
+  target: 'TYPO3\CMS\Backend\Controller\BackendController::mainAction'
+state-tracker:
+  path: /state-tracker
+  access: public
+  target: 'TYPO3\CMS\Backend\Controller\StateTrackerController::mainAction'
+logout:
+  path: /logout
+  target: 'TYPO3\CMS\Backend\Controller\LogoutController::logoutAction'
+password_forget:
+  path: /login/password-reset/forget
+  access: public
+  target: 'TYPO3\CMS\Backend\Controller\ResetPasswordController::forgetPasswordFormAction'
+password_forget_initiate_reset:
+  path: /login/password-reset/initiate-reset
+  access: public
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\ResetPasswordController::initiatePasswordResetAction'
+password_reset_validate:
+  path: /login/password-reset/validate
+  access: public
+  target: 'TYPO3\CMS\Backend\Controller\ResetPasswordController::passwordResetAction'
+password_reset_finish:
+  path: /login/password-reset/finish
+  access: public
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\ResetPasswordController::passwordResetFinishAction'
+sudo_mode_module:
+  path: /sudo-mode/module
+  target: 'TYPO3\CMS\Backend\Controller\Security\SudoModeController::moduleAction'
+sudo_mode_apply:
+  path: /sudo-mode/apply
+  target: 'TYPO3\CMS\Backend\Controller\Security\SudoModeController::applyAction'
+sudo_mode_error:
+  path: /sudo-mode/error
+  target: 'TYPO3\CMS\Backend\Controller\Security\SudoModeController::errorAction'
+login_frameset:
+  path: /login/frame
+  access: public
+  target: 'TYPO3\CMS\Backend\Controller\LoginController::refreshAction'
+login_request_token:
+  path: /login/request-token
+  access: public
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\LoginController::requestTokenAction'
+auth_mfa:
+  path: /auth/mfa
+  target: 'TYPO3\CMS\Backend\Controller\MfaController::handleRequest'
+setup_mfa:
+  path: /setup/mfa
+  target: 'TYPO3\CMS\Backend\Controller\MfaSetupController::handleRequest'
+mfa:
+  path: /mfa
+  target: 'TYPO3\CMS\Backend\Controller\MfaConfigurationController::handleRequest'
+  sudoMode:
+    group: mfa
+    lifetime: medium
+wizard_add:
+  path: /wizard/add
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\AddController::mainAction'
+wizard_list:
+  path: /wizard/list
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\ListController::mainAction'
+wizard_edit:
+  path: /wizard/edit
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\EditController::mainAction'
+wizard_element_browser:
+  path: /wizard/record/browse
+  target: 'TYPO3\CMS\Backend\Controller\ElementBrowserController::mainAction'
+wizard_link:
+  path: /wizard/link/browse
+  target: 'TYPO3\CMS\Backend\Controller\LinkBrowserController::mainAction'
+online_media:
+  path: /online-media
+  target: 'TYPO3\CMS\Backend\Controller\OnlineMediaController::mainAction'
+record_download:
+  path: /record/download
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\RecordListDownloadController::handleDownloadRequest'
+record_history:
+  path: /record/history
+  target: 'TYPO3\CMS\Backend\Controller\ContentElement\ElementHistoryController::mainAction'
+db_new:
+  path: /record/new
+  target: 'TYPO3\CMS\Backend\Controller\NewRecordController::mainAction'
+  redirect:
+    enable: true
+    parameters:
+      id: true
+db_new_pages:
+  path: /record/new-page
+  target: 'TYPO3\CMS\Backend\Controller\NewRecordController::newPageAction'
+  redirect:
+    enable: true
+    parameters:
+      id: true
+pages_sort:
+  path: /pages/sort
+  target: 'TYPO3\CMS\Backend\Controller\Page\SortSubPagesController::mainAction'
+pages_new:
+  path: /pages/new
+  target: 'TYPO3\CMS\Backend\Controller\Page\NewMultiplePagesController::mainAction'
+  redirect:
+    enable: true
+    parameters:
+      id: true
+new_content_element_wizard:
+  path: /record/content/wizard/new
+  target: 'TYPO3\CMS\Backend\Controller\ContentElement\NewContentElementController::handleRequest'
+move_page:
+  path: /page/move
+  target: 'TYPO3\CMS\Backend\Controller\Page\MovePageController::mainAction'
+move_element:
+  path: /record/move
+  target: 'TYPO3\CMS\Backend\Controller\ContentElement\MoveElementController::mainAction'
+show_item:
+  path: /record/info
+  target: 'TYPO3\CMS\Backend\Controller\ContentElement\ElementInformationController::mainAction'
+dummy:
+  path: /empty
+  target: 'TYPO3\CMS\Backend\Controller\DummyController::mainAction'
+tce_db:
+  path: /record/commit
+  target: 'TYPO3\CMS\Backend\Controller\SimpleDataHandlerController::mainAction'
+tce_file:
+  path: /file/commit
+  target: 'TYPO3\CMS\Backend\Controller\File\FileController::mainAction'
+record_edit:
+  path: /record/edit
+  target: 'TYPO3\CMS\Backend\Controller\EditDocumentController::mainAction'
+  redirect:
+    enable: true
+    parameters:
+      edit: true
+      defVals: true
+      columnsOnly: true
+      module: true
+  options:
+    requestPageContext: true
+record_edit_contextual:
+  path: /record/edit/contextual
+  target: 'TYPO3\CMS\Backend\Controller\ContextualRecordEditController::mainAction'
+image_processing:
+  path: /image/process
+  target: 'TYPO3\CMS\Backend\Controller\File\ImageProcessController::process'
+clipboard_process:
+  path: /clipboard/process
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\ClipboardController::processRequest'
+resource_request_thumbnail:
+  path: /resource/request-thumbnail
+  methods:
+    - GET
+  target: 'TYPO3\CMS\Backend\Controller\Resource\ResourceController::requestThumbnailAction'
+language_domain:
+  path: '/language/domain/{locale}/{cacheBustInfix}/{domain}'
+  methods:
+    - GET
+  target: 'TYPO3\CMS\Backend\Controller\JavaScriptLanguageDomainController::getLanguageDomainAction'
+  access: public

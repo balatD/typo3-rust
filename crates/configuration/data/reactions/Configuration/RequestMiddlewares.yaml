@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/reactions/Configuration/RequestMiddlewares.php by oracle/convert.php
+backend:
+  typo3/cms-reactions/resolver:
+    target: TYPO3\CMS\Reactions\Http\Middleware\ReactionResolver
+    before:
+      - typo3/cms-backend/authentication

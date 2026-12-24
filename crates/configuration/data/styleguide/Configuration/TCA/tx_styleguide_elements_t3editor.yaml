@@ -1,0 +1,150 @@
+# Generated from typo3/sysext/styleguide/Configuration/TCA/tx_styleguide_elements_t3editor.php by oracle/convert.php
+ctrl:
+  title: 'Form engine elements - t3editor'
+  label: uid
+  tstamp: tstamp
+  crdate: crdate
+  delete: deleted
+  sortby: sorting
+  iconfile: 'EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg'
+  versioningWS: true
+  languageField: sys_language_uid
+  transOrigPointerField: l10n_parent
+  transOrigDiffSourceField: l10n_diffsource
+  translationSource: l10n_source
+  enablecolumns:
+    disabled: hidden
+  security:
+    ignorePageTypeRestriction: true
+columns:
+  t3editor_1:
+    label: 't3editor_1 format=html, rows=7'
+    description: 'field description'
+    config:
+      type: text
+      renderType: codeEditor
+      format: html
+      rows: 7
+  t3editor_reload_1:
+    label: t3editor_reload_1
+    onChange: reload
+    config:
+      type: select
+      renderType: selectSingle
+      items:
+        - label: label1
+          value: 0
+        - label: label2
+          value: 1
+  t3editor_2:
+    label: t3editor_2
+    description: readOnly=true
+    config:
+      type: text
+      renderType: codeEditor
+      format: html
+      readOnly: true
+  t3editor_3:
+    label: t3editor_3
+    description: lineWrapping=true
+    config:
+      type: text
+      renderType: codeEditor
+      format: html
+      appearance:
+        lineWrapping: true
+  t3editor_inline_1:
+    label: t3editor_inline_1
+    config:
+      type: inline
+      foreign_table: tx_styleguide_elements_t3editor_inline_1_child
+      foreign_field: parentid
+      foreign_table_field: parenttable
+  t3editor_flex_1:
+    label: t3editor_flex_1
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \        <sGeneral>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>tab</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <t3editor_1>\n\
+        \                        <label>t3editor_1 description</label>\n\
+        \                        <description>field description</description>\n\
+        \                        <config>\n\
+        \                            <type>text</type>\n\
+        \                            <renderType>codeEditor</renderType>\n\
+        \                            <format>html</format>\n\
+        \                        </config>\n\
+        \                    </t3editor_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sGeneral>\n\
+        \        <sSection>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>section</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <section_1>\n\
+        \                        <title>section_1</title>\n\
+        \                        <type>array</type>\n\
+        \                        <section>1</section>\n\
+        \                        <el>\n\
+        \                            <container_1>\n\
+        \                                <type>array</type>\n\
+        \                                <title>container_1</title>\n\
+        \                                <el>\n\
+        \                                    <t3editor_1>\n\
+        \                                        <label>t3editor_1 description</label>\n\
+        \                                        <description>field description</description>\n\
+        \                                        <config>\n\
+        \                                            <type>text</type>\n\
+        \                                            <renderType>codeEditor</renderType>\n\
+        \                                            <format>html</format>\n\
+        \                                        </config>\n\
+        \                                    </t3editor_1>\n\
+        \                                </el>\n\
+        \                            </container_1>\n\
+        \                        </el>\n\
+        \                    </section_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sSection>\n\
+        \        <sInline>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>inline</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <inline_1>\n\
+        \                        <label>inline_1</label>\n\
+        \                        <config>\n\
+        \                            <type>inline</type>\n\
+        \                            <foreign_table>tx_styleguide_elements_t3editor_flex_1_inline_1_child</foreign_table>\n\
+        \                            <foreign_field>parentid</foreign_field>\n\
+        \                            <foreign_table_field>parenttable</foreign_table_field>\n\
+        \                        </config>\n\
+        \                    </inline_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sInline>\n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \                "
+types:
+  - showitem: "\
+      \n\
+      \                --div--;t3editor,\n\
+      \                    t3editor_reload_1,\n\
+      \                    t3editor_1,\n\
+      \                    t3editor_2,\n\
+      \                    t3editor_3,\n\
+      \                --div--;in inline,\n\
+      \                    t3editor_inline_1,\n\
+      \                --div--;in flex,\n\
+      \                    t3editor_flex_1,\n\
+      \            "

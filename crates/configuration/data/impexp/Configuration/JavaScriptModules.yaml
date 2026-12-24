@@ -1,0 +1,5 @@
+# Generated from typo3/sysext/impexp/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+imports:
+  '@typo3/impexp/': 'EXT:impexp/Resources/Public/JavaScript/'

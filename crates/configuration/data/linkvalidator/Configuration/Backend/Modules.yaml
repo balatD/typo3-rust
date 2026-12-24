@@ -1,0 +1,18 @@
+# Generated from typo3/sysext/linkvalidator/Configuration/Backend/Modules.php by oracle/convert.php
+linkvalidator_checklinks:
+  parent: link_management
+  position:
+    after: short_urls
+  access: user
+  workspaces: live
+  path: /module/link-management/check-links
+  navigationComponent: '@typo3/backend/tree/page-tree-element'
+  iconIdentifier: module-linkvalidator
+  labels: linkvalidator.module
+  routes:
+    _default:
+      target: TYPO3\CMS\Linkvalidator\Controller\LinkValidatorController
+  aliases:
+    - web_linkvalidator
+  moduleData:
+    action: report

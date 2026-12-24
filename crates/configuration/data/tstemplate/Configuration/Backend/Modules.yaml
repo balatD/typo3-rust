@@ -1,0 +1,77 @@
+# Generated from typo3/sysext/tstemplate/Configuration/Backend/Modules.php by oracle/convert.php
+web_ts:
+  parent: site
+  access: admin
+  path: /module/web/ts
+  iconIdentifier: module-template
+  labels: tstemplate.modules.ts
+  navigationComponent: '@typo3/backend/tree/page-tree-element'
+web_typoscript_recordsoverview:
+  parent: web_ts
+  access: admin
+  path: /module/web/typoscript/records-overview
+  iconIdentifier: module-template
+  labels: tstemplate.modules.recordsoverview
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Tstemplate\Controller\TemplateRecordsOverviewController::handleRequest'
+web_typoscript_constanteditor:
+  parent: web_ts
+  access: admin
+  path: /module/web/typoscript/constant-editor
+  iconIdentifier: module-template
+  labels: tstemplate.modules.constanteditor
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Tstemplate\Controller\ConstantEditorController::handleRequest'
+  moduleData:
+    selectedTemplatePerPage: []
+    selectedCategory: ''
+web_typoscript_infomodify:
+  parent: web_ts
+  access: admin
+  path: /module/web/typoscript/overview
+  iconIdentifier: module-template
+  labels: tstemplate.modules.infomodify
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Tstemplate\Controller\InfoModifyController::handleRequest'
+  moduleData:
+    selectedTemplatePerPage: []
+typoscript_active:
+  parent: web_ts
+  access: admin
+  path: /module/typoscript/active
+  iconIdentifier: module-template
+  labels: tstemplate.modules.active
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Tstemplate\Controller\ActiveTypoScriptController::indexAction'
+    edit:
+      target: 'TYPO3\CMS\Tstemplate\Controller\ActiveTypoScriptController::editAction'
+    update:
+      target: 'TYPO3\CMS\Tstemplate\Controller\ActiveTypoScriptController::updateAction'
+      methods:
+        - POST
+  moduleData:
+    sortAlphabetically: true
+    displayConstantSubstitutions: true
+    displayComments: true
+    selectedTemplatePerPage: []
+    constantConditions: []
+    setupConditions: []
+web_typoscript_analyzer:
+  parent: web_ts
+  access: admin
+  path: /module/web/typoscript/analyzer
+  iconIdentifier: module-template
+  labels: tstemplate.modules.analyzer
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Tstemplate\Controller\TemplateAnalyzerController::indexAction'
+    source:
+      target: 'TYPO3\CMS\Tstemplate\Controller\TemplateAnalyzerController::sourceAction'
+    sourceWithIncludes:
+      target: 'TYPO3\CMS\Tstemplate\Controller\TemplateAnalyzerController::sourceWithIncludesAction'
+  moduleData:
+    selectedTemplatePerPage: []

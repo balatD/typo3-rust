@@ -1,0 +1,446 @@
+# Generated from typo3/sysext/styleguide/Configuration/TCA/tx_styleguide_required.php by oracle/convert.php
+ctrl:
+  title: 'Form engine - required'
+  label: uid
+  tstamp: tstamp
+  crdate: crdate
+  delete: deleted
+  sortby: sorting
+  iconfile: 'EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg'
+  versioningWS: true
+  languageField: sys_language_uid
+  transOrigPointerField: l10n_parent
+  transOrigDiffSourceField: l10n_diffsource
+  translationSource: l10n_source
+  enablecolumns:
+    disabled: hidden
+  security:
+    ignorePageTypeRestriction: true
+columns:
+  notrequired_1:
+    label: notrequired_1
+    config:
+      type: input
+  input_1:
+    label: 'input_1 eval=required'
+    config:
+      type: input
+      max: 23
+      required: true
+  input_2:
+    label: 'input_2 eval=required,trim,date'
+    config:
+      type: datetime
+      format: date
+      required: true
+  input_3:
+    label: 'input_3 eval=required,trim,datetime'
+    config:
+      type: datetime
+      format: datetime
+      required: true
+  color_1:
+    label: color_1
+    config:
+      type: color
+      required: true
+  link_1:
+    label: 'link_1 eval=required, type=link'
+    config:
+      type: link
+      size: 60
+      required: true
+  text_1:
+    label: 'text_1 eval=required'
+    config:
+      type: text
+      required: true
+  select_1:
+    label: 'select_1 selectMultipleSideBySide, minitems=2, maxitems=5'
+    config:
+      type: select
+      renderType: selectMultipleSideBySide
+      size: 3
+      maxitems: 5
+      minitems: 2
+      items:
+        - label: foo1
+          value: 1
+        - label: foo2
+          value: 2
+        - label: foo3
+          value: 3
+        - label: foo4
+          value: 4
+        - label: foo5
+          value: 5
+        - label: foo6
+          value: 6
+  select_2:
+    label: 'select_2 selectSingle, minitems=1, maxitems=1'
+    config:
+      type: select
+      renderType: selectSingle
+      items:
+        - label: foo1
+          value: 1
+        - label: foo2
+          value: 2
+        - label: foo3
+          value: 3
+      size: 2
+      minitems: 1
+  select_3:
+    label: 'select_3, selectSingleBox, minitems=1, maxitems=2'
+    config:
+      type: select
+      renderType: selectSingleBox
+      items:
+        - label: 'foo 1'
+          value: 1
+        - label: 'foo 2'
+          value: 2
+        - label: divider
+          value: '--div--'
+        - label: 'foo 3'
+          value: 3
+        - label: 'foo 4'
+          value: 4
+      minitems: 1
+      maxitems: 2
+  select_4:
+    label: 'select_4 selectCheckBox, minitems=1, maxitems=2'
+    config:
+      type: select
+      renderType: selectCheckBox
+      items:
+        - label: foo1
+          value: 1
+        - label: foo2
+          value: 2
+        - label: foo3
+          value: 3
+      minitems: 1
+      maxitems: 2
+  select_5:
+    label: 'select_5 selectTree, minitems=1, maxitems=3'
+    config:
+      type: select
+      renderType: selectTree
+      foreign_table: pages
+      size: 20
+      minitems: 1
+      maxitems: 3
+      treeConfig:
+        expandAll: true
+        parentField: pid
+        appearance:
+          showHeader: true
+  country_1:
+    label: 'Country, eval=required'
+    config:
+      type: country
+      labelField: iso2
+      required: true
+  group_1:
+    label: 'group_1 db, minitems=1, maxitems=3'
+    config:
+      type: group
+      allowed: tx_styleguide_staticdata
+      minitems: 1
+      maxitems: 3
+  group_2:
+    label: 'group_2 db, minitems = 1, relationship=manyToOne, size=1'
+    config:
+      type: group
+      allowed: tx_styleguide_staticdata
+      size: 1
+      minitems: 1
+      relationship: manyToOne
+  rte_1:
+    label: 'rte_1 eval=required'
+    config:
+      type: text
+      rows: '15'
+      cols: '80'
+      enableRichtext: true
+      required: true
+  rte_2:
+    label: 'rte_2 inline'
+    config:
+      type: inline
+      foreign_table: tx_styleguide_required_rte_2_child
+      foreign_field: parentid
+      foreign_table_field: parenttable
+  inline_1:
+    label: 'inline_1 minitems=1, relationship=manyToOne'
+    config:
+      type: inline
+      foreign_table: tx_styleguide_required_inline_1_child
+      foreign_field: parentid
+      foreign_table_field: parenttable
+      minitems: 1
+      relationship: manyToOne
+  inline_2:
+    label: 'inline_2 required field in inline child'
+    config:
+      type: inline
+      foreign_table: tx_styleguide_required_inline_2_child
+      foreign_field: parentid
+      foreign_table_field: parenttable
+  inline_3:
+    label: 'inline_3 minitems=1, maxitems=3, required field in inline child'
+    config:
+      type: inline
+      foreign_table: tx_styleguide_required_inline_3_child
+      foreign_field: parentid
+      foreign_table_field: parenttable
+      minitems: 1
+      maxitems: 3
+  file_1:
+    label: 'file_1 typical fal image'
+    config:
+      type: file
+      allowed: common-image-types
+      minitems: 1
+      appearance:
+        createNewRelationLinkTitle: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:images.addFileReference'
+      overrideChildTca:
+        columns:
+          crop:
+            description: 'field description'
+  file_2:
+    label: 'file_2 limited amount of files (1 exactly)'
+    config:
+      type: file
+      allowed: common-image-types
+      minitems: 1
+      maxitems: 1
+      appearance:
+        createNewRelationLinkTitle: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:images.addFileReference'
+      overrideChildTca:
+        columns:
+          crop:
+            description: 'field description'
+  file_3:
+    label: 'file_3 limited amount of files (min 2, max 4)'
+    config:
+      type: file
+      allowed: common-image-types
+      minitems: 2
+      maxitems: 4
+      appearance:
+        createNewRelationLinkTitle: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:images.addFileReference'
+      overrideChildTca:
+        columns:
+          crop:
+            description: 'field description'
+  inline_file_1:
+    label: 'inline_1 file childs'
+    config:
+      type: inline
+      foreign_table: tx_styleguide_required_file_1_child
+      foreign_field: parentid
+      foreign_table_field: parenttable
+  flex_1:
+    label: 'flex_1 required field in flex'
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <ROOT>\n\
+        \        <type>array</type>\n\
+        \        <el>\n\
+        \            <text_1>\n\
+        \                <label>text required</label>\n\
+        \                <config>\n\
+        \                    <type>text</type>\n\
+        \                    <required>1</required>\n\
+        \                </config>\n\
+        \            </text_1>\n\
+        \n\
+        \            <country_1>\n\
+        \                <label>Country Basic</label>\n\
+        \                <config>\n\
+        \                    <type>country</type>\n\
+        \                    <labelField>iso2</labelField>\n\
+        \                    <required>1</required>\n\
+        \                </config>\n\
+        \            </country_1>\n\
+        \            <country_2>\n\
+        \                <label>Country 2</label>\n\
+        \                <description>labelField=officialName,prioritizedCountries=AT,CH,sortByOptionLabel</description>\n\
+        \                <config>\n\
+        \                    <type>country</type>\n\
+        \                    <labelField>officialName</labelField>\n\
+        \                    <prioritizedCountries>\n\
+        \                        <numIndex index=\"0\">AT</numIndex>\n\
+        \                        <numIndex index=\"1\">CH</numIndex>\n\
+        \                    </prioritizedCountries>\n\
+        \                    <default>CH</default>\n\
+        \                    <sortItems>\n\
+        \                        <label>asc</label>\n\
+        \                    </sortItems>\n\
+        \                    <required>1</required>\n\
+        \                </config>\n\
+        \            </country_2>\n\
+        \            <country_3>\n\
+        \                <label>Country 3</label>\n\
+        \                <description>labelField=localizedOfficialName,filter</description>\n\
+        \                <config>\n\
+        \                    <type>country</type>\n\
+        \                    <labelField>localizedOfficialName</labelField>\n\
+        \                    <filter>\n\
+        \                        <onlyCountries>\n\
+        \                            <numIndex index=\"0\">DE</numIndex>\n\
+        \                            <numIndex index=\"1\">AT</numIndex>\n\
+        \                            <numIndex index=\"2\">CH</numIndex>\n\
+        \                            <numIndex index=\"1\">FR</numIndex>\n\
+        \                            <numIndex index=\"3\">IT</numIndex>\n\
+        \                            <numIndex index=\"4\">HU</numIndex>\n\
+        \                            <numIndex index=\"5\">US</numIndex>\n\
+        \                            <numIndex index=\"6\">GR</numIndex>\n\
+        \                            <numIndex index=\"7\">ES</numIndex>\n\
+        \                        </onlyCountries>\n\
+        \                        <excludeCountries>\n\
+        \                            <numIndex index=\"0\">DE</numIndex>\n\
+        \                            <numIndex index=\"1\">ES</numIndex>\n\
+        \                        </excludeCountries>\n\
+        \                    </filter>\n\
+        \                    <sortItems>\n\
+        \                        <label>desc</label>\n\
+        \                    </sortItems>\n\
+        \                    <required>1</required>\n\
+        \                </config>\n\
+        \            </country_3>\n\
+        \        </el>\n\
+        \    </ROOT>\n\
+        </T3DataStructure>\n\
+        \                "
+  flex_2:
+    label: 'flex_2 tabs, section container, inline'
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \        <sGeneral>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>tab</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <input_1>\n\
+        \                        <label>input_1, required=1</label>\n\
+        \                        <config>\n\
+        \                            <type>input</type>\n\
+        \                            <required>1</required>\n\
+        \                        </config>\n\
+        \                    </input_1>\n\
+        \                    <email_1>\n\
+        \                        <label>email_1, type=email, required=1</label>\n\
+        \                        <config>\n\
+        \                            <type>email</type>\n\
+        \                            <required>1</required>\n\
+        \                        </config>\n\
+        \                    </email_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sGeneral>\n\
+        \        <sSections>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>section</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <section_1>\n\
+        \                        <title>section_1</title>\n\
+        \                        <type>array</type>\n\
+        \                        <section>1</section>\n\
+        \                        <el>\n\
+        \                            <container_1>\n\
+        \                                <type>array</type>\n\
+        \                                <title>container_1</title>\n\
+        \                                <el>\n\
+        \                                    <input_1>\n\
+        \                                        <label>input_1, required=1</label>\n\
+        \                                        <config>\n\
+        \                                            <type>input</type>\n\
+        \                                            <required>1</required>\n\
+        \                                        </config>\n\
+        \                                    </input_1>\n\
+        \                                    <email_1>\n\
+        \                                        <label>email_1, type=email, required=1</label>\n\
+        \                                        <config>\n\
+        \                                            <type>email</type>\n\
+        \                                            <required>1</required>\n\
+        \                                        </config>\n\
+        \                                    </email_1>\n\
+        \                                </el>\n\
+        \                            </container_1>\n\
+        \                        </el>\n\
+        \                    </section_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sSections>\n\
+        \        <sInline>\n\
+        \            <ROOT>\n\
+        \                <sheetTitle>inline</sheetTitle>\n\
+        \                <type>array</type>\n\
+        \                <el>\n\
+        \                    <inline_1>\n\
+        \                        <label>inline_1 required field in inline child</label>\n\
+        \                        <config>\n\
+        \                            <type>inline</type>\n\
+        \                            <foreign_table>tx_styleguide_required_flex_2_inline_1_child</foreign_table>\n\
+        \                            <foreign_field>parentid</foreign_field>\n\
+        \                            <foreign_table_field>parenttable</foreign_table_field>\n\
+        \                        </config>\n\
+        \                    </inline_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sInline>\n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \                "
+  palette_input_1:
+    label: 'palette_input_1 eval=required'
+    config:
+      type: input
+      required: true
+  palette_input_2:
+    label: 'palette_input_2 eval=required'
+    config:
+      type: input
+      required: true
+types:
+  - showitem: "\
+      \n\
+      \                --div--;not required,\n\
+      \                    notrequired_1,\n\
+      \                --div--;Input,\n\
+      \                    input_1, input_2, input_3,\n\
+      \                --div--;Link,\n\
+      \                    link_1,\n\
+      \                --div--;Text,\n\
+      \                    text_1,\n\
+      \                --div--;Rte,\n\
+      \                    rte_1, rte_2,\n\
+      \                --div--;Select,\n\
+      \                    select_1, select_2, select_3, select_4, select_5, country_1,\n\
+      \                --div--;Group,\n\
+      \                    group_1, group_2,\n\
+      \                --div--;Inline,\n\
+      \                    inline_1, inline_2, inline_3,\n\
+      \                --div--;File,\n\
+      \                    file_1,file_2,file_3,inline_file_1,\n\
+      \                --div--;Flex,\n\
+      \                    flex_1, flex_2,\n\
+      \                --div--;Color,\n\
+      \                    color_1,\n\
+      \                --div--;palette,\n\
+      \                    --palette--;palette_1;palette_1,\n\
+      \            "
+palettes:
+  palette_1:
+    showitem: 'palette_input_1, palette_input_2'
