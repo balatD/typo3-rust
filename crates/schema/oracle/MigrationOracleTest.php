@@ -208,6 +208,7 @@ final class MigrationOracleTest extends FunctionalTestCase
             ["CREATE TABLE a_test_table (id INT, PRIMARY KEY (id));", $full],
             ["CREATE TABLE a_mm (uid_foreign INT, id INT, KEY uid_local (id));", $table(['one' => ['config' => ['type' => 'group', 'allowed' => '*', 'MM' => 'a_mm']]])],
             ["CREATE TABLE a_mm (uid INT, PRIMARY KEY (uid));", $table(['one' => ['config' => ['type' => 'group', 'allowed' => '*', 'MM' => 'a_mm']]])],
+            ["CREATE TABLE a_mm (uid INT);", $table(['one' => ['config' => ['type' => 'group', 'allowed' => 'pages', 'multiple' => true, 'MM' => 'a_mm']]])],
             ["CREATE TABLE a_mm (id INT, PRIMARY KEY (id));", $table(['one' => ['config' => ['type' => 'group', 'allowed' => 'pages', 'multiple' => true, 'MM' => 'a_mm']]])],
             ["CREATE TABLE A_test_table (id INT);", $table([])],
             ["CREATE TABLE a_test_table (KEY one (title));", $full],

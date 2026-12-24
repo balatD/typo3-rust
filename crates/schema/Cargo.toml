@@ -16,3 +16,5 @@ typo3-php = { path = "../php" }
 
 [dev-dependencies]
 tempfile = "3"
+typo3-configuration = { path = "../configuration" }
+typo3-site = { path = "../site" }

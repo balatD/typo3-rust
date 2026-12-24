@@ -21,7 +21,7 @@ pub struct CreateTable {
 
 #[derive(Debug, Clone)]
 pub enum Item {
-    Column(ColumnDefinition),
+    Column(Box<ColumnDefinition>),
     Index(IndexDefinition),
     ForeignKey(ForeignKeyDefinition),
 }
@@ -252,7 +252,9 @@ impl Parser<'_> {
                 Err(self.semantic_error("CONSTRAINT [symbol] index definition part not supported"))
             }
             "CHECK" => Err(self.semantic_error("CHECK (expr) create definition not supported")),
-            _ => self.column_definition().map(Item::Column),
+            _ => self
+                .column_definition()
+                .map(|column| Item::Column(Box::new(column))),
         }
     }
 

@@ -69,7 +69,7 @@ fn statements_create_the_recorded_tables() {
 
 #[test]
 fn tca_creates_the_recorded_fields() {
-    check_all(&fixture("migrations.json")["tca"], 163);
+    check_all(&fixture("migrations.json")["tca"], 164);
 }
 
 #[test]

@@ -5,7 +5,7 @@ mod common;
 use std::sync::LazyLock;
 
 use common::*;
-use serde_json::{Map, Value as Json};
+use serde_json::{Map, Value as Json, json};
 use typo3_core::{Package, PackageManager, Tca};
 use typo3_database::{Connection, Row, Value};
 use typo3_schema::{Table, expected_tables, plan, reader, stored_schema, update};
@@ -33,17 +33,18 @@ fn tca(set: &Json) -> Tca {
     Tca::new(tca)
 }
 
+fn package(key: &str, path: &str) -> Package {
+    Package {
+        key: key.to_string(),
+        composer_name: None,
+        path: repository().join(path).display().to_string(),
+    }
+}
+
 fn statements(set: &Json) -> Vec<String> {
     let packages = set["packages"].as_object().unwrap().iter();
     let active = packages
-        .map(|(key, path)| Package {
-            key: key.clone(),
-            composer_name: None,
-            path: repository()
-                .join(path.as_str().unwrap())
-                .display()
-                .to_string(),
-        })
+        .map(|(key, path)| package(key, path.as_str().unwrap()))
         .collect();
     let definition = reader::tables_definition(&PackageManager { active }, &set["confVars"]);
     reader::create_table_statements(&definition.unwrap())
@@ -149,4 +150,89 @@ fn updates_have_the_result_of_the_original_and_keep_the_content() {
         assert!(again.changes.is_empty(), "{name}: {:?}", again.changes);
         assert_eq!(again.pending, result.pending, "{name}");
     }
+}
+
+/// From the YAML configuration of the extensions to the database, without PHP.
+#[test]
+fn computed_tca_leads_to_the_same_databases() {
+    let defaults =
+        typo3_configuration::load(&package("core", ""), "Configuration/DefaultConfiguration");
+    let mut conf = defaults.unwrap().unwrap().as_array().cloned().unwrap();
+    // The settings of all `ext_conf_template.txt`
+    let recording = repository().join("crates/configuration/tests/fixtures/tca.json");
+    let recording: Json =
+        serde_json::from_str(&std::fs::read_to_string(recording).unwrap()).unwrap();
+    // All settings are strings
+    fn array(json: &Json) -> typo3_site::Value {
+        match json {
+            Json::Object(entries) => typo3_site::Value::Array(
+                entries
+                    .iter()
+                    .map(|(key, value)| (key.as_str().into(), array(value)))
+                    .collect(),
+            ),
+            value => value.as_str().unwrap().into(),
+        }
+    }
+    conf.insert("EXTENSIONS", array(&recording["extensions"]));
+    for (name, set) in ORACLE["sets"].as_object().unwrap() {
+        let packages = set["packages"].as_object().unwrap().iter();
+        let packages = PackageManager {
+            active: packages
+                .map(|(key, path)| package(key, path.as_str().unwrap()))
+                .collect(),
+        };
+        let tca = typo3_configuration::tca::create(typo3_configuration::Instance {
+            packages: &packages,
+            conf: &conf,
+            now: 1700000000,
+            timezone: typo3_configuration::TimeZone::Offset(0),
+        });
+        let tca = typo3_site::Value::Array(tca.unwrap());
+        let tca = Tca::from_json(&typo3_site::value::json_encode(&tca).unwrap()).unwrap();
+        let connection = Connection::open_in_memory().unwrap();
+        update(
+            &connection,
+            &expected_tables(&statements(set), &tca).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(stored(&connection), pooled(&set["schema"]), "{name}");
+    }
+}
+
+#[test]
+fn caches_need_tables_only_in_the_database_backend() {
+    let sql = |keys: &[&str], conf: Json| {
+        let active = keys
+            .iter()
+            .map(|key| package(key, &format!("typo3/sysext/{key}/")));
+        reader::tables_definition(
+            &PackageManager {
+                active: active.collect(),
+            },
+            &conf,
+        )
+    };
+    let caches = |configuration: Json| {
+        let conf = json!({"SYS": {"caching": {"cacheConfigurations": {"one": configuration}}}});
+        sql(&["core"], conf).map(|sql| sql.contains("CREATE TABLE cache_one_tags ("))
+    };
+    let backend = "TYPO3\\CMS\\Core\\Cache\\Backend\\";
+    assert!(caches(json!({})).unwrap());
+    assert!(caches(json!({"backend": format!("{backend}Typo3DatabaseBackend")})).unwrap());
+    assert!(caches(json!({"backend": format!("\\{backend}Typo3DatabaseBackend")})).unwrap());
+    assert!(!caches(json!({"backend": format!("{backend}NullBackend")})).unwrap());
+    let error = caches(json!({"backend": "Vendor\\Backend"})).unwrap_err();
+    assert_eq!(
+        error.message,
+        "Unsupported: backend Vendor\\Backend of the cache one"
+    );
+
+    let conf = json!({"EXTENSIONS": {"indexed_search": {"useMysqlFulltext": "1"}}});
+    assert!(
+        sql(&["core", "indexed_search"], conf.clone())
+            .unwrap()
+            .contains("FULLTEXT")
+    );
+    assert!(!sql(&["core"], conf).unwrap().contains("FULLTEXT"));
 }
