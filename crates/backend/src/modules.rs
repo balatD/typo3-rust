@@ -3,6 +3,7 @@
 //! `RecordBreadcrumbProvider` for pages), and a placeholder inside the module layout for the
 //! modules whose content is not ported yet.
 
+use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
 
@@ -130,9 +131,7 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
             .access_granted(&module.identifier, &shell.module_user(user)?)
     };
     if !granted {
-        return Err(Error::unsupported(
-            "the redirect away from an inaccessible module",
-        ));
+        return redirect_to_accessible_module(&shell, &module.identifier).map(Validation::Respond);
     }
     let id = request
         .query
@@ -222,6 +221,47 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
         module_data,
         persist,
     })
+}
+
+/// The first module the user may open instead of the requested one, with a notification.
+fn redirect_to_accessible_module(
+    shell: &Shell<'_, '_>,
+    requested: &str,
+) -> Result<Response, Error> {
+    let target = {
+        let user = shell.scope.user.borrow();
+        let user = user.as_ref().expect("backend user");
+        let module = shell
+            .modules()
+            .first_accessible_module(&shell.module_user(user)?);
+        module.map(|module| (module.identifier.clone(), module.title.clone()))
+    };
+    let Some((identifier, title)) = target else {
+        return Err(Error::exception(
+            "TYPO3\\CMS\\Backend\\Exception\\NoAccessibleModuleException",
+            1702480600,
+            "You don't have access to any module.",
+        ));
+    };
+    let label = |key: &str| {
+        shell.sl(&format!(
+            "LLL:EXT:backend/Resources/Private/Language/locallang.xlf:module.noAccess.{key}"
+        ))
+    };
+    let requested = shell.scope.backend.modules.module(requested);
+    let requested = shell.sl(&requested.expect("registered module").title)?;
+    let message = FlashMessage {
+        message: typo3_backend_utility::php::sprintf(
+            &label("message")?,
+            &[&shell.sl(&title)?, &requested],
+        ),
+        title: label("title")?,
+        severity: Severity::Info,
+        store_in_session: true,
+    };
+    crate::data_handler::enqueue_in_session(shell, crate::template::NOTIFICATION_QUEUE, message)?;
+    let uri = shell.uri(&identifier, &Array::new())?;
+    Ok(Response::redirect(&uri, 302, &[]))
 }
 
 /// `BackendUtility::readPageAccess($id, $permsClause)` for a page id: the page record when the

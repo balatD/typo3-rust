@@ -124,7 +124,7 @@ impl Normalizer {
             ("request-hash", r"requestHash=[0-9a-f]{40}"),
             ("request-time", r"requestTime=\d+"),
             ("hint", r#"live-search-hint hint="[^"]*""#),
-            ("module-session", r#"s:40:\\"[0-9a-f]{40}\\""#),
+            ("module-session", r#"(?:s:40:\\|":)"[0-9a-f]{40}\\?""#),
         ];
         // The serialized arguments of Extbase forms hold the token of the route.
         let arguments = Regex::new(r#"value="(YT[A-Za-z0-9+/=]+)([0-9a-f]{64}")"#).unwrap();
@@ -280,11 +280,15 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
 }
 
 fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) -> Vec<Json> {
+    query_rows(
+        connection,
+        &format!("SELECT {columns} FROM {table} ORDER BY {order}"),
+    )
+}
+
+fn query_rows(connection: &Connection, query: &str) -> Vec<Json> {
     connection
-        .fetch_all(
-            &format!("SELECT {columns} FROM {table} ORDER BY {order}"),
-            &[],
-        )
+        .fetch_all(query, &[])
         .unwrap()
         .into_iter()
         .map(|row| {
@@ -309,7 +313,7 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
         .collect()
 }
 
-fn observed_tables(instance: &Instance) -> Json {
+fn observed_tables(environment: &Json, instance: &Instance) -> Json {
     let connection = &instance.connection;
     let mut tables = serde_json::json!({
         "be_sessions": table_rows(connection, "be_sessions", "*", "ses_id"),
@@ -321,6 +325,13 @@ fn observed_tables(instance: &Instance) -> Json {
         for (name, rows) in uploads::observed(connection, &instance.environment) {
             tables[name] = rows;
         }
+    }
+    for (name, query) in environment["observedQueries"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        tables[name] = query_rows(connection, query.as_str().unwrap()).into();
     }
     tables
 }
@@ -492,7 +503,8 @@ fn run_scenario(
             continue;
         }
         let expected_tables = expected_normalizer.normalize(&step["database"].to_string());
-        let actual_tables = actual_normalizer.normalize(&observed_tables(&instance).to_string());
+        let actual_tables =
+            actual_normalizer.normalize(&observed_tables(environment, &instance).to_string());
         if expected_tables != actual_tables {
             let start = expected_tables
                 .chars()

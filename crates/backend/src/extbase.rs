@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use typo3_authentication::rate_limiter;
+use typo3_authentication::{BackendUser, rate_limiter};
 use typo3_core::{PageCaches, Tca};
 use typo3_database::Connection;
 use typo3_extbase::configuration::current_page_id;
@@ -15,18 +15,20 @@ use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
 use typo3_extbase::{Extbase, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation};
 use typo3_fluid_typo3::RenderingContextFactory;
+use typo3_fluid_typo3::icon::IconSize;
 use typo3_fluid_typo3::messaging::{FlashMessageService, FlashMessageSession};
 use typo3_fluid_typo3::resource::FalProvider;
 use typo3_frontend::{PageCache, Response};
 use typo3_page::{Context, DateTimeAspect, Globals, VisibilityAspect, WorkspaceAspect};
 use typo3_php::datetime::TimeZone;
 use typo3_php::{Array, Value};
+use typo3_site::Sites;
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::php::{can_be_interpreted_as_integer, path, to_int, to_string};
 use crate::shell::Shell;
-use crate::template::ModuleTemplate;
+use crate::template::{Button, LinkButton, Menu, ModuleTemplate};
 
 fn module_of(scope: &Scope<'_>, request: &BackendRequest) -> Option<BackendModule> {
     let module = scope.backend.modules.module(request.module.as_deref()?)?;
@@ -93,6 +95,8 @@ struct Host {
     remote_address: String,
     now: i64,
     propagated: Rc<RefCell<Option<Propagation>>>,
+    sites: Rc<Sites>,
+    user: Option<BackendUser>,
 }
 
 fn to_extbase_error(error: Error) -> typo3_extbase::Error {
@@ -222,6 +226,15 @@ impl HostServices for Host {
         .map_err(to_extbase_error)
     }
 
+    fn backend_user(&self) -> typo3_extbase::Result<BackendUser> {
+        let user = self.user.clone();
+        user.ok_or_else(|| typo3_extbase::Error::unsupported("modules without backend user"))
+    }
+
+    fn sites(&self) -> typo3_extbase::Result<Rc<Sites>> {
+        Ok(self.sites.clone())
+    }
+
     fn propagate(&self, response: Propagation, code: i64) -> typo3_extbase::Error {
         *self.propagated.borrow_mut() = Some(response);
         typo3_extbase::Error::new(PROPAGATE_RESPONSE, code, "")
@@ -327,9 +340,11 @@ pub(crate) fn handle_request(
         remote_address: request.normalized_params.remote_address.clone(),
         now: scope.globals.now,
         propagated: propagated.clone(),
+        sites: instance.sites().clone(),
+        user: scope.user.borrow().clone(),
     };
     let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
-    let result = Bootstrap::handle_backend_request(&extbase, &module, &Module(&shell));
+    let result = Bootstrap::handle_backend_request(&extbase, &module, &Module::new(&shell));
     let result = match extbase.take_reported_error() {
         Some(error) => Err(error),
         None => result,
@@ -455,18 +470,83 @@ fn propagated_response(
 }
 
 /// The running module.
-struct Module<'m, 's, 'a>(&'m Shell<'s, 'a>);
+struct Module<'m, 's, 'a> {
+    shell: &'m Shell<'s, 'a>,
+    data: RefCell<Array>,
+}
+
+impl<'m, 's, 'a> Module<'m, 's, 'a> {
+    fn new(shell: &'m Shell<'s, 'a>) -> Self {
+        let data = shell.request.module_data.clone().unwrap_or_default();
+        Self {
+            shell,
+            data: RefCell::new(data),
+        }
+    }
+}
 
 impl ModuleHost for Module<'_, '_, '_> {
     fn render(&self, extbase: &Rc<Extbase>, view: &ModuleView) -> typo3_extbase::Result<Vec<u8>> {
-        render_module(self.0, extbase, view)
+        render_module(self.shell, extbase, view)
     }
 
     fn page_ts_config(&self, page: i64) -> typo3_extbase::Result<Array> {
-        typo3_backend_utility::tsconfig::pages_ts_config(&self.0.utility(), page)
+        typo3_backend_utility::tsconfig::pages_ts_config(&self.shell.utility(), page)
             .map(|ts_config| (*ts_config).clone())
             .map_err(to_extbase_error)
     }
+
+    fn utility(&self) -> typo3_backend_utility::Context<'_> {
+        self.shell.utility()
+    }
+
+    fn module_data(&self) -> &RefCell<Array> {
+        &self.data
+    }
+
+    fn module(&self, identifier: &str) -> Option<Value> {
+        let registry = &self.shell.scope.backend.modules;
+        let module = registry.module(identifier)?;
+        let module: Array = [
+            ("identifier", Value::from(module.identifier.as_str())),
+            ("title", module.title.as_str().into()),
+            (
+                "iconIdentifier",
+                registry.icon_identifier(&module.identifier).into(),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        Some(module.into())
+    }
+}
+
+/// The document header of the view of a controller.
+fn doc_header(template: &mut ModuleTemplate<'_, '_, '_>, view: &ModuleView) -> Result<(), Error> {
+    for button in &view.buttons {
+        let link = LinkButton {
+            href: button.href.clone(),
+            title: button.title.clone(),
+            icon: Some(template.icon(&button.icon, IconSize::Small)?),
+            show_label_text: true,
+            ..Default::default()
+        };
+        template
+            .doc_header
+            .add_button(Button::Link(link), "left", button.group);
+    }
+    template.doc_header.menu = view.menu.as_ref().map(|menu| Menu {
+        label: menu.label.clone(),
+        items: menu.items.clone(),
+    });
+    if let Some(shortcut) = &view.shortcut {
+        template.set_shortcut_context(
+            &shortcut.route,
+            &shortcut.display_name,
+            &shortcut.arguments,
+        )?;
+    }
+    Ok(())
 }
 
 /// `ModuleTemplate::renderResponse()` for the view of a controller.
@@ -478,6 +558,16 @@ fn render_module(
     let module = shell.request.module.as_deref().unwrap_or_default();
     let mut template = ModuleTemplate::new(shell, module).map_err(to_extbase_error)?;
     template.set_title(&view.title, &view.title_context);
+    if view.normal_layout {
+        template.layout = "normal";
+    }
+    for name in &view.java_script_modules {
+        let mut renderer = shell.renderer.borrow_mut();
+        renderer
+            .load_java_script_module(name)
+            .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
+    }
+    doc_header(&mut template, view).map_err(to_extbase_error)?;
     if view.shows_flash_messages {
         let queue = flash_message_queue(extbase, view.request())?;
         let fluid = extbase.services().fluid();

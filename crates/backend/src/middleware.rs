@@ -1,6 +1,7 @@
 //! The backend middlewares of `Configuration/RequestMiddlewares.php` (backend and core) in
 //! upstream order, and the backend `RequestHandler` with the `RouteDispatcher`.
 
+use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_frontend::Response;
 use typo3_php::{Key, Value};
 
@@ -662,6 +663,18 @@ fn request_handler<'a>(scope: &'a Scope<'a>, request: BackendRequest) -> Result<
             if route.ajax {
                 return Ok(Response::new(401));
             }
+            let shell = crate::shell::Shell::new(scope, &request)?;
+            let message = FlashMessage {
+                message: shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:error.formProtection.tokenInvalid")?,
+                title: String::new(),
+                severity: Severity::Error,
+                store_in_session: true,
+            };
+            crate::data_handler::enqueue_in_session(
+                &shell,
+                crate::data_handler::FLASH_MESSAGES,
+                message,
+            )?;
             let uri = builder.build_uri_from_route(
                 "login",
                 &Default::default(),

@@ -19,7 +19,7 @@ use crate::shell::Shell;
 const DEPTH: i64 = 2;
 
 /// `AbstractTreeView::$fieldArray`.
-const FIELDS: [&str; 28] = [
+pub(crate) const FIELDS: [&str; 28] = [
     "uid",
     "pid",
     "title",

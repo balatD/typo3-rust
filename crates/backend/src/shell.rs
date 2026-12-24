@@ -740,6 +740,51 @@ fn toolbar_items(shell: &Shell<'_, '_>) -> Result<Vec<ToolbarItem>, Error> {
     Ok(items)
 }
 
+/// The users an administrator switched to before, without those that may no longer log in, which
+/// are also removed from the user configuration.
+fn recently_switched_users(shell: &Shell<'_, '_>, uc: &Array) -> Result<Array, Error> {
+    let Some(Value::Array(recent)) = uc.get(&Key::from("recentSwitchedToUsers")) else {
+        return Ok(Array::new());
+    };
+    let scope = shell.scope;
+    let recent: Vec<i64> = recent.values().map(crate::php::to_int).collect();
+    let restrictions = typo3_database::Restrictions::default_container(scope.globals.access_time());
+    let mut query = scope.database.query_builder(restrictions);
+    let uids = query.create_named_parameter_array(recent.iter().copied());
+    let condition = query.expr().in_list("uid", &uids);
+    query
+        .select(&["uid", "username", "realName"])
+        .from("be_users", None)
+        .and_where(condition);
+    let rows = query
+        .fetch_all()
+        .map_err(typo3_backend_utility::database_error)?;
+    let records: Vec<Array> = rows
+        .iter()
+        .map(typo3_authentication::row_to_array)
+        .collect();
+    let mut users = Array::new();
+    for uid in &recent {
+        let record = records
+            .iter()
+            .find(|record| record.get(&Key::from("uid")).map(crate::php::to_int) == Some(*uid));
+        if let Some(record) = record {
+            users.insert(*uid, record.clone());
+        }
+    }
+    if recent
+        .iter()
+        .any(|uid| !users.contains_key(&Key::Int(*uid)))
+    {
+        let available: Array = users.keys().map(|uid| uid.to_value()).collect();
+        let mut user = scope.user.borrow_mut();
+        let user = user.as_mut().expect("backend user");
+        user.uc.insert("recentSwitchedToUsers", available);
+        user.write_uc(&scope.auth())?;
+    }
+    Ok(users)
+}
+
 /// `UserToolbarItem::getItem()` and `getDropDown()`.
 fn user_toolbar_item(
     shell: &Shell<'_, '_>,
@@ -771,17 +816,11 @@ fn user_toolbar_item(
             sub_modules("help"),
         )
     };
-    if shell.is_admin()
-        && switch_user.is_none()
-        && matches!(
-            uc.get(&Key::from("recentSwitchedToUsers")),
-            Some(Value::Array(_))
-        )
-    {
-        return Err(Error::unsupported(
-            "recently switched users in the user menu",
-        ));
-    }
+    let recent_users = if shell.is_admin() && switch_user.is_none() {
+        recently_switched_users(shell, &uc)?
+    } else {
+        Array::new()
+    };
     let item = render_toolbar_template(
         shell,
         "ToolbarItems/UserToolbarItem",
@@ -827,7 +866,7 @@ fn user_toolbar_item(
             ("modules", modules),
             ("helpModules", help_modules),
             ("switchUserMode", Value::Bool(switch_user.is_some())),
-            ("recentUsers", Value::Array(Array::new())),
+            ("recentUsers", Value::Array(recent_users)),
             ("colorSchemeSwitchEnabled", Value::Bool(color_scheme_switch)),
             ("activeColorScheme", active),
             ("colorSchemes", Value::Array(schemes)),

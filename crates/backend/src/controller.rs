@@ -340,6 +340,18 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\RecordListController::toggleRecordVisibilityAction" => {
             crate::simple_data_handler::toggle_record_visibility_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\SwitchUserController::switchUserAction" => {
+            crate::switch_user::switch_user_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SwitchUserController::exitSwitchUserAction" => {
+            crate::switch_user::exit_switch_user_action(scope, request)
+        }
+        "TYPO3\\CMS\\Beuser\\Controller\\PermissionController::handleRequest" => {
+            crate::permissions::handle_request(scope, request)
+        }
+        "TYPO3\\CMS\\Beuser\\Controller\\PermissionController::handleAjaxRequest" => {
+            crate::permissions::handle_ajax_request(scope, request)
+        }
         "TYPO3\\CMS\\Extbase\\Core\\Bootstrap::handleBackendRequest"
             if crate::extbase::is_registered(scope, request) =>
         {
