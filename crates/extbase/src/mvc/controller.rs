@@ -15,7 +15,7 @@ use typo3_php::{Array, Key, Value};
 use super::hash::{HashScope, validate_and_strip_hmac};
 use super::request::invalid_argument_name;
 use super::uri_builder::{ActionTarget, UriBuilder};
-use super::{Forward, JsonView, Request, Response, authorization};
+use super::{Forward, JsonView, ModuleHost, Request, Response, authorization};
 use crate::configuration::{ConfigurationType, array_at, text};
 use crate::domain_object::{self, DomainObject};
 use crate::error::ErrorResult;
@@ -46,6 +46,17 @@ pub trait Controller {
     /// The constructor, if it can fail: runs before anything of the request is checked.
     fn construct(&self, extbase: &Extbase, settings: &Array) -> Result<()> {
         let _ = (extbase, settings);
+        Ok(())
+    }
+
+    /// What an overridden `processRequest()` does before that of the parent class, for every
+    /// request that is dispatched to the controller, forwarded ones included.
+    fn before_request(
+        &self,
+        request: &Request,
+        module_host: Option<&dyn ModuleHost>,
+    ) -> Result<()> {
+        let _ = (request, module_host);
         Ok(())
     }
 
@@ -205,8 +216,9 @@ pub struct Redirect<'a> {
 }
 
 /// `$this` of a running action.
-pub struct ActionContext {
+pub struct ActionContext<'h> {
     pub extbase: Rc<Extbase>,
+    pub(super) module_host: Option<&'h dyn ModuleHost>,
     pub request: Rc<Request>,
     /// `$this->settings`.
     pub settings: Array,
@@ -224,6 +236,7 @@ pub(super) fn process_request(
     extbase: &Rc<Extbase>,
     controller: &dyn Controller,
     request: &Request,
+    module_host: Option<&dyn ModuleHost>,
 ) -> Result<Response> {
     let settings = extbase.configuration_manager().get_configuration(
         ConfigurationType::Settings,
@@ -231,6 +244,7 @@ pub(super) fn process_request(
         None,
     )?;
     controller.construct(extbase, &settings)?;
+    controller.before_request(request, module_host)?;
     let request = Rc::new(request.clone());
     let schema = extbase.class_schema(&request.controller_class)?;
     let method = format!("{}Action", request.action_name);
@@ -250,6 +264,7 @@ pub(super) fn process_request(
         uri_builder: UriBuilder::new(extbase.clone(), request.clone()),
         view: View::Json(JsonView::default()),
         extbase: extbase.clone(),
+        module_host,
         settings,
         method,
         request,
@@ -345,7 +360,7 @@ fn action_arguments(
 fn call_action(
     controller: &dyn Controller,
     action: &Method,
-    context: &mut ActionContext,
+    context: &mut ActionContext<'_>,
 ) -> Result<Response> {
     context.initialize_file_deletions()?;
     if context.validate()?.has_errors() {
@@ -401,7 +416,7 @@ fn root_paths(configuration: &Array, name: &str, default: String) -> Vec<(i64, S
     (0..).zip(paths).collect()
 }
 
-impl ActionContext {
+impl ActionContext<'_> {
     /// The error of an action without Rust implementation.
     pub fn unknown_action<T>(&self, method: &str) -> Result<T> {
         Err(Error::unsupported(format!(
@@ -502,6 +517,24 @@ impl ActionContext {
             forward: None,
             module: None,
         })
+    }
+
+    /// `AllowedMethodsTrait::assertAllowedHttpMethod()`: ends the request unless its method is the
+    /// given one.
+    pub fn assert_allowed_http_method(&self, allowed: &str) -> Result<()> {
+        let services = self.extbase.services();
+        if services.http()?.method == allowed {
+            return Ok(());
+        }
+        let response = Propagation::Response {
+            status: 405,
+            headers: vec![
+                ("Allow".into(), allowed.into()),
+                ("Content-Type".into(), "text/html; charset=utf-8".into()),
+            ],
+            body: format!("HTTP method is not allowed! Allowed method(s): {allowed}").into_bytes(),
+        };
+        Err(services.propagate(response, 1732193708))
     }
 
     /// `throwStatus()`: ends the request with this response; the exception to return.

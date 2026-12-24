@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use typo3_authentication::FrontendUser;
+use typo3_authentication::{BackendUser, FrontendUser};
 use typo3_core::Tca;
 use typo3_database::Connection;
 use typo3_fluid_typo3::RenderingContextFactory;
@@ -172,6 +172,11 @@ pub trait HostServices {
     /// The `frontend.user` attribute with the record, groups and session of the user.
     fn frontend_user(&self) -> Result<FrontendUser> {
         unsupported("the frontend user")
+    }
+
+    /// `$GLOBALS['BE_USER']` as it is now; changes to the copy are lost.
+    fn backend_user(&self) -> Result<BackendUser> {
+        unsupported("the backend user")
     }
 
     /// `SiteFinder::getAllSites()`.
