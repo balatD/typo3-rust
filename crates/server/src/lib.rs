@@ -738,8 +738,16 @@ fn http_response(response: Response) -> HttpResponse {
             None => Body::from(response.body),
         },
     };
+    // PHP's `header()` makes a 302 of a response with an address, which browsers would not follow
+    // otherwise; step-up authentication relies on it.
+    let has_address = response.headers.has("Location") && !response.headers.has("WWW-Authenticate");
+    let status = if has_address && !matches!(response.status, 201 | 300..=399) {
+        302
+    } else {
+        response.status
+    };
     let mut builder = HttpResponse::builder()
-        .status(StatusCode::from_u16(response.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));
+        .status(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR));
     if let Some(headers) = builder.headers_mut() {
         for (name, values) in response.headers.all() {
             let Ok(name) = HeaderName::from_bytes(name.as_bytes()) else {
@@ -762,6 +770,22 @@ fn http_response(response: Response) -> HttpResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn redirect_addresses_change_the_status_as_in_php() {
+        for (status, header, sent) in [
+            (401, "location", 302),
+            (200, "Location", 302),
+            (404, "location", 302),
+            (201, "location", 201),
+            (303, "location", 303),
+            (401, "X-Other", 401),
+        ] {
+            let mut response = Response::new(status);
+            response.headers.set(header, vec!["/x".into()]);
+            assert_eq!(http_response(response).status(), sent, "{status} {header}");
+        }
+    }
 
     #[test]
     fn only_active_system_extensions_are_registered() {
