@@ -133,7 +133,7 @@ pub(crate) fn php_to_site_value(value: &typo3_php::Value) -> typo3_site::Value {
     }
 }
 
-pub(crate) fn php_to_site_array(array: &typo3_php::Array) -> typo3_site::Array {
+pub fn php_to_site_array(array: &typo3_php::Array) -> typo3_site::Array {
     let mut result = typo3_site::Array::new();
     for (key, value) in array.iter() {
         let key = match key {

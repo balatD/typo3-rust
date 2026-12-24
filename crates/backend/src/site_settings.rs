@@ -451,7 +451,7 @@ pub(crate) fn save_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
     let identifier = site.identifier.as_str();
     let body = request.body.clone().unwrap_or_default();
     let token = string_of(&body, "formToken");
-    if !crate::authentication::validate_token(scope, request, &token, MODULE, TOKEN_ACTION)? {
+    if !crate::middleware::validate_token(scope, request, &token, MODULE, TOKEN_ACTION)? {
         let uri = site_uri(&shell, "editSettings", identifier, None)?;
         return Ok(Response::new(400).with_header("Location", &uri));
     }

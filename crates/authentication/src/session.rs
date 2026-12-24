@@ -496,6 +496,21 @@ impl UserSessionManager<'_> {
         Ok(UserSession::from_record(&new_id, &existing, true))
     }
 
+    /// Removes the sessions of the user of a session except for the session itself.
+    pub fn remove_other_sessions(&self, session: &UserSession) -> Result<(), Error> {
+        self.database.execute(
+            &format!(
+                "DELETE FROM {} WHERE ses_userid = :user AND ses_id != :session",
+                self.table
+            ),
+            &[
+                ("user", DbValue::Int(session.user_id().unwrap_or(0))),
+                ("session", DbValue::Text(self.hash(session.identifier()))),
+            ],
+        )?;
+        Ok(())
+    }
+
     /// `updateSessionTimestamp()`.
     pub fn update_session_timestamp(&self, session: UserSession) -> Result<UserSession, Error> {
         if !session.needs_update(self.exec_time) {

@@ -63,6 +63,7 @@ mod site_language_presets;
 mod site_settings;
 mod site_writer;
 pub mod snapshot;
+mod sudo_mode;
 mod template;
 mod thumbnails;
 mod tree;

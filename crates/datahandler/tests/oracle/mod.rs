@@ -962,6 +962,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
                 .unwrap_or("UTC")
                 .to_string(),
             page_caches: None,
+            security: None,
         };
         let user = user_of(&run["user"]);
         let mut handler = DataHandler::new(&env, &user);
