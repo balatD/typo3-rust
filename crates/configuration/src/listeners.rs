@@ -2,9 +2,18 @@
 
 use std::fmt;
 
-/// Events that can refuse something or change permissions, logins, queries, or who gets a file or
-/// a cached page.
-pub const ACCESS_EVENTS: [&str; 60] = [
+/// Events that can refuse something, hide records, or change permissions, logins, queries, or who
+/// gets a file or a cached page.
+pub const ACCESS_EVENTS: [&str; 69] = [
+    "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
+    "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterPageTreeItemsPreparedEvent",
+    "TYPO3\\CMS\\Backend\\Controller\\Event\\ModifyAllowedItemsEvent",
+    "TYPO3\\CMS\\Backend\\RecordList\\Event\\BeforeRecordDownloadIsExecutedEvent",
+    "TYPO3\\CMS\\Core\\TypoScript\\IncludeTree\\Event\\BeforeLoadedPageTsConfigEvent",
+    "TYPO3\\CMS\\Core\\TypoScript\\IncludeTree\\Event\\BeforeLoadedUserTsConfigEvent",
+    "TYPO3\\CMS\\Core\\TypoScript\\IncludeTree\\Event\\ModifyLoadedPageTsConfigEvent",
+    "TYPO3\\CMS\\Frontend\\ContentObject\\Event\\ModifyRecordsAfterFetchingContentEvent",
+    "TYPO3\\CMS\\Frontend\\Event\\FilterMenuItemsEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\ElementBrowser\\Event\\IsFileSelectableEvent",
     "TYPO3\\CMS\\Backend\\Form\\Event\\ModifyEditFormUserAccessEvent",

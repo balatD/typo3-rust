@@ -68,7 +68,7 @@ fn listeners_of_access_events_come_first() {
         after: after.into(),
     };
     let mut listeners = [
-        listener("Frontend\\Event\\FilterMenuItemsEvent", "a, b", "c"),
+        listener("Frontend\\Event\\ModifyHrefLangTagsEvent", "a, b", "c"),
         listener("Core\\Mail\\Event\\BeforeMailerSentMessageEvent", "", ""),
         listener("Core\\Domain\\Access\\RecordAccessGrantedEvent", "", "x"),
         listener("Extbase\\Event\\Mvc\\BeforeActionCallEvent", "", ""),
@@ -80,7 +80,7 @@ fn listeners_of_access_events_come_first() {
         [
             "my_ext: TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent: My\\Listener::run, after x: this check does not take place (the Rust code does not dispatch this event yet)",
             "my_ext: TYPO3\\CMS\\Extbase\\Event\\Mvc\\BeforeActionCallEvent: My\\Listener::run: this check does not take place (possible in Rust now)",
-            "my_ext: TYPO3\\CMS\\Frontend\\Event\\FilterMenuItemsEvent: My\\Listener::run, before a, b, after c (the Rust code does not dispatch this event yet)",
+            "my_ext: TYPO3\\CMS\\Frontend\\Event\\ModifyHrefLangTagsEvent: My\\Listener::run, before a, b, after c (the Rust code does not dispatch this event yet)",
             "my_ext: TYPO3\\CMS\\Core\\Mail\\Event\\BeforeMailerSentMessageEvent: My\\Listener::run (possible in Rust now)",
         ]
     );

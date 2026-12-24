@@ -314,3 +314,32 @@ fn a_single_extension_is_checked_without_its_conditions() {
     );
     assert!(registrations_of("my", None, None, &[]).is_empty());
 }
+
+#[test]
+fn hooks_that_decide_about_access_are_marked() {
+    let hooks = [
+        ("t3lib/class.t3lib_tcemain.php", "processDatamapClass"),
+        ("t3lib/class.t3lib_tcemain.php", "processCmdmapClass"),
+        ("t3lib/class.t3lib_tcemain.php", "checkModifyAccessList"),
+        (r"TYPO3\CMS\Core\Utility\GeneralUtility", "moveUploadedFile"),
+        (
+            "t3lib/class.t3lib_userauthgroup.php",
+            "recordEditAccessInternals",
+        ),
+        ("t3lib/class.t3lib_userauthgroup.php", "getPagePermsClause"),
+        ("t3lib/class.t3lib_userauthgroup.php", "calcPerms"),
+        ("t3lib/class.t3lib_userauth.php", "postUserLookUp"),
+        ("setup", "accessLevelCheck"),
+    ];
+    for (area, hook) in hooks {
+        let operation =
+            format!("- append: {{path: [SC_OPTIONS, '{area}', {hook}], value: Vendor\\Check}}\n");
+        let found = found(&all(), &[("additional.yaml", &operation)]);
+        assert!(
+            found
+                .iter()
+                .any(|line| line.contains(r"Vendor\Check") && line.ends_with(MISSING)),
+            "{area} {hook}: {found:?}"
+        );
+    }
+}
