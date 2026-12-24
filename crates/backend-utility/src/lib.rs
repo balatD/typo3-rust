@@ -100,6 +100,14 @@ impl<'a> Context<'a> {
         schema
     }
 
+    /// Adds the schemas of tables that are not part of the TCA of the instance.
+    pub fn add_schemas(&self, tca: &typo3_core::Tca) {
+        for table in tca.table_names() {
+            let schema = TcaSchema::get(tca, &table).map(Rc::new);
+            self.cache.borrow_mut().schemas.insert(table, schema);
+        }
+    }
+
     /// `TcaSchemaFactory::all()`: the schemas in TCA order.
     pub fn schemas(&self) -> Vec<Rc<TcaSchema>> {
         self.auth

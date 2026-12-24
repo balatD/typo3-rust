@@ -570,7 +570,7 @@ impl FormEngine<'_, '_, '_> {
     }
 
     /// `TcaInline::addInlineFirstPid()`: the page inline children of the record are stored on.
-    fn add_inline_first_pid(&self, r: &mut FormData) -> Result<(), Error> {
+    pub(super) fn add_inline_first_pid(&self, r: &mut FormData) -> Result<(), Error> {
         if r.at(&["inlineFirstPid"]).is_some_and(|v| !v.is_null()) {
             return Ok(());
         }

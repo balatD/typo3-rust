@@ -340,6 +340,36 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\RecordListController::toggleRecordVisibilityAction" => {
             crate::simple_data_handler::toggle_record_visibility_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::overviewAction" => {
+            crate::site_configuration::overview_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::detailAction" => {
+            crate::site_configuration::detail_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::editAction" => {
+            crate::site_configuration::edit_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::saveAction" => {
+            crate::site_configuration_save::save_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::deleteAction" => {
+            crate::site_configuration_save::delete_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteSettingsController::editAction" => {
+            crate::site_settings::edit_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteSettingsController::saveAction" => {
+            crate::site_settings::save_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteSettingsController::dumpAction" => {
+            crate::site_settings::dump_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteInlineAjaxController::newInlineChildAction" => {
+            crate::site_inline_ajax::new_inline_child_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteInlineAjaxController::openInlineChildAction" => {
+            crate::site_inline_ajax::open_inline_child_action(scope, request)
+        }
         "TYPO3\\CMS\\Extbase\\Core\\Bootstrap::handleBackendRequest"
             if crate::extbase::is_registered(scope, request) =>
         {

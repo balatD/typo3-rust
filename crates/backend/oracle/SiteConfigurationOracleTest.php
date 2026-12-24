@@ -176,6 +176,11 @@ final class SiteConfigurationOracleTest extends BackendModulesOracleTest
             }
             return '';
         }
+        if (is_string($value) && preg_match('#^https://localhost/(?!typo3)#', $value)) {
+            // The cache knows only the identifier of the site and keeps the constants it had before a
+            // change of its sets or settings
+            $this->get(CacheManager::class)->getCache('typoscript')->flush();
+        }
         if ($value === '{formToken}') {
             foreach (array_reverse($bodies) as $body) {
                 if (preg_match('/&quot;formToken&quot;:&quot;([0-9a-f]+)/', $body, $matches)) {
@@ -249,7 +254,7 @@ final class SiteConfigurationOracleTest extends BackendModulesOracleTest
             $module(),
             $module('/editSettings', 'site=main'),
             $module('/editSettings', 'site=main&settingsMode=advanced&returnUrl=/typo3/main'),
-            $module('/editSettings', 'site=imported'),
+            $module('/editSettings', 'site=imported&returnUrl=https://example.com/'),
             $module('/editSettings', 'site=unassigned&settingsMode=wrong'),
             $module('/editSettings', 'site=invalid'),
             $module('/editSettings', 'site=unknown'),
@@ -335,13 +340,15 @@ final class SiteConfigurationOracleTest extends BackendModulesOracleTest
             ...$start('admin'),
             ...$links,
             $frontend('/'),
+            // a disabled language, for users who may see it
+            $frontend('/fr/traduit'),
             // nothing changed, the file is normalized
             $save($collapsed),
             $module('/edit', 'site=main'),
             $save($collapsed, [], ['returnUrl' => '/typo3/main?a=b&c=d']),
             // changed, added, removed and sorted rows
             $save(
-                ['websiteTitle' => " It's # new\u{e9} ", 'base' => ' /new/ ', 'languages' => '0,1,NEW1,NEW2', 'errorHandling' => '3,NEW3', 'routes' => '2,NEW4,0', 'baseVariants' => 'NEW5'] + $collapsed,
+                ['websiteTitle' => " It's # new\u{e9} ", 'base' => ' /new/ ', 'languages' => '0,1,NEW1,NEW2', 'errorHandling' => '1,NEW3', 'routes' => '2,NEW4,0', 'baseVariants' => 'NEW5'] + $collapsed,
                 [
                     'site_language' => [
                         '1' => $row('1', 'German', ['pid' => '0', 'base' => '/ger/', 'locale' => 'de_AT.UTF-8', 'fallbackType' => 'fallback', 'fallbacks' => '0,2', 'enabled' => '0']),
@@ -511,6 +518,8 @@ final class SiteConfigurationOracleTest extends BackendModulesOracleTest
             $settings(['oracle.string' => 'x'], ['CMD' => 'saveclose']),
             $settings(['oracle.string' => 'y'], ['CMD' => 'close', 'returnUrl' => '/typo3/main']),
             $settings(['oracle.string' => 'y'], ['CMD' => 'close']),
+            $settings(['oracle.string' => 'y'], ['CMD' => 'close', 'returnUrl' => 'https://example.com/']),
+            $settings(['oracle.bool' => '0']),
             $settings(['not.defined' => 'y']),
             $settings(['oracle.string' => 'y'], ['formToken' => 'wrong']),
             $settings(['oracle.string' => 'y'], ['formToken' => '']),
@@ -537,6 +546,7 @@ final class SiteConfigurationOracleTest extends BackendModulesOracleTest
             $quiet($module('/editSettings', 'site=main')),
             $frontend('/'),
             $settings(['oracle.string' => 'fromBaseSet', 'oracle.int' => '7']),
+            $frontend('/'),
             $module('/editSettings', 'site=main'),
         ]];
 
@@ -547,13 +557,14 @@ final class SiteConfigurationOracleTest extends BackendModulesOracleTest
                 $module('/delete', '', ['site' => 'main']), $module('/editSettings', 'site=main'), $settings(['oracle.string' => 'editor']), $dump([]),
                 $inline('create', ['data-0-site-' . $language], $language), $inline('details', ['data-0-site-' . $language . '-0'], $language),
             ]);
-            yield $name => [[...$start('editor'), ...$steps, $module('', 'id=1'), $module('', 'id=9999')]];
+            yield $name => [[...$start('editor'), ...$steps, $module('', 'id=1'), $module('', 'id=9999'), $frontend('/fr/traduit')]];
         }
         yield 'nobody' => [[
             ['GET', $https . $path, []],
             ['POST', $https . $path . '/save', ['body' => ['_savedok' => '1', 'data' => ['site' => ['1' => $collapsed]]]]],
             ['POST', $https . $path . '/delete', ['body' => ['site' => 'main']]],
             ['POST', $https . '/typo3/ajax/siteconfiguration/inline/create', ['body' => ['ajax' => ['data-0-site-' . $language, 'context' => '{}']]]],
+            $frontend('/fr/traduit'),
         ]];
     }
 }

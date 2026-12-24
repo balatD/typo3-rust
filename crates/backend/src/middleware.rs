@@ -651,9 +651,9 @@ fn request_handler<'a>(scope: &'a Scope<'a>, request: BackendRequest) -> Result<
             )?;
             return Ok(Response::redirect(&uri, 302, &[]));
         }
-        let valid = typo3_authentication::form_protection::validate_token(
-            &scope.auth(),
-            scope.user.borrow_mut().as_mut(),
+        let valid = crate::authentication::validate_token(
+            scope,
+            &request,
             &token,
             "route",
             &route.identifier,

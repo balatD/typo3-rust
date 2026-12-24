@@ -180,7 +180,18 @@ impl IconFactory {
         row: &Array,
         size: IconSize,
     ) -> Result<Rc<Icon>> {
-        let Some(ctrl) = self.tca.ctrl(table) else {
+        self.get_icon_for_record_of(&self.tca, table, row, size)
+    }
+
+    /// `getIconForRecord()` with the schema of another TCA.
+    pub fn get_icon_for_record_of(
+        &self,
+        tca: &Tca,
+        table: &str,
+        row: &Array,
+        size: IconSize,
+    ) -> Result<Rc<Icon>> {
+        let Some(ctrl) = tca.ctrl(table) else {
             return Err(Exception::new(
                 "TYPO3\\CMS\\Core\\Schema\\Exception\\UndefinedSchemaException",
                 format!("No TCA schema exists for the name \"{table}\"."),

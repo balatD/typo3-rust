@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Server;
 
 use TYPO3\CMS\Backend\CodeEditor\CodeEditor;
+use TYPO3\CMS\Backend\Configuration\SiteTcaConfiguration;
 use TYPO3\CMS\Backend\Module\ModuleInterface;
 use TYPO3\CMS\Backend\Routing\Router;
 use TYPO3\CMS\Core\Core\Environment;
@@ -139,6 +140,7 @@ trait InstanceSnapshotTrait
                 ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString(),
             'importMaps' => $importMaps,
             'tca' => $GLOBALS['TCA'],
+            'siteTca' => $this->get(SiteTcaConfiguration::class)->getTca(),
             'confVars' => [
                 'FE' => $GLOBALS['TYPO3_CONF_VARS']['FE'],
                 'BE' => $GLOBALS['TYPO3_CONF_VARS']['BE'],

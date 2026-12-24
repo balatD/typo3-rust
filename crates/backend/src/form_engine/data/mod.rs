@@ -7,6 +7,7 @@ mod display_conditions;
 mod flex;
 mod items;
 pub(crate) mod relations;
+pub(crate) mod site;
 mod tca;
 
 pub(crate) use items::{backend_layout_items, col_pos_list_items};
@@ -111,6 +112,9 @@ impl FormEngine<'_, '_, '_> {
         match provider {
             "ReturnUrl" => self.return_url(r),
             "InitializeProcessedTca" => self.initialize_processed_tca(r),
+            "SiteDatabaseEditRow" => self.site_database_edit_row(r),
+            "SiteTcaInline" => self.site_tca_inline(r),
+            "TcaSiteLanguage" => self.tca_site_language(r),
             "DatabaseEditRow" => self.database_edit_row(r),
             "DatabaseParentPageRow" => self.database_parent_page_row(r),
             "DatabaseDefaultLanguagePageRow" => self.database_default_language_page_row(r),
@@ -199,8 +203,7 @@ fn initialize_form_data(input: CompilerInput) -> Result<FormData, Error> {
         ));
     }
     let is_new_id = matches!(&input.vanilla_uid, Value::String(s) if s.starts_with(b"NEW"));
-    if !typo3_backend_utility::php::can_be_interpreted_as_integer(&input.vanilla_uid)
-        && !is_new_id
+    if !typo3_backend_utility::php::can_be_interpreted_as_integer(&input.vanilla_uid) && !is_new_id
     {
         return Err(Error::exception(
             "InvalidArgumentException",

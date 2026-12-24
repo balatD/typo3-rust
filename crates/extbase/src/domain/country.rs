@@ -26,6 +26,16 @@ impl Country {
             .map(Self)
     }
 
+    /// `CountryProvider::getAll()`.
+    pub fn all() -> impl Iterator<Item = Self> {
+        COUNTRIES.iter().map(Self)
+    }
+
+    /// `getName()`.
+    pub fn name(&self) -> &'static str {
+        self.0.2
+    }
+
     /// `getAlpha2IsoCode()`.
     pub fn alpha2_iso_code(&self) -> &'static str {
         self.0.0

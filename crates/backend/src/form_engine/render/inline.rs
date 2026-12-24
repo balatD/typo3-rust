@@ -844,16 +844,11 @@ impl FormEngine<'_, '_, '_> {
             ));
         }
         let object_id = htmlspecialchars(object_id);
-        let icon = self
-            .shell
-            .scope
-            .backend
-            .icon_factory
-            .get_icon_for_record(&foreign_table, &record, IconSize::Small)
-            .map_err(crate::view::fluid_error)?;
+        let icon = self.record_icon(&foreign_table, &record)?;
         icon.set_title(Some(
             &typo3_backend_utility::record::get_record_icon_alt_text(
-                &self.utility,
+                // without the schemas only the form has
+                &self.shell.utility(),
                 &record,
                 &foreign_table,
                 false,

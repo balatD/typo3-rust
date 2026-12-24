@@ -60,6 +60,10 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
 - Creating pages: the page wizard of the page tree and the "+ Page" buttons, "Create multiple
   pages" and the page position map. New standard, shortcut and link pages on the root level get a
   site configuration in `typo3conf/sites/`, which the running server uses at once.
+- Setup module (Sites > Setup, administrators only): overview, details and forms of the site configurations
+  with their languages, error handling, routes and sets, and the settings editor. Saved sites and
+  settings apply to the next request. Snapshots written before this module existed have to be written
+  again for the forms. The server passes its environment to `%env()%` placeholders.
 - Element information of records, files and folders, and the record history with differences
   and rollback.
 - Not ported yet: the record download and the other modules. These links and requests answer
