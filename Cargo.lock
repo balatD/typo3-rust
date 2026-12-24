@@ -1992,6 +1992,7 @@ name = "typo3-server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "http-body-util",
  "indexmap",
  "md-5",
  "notify",
@@ -2002,6 +2003,8 @@ dependencies = [
  "typo3-backend",
  "typo3-belog",
  "typo3-beuser",
+ "typo3-configuration",
+ "typo3-core",
  "typo3-database",
  "typo3-dev-server",
  "typo3-extbase",
@@ -2011,6 +2014,8 @@ dependencies = [
  "typo3-php",
  "typo3-resource",
  "typo3-routing",
+ "typo3-schema",
+ "typo3-site",
  "ureq",
 ]
 

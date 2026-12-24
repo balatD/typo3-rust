@@ -1,6 +1,10 @@
 //! The Content-Security-Policy of the backend scope: `PolicyProvider::provideFor()` with the
 //! static mutations of the packages, `Policy::report()`, `prepare()` and `compile()`.
 
+use typo3_configuration::Value as Configuration;
+use typo3_core::{Environment, Package};
+
+use crate::Error;
 use crate::application::{BackendRequest, Scope, backend_uri_from_request};
 use crate::security::HashAlgo;
 
@@ -41,11 +45,35 @@ enum Source {
     Uri(String),
 }
 
+/// Without "strict-dynamic", which brings the nonce with it.
+const KEYWORDS: [&str; 8] = [
+    "none",
+    "self",
+    "unsafe-inline",
+    "unsafe-eval",
+    "unsafe-hashes",
+    "wasm-unsafe-eval",
+    "report-sample",
+    "nonce-proxy",
+];
+
+const SCHEMES: [&str; 8] = [
+    "blob",
+    "data",
+    "filesystem",
+    "http",
+    "https",
+    "mediastream",
+    "ws",
+    "wss",
+];
+
 const NONCE_PROXY: Source = Source::Keyword("nonce-proxy");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Extend,
+    Append,
     Set,
 }
 
@@ -107,47 +135,99 @@ fn is_applicable(source: &Source, directive: &str) -> bool {
     allowed.contains(&directive)
 }
 
-/// The static mutations of the backend scope of a package (`ContentSecurityPolicies.php`).
-fn package_mutations(package: &str) -> Vec<(Mode, &'static str, Vec<Source>)> {
-    use Mode::{Extend, Set};
-    match package {
-        "backend" => vec![
-            (Extend, "default-src", vec![Source::Keyword("self")]),
-            (Extend, "script-src", vec![NONCE_PROXY]),
-            (Extend, "style-src", vec![Source::Keyword("unsafe-inline")]),
-            (
-                Set,
-                "style-src-attr",
-                vec![Source::Keyword("unsafe-inline")],
-            ),
-            (Extend, "img-src", vec![Source::Scheme("data")]),
-            (Extend, "frame-src", vec![Source::Keyword("self")]),
-            (Set, "base-uri", vec![Source::Keyword("none")]),
-            (Set, "object-src", vec![Source::Keyword("none")]),
-            (
-                Extend,
-                "frame-src",
-                vec![
-                    Source::Uri("*.youtube-nocookie.com".into()),
-                    Source::Uri("*.youtube.com".into()),
-                    Source::Uri("*.vimeo.com".into()),
-                ],
-            ),
-            (
-                Extend,
-                "img-src",
-                vec![
-                    Source::Uri("*.ytimg.com".into()),
-                    Source::Uri("*.vimeocdn.com".into()),
-                ],
-            ),
-        ],
-        "extensionmanager" => vec![(
-            Extend,
-            "img-src",
-            vec![Source::Uri("https://extensions.typo3.org".into())],
-        )],
-        _ => Vec::new(),
+/// A change of the policy by an extension.
+pub(crate) struct Mutation {
+    mode: Mode,
+    directive: &'static str,
+    sources: Vec<Source>,
+}
+
+/// The mutations of the backend scope in `Configuration/ContentSecurityPolicies.yaml` of the
+/// packages, in loading order.
+pub(crate) fn package_mutations(
+    environment: &Environment,
+    packages: &[Package],
+) -> Result<Vec<Mutation>, Error> {
+    let packages: Vec<Package> = packages
+        .iter()
+        .map(|package| Package {
+            path: format!("{}/", environment.real_path(&package.path).display()),
+            ..package.clone()
+        })
+        .collect();
+    let policies = typo3_configuration::merge::content_security_policies(&packages)
+        .map_err(|error| Error::Engine(error.message))?;
+    let mut mutations = Vec::new();
+    for (package, scopes) in policies.iter() {
+        let list = scopes
+            .get("backend")
+            .and_then(|scope| scope.get("mutations"))
+            .and_then(Configuration::as_array);
+        for (index, mutation) in list.into_iter().flat_map(|list| list.values()).enumerate() {
+            mutations.push(Mutation::parse(mutation).map_err(|message| {
+                Error::Engine(format!(
+                    "EXT:{}/Configuration/ContentSecurityPolicies.yaml: backend: mutation {}: {message}",
+                    package.to_php_string(),
+                    index + 1
+                ))
+            })?);
+        }
+    }
+    Ok(mutations)
+}
+
+impl Mutation {
+    fn parse(value: &Configuration) -> Result<Self, String> {
+        let text = |name: &str| {
+            value
+                .get(name)
+                .and_then(Configuration::as_str)
+                .unwrap_or_default()
+        };
+        let mode = match text("mode") {
+            "extend" => Mode::Extend,
+            "append" => Mode::Append,
+            "set" => Mode::Set,
+            mode => return Err(format!("unsupported mode \"{mode}\"")),
+        };
+        let directive = DIRECTIVES
+            .into_iter()
+            .find(|directive| *directive == text("directive"))
+            .ok_or_else(|| format!("unknown directive \"{}\"", text("directive")))?;
+        let sources = value.get("sources").and_then(Configuration::as_array);
+        Ok(Self {
+            mode,
+            directive,
+            sources: sources
+                .into_iter()
+                .flat_map(|sources| sources.values())
+                .map(|source| {
+                    let text = source.as_str().unwrap_or_default();
+                    Source::parse(text).ok_or_else(|| format!("unsupported source \"{text}\""))
+                })
+                .collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+impl Source {
+    /// `ModelService::buildSourceFromString()` for keywords, schemes and addresses.
+    fn parse(text: &str) -> Option<Self> {
+        if let Some(keyword) = text.strip_prefix('\'') {
+            let keyword = keyword.strip_suffix('\'')?;
+            let known = KEYWORDS.into_iter().find(|known| *known == keyword)?;
+            return Some(Self::Keyword(known));
+        }
+        if let Some(scheme) = text.strip_suffix(':') {
+            let known = SCHEMES.into_iter().find(|known| *known == scheme)?;
+            return Some(Self::Scheme(known));
+        }
+        // Would end the source or the directive in the header
+        let is_address = !text.is_empty()
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_graphic() && !b";,'\"".contains(&byte));
+        is_address.then(|| Self::Uri(text.to_string()))
     }
 }
 
@@ -338,15 +418,18 @@ pub(crate) fn reporting_url(scope: &Scope<'_>, request: &BackendRequest) -> Opti
 /// The compiled `Content-Security-Policy` header of the backend scope.
 pub(crate) fn backend_policy(scope: &Scope<'_>, reporting_url: &Option<String>) -> String {
     let mut policy = Policy::default();
-    for package in &scope.instance.packages.active {
-        for (mode, directive, sources) in package_mutations(&package.key) {
-            match mode {
-                Mode::Extend => {
-                    policy.inherit(directive);
-                    policy.append(directive, &sources);
-                }
-                Mode::Set => policy.set(directive, &sources),
-            }
+    for mutation in &scope.backend.policy_mutations {
+        let Mutation {
+            mode,
+            directive,
+            sources,
+        } = mutation;
+        if *mode == Mode::Extend {
+            policy.inherit(directive);
+        }
+        match mode {
+            Mode::Extend | Mode::Append => policy.append(directive, sources),
+            Mode::Set => policy.set(directive, sources),
         }
     }
     if scope.error_page_policy.get() {
@@ -365,4 +448,57 @@ pub(crate) fn backend_policy(scope: &Scope<'_>, reporting_url: &Option<String>) 
     }
     let nonce = scope.nonce.borrow();
     policy.compile(&scope.globals.request_id.nonce, nonce.count() > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn package(content: &str) -> Result<usize, String> {
+        let directory = tempfile::tempdir().unwrap();
+        let configuration = directory.path().join("Configuration");
+        std::fs::create_dir(&configuration).unwrap();
+        std::fs::write(configuration.join("ContentSecurityPolicies.yaml"), content).unwrap();
+        let package = Package {
+            key: "my_ext".into(),
+            composer_name: None,
+            path: "/instance/my_ext/".into(),
+        };
+        let environment = Environment {
+            mounts: vec![("/instance/my_ext/".into(), directory.path().into())],
+            ..Environment::default()
+        };
+        package_mutations(&environment, &[package])
+            .map(|mutations| mutations.len())
+            .map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn mutations_of_an_extension() {
+        let mutation = |mode: &str, directive: &str, source: &str| {
+            package(&format!(
+                "backend: {{mutations: [{{mode: {mode}, directive: {directive}, sources: [\"{source}\"]}}]}}"
+            ))
+        };
+        assert_eq!(mutation("append", "img-src", "https://example.com"), Ok(1));
+        assert_eq!(mutation("set", "img-src", "'self'"), Ok(1));
+        assert_eq!(mutation("extend", "img-src", "data:"), Ok(1));
+        assert_eq!(package("frontend: {mutations: [{mode: other}]}"), Ok(0));
+        for (mode, directive, source) in [
+            ("reduce", "img-src", "'self'"),
+            ("extend", "image-src", "'self'"),
+            ("extend", "script-src", "'strict-dynamic'"),
+            ("extend", "img-src", "a; script-src *"),
+            ("extend", "img-src", "a;b"),
+            ("extend", "img-src", ""),
+        ] {
+            let error = mutation(mode, directive, source).unwrap_err();
+            assert!(
+                error.contains(
+                    "EXT:my_ext/Configuration/ContentSecurityPolicies.yaml: backend: mutation 1"
+                ),
+                "{error}"
+            );
+        }
+    }
 }
