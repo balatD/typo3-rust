@@ -189,6 +189,7 @@ fn computed_tca_leads_to_the_same_databases() {
             timezone: typo3_configuration::TimeZone::Offset(0),
             locales: &[],
             env: &Default::default(),
+            context: "Production",
         });
         let tca = typo3_site::Value::Array(tca.unwrap());
         let tca = Tca::from_json(&typo3_site::value::json_encode(&tca).unwrap()).unwrap();
