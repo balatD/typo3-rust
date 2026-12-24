@@ -1,0 +1,38 @@
+- when:
+    isset:
+      tca: [fe_users, ctrl, type]
+  set:
+    path: [fe_users, types, Tx_Extbase_Domain_Model_FrontendUser]
+    value:
+      $get:
+        tca: [fe_users, types, 0]
+- when:
+    not:
+      isset:
+        tca: [fe_users, ctrl, type]
+  operations:
+    - merge:
+        path: [fe_users]
+        value:
+          ctrl:
+            type: tx_extbase_type
+          columns:
+            tx_extbase_type:
+              exclude: true
+              label: 'LLL:EXT:extbase/Resources/Private/Language/locallang_db.xlf:fe_users.tx_extbase_type'
+              config:
+                type: select
+                renderType: selectSingle
+                items:
+                  - label: 'LLL:EXT:extbase/Resources/Private/Language/locallang_db.xlf:fe_users.tx_extbase_type.0'
+                    value: '0'
+                  - label: 'LLL:EXT:extbase/Resources/Private/Language/locallang_db.xlf:fe_users.tx_extbase_type.Tx_Extbase_Domain_Model_FrontendUser'
+                    value: Tx_Extbase_Domain_Model_FrontendUser
+                default: 0
+          types:
+            Tx_Extbase_Domain_Model_FrontendUser:
+              $get:
+                tca: [fe_users, types, 0]
+    - addToAllTCAtypes:
+        table: fe_users
+        newFieldsString: tx_extbase_type

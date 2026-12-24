@@ -1,0 +1,3 @@
+'workspace:autopublish': 'Publishes a workspace with a publication date.'
+'cleanup:previewlinks': 'Cleans up expired preview links from shared workspace previews.'
+'cleanup:versions': 'Finds all versioned records and possibly cleans up invalid records in the database.'

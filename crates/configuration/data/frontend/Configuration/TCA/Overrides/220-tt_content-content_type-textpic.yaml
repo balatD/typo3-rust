@@ -1,0 +1,25 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.textpic'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.textpic.description'
+      value: textpic
+      icon: mimetypes-x-content-text-picture
+    showItemList: "\
+      \n\
+      \        --palette--;;headers,\n\
+      \        bodytext,\n\
+      \    --div--;core.form.tabs:images,\n\
+      \        image,\n\
+      \        --palette--;;mediaAdjustments,\n\
+      \        --palette--;;gallerySettings,\n\
+      \        --palette--;;imagelinks,\n\
+      \    --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames,\n\
+      \        --palette--;;appearanceLinks,\n\
+      \    --div--;core.form.tabs:categories,\n\
+      \        categories"
+    additionalTypeInformation:
+      columnsOverrides:
+        bodytext:
+          config:
+            enableRichtext: true

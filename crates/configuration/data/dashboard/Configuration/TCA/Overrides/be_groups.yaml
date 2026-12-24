@@ -1,0 +1,15 @@
+- addTCAcolumns:
+    table: be_groups
+    columnArray:
+      availableWidgets:
+        label: 'core.tca:availableWidgets'
+        config:
+          type: select
+          renderType: selectCheckBox
+          itemsProcFunc: TYPO3\CMS\Dashboard\WidgetRegistry->widgetItemsProcFunc
+          size: 5
+          autoSizeMax: 50
+- addToAllTCAtypes:
+    table: be_groups
+    newFieldsString: availableWidgets
+    position: 'after:groupMods'

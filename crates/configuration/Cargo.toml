@@ -7,8 +7,9 @@ version.workspace = true
 
 [dependencies]
 typo3-core = { path = "../core" }
+typo3-php = { path = "../php" }
 typo3-site = { path = "../site" }
 
 [dev-dependencies]
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
 tempfile = "3"

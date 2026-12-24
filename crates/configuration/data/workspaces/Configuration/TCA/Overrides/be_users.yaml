@@ -1,0 +1,13 @@
+- set:
+    path: [be_users, columns, workspace_perms, config, default]
+    value: 0
+- addUserSetting:
+    fieldName: showWorkspaceLiveIndicator
+    fieldConfiguration:
+      label: 'LLL:EXT:workspaces/Resources/Private/Language/locallang.xlf:userSetting.showWorkspaceLiveIndicator'
+      persistentUpdate: true
+      config:
+        type: check
+        renderType: checkboxToggle
+        default: 1
+    insertionPosition: 'after:displayRecentlyUsed'

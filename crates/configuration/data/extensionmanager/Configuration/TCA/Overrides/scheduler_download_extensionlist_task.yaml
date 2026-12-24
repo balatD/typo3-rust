@@ -1,0 +1,27 @@
+- when:
+    all:
+      - isset:
+          tca: [tx_scheduler_task]
+      - not:
+          enabled:
+            extensionConfiguration: [extensionmanager, offlineMode]
+  addRecordType:
+    item:
+      label: 'LLL:EXT:extensionmanager/Resources/Private/Language/locallang.xlf:task.updateExtensionListTask.name'
+      description: 'LLL:EXT:extensionmanager/Resources/Private/Language/locallang.xlf:task.updateExtensionListTask.description'
+      value: TYPO3\CMS\Extensionmanager\Task\UpdateExtensionListTask
+      icon: mimetypes-x-tx_scheduler_task_group
+      group: extensionmanager
+    showItemList: "\
+      \n\
+      \            --div--;core.form.tabs:general,\n\
+      \                tasktype,\n\
+      \                task_group,\n\
+      \                description,\n\
+      \            --div--;core.form.tabs:timing,\n\
+      \                --palette--;;execution,\n\
+      \            --div--;core.form.tabs:access,\n\
+      \                disable,\n\
+      \            --div--;core.form.tabs:extended,\n\
+      \        "
+    table: tx_scheduler_task

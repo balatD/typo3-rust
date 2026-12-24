@@ -1,0 +1,42 @@
+- when:
+    isset:
+      tca: [tx_scheduler_task]
+  operations:
+    - addTCAcolumns:
+        table: tx_scheduler_task
+        columnArray:
+          tx_reports_notification_email:
+            label: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskField_notificationEmails'
+            config:
+              type: text
+              rows: 3
+              cols: 50
+              required: true
+              placeholder: admin@example.com
+          tx_reports_notification_all:
+            label: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskField_notificationAll'
+            config:
+              type: check
+              renderType: checkboxToggle
+              default: 0
+    - addRecordType:
+        item:
+          label: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskTitle'
+          description: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskDescription'
+          value: TYPO3\CMS\Reports\Task\SystemStatusUpdateTask
+          icon: mimetypes-x-tx_scheduler_task_group
+          group: reports
+        showItemList: "\
+          \n\
+          \        --div--;core.form.tabs:general,\n\
+          \            tasktype,\n\
+          \            task_group,\n\
+          \            description,\n\
+          \            tx_reports_notification_email,\n\
+          \            tx_reports_notification_all,\n\
+          \        --div--;core.form.tabs:timing,\n\
+          \            --palette--;;execution,\n\
+          \        --div--;core.form.tabs:access,\n\
+          \            disable,\n\
+          \        --div--;core.form.tabs:extended,"
+        table: tx_scheduler_task

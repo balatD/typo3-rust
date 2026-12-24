@@ -1,0 +1,4 @@
+- addStaticFile:
+    extKey: form
+    path: Configuration/TypoScript/
+    title: Form

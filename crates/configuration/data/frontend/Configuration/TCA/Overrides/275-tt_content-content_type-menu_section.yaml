@@ -1,0 +1,16 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.menu_section'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.menu_section.description'
+      value: menu_section
+      icon: content-menu-section
+      group: menu
+    showItemList: "\
+      \n\
+      \        --palette--;;headers,\n\
+      \        pages;LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:pages.ALT.menu_formlabel,\n\
+      \    --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames,\n\
+      \        --palette--;;appearanceLinks,\n\
+      \    --div--;core.form.tabs:categories,\n\
+      \        categories"

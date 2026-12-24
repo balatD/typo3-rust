@@ -1,0 +1,4 @@
+'fluid:analyze': 'Analyzes Fluid templates for syntax errors and deprecated functionality.'
+'fluid:namespaces': 'Lists all registered global Fluid ViewHelper namespaces.'
+'fluid:schema:generate': 'Generates XSD schema files for all available ViewHelpers in var/transient/fluid-schema/ or a given directory.'
+'fluid:cache:warmup': 'Performs a cache warmup for detected Fluid templates.'

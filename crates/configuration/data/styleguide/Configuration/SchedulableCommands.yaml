@@ -1,0 +1,2 @@
+'styleguide:generate': 'Generates a page tree for Styleguide TCA backend and/or Styleguide frontend'
+'styleguide:example:var-dump': 'Shows an example of DebuggerUtility::var_dump output'

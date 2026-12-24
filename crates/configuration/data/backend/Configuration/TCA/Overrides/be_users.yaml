@@ -1,0 +1,202 @@
+- set:
+    path: [be_users, columns, user_settings]
+    value:
+      label: 'backend.user_profile:user_settings'
+      config:
+        type: json
+- set:
+    path: [be_users, columns, user_settings, showitem]
+    value: "\
+      \n\
+      \    --div--;core.form.tabs:personaldata,\n\
+      \    --div--;core.form.tabs:account_security,\n\
+      \    --div--;core.form.tabs:backend_appearance,\n\
+      \    --div--;core.form.tabs:personalization"
+- addUserSetting:
+    fieldName: realName
+    fieldConfiguration:
+      inheritFromParent: true
+    insertionPosition: 'after:--div--;core.form.tabs:personaldata'
+- addUserSetting:
+    fieldName: email
+    fieldConfiguration:
+      inheritFromParent: true
+    insertionPosition: 'after:realName'
+- addUserSetting:
+    fieldName: emailMeAtLogin
+    fieldConfiguration:
+      label: 'backend.user_profile:email_me_at_login'
+      config:
+        type: check
+        renderType: checkboxToggle
+    insertionPosition: 'after:email'
+- addUserSetting:
+    fieldName: avatar
+    fieldConfiguration:
+      label: 'backend.user_profile:avatar'
+      config:
+        type: none
+        renderType: avatar
+    insertionPosition: 'after:emailMeAtLogin'
+- addUserSetting:
+    fieldName: lang
+    fieldConfiguration:
+      label: 'backend.user_profile:language'
+      table: be_users
+      config:
+        type: select
+        renderType: selectSingle
+        itemsProcFunc: TYPO3\CMS\Backend\UserFunctions\UserSettingsItemsProcFunc->addLanguageItems
+    insertionPosition: 'after:avatar'
+- addUserSetting:
+    fieldName: password
+    fieldConfiguration:
+      inheritFromParent: true
+      label: 'backend.user_profile:new_password'
+    insertionPosition: 'after:--div--;core.form.tabs:account_security'
+- addUserSetting:
+    fieldName: password2
+    fieldConfiguration:
+      label: 'backend.user_profile:new_password_again'
+      config:
+        type: password
+        passwordPolicy:
+          $get:
+            conf: [BE, passwordPolicy]
+            default: ''
+        size: 20
+        required: true
+    insertionPosition: 'after:password'
+- addUserSetting:
+    fieldName: mfaProviders
+    fieldConfiguration:
+      label: 'backend.user_profile:mfa_providers'
+      config:
+        type: none
+        renderType: mfaInfo
+      authenticationContext:
+        group: be.userManagement
+    insertionPosition: 'after:password2'
+- addUserSetting:
+    fieldName: colorScheme
+    fieldConfiguration:
+      label: 'backend.messages:colorScheme'
+      config:
+        type: select
+        renderType: selectSingle
+        items:
+          - label: 'LLL:EXT:backend/Resources/Private/Language/locallang.xlf:colorScheme.auto'
+            value: auto
+          - label: 'LLL:EXT:backend/Resources/Private/Language/locallang.xlf:colorScheme.light'
+            value: light
+          - label: 'LLL:EXT:backend/Resources/Private/Language/locallang.xlf:colorScheme.dark'
+            value: dark
+    insertionPosition: 'after:--div--;core.form.tabs:backend_appearance'
+- addUserSetting:
+    fieldName: theme
+    fieldConfiguration:
+      label: 'backend.messages:theme'
+      config:
+        type: select
+        renderType: selectSingle
+        items:
+          - label: 'backend.messages:theme.fresh'
+            value: fresh
+          - label: 'backend.messages:theme.modern'
+            value: modern
+          - label: 'backend.messages:theme.classic'
+            value: classic
+    insertionPosition: 'after:colorScheme'
+- addUserSetting:
+    fieldName: startModule
+    fieldConfiguration:
+      label: 'backend.user_profile:start_module'
+      config:
+        type: select
+        renderType: selectSingle
+        itemsProcFunc: TYPO3\CMS\Backend\UserFunctions\UserSettingsItemsProcFunc->renderStartModuleSelect
+        items: []
+    insertionPosition: 'after:theme'
+- addUserSetting:
+    fieldName: backendTitleFormat
+    fieldConfiguration:
+      label: 'backend.user_profile:backend_title_format'
+      config:
+        type: select
+        renderType: selectSingle
+        items:
+          - label: 'backend.user_profile:backend_title_format.title_first'
+            value: titleFirst
+          - label: 'backend.user_profile:backend_title_format.sitename_first'
+            value: sitenameFirst
+    insertionPosition: 'after:startModule'
+- addUserSetting:
+    fieldName: dateTimeFirstDayOfWeek
+    fieldConfiguration:
+      label: 'backend.user_profile:datetime_first_day_of_week'
+      config:
+        type: select
+        renderType: selectSingle
+        itemsProcFunc: TYPO3\CMS\Backend\UserFunctions\UserSettingsItemsProcFunc->renderDateTimeFirstDayOfWeekSelect
+        items: []
+    insertionPosition: 'after:backendTitleFormat'
+- addUserSetting:
+    fieldName: titleLen
+    fieldConfiguration:
+      label: 'backend.user_profile:max_title_len'
+      config:
+        type: number
+        size: 5
+        range:
+          lower: 10
+          upper: 255
+        default: 50
+    insertionPosition: 'after:--div--;core.form.tabs:personalization'
+- addUserSetting:
+    fieldName: edit_docModuleUpload
+    fieldConfiguration:
+      label: 'backend.user_profile:edit_doc_module_upload'
+      config:
+        type: check
+        renderType: checkboxToggle
+    insertionPosition: 'after:titleLen'
+- addUserSetting:
+    fieldName: showHiddenFilesAndFolders
+    fieldConfiguration:
+      label: 'backend.user_profile:show_hidden_files_and_folders'
+      config:
+        type: check
+        renderType: checkboxToggle
+    insertionPosition: 'after:edit_docModuleUpload'
+- addUserSetting:
+    fieldName: displayRecentlyUsed
+    fieldConfiguration:
+      label: 'backend.user_profile:display_recently_used'
+      persistentUpdate: true
+      config:
+        type: check
+        renderType: checkboxToggle
+        default: 1
+    insertionPosition: 'after:showHiddenFilesAndFolders'
+- addUserSetting:
+    fieldName: contextualRecordEdit
+    fieldConfiguration:
+      label: 'backend.user_profile:contextual_record_edit'
+      persistentUpdate: true
+      config:
+        type: check
+        renderType: checkboxToggle
+        default: 1
+    insertionPosition: 'after:edit_docModuleUpload'
+- addUserSetting:
+    fieldName: copyLevels
+    fieldConfiguration:
+      label: 'backend.user_profile:copy_levels'
+      config:
+        type: number
+        size: 5
+        range:
+          lower: 0
+          upper: 100
+        default: 0
+    insertionPosition: 'after:displayRecentlyUsed'

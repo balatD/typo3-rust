@@ -1,0 +1,3 @@
+- set:
+    path: [sys_redirect, types, short_url, columnsOverrides, source_path, config, placeholder]
+    value: 'redirects.module_redirect:short_url.source_path.placeholder'

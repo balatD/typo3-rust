@@ -1,0 +1,8 @@
+- addStaticFile:
+    extKey: fluid_styled_content
+    path: Configuration/TypoScript/
+    title: 'Fluid Content Elements'
+- addStaticFile:
+    extKey: fluid_styled_content
+    path: Configuration/TypoScript/Styling/
+    title: 'Fluid Content Elements CSS (optional)'

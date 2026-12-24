@@ -1,0 +1,93 @@
+- addTCAcolumns:
+    table: sys_reaction
+    columnArray:
+      storage_pid:
+        label: 'LLL:EXT:reactions/Resources/Private/Language/locallang_db.xlf:sys_reaction.storage_pid'
+        description: 'LLL:EXT:reactions/Resources/Private/Language/locallang_db.xlf:sys_reaction.storage_pid.description'
+        config:
+          type: group
+          allowed: pages
+          size: 1
+          relationship: manyToOne
+      fields:
+        label: 'LLL:EXT:reactions/Resources/Private/Language/locallang_db.xlf:sys_reaction.fields'
+        description: 'LLL:EXT:reactions/Resources/Private/Language/locallang_db.xlf:sys_reaction.fields.description'
+        displayCond: 'FIELD:table_name:REQ:true'
+        config:
+          type: json
+          renderType: fieldMap
+          default: '{}'
+- addTcaSelectItem:
+    table: sys_reaction
+    field: reaction_type
+    item:
+      label: 'LLL:EXT:reactions/Resources/Private/Language/locallang_db.xlf:sys_reaction.reaction_type.create_record'
+      value: create-record
+      icon: content-database
+- addTcaSelectItem:
+    table: sys_reaction
+    field: table_name
+    item:
+      label:
+        $if:
+          when:
+            enabled:
+              tca: [pages, ctrl, title]
+          then:
+            $get:
+              tca: [pages, ctrl, title]
+          else: pages
+      value: pages
+      icon: apps-pagetree-page-default
+- addTcaSelectItem:
+    table: sys_reaction
+    field: table_name
+    item:
+      label:
+        $if:
+          when:
+            enabled:
+              tca: [sys_category, ctrl, title]
+          then:
+            $get:
+              tca: [sys_category, ctrl, title]
+          else: sys_category
+      value: sys_category
+      icon: mimetypes-x-sys_category
+- addTcaSelectItem:
+    table: sys_reaction
+    field: table_name
+    item:
+      label:
+        $if:
+          when:
+            enabled:
+              tca: [sys_file_collection, ctrl, title]
+          then:
+            $get:
+              tca: [sys_file_collection, ctrl, title]
+          else: sys_file_collection
+      value: sys_file_collection
+      icon: apps-filetree-folder-media
+- set:
+    path: [sys_reaction, ctrl, typeicon_classes, create-record]
+    value: content-database
+- set:
+    path: [sys_reaction, palettes, createRecord]
+    value:
+      label: 'reactions.db:palette.additional'
+      showitem: 'table_name, --linebreak--, storage_pid, impersonate_user, --linebreak--, fields'
+- set:
+    path: [sys_reaction, types, create-record]
+    value:
+      showitem: "\
+        \n\
+        \        --div--;core.form.tabs:general,\n\
+        \        --palette--;;config,\n\
+        \        --palette--;;createRecord,\n\
+        \        --div--;core.form.tabs:access,\n\
+        \        --palette--;;access"
+      columnsOverrides:
+        impersonate_user:
+          config:
+            minitems: 1

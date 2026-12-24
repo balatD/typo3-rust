@@ -1669,6 +1669,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "typo3-core",
+ "typo3-php",
  "typo3-site",
 ]
 

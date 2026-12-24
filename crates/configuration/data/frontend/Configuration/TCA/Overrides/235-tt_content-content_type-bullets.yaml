@@ -1,0 +1,39 @@
+- addTCAcolumns:
+    table: tt_content
+    columnArray:
+      bullets_type:
+        exclude: true
+        label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:bullets_type'
+        config:
+          type: select
+          renderType: selectSingle
+          items:
+            - label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:bullets_type.0'
+              value: 0
+            - label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:bullets_type.1'
+              value: 1
+            - label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:bullets_type.2'
+              value: 2
+          default: 0
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.bullets'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.bullets.description'
+      value: bullets
+      icon: mimetypes-x-content-list-bullets
+      group: lists
+    showItemList: "\
+      \n\
+      \    --palette--;;headers,\n\
+      \        bullets_type,\n\
+      \        bodytext;LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:bodytext.ALT.bulletlist_formlabel,\n\
+      \    --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames,\n\
+      \        --palette--;;appearanceLinks,\n\
+      \    --div--;core.form.tabs:categories,\n\
+      \        categories"
+    additionalTypeInformation:
+      columnsOverrides:
+        bodytext:
+          config:
+            wrap: 'off'

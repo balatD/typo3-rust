@@ -74,7 +74,8 @@ pub fn list(package: &Package, directory: &str) -> Result<Vec<String>, Error> {
             names.push(name.to_string());
         }
     }
-    names.sort();
+    // The order of the file names, not of the names: "a-b.php" comes before "a.php"
+    names.sort_by_cached_key(|name| format!("{name}."));
     names.dedup();
     Ok(names)
 }

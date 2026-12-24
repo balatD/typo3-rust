@@ -1,0 +1,10 @@
+- unset:
+    path: [sys_file_metadata, columns, sys_language_uid, exclude]
+- set:
+    path: [sys_file_metadata, columns, l10n_parent, config]
+    value:
+      type: group
+      allowed: sys_file_metadata
+      size: 1
+      relationship: manyToOne
+      default: 0
