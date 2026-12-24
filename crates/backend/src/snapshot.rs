@@ -135,6 +135,9 @@ pub fn configurations(
                 module: module.to_string(),
                 target: string(&route["options"]["target"]),
                 access: route["options"]["access"].as_str().map(str::to_string),
+                sudo_mode: route["options"]["sudoMode"]
+                    .is_object()
+                    .then(|| object_array(&route["options"]["sudoMode"])),
                 package_name: string(&route["options"]["packageName"]),
                 action: route["options"]["controller"]
                     .as_str()
@@ -176,6 +179,12 @@ pub fn configurations(
             .flatten()
             .map(|(identifier, configuration)| (identifier.clone(), object_array(configuration)))
             .collect(),
+        site_tca: Tca::new(
+            environment["siteTca"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        ),
         system_information: system_information(&environment["systemInformation"]),
     };
     (instance, backend)

@@ -48,6 +48,8 @@ pub struct BackendConfiguration {
     pub javascript_language_domain_cache_identifier: String,
     /// The merged `Configuration/Backend/Modules.php` of the packages (`backend.modules`).
     pub modules: Vec<(String, Array)>,
+    /// `SiteTcaConfiguration::getTca()`: the tables of the site configuration forms.
+    pub site_tca: typo3_core::Tca,
     /// What the system information toolbar item shows of the runtime.
     pub system_information: SystemInformation,
     /// `Environment::isCli()`: the functional oracles run on the command line, where flash

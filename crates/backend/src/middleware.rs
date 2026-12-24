@@ -69,7 +69,7 @@ pub(crate) static STACK: &[Middleware] = &[
     },
     Middleware {
         identifier: "typo3/cms-backend/sudo-mode-interceptor",
-        process: pass,
+        process: sudo_mode_interceptor,
     },
     Middleware {
         identifier: "typo3/cms-backend/site-resolver",
@@ -557,6 +557,16 @@ fn csp_headers<'a>(
     Ok(response.with_header("Content-Security-Policy", &policy))
 }
 
+/// `SudoModeInterceptor`.
+fn sudo_mode_interceptor<'a>(
+    scope: &'a Scope<'a>,
+    request: BackendRequest,
+    next: Next<'_>,
+) -> Result<Response, Error> {
+    let intercepted = request.clone_for_handler();
+    next(request).or_else(|error| crate::sudo_mode::intercept(scope, &intercepted, error))
+}
+
 /// `PageContextInitialization`: the `pageContext` attribute of modules of the page tree.
 fn page_context<'a>(
     scope: &'a Scope<'a>,
@@ -614,23 +624,41 @@ fn response_headers<'a>(
     Ok(response)
 }
 
-/// The message `FormProtectionFactory` makes for an invalid token.
-fn enqueue_invalid_token_message(
+/// `BackendFormProtection::validateToken()`: an invalid token leaves a message, which AJAX
+/// requests do not store.
+pub(crate) fn validate_token(
     scope: &Scope<'_>,
     request: &BackendRequest,
-    is_ajax: bool,
-) -> Result<(), Error> {
-    if is_ajax {
-        return Ok(());
+    token: &str,
+    form: &str,
+    action: &str,
+) -> Result<bool, Error> {
+    let valid = typo3_authentication::form_protection::validate_token(
+        &scope.auth(),
+        scope.user.borrow_mut().as_mut(),
+        token,
+        form,
+        action,
+    )?;
+    if !valid
+        && !request
+            .route
+            .as_ref()
+            .is_some_and(|result| result.route.ajax)
+    {
+        let shell = crate::shell::Shell::new(scope, request)?;
+        crate::data_handler::enqueue_in_session(
+            &shell,
+            crate::data_handler::FLASH_MESSAGES,
+            typo3_fluid_typo3::messaging::FlashMessage {
+                message: shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:error.formProtection.tokenInvalid")?,
+                title: String::new(),
+                severity: typo3_fluid_typo3::messaging::Severity::Error,
+                store_in_session: true,
+            },
+        )?;
     }
-    let shell = crate::shell::Shell::new(scope, request)?;
-    let message = typo3_fluid_typo3::messaging::FlashMessage {
-        message: shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:error.formProtection.tokenInvalid")?,
-        title: String::new(),
-        severity: typo3_fluid_typo3::messaging::Severity::Error,
-        store_in_session: true,
-    };
-    crate::data_handler::enqueue_in_session(&shell, crate::data_handler::FLASH_MESSAGES, message)
+    Ok(valid)
 }
 
 /// `RequestHandler::handle()` with `RouteDispatcher::dispatch()`.
@@ -680,15 +708,7 @@ fn request_handler<'a>(scope: &'a Scope<'a>, request: BackendRequest) -> Result<
             )?;
             return Ok(Response::redirect(&uri, 302, &[]));
         }
-        let valid = typo3_authentication::form_protection::validate_token(
-            &scope.auth(),
-            scope.user.borrow_mut().as_mut(),
-            &token,
-            "route",
-            &route.identifier,
-        )?;
-        if !valid {
-            enqueue_invalid_token_message(scope, &request, route.ajax)?;
+        if !validate_token(scope, &request, &token, "route", &route.identifier)? {
             if route.ajax {
                 return Ok(Response::new(401));
             }
@@ -700,14 +720,7 @@ fn request_handler<'a>(scope: &'a Scope<'a>, request: BackendRequest) -> Result<
             return Ok(Response::redirect(&uri, 302, &[]));
         }
     }
-    if route.sudo_mode.is_some()
-        && !scope
-            .instance
-            .application_context
-            .starts_with("Development")
-    {
-        return Err(Error::unsupported("sudo mode"));
-    }
+    crate::sudo_mode::assert_route(scope, &request, &route)?;
     controller::dispatch(scope, &request, &route)
 }
 

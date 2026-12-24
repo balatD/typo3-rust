@@ -353,7 +353,7 @@ impl RichtextProcessor for Richtext<'_, '_> {
 }
 
 /// A failure of the backend helpers as DataHandler error.
-fn to_data_handler_error(error: Error) -> typo3_datahandler::Error {
+pub(crate) fn to_data_handler_error(error: Error) -> typo3_datahandler::Error {
     match error {
         Error::Exception {
             class,
@@ -497,6 +497,7 @@ pub(crate) fn with_environment<R>(
         pages: &scope.instance.page_cache,
         has_template_hook: scope.instance.packages.is_active("tstemplate"),
     };
+    let security = crate::sudo_mode::Hooks { shell };
     let environment = Environment {
         connection: &scope.instance.connection,
         tca: &scope.instance.tca,
@@ -523,6 +524,7 @@ pub(crate) fn with_environment<R>(
             .timezone
             .clone(),
         page_caches: Some(&page_caches),
+        security: Some(&security),
     };
     f(&environment, &user)
 }

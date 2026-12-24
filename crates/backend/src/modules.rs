@@ -69,6 +69,7 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
         .ok_or_else(|| Error::unsupported(format!("the unregistered module {identifier}")))?;
     let mut persist = false;
     let mut module = module;
+    let mut inaccessible = None;
     if registry.parent(&module.identifier).is_some()
         && !registry.sub_modules(&module.identifier).is_empty()
         && !module.show_submodule_overview
@@ -91,9 +92,7 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
             if provider.access_granted(&action, &module_user) {
                 selected = Some(action.clone());
             } else {
-                return Err(Error::unsupported(
-                    "the redirect message of an inaccessible sub module",
-                ));
+                inaccessible = Some(action.clone());
             }
         }
         if selected.is_none() {
@@ -131,7 +130,24 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
             .access_granted(&module.identifier, &shell.module_user(user)?)
     };
     if !granted {
-        return redirect_to_accessible_module(&shell, &module.identifier).map(Validation::Respond);
+        let first = {
+            let user = scope.user.borrow();
+            let user = user.as_ref().expect("backend user");
+            shell
+                .modules()
+                .first_accessible_module(&shell.module_user(user)?)
+                .map(|module| module.identifier.clone())
+        };
+        let Some(first) = first else {
+            return Err(Error::exception(
+                "TYPO3\\CMS\\Backend\\Exception\\NoAccessibleModuleException",
+                1702480600,
+                "You don't have access to any module.",
+            ));
+        };
+        enqueue_redirect_message(&shell, &module.identifier, &first)?;
+        let uri = shell.uri(&first, &Array::new())?;
+        return Ok(Validation::Respond(Response::redirect(&uri, 302, &[])));
     }
     let id = request
         .query
@@ -147,13 +163,16 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
     if crate::php::can_be_interpreted_as_integer(&id)
         && to_int(&Value::from(id.as_str())) > 0
         && read_page_access(scope, to_int(&Value::from(id.as_str())))?.is_none()
-        && !is_deleted_page(&shell, &id)?
+        && !is_deleted_page(&shell, to_int(&Value::from(id.as_str())))?
     {
         return Err(Error::exception(
             "RuntimeException",
             1289917924,
             "You don't have access to this page",
         ));
+    }
+    if let Some(inaccessible) = inaccessible.filter(|sub| *sub != module.identifier) {
+        enqueue_redirect_message(&shell, &inaccessible, &module.identifier)?;
     }
     if request.server.header_line("Sec-Fetch-Dest") == "document" {
         let redirect = RouteRedirect::from_route(route, request.query.clone());
@@ -224,58 +243,49 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
     })
 }
 
-/// Whether the page is deleted, but the user could see it before: the module decides then.
-fn is_deleted_page(shell: &Shell<'_, '_>, id: &str) -> Result<bool, Error> {
+/// Whether the page is deleted and the user could see it otherwise.
+fn is_deleted_page(shell: &Shell<'_, '_>, id: i64) -> Result<bool, Error> {
     let utility = shell.utility();
     let clause = utility.page_perms_clause(typo3_authentication::Permission::PAGE_SHOW);
     let page = typo3_backend_utility::record::get_record(
         &utility,
         "pages",
-        &Value::from(id),
+        &Value::Int(id),
         "deleted",
-        &clause,
+        &format!(" AND {clause}"),
         false,
     )?;
     Ok(page.is_some_and(|page| page.get(&Key::from("deleted")).is_some_and(Value::to_bool)))
 }
 
-/// The answer to a module the user may not open: the first accessible one with a notification.
-fn redirect_to_accessible_module(
+/// `enqueueRedirectMessage()`.
+fn enqueue_redirect_message(
     shell: &Shell<'_, '_>,
     requested: &str,
-) -> Result<Response, Error> {
-    let first = {
-        let user = shell.scope.user.borrow();
-        let user = user.as_ref().expect("backend user");
-        let module = shell
-            .modules()
-            .first_accessible_module(&shell.module_user(user)?);
-        module.map(|module| module.identifier.clone())
-    };
-    let Some(first) = first else {
-        return Err(Error::exception(
-            "TYPO3\\CMS\\Backend\\Exception\\NoAccessibleModuleException",
-            1702480600,
-            "You don't have access to any module.",
-        ));
-    };
+    redirected: &str,
+) -> Result<(), Error> {
+    const LABELS: &str = "LLL:EXT:backend/Resources/Private/Language/locallang.xlf:module.noAccess";
     let title = |identifier: &str| {
         let module = shell.scope.backend.modules.module(identifier);
         shell.sl(&module.expect("registered module").title)
     };
-    let labels = "LLL:EXT:backend/Resources/Private/Language/locallang.xlf:module.noAccess";
-    let message = typo3_fluid_typo3::messaging::FlashMessage {
-        message: typo3_backend_utility::php::sprintf(
-            &shell.sl(&format!("{labels}.message"))?,
-            &[&title(&first)?, &title(requested)?],
-        ),
-        title: shell.sl(&format!("{labels}.title"))?,
-        severity: typo3_fluid_typo3::messaging::Severity::Info,
-        store_in_session: true,
-    };
-    crate::data_handler::enqueue_in_session(shell, crate::template::NOTIFICATION_QUEUE, message)?;
-    let uri = shell.uri(&first, &Array::new())?;
-    Ok(Response::redirect(&uri, 302, &[]))
+    let message = crate::form_engine::sprintf(
+        &shell.sl(&format!("{LABELS}.message"))?,
+        &[
+            Value::from(title(redirected)?),
+            Value::from(title(requested)?),
+        ],
+    );
+    crate::data_handler::enqueue_in_session(
+        shell,
+        crate::template::NOTIFICATION_QUEUE,
+        typo3_fluid_typo3::messaging::FlashMessage {
+            message,
+            title: shell.sl(&format!("{LABELS}.title"))?,
+            severity: typo3_fluid_typo3::messaging::Severity::Info,
+            store_in_session: true,
+        },
+    )
 }
 
 /// `BackendUtility::readPageAccess($id, $permsClause)` for a page id: the page record when the

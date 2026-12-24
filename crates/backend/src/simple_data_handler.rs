@@ -282,6 +282,7 @@ pub(crate) fn toggle_record_visibility_action(
     let response = match toggle_record_visibility(&shell, request) {
         Ok(response) => response,
         Err(Error::Unsupported(what)) => return Err(Error::Unsupported(what)),
+        Err(error) if crate::sudo_mode::is_verification_required(&error) => return Err(error),
         Err(error) => {
             let message = match &error {
                 Error::Exception { message, .. } | Error::Status { message, .. } => message.clone(),

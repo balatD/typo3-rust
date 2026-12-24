@@ -70,6 +70,7 @@ mod value;
 pub use application::{Application, RequestGlobals, RequestId};
 pub use backend_content::BackendContent;
 pub use backend_typoscript::backend_typoscript_setup;
+pub use bridge::php_to_site_array;
 pub use extbase::ExtbaseSettings;
 pub use fal::{FalSettings, configuration as fal_configuration};
 pub use http::{Headers, Response, ServerRequest};

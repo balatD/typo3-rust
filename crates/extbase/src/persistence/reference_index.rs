@@ -120,6 +120,7 @@ pub(super) fn update(
         default_permissions: Array::new(),
         timezone: services.timezone().name(),
         page_caches: None,
+        security: None,
     };
     let user = BackendUser::from_state(
         Array::new(),

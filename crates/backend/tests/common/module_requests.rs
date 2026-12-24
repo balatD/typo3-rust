@@ -20,7 +20,7 @@ use typo3_frontend::{Instance, Response};
 
 pub type Prepare<'a> = &'a dyn Fn(&Json, &mut Instance);
 
-fn fixture(name: &str) -> Json {
+pub fn fixture(name: &str) -> Json {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name);
@@ -73,6 +73,7 @@ fn database(environment: &Json, scenario: &Json) -> Connection {
 /// site configuration.
 fn boot(
     environment: &Json,
+    name: &str,
     scenario: &Json,
     directory: &Path,
     prepare: Prepare<'_>,
@@ -82,6 +83,7 @@ fn boot(
         std::fs::create_dir_all(&site).unwrap();
         std::fs::write(site.join("config.yaml"), yaml.as_str().unwrap()).unwrap();
     }
+    write_site_files(environment, name, scenario, &directory.join(SITES));
     std::fs::create_dir_all(directory.join("typo3temp")).unwrap();
     for (file, content) in environment["files"].as_object().into_iter().flatten() {
         let path = directory.join(file);
@@ -89,13 +91,19 @@ fn boot(
         std::fs::write(path, content.as_str().unwrap()).unwrap();
     }
     let environment = environment.clone();
-    let (instance, mut backend) = configurations(
+    let (mut instance, mut backend) = configurations(
         &environment,
         &repository_root(),
         directory,
         database(&environment, scenario),
         0,
     );
+    instance.env = environment["env"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_string()))
+        .collect();
     // the oracle runs on the command line: flash messages are plain text
     backend.cli = true;
     let mut instance = Instance::boot(instance).expect("instance boots");
@@ -104,10 +112,53 @@ fn boot(
     (instance, backend)
 }
 
+const SITES: &str = "typo3conf/sites";
+
+/// The files below `typo3conf/sites` a recording with `siteFiles` starts with: those after its
+/// first request, the login form.
+fn write_site_files(environment: &Json, name: &str, scenario: &Json, sites: &Path) {
+    let files = &scenario["steps"][0]["database"]["siteFiles"];
+    for (path, content) in files.as_object().into_iter().flatten() {
+        let file = sites.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content.as_str().unwrap()).unwrap();
+    }
+    for path in environment["readOnlySiteFiles"][name]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        let file = sites.join(path.as_str().unwrap());
+        let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(file, permissions).unwrap();
+    }
+}
+
+/// The content of the files below `typo3conf/sites` by their path.
+fn site_files(sites: &Path) -> Json {
+    fn walk(directory: &Path, prefix: &str, files: &mut std::collections::BTreeMap<String, Json>) {
+        for entry in std::fs::read_dir(directory).unwrap().flatten() {
+            let path = entry.path();
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if path.is_dir() {
+                walk(&path, &format!("{name}/"), files);
+            } else {
+                files.insert(name, std::fs::read_to_string(&path).unwrap().into());
+            }
+        }
+    }
+    let mut files = std::collections::BTreeMap::new();
+    walk(sites, "", &mut files);
+    Json::Object(files.into_iter().collect())
+}
+
 /// Numbers random values by first appearance.
 #[derive(Default)]
 struct Normalizer {
     seen: IndexMap<String, String>,
+    /// Whether `NEW…` ids, and the signatures of data with ids or tokens, are random values too.
+    unique_ids: bool,
 }
 
 impl Normalizer {
@@ -126,6 +177,8 @@ impl Normalizer {
             ("request-time", r"requestTime=\d+"),
             ("hint", r#"live-search-hint hint="[^"]*""#),
             ("module-session", r#"s:40:\\"[0-9a-f]{40}\\""#),
+            ("claim", r"claim=[0-9a-f]{40}"),
+            ("claim-id", r#"[0-9a-f]{40}\\""#),
         ];
         // The serialized arguments of Extbase forms hold the token of the route.
         let arguments = Regex::new(r#"value="(YT[A-Za-z0-9+/=]+)([0-9a-f]{64}")"#).unwrap();
@@ -139,7 +192,16 @@ impl Normalizer {
                 )
             })
             .into_owned();
-        for (kind, pattern) in patterns {
+        let unique_ids = [
+            (
+                "hmac",
+                r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
+            ),
+            ("uniqid", r"(?:NEW|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
+            ("md5", r"(?:DTM|hash)-[0-9a-f]{32}"),
+        ];
+        let unique_ids = unique_ids.into_iter().filter(|_| self.unique_ids);
+        for (kind, pattern) in patterns.into_iter().chain(unique_ids) {
             let regex = Regex::new(pattern).unwrap();
             out = regex
                 .replace_all(&out, |captures: &regex::Captures| {
@@ -213,7 +275,10 @@ fn update_jar(jar: &mut IndexMap<String, String>, headers: &[(String, Vec<String
 
 /// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
 fn resolve(template: &str, bodies: &[String]) -> String {
-    let placeholder = Regex::new(r"\{(requestToken|token:[^}]+|field:[^}]+)\}").unwrap();
+    let placeholder = Regex::new(
+        r"\{(requestToken|formToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+|(?:context|wrongContext|tamperedContext):[^}]+)\}",
+    )
+    .unwrap();
     placeholder
         .replace_all(template, |captures: &regex::Captures| {
             if let Some(name) = captures[1].strip_prefix("field:") {
@@ -229,7 +294,42 @@ fn resolve(template: &str, bodies: &[String]) -> String {
                         .replace("&amp;", "&")
                 });
             }
-            let pattern = if &captures[1] == "requestToken" {
+            if let Some((kind, group)) = captures[1].split_once("ontext:") {
+                return inline_context(kind, group, bodies);
+            }
+            let unescaped = |body: &String| {
+                body.replace("\\/", "/")
+                    .replace("&amp;", "&")
+                    .replace("\\u0026", "&")
+            };
+            if let Some(path) = captures[1].strip_prefix("url:") {
+                let link = Regex::new(&format!(r#"{}\?[^"'\s<]*"#, regex::escape(path))).unwrap();
+                return bodies
+                    .iter()
+                    .rev()
+                    .find_map(|body| {
+                        let body = unescaped(body);
+                        Some(link.find_iter(&body).last()?.as_str().to_string())
+                    })
+                    .unwrap_or_default();
+            }
+            if let Some(query) = captures[1].strip_prefix("query:") {
+                let (names, path) = query.split_once(':').expect("names and path");
+                let link = Regex::new(&format!(r#"{}\?([^"'\s<]*)"#, regex::escape(path))).unwrap();
+                let query = bodies
+                    .iter()
+                    .rev()
+                    .find_map(|body| link.captures(&unescaped(body)).map(|c| c[1].to_string()));
+                return query
+                    .unwrap_or_default()
+                    .split('&')
+                    .filter(|part| names.split(',').any(|n| part.split('=').next() == Some(n)))
+                    .collect::<Vec<_>>()
+                    .join("&");
+            }
+            let pattern = if &captures[1] == "formToken" {
+                "&quot;formToken&quot;:&quot;([0-9a-f]+)".to_string()
+            } else if &captures[1] == "requestToken" {
                 r#"(?:name="__RequestToken" value="|"requestToken":")([^"]*)""#.to_string()
             } else {
                 format!(
@@ -245,6 +345,29 @@ fn resolve(template: &str, bodies: &[String]) -> String {
                 .unwrap_or_default()
         })
         .into_owned()
+}
+
+/// The signed configuration of an inline field (`JSON.stringify()` of the context in
+/// `TYPO3.settings.FormEngineInline`), with another signature or with another configuration.
+fn inline_context(kind: &str, object_group: &str, bodies: &[String]) -> String {
+    let pattern = format!(
+        r#""{}":\{{(?:"min"|"top"):.*?"context":(\{{"config":"(?:[^"\\]|\\.)*","hmac":"[0-9a-f]+"\}})"#,
+        regex::escape(object_group)
+    );
+    let regex = Regex::new(&pattern).unwrap();
+    let Some(context) = bodies.iter().rev().find_map(|body| regex.captures(body)) else {
+        return String::new();
+    };
+    let mut context: Json = serde_json::from_str(&context[1]).unwrap();
+    match kind {
+        "wrongC" => context["hmac"] = "0".repeat(40).into(),
+        "tamperedC" => {
+            let config = context["config"].as_str().unwrap();
+            context["config"] = format!("{{\"tampered\":true,{}", &config[1..]).into();
+        }
+        _ => {}
+    }
+    context.to_string()
 }
 
 fn form_body(body: &Json, bodies: &[String]) -> String {
@@ -310,28 +433,64 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
         .collect()
 }
 
-/// The tables every recording has and the further ones of this one.
+/// Claims of step-up authentication as the oracle keeps them: without the server parameters.
+fn normalize_session(row: &mut Json) {
+    use typo3_php::{Key, Value};
+    const CLAIMS: &str = "backend.sudo-mode.claim";
+    let data = row["ses_data"].as_str().unwrap_or_default();
+    let Some(Value::Array(mut data)) = typo3_php::serialize::unserialize(data.as_bytes()) else {
+        return;
+    };
+    let Some(Value::String(claims)) = data.get(&Key::from(CLAIMS)) else {
+        return;
+    };
+    let mut claims: Json = serde_json::from_slice(claims).expect("claims");
+    for (_, claim) in claims.as_object_mut().into_iter().flatten() {
+        claim["instruction"]
+            .as_object_mut()
+            .expect("instruction")
+            .retain(|name, _| matches!(name.as_str(), "method" | "parsedBody"));
+    }
+    data.insert(CLAIMS, typo3_backend::snapshot::php_value(&claims));
+    let json = typo3_php::format::json_encode(&Value::Array(data), 0).expect("session data");
+    row["ses_data"] = Json::from(String::from_utf8(json).unwrap());
+}
+
+/// The tables of a recorded step: those every suite records, the columns of `be_users` and
+/// further tables as far as the suite records them.
 fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
     let connection = &instance.connection;
     let mut tables = serde_json::json!({
-        "be_sessions": table_rows(connection, "be_sessions", "*", "ses_id"),
+        "be_sessions": table_rows(connection, "be_sessions", "*", "rowid"),
         "sys_log": table_rows(connection, "sys_log", "*", "uid"),
         "be_users": table_rows(connection, "be_users", "uid, username, lastlogin, uc, user_settings", "uid"),
         "sys_registry": table_rows(connection, "sys_registry", "*", "uid"),
     });
+    for row in tables["be_sessions"].as_array_mut().unwrap() {
+        normalize_session(row);
+    }
+    let columns = |table: &str| {
+        let row = recorded[table].as_array()?.first()?.as_object()?;
+        let columns: Vec<String> = row.keys().map(|name| format!("\"{name}\"")).collect();
+        Some(columns.join(", "))
+    };
+    if let Some(columns) = columns("be_users") {
+        tables["be_users"] = table_rows(connection, "be_users", &columns, "uid").into();
+    }
     if instance.packages.is_active("extbase_upload") {
         for (name, rows) in uploads::observed(connection, &instance.environment) {
             tables[name] = rows;
         }
+        return tables;
     }
     for table in recorded.as_object().expect("tables").keys() {
-        if tables.get(table).is_none() {
-            let order = if table == "sys_refindex" {
-                "hash"
-            } else {
-                "uid"
-            };
-            tables[table] = table_rows(connection, table, "*", order).into();
+        if table != "siteFiles" && tables.get(table).is_none() {
+            // An empty table has no columns in the recording
+            let (columns, order) = columns(table).map_or_else(
+                || ("*".into(), "1".into()),
+                |columns| (columns, "1".to_string()),
+            );
+            tables[table] = table_rows(connection, table, &columns, &order).into();
         }
     }
     tables
@@ -350,12 +509,17 @@ fn run_scenario(
         .and_then(|only| only.parse().ok());
     let filter = std::env::var("COMPARE").ok();
     let directory = TempDir::new().unwrap();
-    let (instance, backend) = boot(environment, scenario, directory.path(), prepare);
+    let (instance, backend) = boot(environment, name, scenario, directory.path(), prepare);
     let mut failures = Vec::new();
-    let mut jar: IndexMap<String, String> = IndexMap::new();
-    let mut bodies: Vec<String> = Vec::new();
-    let mut expected_normalizer = Normalizer::default();
-    let mut actual_normalizer = Normalizer::default();
+    let mut jars: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
+    let mut pages: IndexMap<String, Vec<String>> = IndexMap::new();
+    let unique_ids = scenario["steps"][0]["database"]["siteFiles"].is_object();
+    let normalizer = || Normalizer {
+        unique_ids,
+        ..Normalizer::default()
+    };
+    let mut expected_normalizer = normalizer();
+    let mut actual_normalizer = normalizer();
     for (index, step) in scenario["steps"]
         .as_array()
         .unwrap()
@@ -365,6 +529,17 @@ fn run_scenario(
     {
         let request = &step["request"];
         let template = &request["template"];
+        let session = request["session"].as_str().unwrap_or_default().to_string();
+        let links = request["links"].as_str().unwrap_or(&session);
+        let links = pages.get(links).cloned().unwrap_or_default();
+        let jar = jars.entry(session.clone()).or_default();
+        let bodies = pages.entry(session).or_default();
+        for statement in request["sql"].as_array().into_iter().flatten() {
+            instance
+                .connection
+                .execute_batch(statement.as_str().unwrap())
+                .expect("statement of the step");
+        }
         let selected = only.is_none_or(|only| only == index)
             && filter
                 .as_deref()
@@ -384,13 +559,13 @@ fn run_scenario(
                         .as_str()
                         .unwrap_or_default(),
                 ),
-                &bodies,
+                &links,
             ),
             headers,
             cookies: jar.clone(),
             body: template["body"]
                 .is_object()
-                .then(|| form_body(&template["body"], &bodies)),
+                .then(|| form_body(&template["body"], &links)),
             remote_address: request["server"]["REMOTE_ADDR"]
                 .as_str()
                 .unwrap_or("127.0.0.1")
@@ -431,15 +606,38 @@ fn run_scenario(
                     typo3_frontend::Error::Unsupported(what) => {
                         typo3_backend::Error::Unsupported(what)
                     }
+                    typo3_frontend::Error::Exception { code, message } => {
+                        typo3_backend::Error::exception("", code as i64, message)
+                    }
                     other => typo3_backend::Error::Engine(other.to_string()),
                 })
         });
+        if request["ported"] == Json::Bool(false) {
+            // the module itself answers 501 or with a note, but the checks before it pass
+            let passed = match &result {
+                Ok(response) => response.body.contains("is not ported to Rust yet"),
+                Err(error) => matches!(error, typo3_backend::Error::Unsupported(_)),
+            };
+            if !passed {
+                failures.push(format!("{name} #{index} {}: refused", incoming.url));
+            }
+            bodies.push(String::new());
+            continue;
+        }
         let actual = match result {
             Ok(actual) => actual,
             Err(error) => {
                 let expected_code = response["exception"]["code"].as_i64();
                 if expected_code.is_some() && expected_code == Some(error.code()) {
                     bodies.push(String::new());
+                    let expected = &step["database"]["siteFiles"];
+                    let actual = site_files(&directory.path().join(SITES));
+                    if expected.is_object()
+                        && expected_normalizer.normalize(&expected.to_string())
+                            != actual_normalizer.normalize(&actual.to_string())
+                    {
+                        failures.push(format!("{name} #{index} {}: site files", incoming.url));
+                    }
                     continue;
                 }
                 if !selected {
@@ -452,7 +650,7 @@ fn run_scenario(
             }
         };
         let actual_header_list = actual_headers(&actual);
-        update_jar(&mut jar, &actual_header_list);
+        update_jar(jar, &actual_header_list);
         let location = actual.headers.line("location");
         bodies.push(format!("{}\n{location}", actual.body));
         let compare = request["compare"].as_bool().unwrap_or(true);
@@ -504,8 +702,11 @@ fn run_scenario(
             continue;
         }
         let expected_tables = expected_normalizer.normalize(&step["database"].to_string());
-        let actual_tables =
-            actual_normalizer.normalize(&observed_tables(&instance, &step["database"]).to_string());
+        let mut actual_tables = observed_tables(&instance, &step["database"]);
+        if step["database"]["siteFiles"].is_object() {
+            actual_tables["siteFiles"] = site_files(&directory.path().join(SITES));
+        }
+        let actual_tables = actual_normalizer.normalize(&actual_tables.to_string());
         if expected_tables != actual_tables {
             let start = expected_tables
                 .chars()
@@ -549,7 +750,11 @@ fn first_difference(expected: &str, actual: &str) -> String {
 
 /// Replays the scenarios of a recording; `prepare` completes the instance.
 pub fn replay(name: &str, prepare: Prepare<'_>) {
-    let fixture = fixture(name);
+    replay_recording(&fixture(name), prepare);
+}
+
+/// Replays the scenarios of a recording a test may have changed.
+pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
     let environment = &fixture["environment"];
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")

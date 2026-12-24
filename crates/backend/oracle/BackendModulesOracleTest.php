@@ -71,6 +71,8 @@ class BackendModulesOracleTest extends FunctionalTestCase
     private static string $languageDomainCacheBust = '';
     private static array $scenarios = [];
 
+    private int $started = 0;
+
     public static function scenarios(): \Generator
     {
         $https = 'https://localhost';
@@ -222,8 +224,9 @@ class BackendModulesOracleTest extends FunctionalTestCase
             $connection->update('be_users', ['TSconfig' => $typoScript], ['username' => $username]);
         }
 
+        $this->started = time();
         $database = $this->databaseContents();
-        $jar = [];
+        $jars = [];
         $recorded = [];
         $bodies = [];
         foreach ($steps as $step) {
@@ -233,8 +236,15 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 'url' => $url,
                 'body' => $options['body'] ?? null,
             ];
-            $body = $this->resolvePlaceholders($options['body'] ?? null, $bodies);
-            $url = $this->resolvePlaceholders($url, $bodies);
+            // Steps of another browser have cookies and pages of their own
+            $session = $options['session'] ?? '';
+            $jar = $jars[$session] ?? [];
+            $links = $bodies[$options['links'] ?? $session] ?? [];
+            foreach ($options['sql'] ?? [] as $statement) {
+                $connection->executeStatement($statement);
+            }
+            $body = $this->resolvePlaceholders($options['body'] ?? null, $links);
+            $url = $this->resolvePlaceholders($url, $links);
             $request = [
                 'method' => $method,
                 'url' => $url,
@@ -245,13 +255,13 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 'template' => $template,
                 'uploadedFiles' => $options['uploadedFiles'] ?? [],
                 'compare' => $options['compare'] ?? true,
-            ];
+            ] + array_intersect_key($options, ['session' => 0, 'links' => 0, 'sql' => 0, 'time' => 0, 'ported' => 0]);
             $response = $this->executeRequest($request);
-            $jar = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
-            $bodies[] = $response['body'] . "\n" . implode("\n", $response['headers']['location'] ?? []);
+            $jars[$session] = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
+            $bodies[$session][] = $response['body'] . "\n" . implode("\n", $response['headers']['location'] ?? []);
             $recorded[] = [
                 'request' => $request,
-                'response' => $response,
+                'response' => $request['compare'] ? $response : ['body' => ''] + $response,
                 'database' => $this->observedTables(),
             ];
         }
@@ -292,7 +302,8 @@ class BackendModulesOracleTest extends FunctionalTestCase
         $GLOBALS['_SERVER'] = $server + $GLOBALS['_SERVER'];
         try {
             $container = Bootstrap::init(ClassLoadingInformation::getClassLoader());
-            $time = time();
+            // The seconds since the scenario started
+            $time = isset($request['time']) ? $this->started + $request['time'] : time();
             $GLOBALS['EXEC_TIME'] = $time;
             $GLOBALS['SIM_EXEC_TIME'] = $time;
             $GLOBALS['ACCESS_TIME'] = $time - $time % 60;
@@ -398,9 +409,10 @@ class BackendModulesOracleTest extends FunctionalTestCase
 
     /**
      * `{requestToken}` is the request token of the latest login form, `{token:<path>}` the route
-     * token of the latest link to that path, also in JSON with escaped slashes.
+     * token of the latest link to that path, also in JSON with escaped slashes, `{url:<path>}`
+     * the latest link to that path, `{query:<names>:<path>}` parameters of it.
      */
-    private function resolvePlaceholders(mixed $value, array $bodies): mixed
+    protected function resolvePlaceholders(mixed $value, array $bodies): mixed
     {
         if (is_array($value)) {
             return array_map(fn(mixed $item): mixed => $this->resolvePlaceholders($item, $bodies), $value);
@@ -409,11 +421,32 @@ class BackendModulesOracleTest extends FunctionalTestCase
             return $value;
         }
         $value = str_replace('{languageDomainCacheBust}', self::$languageDomainCacheBust, $value);
-        return preg_replace_callback('/\\{(requestToken|token:[^}]+|field:[^}]+)\\}/', static function (array $placeholder) use ($bodies): string {
+        return preg_replace_callback('/\\{(requestToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+)\\}/', static function (array $placeholder) use ($bodies): string {
             if (str_starts_with($placeholder[1], 'field:')) {
                 foreach (array_reverse($bodies) as $body) {
                     if (preg_match('/name="' . preg_quote(substr($placeholder[1], 6), '/') . '" value="([^"]*)"/', $body, $matches)) {
                         return htmlspecialchars_decode($matches[1]);
+                    }
+                }
+                return '';
+            }
+            if (str_starts_with($placeholder[1], 'query:')) {
+                [, $names, $path] = explode(':', $placeholder[1]);
+                $query = [];
+                foreach (array_reverse($bodies) as $body) {
+                    $body = str_replace(['\\/', '&amp;', '\\u0026'], ['/', '&', '&'], $body);
+                    if (preg_match('#' . preg_quote($path, '#') . '\\?([^"\'\\s<]*)#', $body, $matches)) {
+                        parse_str($matches[1], $query);
+                        break;
+                    }
+                }
+                return http_build_query(array_intersect_key($query, array_flip(explode(',', $names))));
+            }
+            if (str_starts_with($placeholder[1], 'url:')) {
+                foreach (array_reverse($bodies) as $body) {
+                    $body = str_replace(['\\/', '&amp;', '\\u0026'], ['/', '&', '&'], $body);
+                    if (preg_match_all('#' . preg_quote(substr($placeholder[1], 4), '#') . '\\?[^"\'\\s<]*#', $body, $matches)) {
+                        return end($matches[0]);
                     }
                 }
                 return '';
@@ -462,7 +495,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];
-        foreach (['be_sessions' => 'ses_id', 'sys_log' => 'uid', 'be_users' => 'uid', 'sys_registry' => 'uid'] as $table => $order) {
+        foreach (['be_sessions' => 'rowid', 'sys_log' => 'uid', 'be_users' => 'uid', 'sys_registry' => 'uid'] as $table => $order) {
             $queryBuilder = $connection->createQueryBuilder();
             $queryBuilder->getRestrictions()->removeAll();
             $columns = $table === 'be_users' ? ['uid', 'username', 'lastlogin', 'uc', 'user_settings'] : ['*'];

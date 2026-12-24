@@ -1,0 +1,8 @@
+rootPageId: 999
+base: 'http://localhost/fr/'
+languages:
+  -
+    title: Default
+    languageId: 0
+    base: 'https://localhost/de/'
+    locale: C

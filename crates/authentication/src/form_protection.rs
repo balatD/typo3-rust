@@ -47,8 +47,7 @@ pub fn generate_token(
     ))
 }
 
-/// `validateToken($tokenId, $formName, $action)`; the flash message of an invalid token is up to
-/// the caller.
+/// `validateToken($tokenId, $formName, $action)`; the caller adds the message of an invalid token.
 pub fn validate_token(
     ctx: &Context<'_>,
     user: Option<&mut BackendUser>,
@@ -65,7 +64,10 @@ pub fn validate_token(
         HMAC_SECRET,
         HashAlgo::Sha3_256,
     );
-    Ok(valid == token_id)
+    Ok(crate::password_hashing::constant_time_eq(
+        valid.as_bytes(),
+        token_id.as_bytes(),
+    ))
 }
 
 /// `clean()`: an empty token in the session.

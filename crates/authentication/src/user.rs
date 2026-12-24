@@ -559,6 +559,35 @@ impl BackendUser {
         Ok(result.status())
     }
 
+    /// `PasswordVerification::verifyBackendUserPassword()`: whether it is the password of the
+    /// logged-in user; a wrong one is logged like a failed login.
+    pub fn verify_password(&mut self, ctx: &Context<'_>, password: &str) -> Result<bool, Error> {
+        let user = self.user.clone().unwrap_or_default();
+        let login = LoginData {
+            status: Some("sudo-mode".into()),
+            uname: field(&user, "username").map(to_string).unwrap_or_default(),
+            uident: password.to_string(),
+            uident_text: php_trim(password),
+        };
+        Ok(self.auth_service_auth_user(ctx, &login, &user)? >= 200)
+    }
+
+    /// `SessionManager::invalidateAllSessionsByUserId()` of a user after a password change: the
+    /// session of the request continues with a new identifier.
+    pub fn invalidate_sessions(&mut self, ctx: &Context<'_>, uid: i64) -> Result<(), Error> {
+        let sessions = ctx.session_manager();
+        if self.user_id() != Some(uid) {
+            return crate::session::invalidate_all_sessions_by_user_id(
+                &ctx.database,
+                "be_sessions",
+                uid,
+            );
+        }
+        self.session = sessions.regenerate_session(self.session.identifier())?;
+        self.set_cookie = SetCookieBehavior::Send;
+        sessions.remove_other_sessions(&self.session)
+    }
+
     /// `createUserSession()` with `updateLoginTimestamp()`.
     fn create_user_session(
         &mut self,
@@ -650,6 +679,21 @@ impl BackendUser {
         details: &str,
         data: Array,
     ) -> Result<(), Error> {
+        self.writelog_of_table(ctx, log_type, action, error, details, data, "")
+    }
+
+    /// `writelog()` with a table name.
+    #[allow(clippy::too_many_arguments)]
+    pub fn writelog_of_table(
+        &self,
+        ctx: &Context<'_>,
+        log_type: i64,
+        action: i64,
+        error: i64,
+        details: &str,
+        data: Array,
+        table: &str,
+    ) -> Result<(), Error> {
         let log_data = if data.is_empty() {
             String::new()
         } else {
@@ -672,7 +716,7 @@ impl BackendUser {
         row.insert("error".into(), DbValue::Int(error));
         row.insert("details".into(), DbValue::Text(details.into()));
         row.insert("log_data".into(), DbValue::Text(log_data));
-        row.insert("tablename".into(), DbValue::Text(String::new()));
+        row.insert("tablename".into(), DbValue::Text(table.into()));
         row.insert("recuid".into(), DbValue::Int(0));
         row.insert("IP".into(), DbValue::Text(ctx.log_ip.clone()));
         row.insert("tstamp".into(), DbValue::Int(ctx.exec_time));

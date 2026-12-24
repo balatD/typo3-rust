@@ -1,0 +1,14 @@
+websiteTitle: Shared title
+languages:
+  -
+    title: Español
+    languageId: 5
+    base: /
+    locale: es_ES.UTF-8
+    flag: es
+  -
+    title: English (UK)
+    languageId: 0
+    base: '/%env(RUST_ORACLE_PATH)%/'
+    locale: en_GB.UTF-8
+    flag: gb

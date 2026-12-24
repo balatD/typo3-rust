@@ -1,0 +1,8 @@
+oracle.string: 'from the site'
+oracle:
+  int: 9
+  nested:
+    unknown: kept
+anonymous:
+  own: true
+child.flag: true

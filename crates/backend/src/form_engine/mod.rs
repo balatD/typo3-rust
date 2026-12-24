@@ -32,6 +32,8 @@ pub(crate) struct FormEngine<'h, 's, 'a> {
     pub shell: &'h Shell<'s, 'a>,
     pub utility: typo3_backend_utility::Context<'h>,
     tca: RefCell<HashMap<String, Option<Array>>>,
+    /// The tables of the site configuration, which only its forms know (`SiteTcaConfiguration`).
+    site_tca: Option<&'h typo3_core::Tca>,
     /// How often `CodeEditor::registerConfiguration()` ran: the addon registry is a singleton
     /// each code editor element registers the addons with again.
     pub code_editor_registrations: std::cell::Cell<usize>,
@@ -47,10 +49,53 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
             shell,
             utility: shell.utility(),
             tca: RefCell::new(HashMap::new()),
+            site_tca: None,
             code_editor_registrations: std::cell::Cell::new(0),
             rte_parser: RefCell::new(None),
             fal: std::cell::OnceCell::new(),
         }
+    }
+
+    /// FormEngine with the tables of the site configuration.
+    pub fn for_sites(shell: &'h Shell<'s, 'a>) -> Result<Self, Error> {
+        let site_tca = &shell.scope.backend.configuration.site_tca;
+        if !site_tca.has("site") {
+            return Err(Error::unsupported(
+                "site configurations of a snapshot without `siteTca`, which has to be written again",
+            ));
+        }
+        let engine = Self {
+            site_tca: Some(site_tca),
+            ..Self::new(shell)
+        };
+        engine.utility.add_schemas(site_tca);
+        Ok(engine)
+    }
+
+    /// The TCA a table is defined in.
+    fn tca_of(&self, table: &str) -> &typo3_core::Tca {
+        self.site_tca
+            .filter(|tca| tca.has(table))
+            .unwrap_or(&self.shell.scope.instance.tca)
+    }
+
+    /// `IconFactory::getIconForRecord()` with the schema of the form.
+    pub fn record_icon(
+        &self,
+        table: &str,
+        row: &Array,
+    ) -> Result<Rc<typo3_fluid_typo3::icon::Icon>, Error> {
+        self.shell
+            .scope
+            .backend
+            .icon_factory
+            .get_icon_for_record_of(
+                self.tca_of(table),
+                table,
+                row,
+                typo3_fluid_typo3::icon::IconSize::Small,
+            )
+            .map_err(crate::view::fluid_error)
     }
 
     /// The FAL of the request.
@@ -68,10 +113,7 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
             return cached.clone();
         }
         let definition = self
-            .shell
-            .scope
-            .instance
-            .tca
+            .tca_of(table)
             .table(table)
             .map(typo3_backend_utility::php::json_to_php)
             .and_then(|value| match value {
@@ -86,7 +128,7 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
 
     /// Whether the TCA has the table (`TcaSchemaFactory::has()`).
     pub fn has_table(&self, table: &str) -> bool {
-        self.shell.scope.instance.tca.has(table)
+        self.tca_of(table).has(table)
     }
 
     /// `$GLOBALS['BE_USER']`; panics without a logged-in user, which the routes require.

@@ -12,6 +12,7 @@ use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
 mod processors;
+mod sites;
 mod tree;
 
 use super::trim_explode;
@@ -752,6 +753,12 @@ impl FormEngine<'_, '_, '_> {
             Some(Value::Array(values)) => values.clone(),
             _ => Array::new(),
         };
+        if r.table() == "site"
+            && let [Value::String(value)] = current.values().collect::<Vec<_>>()[..]
+            && String::from_utf8_lossy(value).contains("%env(")
+        {
+            return Ok(current);
+        }
         let mut new_values: Vec<Value> = Vec::new();
         for value in current.values() {
             if static_values.contains_key(&value_key(value)) {
@@ -1051,6 +1058,18 @@ impl FormEngine<'_, '_, '_> {
                 let items = self.add_icon_from_alt_icons(r, items, &field);
                 field_config.set_at(&["config", "items"], items);
             }
+            if table == "site"
+                && let Some(Value::String(value)) = r.at(&["databaseRow", &field, "0"])
+                && String::from_utf8_lossy(value).contains("%env(")
+            {
+                let value = Value::String(value.clone());
+                let items = field_config
+                    .array_at(&["config", "items"])
+                    .cloned()
+                    .unwrap_or_default();
+                let items = self.label_env_placeholder(items, &value)?;
+                field_config.set_at(&["config", "items"], items);
+            }
             let items: Array = field_config
                 .array_at(&["config", "items"])
                 .cloned()
@@ -1197,11 +1216,8 @@ impl FormEngine<'_, '_, '_> {
                 None => grouped.push((group, vec![item])),
             }
         }
-        if !sort_orders.is_empty() {
-            return Err(Error::unsupported("sortItems of select fields"));
-        }
         if groups.len() == 1 {
-            return Ok(all.into_iter().collect());
+            return Ok(self.sort_items(all, sort_orders)?.into_iter().collect());
         }
         let mut result = Array::new();
         for (id, label) in &groups {
@@ -1225,11 +1241,55 @@ impl FormEngine<'_, '_, '_> {
                 divider.insert("group", id.as_str());
                 result.push(divider);
             }
-            for item in in_group {
-                result.push(item.clone());
+            for item in self.sort_items(in_group.clone(), sort_orders)? {
+                result.push(item);
             }
         }
         Ok(result)
+    }
+
+    /// The first item is the one of the value an environment placeholder has.
+    fn label_env_placeholder(&self, mut items: Array, value: &Value) -> Result<Array, Error> {
+        let resolved = crate::site_writer::processed_placeholder(self.shell, value)?;
+        let item = items.values().find_map(|item| match item {
+            Value::Array(item) if string_of(item, "value") == resolved => Some(item.clone()),
+            _ => None,
+        });
+        let Some(mut item) = item else {
+            return Err(Error::exception(
+                "RuntimeException",
+                1764310149,
+                format!(
+                    "Invalid placeholder value \"{resolved}\" for \"{}\"",
+                    to_string(value)
+                ),
+            ));
+        };
+        item.insert("value", value.clone());
+        items.insert(0, item);
+        Ok(items)
+    }
+
+    /// `SelectItemProcessor::sortItems()` by label or value in the collation of the user.
+    fn sort_items(&self, mut items: Vec<Array>, orders: &Array) -> Result<Vec<Array>, Error> {
+        for (order, direction) in orders.iter() {
+            let order = key_string(order);
+            if !["label", "value"].contains(&order.as_str())
+                || !to_string(direction).eq_ignore_ascii_case("asc")
+            {
+                return Err(Error::unsupported(format!("sortItems by {order}")));
+            }
+            let collator = typo3_php::collator::Collator::new(self.shell.locale.name(), false);
+            let supported = |item: &Array| collator.supports(&string_of(item, &order));
+            if !items.iter().all(supported) {
+                return Err(Error::unsupported(format!(
+                    "sortItems in the collation of {}",
+                    self.shell.locale.name()
+                )));
+            }
+            items.sort_by(|a, b| collator.compare(&string_of(a, &order), &string_of(b, &order)));
+        }
+        Ok(items)
     }
 
     /// `TcaRadioItems`.
