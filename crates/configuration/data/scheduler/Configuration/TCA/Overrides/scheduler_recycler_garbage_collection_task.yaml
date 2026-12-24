@@ -1,0 +1,29 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:recyclerGarbageCollection.name'
+      description: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:recyclerGarbageCollection.description'
+      value: TYPO3\CMS\Scheduler\Task\RecyclerGarbageCollectionTask
+      icon: mimetypes-x-tx_scheduler_task_group
+      group: scheduler
+    showItemList: "\
+      \n\
+      \        --div--;core.form.tabs:general,\n\
+      \            tasktype,\n\
+      \            task_group,\n\
+      \            description,\n\
+      \            number_of_days;LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.recyclerGarbageCollection.numberOfDays,\n\
+      \        --div--;core.form.tabs:timing,\n\
+      \            --palette--;;execution,\n\
+      \        --div--;core.form.tabs:access,\n\
+      \            disable,\n\
+      \        --div--;core.form.tabs:extended,"
+    additionalTypeInformation:
+      columnsOverrides:
+        number_of_days:
+          label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.recyclerGarbageCollection.numberOfDays'
+          config:
+            type: number
+            default: 30
+            range:
+              lower: 0
+    table: tx_scheduler_task

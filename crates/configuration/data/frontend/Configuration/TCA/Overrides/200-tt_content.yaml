@@ -1,0 +1,12 @@
+- set:
+    path: [tt_content, columns, starttime, l10n_mode]
+    value: exclude
+- set:
+    path: [tt_content, columns, starttime, l10n_display]
+    value: defaultAsReadonly
+- set:
+    path: [tt_content, columns, endtime, l10n_mode]
+    value: exclude
+- set:
+    path: [tt_content, columns, endtime, l10n_display]
+    value: defaultAsReadonly

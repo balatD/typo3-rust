@@ -1,0 +1,6 @@
+- addTCAcolumns:
+    table: tt_content
+    columnArray:
+      tx_styleguide_containsdemo:
+        config:
+          type: passthrough

@@ -1,0 +1,20 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.shortcut'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.shortcut.description'
+      value: shortcut
+      icon: mimetypes-x-content-link
+      group: special
+    showItemList: "\
+      \n\
+      \        header;LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:header.ALT.shortcut_formlabel,\n\
+      \        records;LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:records_formlabel,\n\
+      \    --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames,\n\
+      \        --palette--;;appearanceLinks,\n\
+      \    --div--;core.form.tabs:categories,\n\
+      \        categories"
+    additionalTypeInformation:
+      columnsOverrides:
+        header:
+          description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:header.description.ALT'

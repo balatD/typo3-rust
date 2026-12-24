@@ -1,0 +1,33 @@
+- when:
+    isset:
+      tca: [tx_scheduler_task]
+  addRecordType:
+    item:
+      label: 'LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskTitle'
+      description: 'LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskDescription'
+      value: TYPO3\CMS\Recycler\Task\CleanerTask
+      icon: mimetypes-x-tx_scheduler_task_group
+      group: recycler
+    showItemList: "\
+      \n\
+      \            --div--;core.form.tabs:general,\n\
+      \                tasktype,\n\
+      \                task_group,\n\
+      \                description,\n\
+      \                selected_tables;LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskTCA,\n\
+      \                number_of_days;LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskPeriod,\n\
+      \            --div--;core.form.tabs:timing,\n\
+      \                --palette--;;execution,\n\
+      \            --div--;core.form.tabs:access,\n\
+      \                disable,\n\
+      \            --div--;core.form.tabs:extended,\n\
+      \        "
+    additionalTypeInformation:
+      columnsOverrides:
+        selected_tables:
+          label: 'LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskTCA'
+          config:
+            size: 10
+            maxitems: 100
+            itemsProcFunc: TYPO3\CMS\Recycler\Task\CleanerTask->getAllTcaTables
+    table: tx_scheduler_task

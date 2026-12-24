@@ -1,0 +1,6 @@
+- addTCAcolumns:
+    table: be_users
+    columnArray:
+      tx_styleguide_isdemorecord:
+        config:
+          type: passthrough

@@ -1,0 +1,6 @@
+- addTCAcolumns:
+    table: pages
+    columnArray:
+      tx_styleguide_containsdemo:
+        config:
+          type: passthrough

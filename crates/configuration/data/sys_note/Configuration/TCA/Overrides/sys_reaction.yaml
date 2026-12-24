@@ -1,0 +1,9 @@
+- when:
+    extension: reactions
+  addTcaSelectItem:
+    table: sys_reaction
+    field: table_name
+    item:
+      label: 'LLL:EXT:sys_note/Resources/Private/Language/locallang_tca.xlf:sys_note'
+      value: sys_note
+      icon: mimetypes-x-sys_note

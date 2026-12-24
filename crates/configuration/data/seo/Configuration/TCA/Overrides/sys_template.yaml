@@ -1,0 +1,4 @@
+- addStaticFile:
+    extKey: seo
+    path: Configuration/TypoScript/XmlSitemap
+    title: 'XML Sitemap'

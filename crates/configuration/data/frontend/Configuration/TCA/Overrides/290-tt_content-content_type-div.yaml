@@ -1,0 +1,21 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.div'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.div.description'
+      value: div
+      icon: mimetypes-x-content-divider
+      group: special
+    showItemList: "\
+      \n\
+      \        header;LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:header.ALT.div_formlabel,\n\
+      \    --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames,\n\
+      \        --palette--;;appearanceLinks,\n\
+      \    --div--;core.form.tabs:categories,\n\
+      \        categories"
+    additionalTypeInformation:
+      creationOptions:
+        saveAndClose: true
+      columnsOverrides:
+        header:
+          description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:header.description.ALT'

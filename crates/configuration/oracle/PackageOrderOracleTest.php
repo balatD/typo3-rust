@@ -78,6 +78,9 @@ final class PackageOrderOracleTest extends FunctionalTestCase
         yield 'invalid composer.json' => ['a' => '{', 'b' => self::manifest('b')];
         yield 'invalid extension key' => ['a' => self::manifest('Not Valid'), 'b' => self::manifest('b')];
         yield 'framework type outside of the framework' => ['a' => self::manifest('a', ['vendor/b'], ['type' => 'typo3-cms-framework']), 'b' => self::manifest('b')];
+        yield 'fewer dependencies come last' => ['a' => self::manifest('a'), 'b' => self::manifest('b', ['typo3/cms-core'])];
+        yield 'the first unknown package' => ['1' => self::manifest('z', ['vendor/y']), '2' => self::manifest('a', ['vendor/x'])];
+        yield 'overrides a system extension in another directory' => ['my-frontend' => self::manifest('frontend', [], ['name' => 'typo3/cms-frontend', 'type' => 'typo3-cms-framework'])];
         yield 'overrides a system extension' => ['frontend' => self::manifest('frontend', [], ['name' => 'typo3/cms-frontend', 'type' => 'typo3-cms-framework'])];
         mt_srand(1733400000);
         for ($i = 0; $i < 40; $i++) {

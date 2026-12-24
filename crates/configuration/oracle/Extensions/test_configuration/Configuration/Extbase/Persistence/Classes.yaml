@@ -1,3 +1,4 @@
+TYPO3\CMS\Extbase\Domain\Model\FileReference: 'no array'
 TYPO3\CMS\Extbase\Domain\Model\File:
   tableName: ''
   recordType: x

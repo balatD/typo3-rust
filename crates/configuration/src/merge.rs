@@ -4,8 +4,8 @@
 use typo3_core::Package;
 use typo3_page_renderer::ordering::order_by_dependencies;
 use typo3_php::Value as PhpValue;
-use typo3_site::value::array_merge;
 
+use crate::array::{merge, replace_recursive};
 use crate::{Array, Error, Key, Value, load};
 
 /// The arrays of a file in the packages that have it. Other values are ignored.
@@ -44,16 +44,6 @@ fn with(definitions: Array, values: &[(&str, Value)]) -> Array {
         .collect()
 }
 
-/// `array_replace_recursive()`.
-fn replace_recursive(array: &mut Array, replacement: Array) {
-    for (key, value) in replacement {
-        match (array.get_mut(key.clone()), value) {
-            (Some(Value::Array(array)), Value::Array(value)) => replace_recursive(array, value),
-            (_, value) => array.insert(key, value),
-        }
-    }
-}
-
 /// The service `backend.modules`: the modules by identifier.
 pub fn modules(packages: &[Package]) -> Result<Array, Error> {
     let mut modules = Array::new();
@@ -66,7 +56,7 @@ pub fn modules(packages: &[Package]) -> Result<Array, Error> {
                 ("absolutePackagePath", Value::from(package.path.as_str())),
             ],
         );
-        modules = array_merge(&modules, &definitions);
+        modules = merge(&modules, &definitions);
     }
     Ok(modules)
 }
@@ -81,7 +71,7 @@ pub fn routes(packages: &[Package]) -> Result<Array, Error> {
         for file in files(package, "Configuration/Backend/Routes") {
             let (package, definitions) = file?;
             let definitions = with(definitions, &[("packageName", package_name(package))]);
-            routes = array_merge(&routes, &definitions);
+            routes = merge(&routes, &definitions);
         }
         for file in files(package, "Configuration/Backend/AjaxRoutes") {
             let (package, definitions) = file?;
@@ -181,7 +171,7 @@ const PHP_WHITESPACE: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\x0B'];
 pub fn middlewares(packages: &[Package]) -> Result<Array, Error> {
     let mut configuration = Array::new();
     for file in files(packages, "Configuration/RequestMiddlewares") {
-        replace_recursive(&mut configuration, file?.1);
+        replace_recursive(&mut configuration, &file?.1);
     }
     let mut stacks = Array::new();
     for (stack, middlewares) in configuration {
@@ -238,7 +228,7 @@ pub fn code_editor(packages: &[Package]) -> Result<Array, Error> {
     for (key, name) in [("modes", "Modes"), ("addons", "Addons")] {
         let mut merged = Array::new();
         for file in files(packages, &format!("Configuration/Backend/T3editor/{name}")) {
-            merged = array_merge(&merged, &file?.1);
+            merged = merge(&merged, &file?.1);
         }
         configuration.insert(key, Value::Array(merged));
     }

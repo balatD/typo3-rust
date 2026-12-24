@@ -31,6 +31,11 @@ pub fn configuration(core: &Package, settings: &Array) -> Result<Array, Error> {
     Ok(configuration)
 }
 
+/// `Environment::getLabelsPath()` of an instance without Composer.
+pub fn labels_path(public_path: &str) -> String {
+    format!("{public_path}/typo3conf/l10n")
+}
+
 /// `PackageStatesPackageCache::getIdentifier()`: changes with the file that lists the packages.
 pub fn package_states_identifier(file: &str, modification_time: i64, size: u64) -> String {
     Md5::digest(format!("{TYPO3_VERSION}{file}{modification_time}{size}"))

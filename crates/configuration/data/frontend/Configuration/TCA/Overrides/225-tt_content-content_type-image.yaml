@@ -1,0 +1,19 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.image'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.image.description'
+      value: image
+      icon: mimetypes-x-content-image
+    showItemList: "\
+      \n\
+      \        --palette--;;headers,\n\
+      \        --div--;core.form.tabs:images,\n\
+      \            image,\n\
+      \            --palette--;;mediaAdjustments,\n\
+      \            --palette--;;gallerySettings,\n\
+      \            --palette--;;imagelinks,\n\
+      \        --div--;core.form.tabs:appearance,\n\
+      \            --palette--;;frames,\n\
+      \            --palette--;;appearanceLinks,\n\
+      \        --div--;core.form.tabs:categories,\n\
+      \            categories"

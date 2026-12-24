@@ -1,0 +1,12 @@
+- addRecordType:
+    item:
+      label: 'theme_camino.backend_fields:tt_content.CType.camino_hero_text_only.label'
+      description: 'theme_camino.backend_fields:tt_content.CType.camino_hero_text_only.description'
+      value: camino_hero_text_only
+      icon: content-header
+      group: camino_hero
+    showItemList: "\
+      \n\
+      \        --palette--;;headers,\n\
+      \        --palette--;;camino_linklabeliconconfig,\n\
+      \    "

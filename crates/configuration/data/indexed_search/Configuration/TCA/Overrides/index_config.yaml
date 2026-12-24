@@ -1,0 +1,5 @@
+- set:
+    path: [index_config, columns, hidden, config, default]
+    value: 1
+- unset:
+    path: [index_config, columns, hidden, exclude]

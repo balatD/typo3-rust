@@ -1,0 +1,20 @@
+- addTCAcolumns:
+    table: fe_users
+    columnArray:
+      felogin_redirectPid:
+        exclude: true
+        label: 'LLL:EXT:felogin/Resources/Private/Language/Database.xlf:felogin_redirectPid'
+        config:
+          type: group
+          allowed: pages
+          size: 1
+          relationship: manyToOne
+      felogin_forgotHash:
+        exclude: true
+        label: 'LLL:EXT:felogin/Resources/Private/Language/Database.xlf:felogin_forgotHash'
+        config:
+          type: passthrough
+- addToAllTCAtypes:
+    table: fe_users
+    newFieldsString: felogin_redirectPid
+    position: 'after:usergroup'

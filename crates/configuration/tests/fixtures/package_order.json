@@ -3234,6 +3234,143 @@
             ]
         ]
     },
+    "fewer dependencies come last": {
+        "extensions": {
+            "a": {
+                "name": "vendor/a",
+                "type": "typo3-cms-extension",
+                "version": "1.0.0",
+                "require": [],
+                "extra": {
+                    "typo3/cms": {
+                        "extension-key": "a",
+                        "Package": {
+                            "providesPackages": {}
+                        }
+                    }
+                }
+            },
+            "b": {
+                "name": "vendor/b",
+                "type": "typo3-cms-extension",
+                "version": "1.0.0",
+                "require": {
+                    "typo3/cms-core": "*"
+                },
+                "extra": {
+                    "typo3/cms": {
+                        "extension-key": "b",
+                        "Package": {
+                            "providesPackages": {}
+                        }
+                    }
+                }
+            }
+        },
+        "packages": [
+            [
+                "core",
+                "14.3.13",
+                "core"
+            ],
+            [
+                "backend",
+                "14.3.13",
+                "backend"
+            ],
+            [
+                "frontend",
+                "14.3.13",
+                "frontend"
+            ],
+            [
+                "a",
+                "1.0.0",
+                "a"
+            ],
+            [
+                "b",
+                "1.0.0",
+                "b"
+            ]
+        ]
+    },
+    "the first unknown package": {
+        "extensions": {
+            "1": {
+                "name": "vendor/z",
+                "type": "typo3-cms-extension",
+                "version": "1.0.0",
+                "require": {
+                    "vendor/y": "*"
+                },
+                "extra": {
+                    "typo3/cms": {
+                        "extension-key": "z",
+                        "Package": {
+                            "providesPackages": {}
+                        }
+                    }
+                }
+            },
+            "2": {
+                "name": "vendor/a",
+                "type": "typo3-cms-extension",
+                "version": "1.0.0",
+                "require": {
+                    "vendor/x": "*"
+                },
+                "extra": {
+                    "typo3/cms": {
+                        "extension-key": "a",
+                        "Package": {
+                            "providesPackages": {}
+                        }
+                    }
+                }
+            }
+        },
+        "exception": [
+            "UnexpectedValueException",
+            1519931815,
+            "The package \"a\" depends on \"vendor/x\" which is not present in the system."
+        ]
+    },
+    "overrides a system extension in another directory": {
+        "extensions": {
+            "my-frontend": {
+                "name": "typo3/cms-frontend",
+                "type": "typo3-cms-framework",
+                "version": "1.0.0",
+                "require": [],
+                "extra": {
+                    "typo3/cms": {
+                        "extension-key": "frontend",
+                        "Package": {
+                            "providesPackages": {}
+                        }
+                    }
+                }
+            }
+        },
+        "packages": [
+            [
+                "core",
+                "14.3.13",
+                "core"
+            ],
+            [
+                "backend",
+                "14.3.13",
+                "backend"
+            ],
+            [
+                "frontend",
+                "14.3.13",
+                "my-frontend"
+            ]
+        ]
+    },
     "overrides a system extension": {
         "extensions": {
             "frontend": {

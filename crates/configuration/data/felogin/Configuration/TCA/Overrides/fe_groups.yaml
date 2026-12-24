@@ -1,0 +1,15 @@
+- addTCAcolumns:
+    table: fe_groups
+    columnArray:
+      felogin_redirectPid:
+        exclude: true
+        label: 'LLL:EXT:felogin/Resources/Private/Language/Database.xlf:felogin_redirectPid'
+        config:
+          type: group
+          allowed: pages
+          size: 1
+          relationship: manyToOne
+- addToAllTCAtypes:
+    table: fe_groups
+    newFieldsString: felogin_redirectPid
+    position: 'after:subgroup'

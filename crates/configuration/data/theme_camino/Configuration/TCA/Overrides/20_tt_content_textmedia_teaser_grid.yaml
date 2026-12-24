@@ -1,0 +1,54 @@
+- addRecordType:
+    item:
+      label: 'theme_camino.backend_fields:tt_content.CType.camino_textmedia_teaser_grid.label'
+      description: 'theme_camino.backend_fields:tt_content.CType.camino_textmedia_teaser_grid.description'
+      value: camino_textmedia_teaser_grid
+      icon: content-container-columns-3
+      group: camino_teaser
+    showItemList: "\
+      \n\
+      \        --palette--;;headers,\n\
+      \        bodytext,\n\
+      \        --palette--;;camino_linklabeliconconfig,\n\
+      \        --div--;theme_camino.backend_fields:tt_content.tabs.teaser,\n\
+      \        tx_themecamino_list_elements,\n\
+      \        --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames\n\
+      \    "
+    additionalTypeInformation:
+      columnsOverrides:
+        bodytext:
+          config:
+            enableRichtext: true
+        tx_themecamino_list_elements:
+          label: 'theme_camino.backend_fields:tt_content.tx_themecamino_list_elements.types.camino_textmedia_teaser_grid.label'
+          config:
+            overrideChildTca:
+              columns:
+                text:
+                  config:
+                    rows: 3
+                images:
+                  config:
+                    overrideChildTca:
+                      columns:
+                        crop:
+                          config:
+                            cropVariants:
+                              default:
+                                title: 'theme_camino.backend_fields:cropVariants.default'
+                                allowedAspectRatios:
+                                  '3:2':
+                                    title: '3:2'
+                                    value: 1.5
+              types:
+                - showitem: "\
+                    header,\n\
+                    \                                --palette--;;date_category,\n\
+                    \                                text,\n\
+                    \                                images,\n\
+                    \                                --palette--;;linklabelicon"
+- set:
+    path: [tx_themecamino_list_item, palettes, date_category]
+    value:
+      showitem: 'date, category'

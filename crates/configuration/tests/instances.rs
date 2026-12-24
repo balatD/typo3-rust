@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use common::{difference, json};
 use typo3_configuration::packages::{self, Extension};
 use typo3_configuration::system::{self, CacheIdentifier};
-use typo3_configuration::{Array, Error, Key, Value, load, merge, site_tca};
-use typo3_core::{Environment, Package};
+use typo3_configuration::{Array, Error, Key, TimeZone, Value, load, merge, site_tca};
+use typo3_core::{Environment, Package, PackageManager};
 use typo3_page_renderer::javascript::{compute_import_maps, import_map_bust};
 use typo3_page_renderer::resource::VersionNumberInFilename;
 
@@ -257,28 +257,25 @@ fn site_configuration_tables() {
     // The container of the recording has no command "locale"
     let locales = system::system_locales("");
     for instance in &instances {
-        let mut tca = match site_tca(&sorted(instance, &values), &locales) {
-            Err(error) if instance.name == "site overrides" => {
-                assert_eq!(
-                    error.message,
-                    "unsupported: EXT:test_configoverride_first/Configuration/SiteConfiguration/Overrides/site"
+        let mut active = sorted(instance, &values);
+        for package in &mut active {
+            // The test extensions of the backend have no YAML files
+            if package.key.starts_with("test_configoverride_") {
+                package.path = format!(
+                    "{}/tests/fixtures/Extensions/{}/",
+                    env!("CARGO_MANIFEST_DIR"),
+                    package.key
                 );
-                continue;
             }
-            tca => tca.unwrap(),
-        };
-        // Recorded in the order of the names, as the original has the order of the file system
-        let mut names: Vec<String> = tca.keys().map(Key::to_php_string).collect();
-        names.sort();
-        tca = names
-            .iter()
-            .map(|name| {
-                (
-                    Key::from(name.as_str()),
-                    tca.get(name.as_str()).unwrap().clone(),
-                )
-            })
-            .collect();
+        }
+        let tca = site_tca(typo3_configuration::Instance {
+            packages: &PackageManager { active },
+            conf: &Array::new(),
+            now: 0,
+            timezone: TimeZone::Utc,
+            locales: &locales,
+        })
+        .unwrap();
         assert_same(
             &instance.name,
             &Value::Array(tca),
@@ -381,6 +378,10 @@ fn cache_identifiers() {
             recorded["size"].as_u64().unwrap(),
         );
         assert_eq!(packages, recorded["packages"]);
+        assert_eq!(
+            system::labels_path("/instance"),
+            instance.recorded["labelsPath"]
+        );
         let identifier = CacheIdentifier {
             project_path: "/instance",
             packages: &packages,

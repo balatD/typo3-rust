@@ -1,0 +1,65 @@
+# Images in fully linked elements get no link of their own.
+- set:
+    path: [sys_file_reference, palettes, caminoImagePalette]
+    value:
+      showitem: 'alternative,title,--linebreak--,crop'
+      label: 'core.tca:sys_file_reference.imageoverlayPalette'
+- set:
+    path: [tt_content, types, camino_author, columnsOverrides, image, config, overrideChildTca, types]
+    value:
+      $get:
+        tca: [sys_file_reference, types]
+- set:
+    path: [tt_content, types, camino_author, columnsOverrides, image, config, overrideChildTca, types, 2, showitem]
+    value: &showitem "\
+      \n\
+      \    --palette--;;caminoImagePalette,\n\
+      \    --palette--;;filePalette\n"
+- set:
+    path: [tt_content, types, camino_hero, columnsOverrides, image, config, overrideChildTca, types]
+    value:
+      $get:
+        tca: [sys_file_reference, types]
+- set:
+    path: [tt_content, types, camino_hero, columnsOverrides, image, config, overrideChildTca, types, 2, showitem]
+    value: *showitem
+- set:
+    path: [tt_content, types, camino_hero_small, columnsOverrides, image, config, overrideChildTca, types]
+    value:
+      $get:
+        tca: [sys_file_reference, types]
+- set:
+    path: [tt_content, types, camino_hero_small, columnsOverrides, image, config, overrideChildTca, types, 2, showitem]
+    value: *showitem
+- set:
+    path: [tt_content, types, camino_testimonial, columnsOverrides, image, config, overrideChildTca, types]
+    value:
+      $get:
+        tca: [sys_file_reference, types]
+- set:
+    path: [tt_content, types, camino_testimonial, columnsOverrides, image, config, overrideChildTca, types, 2, showitem]
+    value: *showitem
+- set:
+    path: [tt_content, types, camino_textmedia_teaser, columnsOverrides, image, config, overrideChildTca, types]
+    value:
+      $get:
+        tca: [sys_file_reference, types]
+- set:
+    path: [tt_content, types, camino_textmedia_teaser, columnsOverrides, image, config, overrideChildTca, types, 2, showitem]
+    value: *showitem
+- set:
+    path: [tx_themecamino_list_item, columns, images, config, overrideChildTca, types]
+    value:
+      $get:
+        tca: [sys_file_reference, types]
+- set:
+    path: [tx_themecamino_list_item, columns, images, config, overrideChildTca, types, 2, showitem]
+    value: *showitem
+- set:
+    path: [pages, columns, tx_themecamino_logo, config, overrideChildTca, types]
+    value:
+      $get:
+        tca: [sys_file_reference, types]
+- set:
+    path: [pages, columns, tx_themecamino_logo, config, overrideChildTca, types, 2, showitem]
+    value: *showitem

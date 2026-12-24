@@ -271,27 +271,26 @@ impl<'e> Registry<'e> {
             .map(|name| self.names.get(name).copied().unwrap_or(name))
     }
 
-    /// `getDependencyArrayForPackage()` before the reversal.
+    /// `getDependencyArrayForPackage()`. The order does not matter for the graph.
     fn collect_dependencies(
         &self,
         key: &'e str,
         dependencies: &mut Vec<&'e str>,
-        trace: &mut Vec<&'e str>,
+        visited: &mut Vec<&'e str>,
     ) {
         let Some(extension) = self.extensions.get(key) else {
             return;
         };
-        if trace.contains(&key) {
+        if visited.contains(&key) {
             return;
         }
-        trace.push(key);
+        visited.push(key);
         for dependency in self.keys(extension, &extension.requires) {
-            if !dependencies.contains(&dependency) && !trace.contains(&dependency) {
+            if !dependencies.contains(&dependency) && !visited.contains(&dependency) {
                 dependencies.push(dependency);
             }
-            self.collect_dependencies(dependency, dependencies, trace);
+            self.collect_dependencies(dependency, dependencies, visited);
         }
-        trace.pop();
     }
 
     /// `convertConfigurationForGraph()` and `buildDependencyGraph()`.
@@ -355,12 +354,10 @@ fn loading_order(extensions: &[Extension]) -> Result<Vec<String>, Error> {
         .map(|(key, extension)| {
             let mut dependencies = Vec::new();
             registry.collect_dependencies(key, &mut dependencies, &mut Vec::new());
-            let mut suggestions: Vec<&str> = registry
+            let suggestions: Vec<&str> = registry
                 .keys(extension, &extension.suggests)
                 .filter(|key| registry.extensions.contains_key(key))
                 .collect();
-            suggestions.reverse();
-            dependencies.reverse();
             let strings = |keys: Vec<&str>| keys.into_iter().map(str::to_string).collect();
             let constraints = Constraints {
                 dependencies: strings(dependencies),
@@ -388,7 +385,7 @@ fn loading_order(extensions: &[Extension]) -> Result<Vec<String>, Error> {
             constraints
                 .dependencies
                 .retain(|key| !framework.contains_key(key.as_str()));
-            constraints.dependencies.splice(0..0, roots.iter().cloned());
+            constraints.dependencies.extend(roots.iter().cloned());
         }
     }
     let order = calculate_order(registry.graph(&constraints)?)

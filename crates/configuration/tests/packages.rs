@@ -10,7 +10,7 @@ fn loading_order() {
     let recorded: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/package_order.json")).unwrap();
     let recorded = recorded.as_object().unwrap();
-    assert_eq!(recorded.len(), 114);
+    assert_eq!(recorded.len(), 117);
     let system = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../typo3/sysext");
     let mut failures = Vec::new();
     for (name, case) in recorded {

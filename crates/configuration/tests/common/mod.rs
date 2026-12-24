@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use typo3_configuration::{Array, Key, Value};
 use typo3_core::package::Package;
 

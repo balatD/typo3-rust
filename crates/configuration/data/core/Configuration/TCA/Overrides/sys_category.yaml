@@ -1,0 +1,6 @@
+- set:
+    path: [sys_category, columns, starttime, config, behaviour, allowLanguageSynchronization]
+    value: true
+- set:
+    path: [sys_category, columns, endtime, config, behaviour, allowLanguageSynchronization]
+    value: true
