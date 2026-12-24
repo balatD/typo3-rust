@@ -93,6 +93,7 @@ final class Translator
         ExtensionManagementUtility::class => [
             'addTCAcolumns' => 'TCA', 'addToAllTCAtypes' => 'TCA', 'addFieldsToPalette' => 'TCA', 'addTcaSelectItem' => 'TCA',
             'addTcaSelectItemGroup' => 'TCA', 'addRecordType' => 'TCA', 'addUserSetting' => 'TCA', 'addStaticFile' => 'TCA',
+            'addPlugin' => 'TCA', 'registerPageTSConfigFile' => 'TCA', 'addTypoScript' => 'TYPO3_CONF_VARS',
             'addTypoScriptSetup' => 'TYPO3_CONF_VARS', 'addTypoScriptConstants' => 'TYPO3_CONF_VARS', 'addService' => 'TYPO3_CONF_VARS',
         ],
         ExtensionUtility::class => ['registerPlugin' => 'TCA', 'configurePlugin' => 'TYPO3_CONF_VARS'],

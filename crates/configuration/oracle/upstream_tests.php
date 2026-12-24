@@ -42,7 +42,7 @@ final class Recorder
      */
     private static function state(string $method): array
     {
-        if (!in_array($method, ['addTypoScriptSetup', 'addTypoScriptConstants', 'addService', 'configurePlugin'], true)) {
+        if (!in_array($method, ['addTypoScript', 'addTypoScriptSetup', 'addTypoScriptConstants', 'addService', 'configurePlugin'], true)) {
             return $GLOBALS['TCA'] ?? [];
         }
         $conf = $GLOBALS['TYPO3_CONF_VARS'] ?? [];
@@ -94,7 +94,7 @@ defined('LF') || define('LF', "\n");
 Recorder::wrap('typo3/sysext/core/Classes/Utility/ExtensionManagementUtility.php', [
     'addTCAcolumns', 'addToAllTCAtypes', 'addFieldsToPalette', 'addTcaSelectItem', 'addTcaSelectItemGroup', 'addRecordType',
     'addUserSetting', 'addStaticFile', 'executePositionedStringInsertion', 'removeDuplicatesForInsertion',
-    'addTypoScriptSetup', 'addTypoScriptConstants', 'addService',
+    'addTypoScript', 'addTypoScriptSetup', 'addTypoScriptConstants', 'addService', 'addPlugin', 'registerPageTSConfigFile',
 ]);
 Recorder::wrap('typo3/sysext/extbase/Classes/Utility/ExtensionUtility.php', ['registerPlugin', 'configurePlugin']);
 Recorder::wrap('typo3/sysext/core/Classes/Configuration/Tca/TcaEnrichment.php', ['enrich']);
@@ -111,6 +111,7 @@ Recorder::wrap('typo3/sysext/core/Classes/Configuration/Tca/TcaPreparation.php',
 // What upstream does not test
 $tca = [
     'be_users' => ['columns' => ['name' => ['config' => ['type' => 'input']]]],
+    'pages' => ['columns' => ['title' => ['config' => ['type' => 'input']]]],
     'sys_template' => ['columns' => ['title' => ['config' => ['type' => 'input']]]],
     'tt_content' => [
         'ctrl' => ['type' => 'CType', 'typeicon_classes' => ['default' => 'x']],
@@ -175,13 +176,28 @@ foreach ($positions as $position) {
     $calls[] = ['addFieldsToPalette', 'tt_content', 'fresh', 'x, x, --linebreak--, --linebreak--, y;Label, y', $position];
 }
 $calls[] = ['addFieldsToPalette', 'missing', 'fresh', 'x'];
+foreach ([['label' => 'A', 'value' => 'a', 'icon' => 'i'], ['New', 'new', 'icon', 'group'], ['label' => 'N', 'value' => 5, 'icon' => '0', 'description' => ['x']], ['label' => 'N']] as $item) {
+    $calls[] = ['addPlugin', $item];
+    $calls[] = ['addPlugin', $item, 'FILE:EXT:x/y.xml'];
+}
+array_push(
+    $calls,
+    ['registerPageTSConfigFile', 'my_ext', 'Configuration/Page,/a.tsconfig', ' Title '],
+    ['registerPageTSConfigFile', '', 'x', 'y'],
+    ['registerPageTSConfigFile', 'my_ext', '0', 'y'],
+    ['registerPageTSConfigFile', 'my_ext', 'x', 'y', 'no pages'],
+);
 $calls[] = ['addToAllTCAtypes', 'missing', 'x'];
 foreach ($calls as $arguments) {
     $method = array_shift($arguments);
     $GLOBALS['TCA'] = $tca;
+    if (end($arguments) === 'no pages') {
+        unset($GLOBALS['TCA']['pages']);
+        array_pop($arguments);
+    }
     try {
         TYPO3\CMS\Core\Utility\ExtensionManagementUtility::$method(...$arguments);
-    } catch (InvalidArgumentException|RuntimeException) {
+    } catch (InvalidArgumentException|RuntimeException|TypeError) {
     }
 }
 $plugins = [
@@ -288,6 +304,17 @@ $plugins = [
     ['über_ext', 'P', []],
 ];
 foreach ($frontends as $frontend) {
+    foreach ([0, '', '0', 43, '43', '043', ' 43', '43 ', '43x', 42, 'defaultContentRendering', 'other'] as $afterStaticUid) {
+        $GLOBALS['TYPO3_CONF_VARS'] = ['FE' => $frontend];
+        TYPO3\CMS\Core\Utility\ExtensionManagementUtility::addTypoScript('my_ext', 'setup', "a = 1\n", $afterStaticUid);
+    }
+    foreach ([['x', 'constants', 'a', 0, false], ['x', 'constants', 'b'], ['x', 'other', 'c']] as $arguments) {
+        $GLOBALS['TYPO3_CONF_VARS'] = ['FE' => $frontend];
+        try {
+            TYPO3\CMS\Core\Utility\ExtensionManagementUtility::addTypoScript(...$arguments);
+        } catch (InvalidArgumentException) {
+        }
+    }
     foreach (['addTypoScriptSetup', 'addTypoScriptConstants'] as $method) {
         foreach ([['new'], ["\nnew\n", false], ['']] as $arguments) {
             $GLOBALS['TYPO3_CONF_VARS'] = ['FE' => $frontend];

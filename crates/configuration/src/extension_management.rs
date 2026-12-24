@@ -486,8 +486,13 @@ pub fn add_record_type(
     set_at(tca, &[table, "types", &value], type_information)
 }
 
-/// `ExtensionManagementUtility::addPlugin()`.
-fn add_plugin(tca: &mut Array, item: SelectItem, flex_form: &str) -> Result<(), Error> {
+/// `addPlugin()`.
+pub fn add_plugin(tca: &mut Array, item: &Array, flex_form: &str) -> Result<(), Error> {
+    add_plugin_item(tca, SelectItem::from_tca(item)?, flex_form)
+}
+
+fn add_plugin_item(tca: &mut Array, item: SelectItem, flex_form: &str) -> Result<(), Error> {
+    let is_string = item.value.as_str().is_some();
     let value = item.value.to_php_string();
     let icon_path = ["tt_content", "ctrl", "typeicon_classes", &value];
     if let Some(icon) = item.icon()
@@ -521,6 +526,11 @@ fn add_plugin(tca: &mut Array, item: SelectItem, flex_form: &str) -> Result<(), 
         set_at(tca, &["tt_content", "types", &value], header)?;
     }
     if !flex_form.is_empty() {
+        if !is_string {
+            return Err(Error::new(
+                "a plugin with a FlexForm needs a string as \"value\"",
+            ));
+        }
         let overrides = ["columnsOverrides", "pi_flexform", "config", "ds"];
         set_at(
             tca,
@@ -580,7 +590,7 @@ pub fn register_plugin(
         description: description.into(),
         icon_overlay: None,
     };
-    add_plugin(tca, item, flex_form)
+    add_plugin_item(tca, item, flex_form)
 }
 
 /// `addStaticFile()`.
@@ -598,27 +608,61 @@ pub fn add_static_file(
         return Err(Error::with_code("No file path given.", 1507321297));
     }
     if matches!(at(tca, &["sys_template", "columns"]), Some(Value::Array(_))) {
-        let item: Array = [
-            (
-                Key::from("label"),
-                trim(&format!("{title} ({extension})")).into(),
-            ),
-            (
-                Key::from("value"),
-                format!("EXT:{extension}/{path}").replace(',', "").into(),
-            ),
-        ]
-        .into_iter()
-        .collect();
-        let path = [
+        let list = [
             "sys_template",
             "columns",
             "include_static_file",
             "config",
             "items",
         ];
-        writable(entry(tca, &keys(&path))?)?.push(item.into());
+        add_file_item(tca, &list, extension, path, title)?;
     }
+    Ok(())
+}
+
+/// `registerPageTSConfigFile()`.
+pub fn register_page_ts_config_file(
+    tca: &mut Array,
+    extension: &str,
+    path: &str,
+    title: &str,
+) -> Result<(), Error> {
+    let empty = |value: &str| value.is_empty() || value == "0";
+    if empty(extension) {
+        return Err(Error::with_code("No extension key given.", 1447789490));
+    }
+    if empty(path) {
+        return Err(Error::with_code("No file path given.", 1447789491));
+    }
+    if !matches!(at(tca, &["pages", "columns"]), Some(Value::Array(_))) {
+        return Err(Error::with_code(
+            "No TCA definition for table \"pages\".",
+            1447789492,
+        ));
+    }
+    let list = ["pages", "columns", "tsconfig_includes", "config", "items"];
+    add_file_item(tca, &list, extension, path, title)
+}
+
+/// Adds an item for a file of an extension to a select field.
+fn add_file_item(
+    tca: &mut Array,
+    list: &[&str],
+    extension: &str,
+    path: &str,
+    title: &str,
+) -> Result<(), Error> {
+    let item: Array = [
+        ("label", trim(&format!("{title} ({extension})")).into()),
+        (
+            "value",
+            format!("EXT:{extension}/{path}").replace(',', "").into(),
+        ),
+    ]
+    .into_iter()
+    .map(|(key, value): (&str, Value)| (Key::from(key), value))
+    .collect();
+    writable(entry(tca, &keys(list))?)?.push(item.into());
     Ok(())
 }
 
@@ -824,18 +868,53 @@ pub fn configure_plugin(
     }
     let signature = format!("{extension}_{plugin}").to_ascii_lowercase();
     let typo_script = format!(
-        "\n\n[GLOBAL]\n#############################################\n\
-         ## TypoScript added by extension \"{extension}\"\n\
-         #############################################\n\n\
-         \n# Setting {extension} plugin TypoScript\n\
+        "\n# Setting {extension} plugin TypoScript\n\
          tt_content.{signature} =< lib.contentElement\n\
          tt_content.{signature} {{\n    templateName = Generic\n    20 = EXTBASEPLUGIN\n    20 {{\n\
          \x20       extensionName = {extension}\n        pluginName = {plugin}\n    }}\n}}"
     );
-    append(
-        conf,
-        &["FE", "defaultTypoScript_setup.", "defaultContentRendering"],
-        &typo_script,
-        false,
-    )
+    let position = Value::from("defaultContentRendering");
+    add_typo_script(conf, &extension, "setup", &typo_script, &position, true)
+}
+
+/// `addTypoScript()`.
+pub fn add_typo_script(
+    conf: &mut Array,
+    key: &str,
+    kind: &str,
+    content: &str,
+    after_static_uid: &Value,
+    include_in_site_sets: bool,
+) -> Result<(), Error> {
+    if !["setup", "constants"].contains(&kind) {
+        return Err(Error::with_code(
+            format!(
+                "Argument $type must be set to either \"setup\" or \"constants\" when calling addTypoScript from extension \"{key}\""
+            ),
+            1507321200,
+        ));
+    }
+    let content = format!(
+        "\n\n[GLOBAL]\n#############################################\n\
+         ## TypoScript added by extension \"{key}\"\n\
+         #############################################\n\n{content}"
+    );
+    let name = format!("defaultTypoScript_{kind}");
+    let nested = format!("{name}.");
+    if after_static_uid.truthy() {
+        let position = match after_static_uid {
+            // Formerly the static template 43
+            Value::Int(43) => "defaultContentRendering".to_string(),
+            Value::String(uid) if typo3_core::php::numeric(uid) == Some(43.0) => {
+                "defaultContentRendering".to_string()
+            }
+            uid => uid.to_php_string(),
+        };
+        return append(conf, &["FE", &nested, &position], &content, false);
+    }
+    append(conf, &["FE", &name], &content, false)?;
+    if include_in_site_sets {
+        append(conf, &["FE", &nested, "siteSets"], &content, false)?;
+    }
+    Ok(())
 }

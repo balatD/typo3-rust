@@ -306,17 +306,34 @@ fn apply_to_localconf(
 ) -> Result<(), Error> {
     let arguments = |names| Arguments::new(name, argument, names);
     match name {
-        "addTypoScriptSetup" | "addTypoScriptConstants" => {
-            let arguments = arguments(&["content", "includeInSiteSets"])?;
-            let include_in_site_sets = match arguments.values.get("includeInSiteSets") {
-                None => true,
-                Some(Value::Bool(value)) => *value,
+        "addTypoScript" => {
+            let arguments = arguments(&[
+                "key",
+                "type",
+                "content",
+                "afterStaticUid",
+                "includeInSiteSets",
+            ])?;
+            let after_static_uid = match arguments.values.get("afterStaticUid") {
+                None => Value::Int(0),
+                Some(uid @ (Value::Int(_) | Value::String(_))) => uid.clone(),
                 Some(_) => {
                     return Err(Error::new(
-                        "parameter \"includeInSiteSets\" must be true or false",
+                        "parameter \"afterStaticUid\" must be a number or a string",
                     ));
                 }
             };
+            management::add_typo_script(
+                &mut localconf.conf,
+                &arguments.string("key")?,
+                &arguments.string("type")?,
+                &arguments.string("content")?,
+                &after_static_uid,
+                arguments.bool_or("includeInSiteSets", true)?,
+            )?;
+        }
+        "addTypoScriptSetup" | "addTypoScriptConstants" => {
+            let arguments = arguments(&["content", "includeInSiteSets"])?;
             let kind = if name == "addTypoScriptSetup" {
                 "setup"
             } else {
@@ -326,7 +343,7 @@ fn apply_to_localconf(
                 &mut localconf.conf,
                 kind,
                 &arguments.string("content")?,
-                include_in_site_sets,
+                arguments.bool_or("includeInSiteSets", true)?,
             )?;
         }
         "addService" => {
@@ -461,6 +478,23 @@ fn apply_to_tca(context: &mut Context, name: &str, argument: &Value) -> Result<(
                 &arguments.string("title")?,
             )?;
         }
+        "addPlugin" => {
+            let arguments = arguments(&["itemArray", "flexForm"])?;
+            management::add_plugin(
+                tca,
+                &arguments.array("itemArray")?,
+                &arguments.string_or("flexForm", "")?,
+            )?;
+        }
+        "registerPageTSConfigFile" => {
+            let arguments = arguments(&["extKey", "filePath", "title"])?;
+            management::register_page_ts_config_file(
+                tca,
+                &arguments.string("extKey")?,
+                &arguments.string("filePath")?,
+                &arguments.string("title")?,
+            )?;
+        }
         "registerPlugin" => {
             let arguments = arguments(&[
                 "extensionName",
@@ -566,6 +600,16 @@ impl<'a> Arguments<'a> {
             self.string(name)
         } else {
             Ok(default.to_string())
+        }
+    }
+
+    fn bool_or(&self, name: &str, default: bool) -> Result<bool, Error> {
+        match self.values.get(name) {
+            None => Ok(default),
+            Some(Value::Bool(value)) => Ok(*value),
+            Some(_) => Err(Error::new(format!(
+                "parameter \"{name}\" must be true or false"
+            ))),
         }
     }
 

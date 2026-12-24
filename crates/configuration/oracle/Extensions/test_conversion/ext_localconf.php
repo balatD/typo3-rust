@@ -21,6 +21,8 @@ call_user_func(static function (string $extensionKey, string $vendor = 'TYPO3Tes
         nonCacheableControllerActions: [$controller => ['show']],
     );
     ExtensionManagementUtility::addTypoScriptSetup("@import 'EXT:$extensionKey/Configuration/setup.typoscript'", includeInSiteSets: false);
+    ExtensionManagementUtility::addTypoScript($extensionKey, 'constants', 'a = 1');
+    ExtensionManagementUtility::addTypoScript($extensionKey, 'setup', 'b = 1', 43);
     foreach (['pages', 'tt_content'] as $index => $table) {
         $GLOBALS['TYPO3_CONF_VARS']['EXTCONF'][$extensionKey]['tables'][$table] = $index + 1;
         $GLOBALS['TYPO3_CONF_VARS']['EXTCONF'][$extensionKey]['list'][] = sprintf('%s-%02d', $table, $index);

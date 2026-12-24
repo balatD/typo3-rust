@@ -127,8 +127,8 @@ because keys contain dots and slashes. In `Overrides/` they start in the TCA, in
 | `concat` | appends the string `value` to the string at `path`, as `.=` does; a missing string starts empty, any other type is an error |
 | `merge` | `array_replace_recursive()` with `value` at `path`, which has to exist; `path: []` is the whole configuration |
 | `operations` | a list of operations, to give them one `when`, which is checked once |
-| `addTCAcolumns`, `addToAllTCAtypes`, `addFieldsToPalette`, `addTcaSelectItem`, `addTcaSelectItemGroup`, `addRecordType`, `addUserSetting`, `addStaticFile`, `registerPlugin` | the method of this name in `ExtensionManagementUtility` or `ExtensionUtility`, with its parameters by name, only for the TCA |
-| `addTypoScriptSetup`, `addTypoScriptConstants`, `addService`, `configurePlugin` | the same, only for `TYPO3_CONF_VARS` |
+| `addTCAcolumns`, `addToAllTCAtypes`, `addFieldsToPalette`, `addTcaSelectItem`, `addTcaSelectItemGroup`, `addRecordType`, `addUserSetting`, `addStaticFile`, `addPlugin`, `registerPlugin`, `registerPageTSConfigFile` | the method of this name in `ExtensionManagementUtility` or `ExtensionUtility`, with its parameters by name, only for the TCA |
+| `addTypoScript`, `addTypoScriptSetup`, `addTypoScriptConstants`, `addService`, `configurePlugin` | the same, only for `TYPO3_CONF_VARS` |
 | `rust` | a function in Rust: `addFileStorageDrivers` |
 
 | Condition | True when |

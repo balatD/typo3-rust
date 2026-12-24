@@ -91,8 +91,8 @@ lists, and variables and functions that only structure the file. Comments are no
 ```yaml
 - $unfinished:
     line: 12
-    reason: 'no operation for this method: ExtensionManagementUtility::addPlugin('
-    source: "ExtensionManagementUtility::addPlugin(['label' => 'Old', 'value' => 'old']);"
+    reason: 'no operation for this method: ExtensionManagementUtility::addToInsertRecords('
+    source: "ExtensionManagementUtility::addToInsertRecords('tx_shop_item');"
 ```
 
 A file with `$unfinished` cannot be loaded. Replace each entry by operations with the same effect, in
