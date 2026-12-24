@@ -262,6 +262,7 @@ pub(crate) fn view_factory(
         .registry
         .register_view_helpers(factory.registry());
     crate::view_helpers::sanitize::register(shell, factory.registry());
+    crate::view_helpers::transform::register(factory.registry());
     factory
 }
 

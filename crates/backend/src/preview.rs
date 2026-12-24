@@ -25,6 +25,26 @@ pub(crate) fn page_uri_with_section(
     language_id: i64,
     section: &str,
 ) -> Result<String, Error> {
+    build_uri(scope, page_id, language_id, section, 0)
+}
+
+/// The preview of a page in a page type (`&type=`), the default one for 0.
+pub(crate) fn page_uri_of_type(
+    scope: &Scope<'_>,
+    page_id: i64,
+    language_id: i64,
+    page_type: i64,
+) -> Result<String, Error> {
+    build_uri(scope, page_id, language_id, "", page_type)
+}
+
+fn build_uri(
+    scope: &Scope<'_>,
+    page_id: i64,
+    language_id: i64,
+    section: &str,
+    page_type: i64,
+) -> Result<String, Error> {
     let instance = scope.instance;
     let user = scope.user.borrow();
     let user = user.as_ref().expect("logged-in user");
@@ -38,6 +58,9 @@ pub(crate) fn page_uri_with_section(
             && !typo3_authentication::user::be_root_line(&ctx, page_id, &perms, &[])?.is_empty());
     let root_line = typo3_authentication::user::be_root_line(&ctx, page_id, "", &[])?;
     let mut parameters = typo3_site::Array::new();
+    if page_type > 0 {
+        parameters.insert("type", typo3_site::Value::String(page_type.to_string()));
+    }
     let mut timestamp = scope.globals.exec_time;
     if readable && let Some(page) = root_line.first() {
         // getAdditionalQueryParametersForAccessRestrictedPages()

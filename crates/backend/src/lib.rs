@@ -31,6 +31,7 @@ mod form_select_tree_ajax;
 mod form_slug_ajax;
 pub mod http;
 mod image_manipulation;
+mod info;
 mod instance;
 pub mod items_processor;
 mod items_processors;
@@ -38,6 +39,7 @@ mod link_browser;
 mod localization;
 mod middleware;
 pub mod module;
+mod module_overview;
 mod modules;
 mod move_wizard;
 mod new_content_element;
@@ -48,11 +50,13 @@ mod page;
 mod page_context;
 mod page_layout;
 mod page_position_map;
+mod page_preview;
 mod page_wizard;
 mod php;
 mod preview;
 mod record_history;
 mod record_list;
+mod reports;
 pub mod routing;
 mod shell;
 mod simple_data_handler;
@@ -63,11 +67,11 @@ mod template;
 mod thumbnails;
 mod tree;
 mod uri_builder;
+mod user_settings;
 mod view;
 mod view_helpers;
 
 pub use typo3_authentication::{Error, password_hashing, security, session};
-mod user_settings;
 
 pub use application::{
     Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,

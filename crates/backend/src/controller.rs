@@ -360,6 +360,33 @@ pub(crate) fn dispatch(
         {
             crate::extbase::handle_request(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\AboutController::handleRequest" => {
+            crate::module_overview::about_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SubmoduleOverviewController::handleRequest"
+            if request.module.is_some() =>
+        {
+            let module = request.module.as_deref().unwrap_or_default();
+            crate::module_overview::overview_action(scope, request, module)
+        }
+        "TYPO3\\CMS\\Info\\Controller\\PageInformationController::handleRequest" => {
+            crate::info::overview_action(scope, request)
+        }
+        "TYPO3\\CMS\\Info\\Controller\\TranslationStatusController::handleRequest" => {
+            crate::info::translations_action(scope, request)
+        }
+        "TYPO3\\CMS\\Reports\\Controller\\RecordStatisticsController::handleRequest" => {
+            crate::reports::record_statistics_action(scope, request)
+        }
+        "TYPO3\\CMS\\Reports\\Controller\\ContentStatisticsController::handleRequest" => {
+            crate::reports::content_statistics_action(scope, request)
+        }
+        "TYPO3\\CMS\\Reports\\Controller\\StatusReportController::handleRequest" => Err(
+            Error::unsupported("the status report of the PHP installation"),
+        ),
+        "TYPO3\\CMS\\Viewpage\\Controller\\ViewModuleController::handleRequest" => {
+            crate::page_preview::handle_request(scope, request)
+        }
         _ if request.module.is_some() => {
             let module = request.module.clone().unwrap_or_default();
             let data = crate::modules::module_data_of(request);
@@ -934,7 +961,7 @@ fn system_news(scope: &Scope<'_>) -> Result<Array, Error> {
 }
 
 /// `Typo3Information::getCopyrightNotice()`.
-fn copyright_notice(
+pub(crate) fn copyright_notice(
     scope: &Scope<'_>,
     language: &typo3_localization::LanguageService<'_>,
 ) -> Result<String, Error> {

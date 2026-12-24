@@ -558,31 +558,8 @@ fn doc_header_buttons(
             view.doc_header.add_button(button, "left", 15);
             let fallback = crate::preview::page_uri(shell.scope, page_id, language)?;
             if !fallback.is_empty() {
-                shell
-                    .renderer
-                    .borrow_mut()
-                    .load_java_script_module("@typo3/backend/element/qrcode-modal-button.js")
-                    .map_err(crate::page::page_renderer_error)?;
-                let layout = "LLL:EXT:backend/Resources/Private/Language/locallang_layout.xlf:";
-                let label = shell.sl(&format!("{layout}showPageQrCode"))?;
-                let button = GenericButton {
-                    tag: "typo3-qrcode-modal-button".into(),
-                    label: label.clone(),
-                    title: Some(label),
-                    attributes: Attributes::from([
-                        ("content", fallback.clone()),
-                        (
-                            "modal-title",
-                            shell.sl(&format!("{layout}showPageQrCode.modalTitle"))?,
-                        ),
-                        ("show-url", "1".to_string()),
-                    ]),
-                    disabled: fallback.is_empty(),
-                    ..Default::default()
-                }
-                .with_icon(view.icon("actions-qrcode", IconSize::Small)?);
-                view.doc_header
-                    .add_button(Button::Generic(button), "left", 15);
+                let button = view.qr_code_button(&fallback)?;
+                view.doc_header.add_button(button, "left", 15);
             }
         }
         if is_page_editable(shell, page_context)? {

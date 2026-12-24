@@ -24,7 +24,8 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Backend
 - Modules for users, permissions, the log, sites, TypoScript and the reports
-- Multi-factor login and login notification mails
+- Multi-factor login and its setup, and login notification mails
+- The [status report](#the-status-report)
 - Workspaces
 - Some form fields, such as the country select, and form functions of extensions
 
@@ -35,6 +36,17 @@ status 501 ("Not supported by the Rust port yet").
 ### Whole areas
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+
+## The status report
+
+`system_reports_status` answers 501, because most of its checks are about PHP. The other reports work.
+
+- **Useful as they are:** the reference index, encrypted connection and `lockSSL`, trusted hosts,
+  `fileDenyPattern`, exported files, missing files and folders of storages, conflicting redirects
+- **Need a new meaning:** version and environment of the Rust server instead of those of PHP, the
+  image library of the port instead of ImageMagick, writable folders
+- **To leave out:** XCLASSes, PHP modules, Memcached, the MySQL character set, `.htaccess`, exception
+  handlers, install tool and Composer checks
 
 ## After the port
 

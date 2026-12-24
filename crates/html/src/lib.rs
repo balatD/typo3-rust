@@ -27,7 +27,7 @@ pub use sanitizer::{
     SanitizerBuilder, SanitizerBuilderFactory, UnwrapTagVisitor,
 };
 pub use simple_parser::{SimpleNode, SimpleParser};
-pub use typo3_html_sanitizer::Sanitizer;
+pub use typo3_html_sanitizer::{Sanitizer, html5};
 
 use std::fmt;
 

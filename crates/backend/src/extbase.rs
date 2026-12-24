@@ -123,7 +123,7 @@ pub(crate) fn frontend_error(error: typo3_frontend::Error) -> Error {
     }
 }
 
-fn from_extbase_error(error: typo3_extbase::Error) -> Error {
+pub(crate) fn from_extbase_error(error: typo3_extbase::Error) -> Error {
     match error {
         typo3_extbase::Error::Exception(exception) => {
             match typo3_extbase::status_of_exception(&exception.class) {

@@ -118,6 +118,8 @@ pub(crate) struct Scope<'a> {
     pub nonce: RefCell<ConsumableNonce>,
     /// Whether an error page added its policy mutation to the `PolicyRegistry`.
     pub error_page_policy: Cell<bool>,
+    /// The origin the preview module adds to `frame-src` of its response.
+    pub frame_source: RefCell<Option<String>>,
     /// The claim a `VerificationRequiredException` or `RequestGrantedException` carries.
     pub sudo_mode_claim: RefCell<Option<Array>>,
     /// `$_SERVER['REMOTE_ADDR']`.
@@ -214,6 +216,7 @@ impl<'i> Application<'i> {
             form_protection_token: RefCell::new(None),
             nonce: RefCell::new(ConsumableNonce::new(globals.request_id.nonce.clone())),
             error_page_policy: Cell::new(false),
+            frame_source: RefCell::new(None),
             sudo_mode_claim: RefCell::new(None),
             remote_address,
             request_remote_address: normalized_params.remote_address.clone(),

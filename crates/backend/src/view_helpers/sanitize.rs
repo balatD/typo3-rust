@@ -70,7 +70,7 @@ impl ViewHelper for Html {
     }
 }
 
-fn fluid_error(error: typo3_html::Error) -> Exception {
+pub(super) fn fluid_error(error: typo3_html::Error) -> Exception {
     match error {
         typo3_html::Error::Exception {
             class,

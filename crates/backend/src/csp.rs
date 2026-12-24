@@ -353,6 +353,10 @@ pub(crate) fn backend_policy(scope: &Scope<'_>, reporting_url: &Option<String>) 
         policy.inherit("style-src-elem");
         policy.append("style-src-elem", &[NONCE_PROXY]);
     }
+    if let Some(origin) = scope.frame_source.borrow().as_ref() {
+        policy.inherit("frame-src");
+        policy.append("frame-src", &[Source::Uri(origin.clone())]);
+    }
     if policy.directives.is_empty() {
         return String::new();
     }

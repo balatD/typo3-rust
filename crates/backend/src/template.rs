@@ -725,6 +725,8 @@ impl DocHeader {
 pub(crate) struct ModuleTemplate<'h, 's, 'a> {
     pub shell: &'h Shell<'s, 'a>,
     pub module_name: String,
+    /// `setModuleId()`.
+    pub module_id: String,
     title: String,
     pub doc_header: DocHeader,
     pub module_class: String,
@@ -763,6 +765,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
         Self {
             shell,
             module_name: module.to_string(),
+            module_id: String::new(),
             title: String::new(),
             doc_header: DocHeader::default(),
             module_class: String::new(),
@@ -853,6 +856,80 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             }
             .with_icon(icon),
         ))
+    }
+
+    /// `ComponentFactory::createQrCodeButton($previewUrl)`.
+    pub fn qr_code_button(&self, uri: &str) -> Result<Button, Error> {
+        const LABEL: &str =
+            "LLL:EXT:backend/Resources/Private/Language/locallang_layout.xlf:showPageQrCode";
+        let shell = self.shell;
+        shell
+            .renderer
+            .borrow_mut()
+            .load_java_script_module("@typo3/backend/element/qrcode-modal-button.js")
+            .map_err(crate::page::page_renderer_error)?;
+        let label = shell.sl(LABEL)?;
+        let button = GenericButton {
+            tag: "typo3-qrcode-modal-button".into(),
+            label: label.clone(),
+            title: Some(label),
+            attributes: Attributes::from([
+                ("content", uri.to_string()),
+                ("modal-title", shell.sl(&format!("{LABEL}.modalTitle"))?),
+                ("show-url", "1".to_string()),
+            ]),
+            disabled: uri.is_empty(),
+            ..Default::default()
+        };
+        Ok(Button::Generic(button.with_icon(
+            self.icon("actions-qrcode", IconSize::Small)?,
+        )))
+    }
+
+    /// `makeDocHeaderModuleMenu()`: the modules next to this one, or below it.
+    pub fn add_module_menu(&mut self, parameters: &Array) -> Result<(), Error> {
+        let shell = self.shell;
+        let registry = &shell.scope.backend.modules;
+        let parent = registry.parent(&self.module_name);
+        let identifier = parent
+            .filter(|parent| registry.parent(parent).is_some())
+            .unwrap_or(&self.module_name);
+        let menu = {
+            let user = shell.scope.user.borrow();
+            let user = shell.module_user(user.as_ref().expect("backend user"))?;
+            shell.modules().module_for_menu(identifier, &user)
+        };
+        let Some(menu) = menu.filter(|menu| !menu.sub_modules.is_empty()) else {
+            return Ok(());
+        };
+        let label = |key: &str| shell.sl(&format!("backend.messages:moduleMenu.dropdown.{key}"));
+        let mut button = DropDownButton {
+            label: label("label")?,
+            show_active_label_text: true,
+            show_label_text: true,
+            ..Default::default()
+        };
+        let mut entries = Vec::new();
+        if crate::module_overview::has_overview(shell.scope, &menu.identifier) {
+            entries.push((menu.identifier.clone(), label("overview")?));
+        }
+        for module in &menu.sub_modules {
+            let definition = registry.module(&module.identifier).expect("registered module");
+            entries.push((module.identifier.clone(), shell.sl(&definition.title)?));
+        }
+        for (identifier, title) in entries {
+            button.items.push(
+                DropDownItem::new(DropDownKind::Radio)
+                    .with_href(shell.uri(&identifier, parameters)?)
+                    .with_label(title)
+                    .with_active(identifier == self.module_name),
+            );
+        }
+        if button.items.len() > 1 {
+            self.doc_header
+                .add_button(Button::DropDown(button), "left", 0);
+        }
+        Ok(())
     }
 
     /// `IconFactory::getIcon()`.
@@ -981,7 +1058,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
         let mut all = variables;
         for (name, value) in [
             ("docHeader", Value::Array(doc_header)),
-            ("moduleId", Value::from("")),
+            ("moduleId", Value::from(self.module_id.as_str())),
             ("moduleName", Value::from(self.module_name.as_str())),
             ("moduleClass", Value::from(self.module_class.as_str())),
             ("moduleLayout", Value::from(self.layout)),
