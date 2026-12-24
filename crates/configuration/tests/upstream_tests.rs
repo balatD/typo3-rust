@@ -89,7 +89,7 @@ fn call(call: &Json) -> Result<Value, Error> {
 fn calls_of_the_upstream_tests_have_the_recorded_results() {
     let calls: Vec<Json> =
         serde_json::from_str(include_str!("fixtures/upstream_tests.json")).expect("valid JSON");
-    assert_eq!(calls.len(), 677);
+    assert_eq!(calls.len(), 679);
     let mut failures = Vec::new();
     for recorded in &calls {
         let returns = matches!(

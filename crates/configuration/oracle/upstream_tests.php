@@ -263,7 +263,7 @@ $service = ['title' => 'T', 'subtype' => 'a, b,,a', 'available' => true, 'priori
 $services = [
     ['x', '', 'k', $service], ['x', '0', 'k', $service], ['x', 'auth', 'k', $service], ['x', 'auth', 'k', ['priority' => 500, 'subtype' => ''] + $service],
     ['x', 'auth', '5', ['priority' => -1, 'os' => 'win'] + $service], ['x', 'auth', 'k', ['os' => 'Win, unix'] + $service], ['x', 'auth', 'k', ['os' => 'WIN', 'available' => false] + $service],
-    ['x', 'auth', 'changed', $service], ['x', 'auth', 'disabled', $service], ['x', 'auth', 'no array', $service],
+    ['x', 'auth', 'k', ['os' => 'WIN', 'available' => 0] + $service], ['x', 'auth', 'changed', $service], ['x', 'auth', 'disabled', $service], ['x', 'auth', 'no array', $service],
 ];
 foreach ([[], ['auth' => ['other' => ['a' => 1], 'k' => ['old' => true]]]] as $before) {
     foreach ($services as $arguments) {
