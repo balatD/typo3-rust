@@ -407,6 +407,17 @@ namespace TYPO3\CMS\RustOracle\Frontend {
             yield 'login refused: missing request token' => [[self::form(), self::signIn('member', ['__RequestToken' => '']), self::form()]];
             yield 'login refused: changed request token' => [[self::form(), self::signIn('member', ['__RequestToken' => '{requestToken}x']), self::form()]];
             yield 'login refused: request token of another browser' => [[self::form(['browser' => 'other']), self::signIn(), self::form()]];
+            // Without a token the storage pages are unknown, too: only the token may refuse here.
+            foreach (['missing' => '', 'changed' => '{requestToken}x'] as $name => $token) {
+                yield 'login on all pages refused: ' . $name . ' request token' => [
+                    [self::form(), self::signIn('elsewhere', ['__RequestToken' => $token]), self::form()],
+                    ['FE' => ['checkFeUserPid' => false]],
+                ];
+            }
+            yield 'login on all pages refused: request token of another browser' => [
+                [self::form(['browser' => 'other']), self::signIn('elsewhere'), self::form()],
+                ['FE' => ['checkFeUserPid' => false]],
+            ];
             yield 'login refused: request token used twice' => [[
                 self::form(),
                 self::signIn(),
