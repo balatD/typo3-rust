@@ -284,6 +284,25 @@ impl YamlFileLoader<'_> {
     }
 }
 
+/// The placeholders in a string.
+pub(crate) fn placeholders(value: &str) -> Vec<&str> {
+    PLACEHOLDER_PARTS
+        .find_iter(value)
+        .map(|placeholder| placeholder.as_str())
+        .collect()
+}
+
+/// `EnvPlaceholderProcessor::process()` of a string it can process; other values and strings
+/// stay as they are.
+pub fn process_env_placeholders(context: &Context, value: &Value) -> Result<Value, Error> {
+    match value {
+        Value::String(line) if line.contains("%env(") => {
+            YamlFileLoader { context }.process_placeholder_line(line, &Array::new())
+        }
+        value => Ok(value.clone()),
+    }
+}
+
 /// `containsPlaceholder()`.
 fn contains_placeholder(value: &str) -> bool {
     value.matches('%').count() >= 2
