@@ -10,6 +10,9 @@ use typo3_site::value::merge_recursive_with_overrule;
 use crate::packages::TYPO3_VERSION;
 use crate::{Array, Error, Value, load};
 
+/// In `GFX`: the one setting that is replaced as a whole.
+pub(crate) const STRIP_PARAMETERS: &str = "processor_stripColorProfileParameters";
+
 /// `ConfigurationManager::getMergedLocalConfiguration()`: the default configuration with the
 /// settings of the instance.
 pub fn configuration(core: &Package, settings: &Array) -> Result<Array, Error> {
@@ -18,14 +21,13 @@ pub fn configuration(core: &Package, settings: &Array) -> Result<Array, Error> {
         return Err(Error::new("The default configuration is missing."));
     };
     // The parameters of the settings replace the default ones instead of extending them
-    const PARAMETERS: &str = "processor_stripColorProfileParameters";
     if let Some(parameters) = settings
         .get("GFX")
-        .and_then(|graphics| graphics.get(PARAMETERS))
+        .and_then(|graphics| graphics.get(STRIP_PARAMETERS))
         .filter(|parameters| !parameters.is_null())
         && let Some(Value::Array(graphics)) = configuration.get_mut("GFX")
     {
-        graphics.insert(PARAMETERS, parameters.clone());
+        graphics.insert(STRIP_PARAMETERS, parameters.clone());
     }
     merge_recursive_with_overrule(&mut configuration, settings);
     Ok(configuration)

@@ -54,6 +54,18 @@ EXTENSIONS: {backend: {loginLogo: 'EXT:my_site/Resources/Public/logo.svg'}}
   merge: {path: [], value: {MAIL: {transport: smtp, transport_smtp_server: 'localhost:1025'}}}
 ```
 
+`typo3_configuration::settings::write()` creates `settings.yaml` for an instance that has only the
+snapshot of PHP, from `confVars` in `instance.json`:
+
+- It writes what differs from the default configuration and does not come from an extension, then
+  checks that the result is the configuration of the snapshot. If a value would be lost, it writes
+  nothing and names the value, for example one that an `ext_localconf.yaml` sets afterwards.
+- The file is readable only for its owner, because it has the encryption key. Sessions and form tokens
+  depend on this key.
+- An existing `settings.yaml` stays as it is. Another encryption key in it is an error.
+- `confVars` has the parts of the configuration the Rust code reads. Settings in other parts, such as
+  `DB` and `LOG`, are not in the snapshot. Paths with `/instance` stay as they are.
+
 `ext_tables.sql`, `ext_conf_template.txt`, TypoScript, labels and site sets are not PHP and stay.
 
 ## Values
@@ -119,6 +131,7 @@ because keys contain dots and slashes. In `Overrides/` they start in the TCA, in
 | Condition | True when |
 |---|---|
 | `extension: <key>` | the extension is active |
+| `context: <name>` | the application context is this one or below it: `Development` also for `Development/Local` |
 | `isset: <reference>` | the value exists and is not null |
 | `isArray: <reference>` | the value is a mapping or a list |
 | `enabled: <reference>` | the value is true as in PHP |
@@ -154,8 +167,10 @@ form of TYPO3 v14, outdated options are not migrated and not reported.
    without such a file are dropped, unless everything is up to date.
 5. `ext_localconf.yaml` of the extensions in loading order.
 
-The result also has `T3_SERVICES`, which `addService` fills. The server has its authentication service
-in Rust and does not read it.
+The result also has `T3_SERVICES`, which `addService` fills. The Rust code always uses its own
+authentication service, that of the core. `Localconf::check_authentication_services()` is an error
+that names the extension and the service when there is another one, or when that of the core is not
+available. Services of other types are not used.
 
 Left out, because the Rust code has these fixed and reads no registration:
 
@@ -195,6 +210,7 @@ order.
 | `files.rs` | the generated files with the values of the PHP files |
 | `tca.rs` | the TCA of each system extension alone with its requirements, of all together, of the demo instances, and with other settings |
 | `localconf.rs` | `TYPO3_CONF_VARS` and `T3_SERVICES` for the same sets, and for settings of an instance |
+| `settings.rs` | the configuration from a written `settings.yaml` with that of the demo instances |
 | `upstream_tests.rs` | the calls the upstream unit tests make, and more, with their results |
 | `operations.rs` | the format described here, and its errors |
 | `packages.rs` | versions and loading order for directories of extensions |
