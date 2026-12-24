@@ -1955,6 +1955,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-schema"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "indexmap",
+ "serde_json",
+ "tempfile",
+ "typo3-core",
+ "typo3-database",
+ "typo3-datahandler",
+ "typo3-php",
+]
+
+[[package]]
 name = "typo3-server"
 version = "0.1.0"
 dependencies = [
