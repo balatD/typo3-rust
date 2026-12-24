@@ -73,6 +73,7 @@ final class ConversionOracleTest extends AbstractExtensionSetsTestCase
         }
         file_put_contents(self::TARGET, json_encode([
             'context' => (string)Environment::getContext(),
+            'listeners' => $this->listeners('TYPO3Tests\\TestConversion\\'),
             'cases' => $recorded,
             'parts' => $this->parts,
         ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");

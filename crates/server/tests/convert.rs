@@ -137,6 +137,26 @@ fn registrations_nothing_calls_are_named() {
 }
 
 #[test]
+fn event_listeners_are_named_with_what_is_possible() {
+    let listener = |event: &str, method: &str, before: &str| json!({"event": event, "class": "My\\Listener", "method": method, "before": before, "after": ""});
+    let access = "TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent";
+    let mail = "TYPO3\\CMS\\Core\\Mail\\Event\\BeforeMailerSentMessageEvent";
+    let mut result = result(&[]);
+    result["listeners"] = json!([
+        listener(mail, "mail", "a"),
+        listener(access, "__invoke", "")
+    ]);
+    let text = output(&Project::new(&result).convert(&[]));
+    let expected = format!(
+        "\
+- my: {access}: My\\Listener::__invoke: this check does not take place (the Rust code does not dispatch this event yet)
+- my: {mail}: My\\Listener::mail, before a (possible in Rust now)
+"
+    );
+    assert!(text.contains(&expected), "{text}");
+}
+
+#[test]
 fn php_runs_without_network_and_cannot_write() {
     let project = Project::new(&result(&[]));
     project.write("other/composer.json", "{}");

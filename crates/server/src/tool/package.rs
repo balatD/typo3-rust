@@ -74,6 +74,11 @@ pub fn write(project: &Project, binary: &Path, output: &Path) -> Result<(), Stri
     for warning in warnings(&database)? {
         eprintln!("WARNING: {warning}");
     }
+    if environment["confVars"]["SYS"]["trustedHostsPattern"] == ".*" {
+        eprintln!(
+            "WARNING: the site answers to any host name, which can end up in the links of its mails. Set SYS.trustedHostsPattern to the name of the site."
+        );
+    }
 
     let archive = format!("{}.tar.gz", output.display());
     let parent = output.parent().unwrap_or(output);

@@ -560,6 +560,7 @@ fn package_has_all_the_server_needs_and_nothing_else() {
     assert!(output.status.success(), "{output:?}");
     let log = errors(&output);
     assert!(log.contains("has the password \"password\""), "{log}");
+    assert!(log.contains("answers to any host name"), "{log}");
     assert!(project.path("out/site.tar.gz").is_file());
 
     let listed = Command::new("tar")
@@ -651,10 +652,15 @@ fn package_has_all_the_server_needs_and_nothing_else() {
     assert!(errors(&output).contains(warning), "{output:?}");
     std::fs::remove_file(project.path(&sql)).unwrap();
 
-    // With other passwords there is nothing to warn about
+    // With other passwords and a host name there is nothing to warn about
     database
         .execute_batch("UPDATE be_users SET password = ''")
         .unwrap();
+    let content = std::fs::read_to_string(&settings).unwrap();
+    let pattern = "trustedHostsPattern: '.*'";
+    assert!(content.contains(pattern), "{content}");
+    let content = content.replace(pattern, "trustedHostsPattern: 'example\\.com'");
+    std::fs::write(&settings, content).unwrap();
     let output = project.run(&["package", "--debug", "--output", "out/safe"]);
     assert!(output.status.success(), "{output:?}");
     assert!(!errors(&output).contains("WARNING"), "{output:?}");

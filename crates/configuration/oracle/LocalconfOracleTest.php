@@ -139,6 +139,7 @@ final class LocalconfOracleTest extends AbstractExtensionSetsTestCase
         }
         file_put_contents(self::TARGET, json_encode([
             'env' => $env,
+            'listeners' => $this->listeners('TYPO3\\CMS\\'),
             'instances' => $recorded,
             'parts' => $this->parts,
         ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");

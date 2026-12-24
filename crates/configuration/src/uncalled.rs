@@ -402,8 +402,8 @@ impl Origins {
 /// The registrations of the extensions no Rust code calls, those that take part in permissions
 /// first. System extensions are included with what is missing in Rust.
 ///
-/// Event listeners are not known, as they are only in PHP and `Services.yaml`. Neither are the
-/// controllers of plugins and modules, which answer with an error.
+/// Event listeners are not known, as they are only in PHP and `Services.yaml`; `typo3-rust convert`
+/// lists them, see [`crate::listeners`]. Neither are the controllers of plugins and modules, which answer with an error.
 pub fn registrations(
     packages: &[Package],
     localconf: &Localconf,

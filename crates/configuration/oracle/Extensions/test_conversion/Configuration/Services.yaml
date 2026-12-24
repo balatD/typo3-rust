@@ -1,0 +1,25 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  TYPO3Tests\TestConversion\:
+    resource: '../Classes/*'
+
+  TYPO3Tests\TestConversion\EventListener\Tagged:
+    tags:
+      - name: event.listener
+        identifier: 'test/groups'
+        event: TYPO3\CMS\Core\Authentication\Event\AfterGroupsResolvedEvent
+        method: groups
+        before: 'other/groups'
+      - name: event.listener
+        identifier: 'test/typed'
+        method: typed
+      - name: other.tag
+
+  test_conversion.alias:
+    class: TYPO3Tests\TestConversion\EventListener\Tagged
+    tags:
+      - { name: 'event.listener', identifier: 'test/alias', event: 'TYPO3\CMS\Core\Resource\Event\ModifyFileDumpEvent', method: 'dump' }

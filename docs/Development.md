@@ -61,6 +61,8 @@ checkout, Rust, Docker or PHP:
   sign logins. Recordings of PHP have it. The message says how to replace it; all sessions end.
 - **Warnings:** the command names every user with the password `password`. Change it before anybody
   else can reach the server.
+- **Host name:** new instances answer to any host name. The command warns until `SYS.trustedHostsPattern`
+  in `settings.yaml` is the name of the site, for example `'example\.com'`.
 - Files keep their modes: `settings.yaml` stays readable only for its owner.
 - The server speaks plain HTTP. Put a proxy with TLS in front of it.
 

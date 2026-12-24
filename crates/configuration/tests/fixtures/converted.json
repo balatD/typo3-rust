@@ -5,7 +5,8 @@
                 "yaml": "- set:\n    path: [EXTCONF, adminpanel, modules]\n    value:\n      preview:\n        module: TYPO3\\CMS\\Adminpanel\\Modules\\PreviewModule\n        before:\n          - cache\n      cache:\n        module: TYPO3\\CMS\\Adminpanel\\Modules\\CacheModule\n        after:\n          - preview\n      tsdebug:\n        module: TYPO3\\CMS\\Adminpanel\\Modules\\TsDebugModule\n        after:\n          - edit\n        submodules:\n          ts-waterfall:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\TsDebug\\TypoScriptWaterfall\n      info:\n        module: TYPO3\\CMS\\Adminpanel\\Modules\\InfoModule\n        after:\n          - tsdebug\n        submodules:\n          general:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Info\\GeneralInformation\n          request:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Info\\RequestInformation\n          phpinfo:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Info\\PhpInformation\n          userint:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Info\\UserIntInformation\n      debug:\n        module: TYPO3\\CMS\\Adminpanel\\Modules\\DebugModule\n        after:\n          - info\n        submodules:\n          log:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Debug\\Log\n          queryInformation:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Debug\\QueryInformation\n          pageTitle:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Debug\\PageTitle\n          events:\n            module: TYPO3\\CMS\\Adminpanel\\Modules\\Debug\\Events\n- set:\n    path: [LOG, writerConfiguration, debug, TYPO3\\CMS\\Adminpanel\\Log\\InMemoryLogWriter]\n    value: []\n- when: { not: { isArray: { conf: [DB, Connections, Default, driverMiddlewares] } } }\n  set:\n    path: [SYS, DB, Connections, Default, driverMiddlewares]\n    value: []\n- set:\n    path: [DB, Connections, Default, driverMiddlewares, adminpanel_loggingmiddleware]\n    value:\n      target: TYPO3\\CMS\\Adminpanel\\Log\\DoctrineSqlLoggingMiddleware\n      after:\n        - typo3/core/custom-platform-driver-middleware\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "backend": {
         "files": {
@@ -21,13 +22,144 @@
                     "34: this global cannot be changed in this file: $GLOBALS['TYPO3_USER_SETTINGS']"
                 ]
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterBackendPageRenderEvent",
+                "class": "TYPO3\\CMS\\Backend\\EventListener\\AfterBackendPageRenderEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterPageTreeItemsPreparedEvent",
+                "class": "TYPO3\\CMS\\Backend\\Tree\\Repository\\PageTreeFilter",
+                "method": "attachSearchResultLabel",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterPageTreeItemsPreparedEvent",
+                "class": "TYPO3\\CMS\\Backend\\Tree\\Repository\\PageTreeFilter",
+                "method": "attachTranslationInfoLabel",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Search\\Event\\BeforeSearchInDatabaseRecordProviderEvent",
+                "class": "TYPO3\\CMS\\Backend\\Search\\EventListener\\ExcludePagesFromSearchFieldsLookup",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Search\\Event\\ModifyConstraintsForLiveSearchEvent",
+                "class": "TYPO3\\CMS\\Backend\\Search\\EventListener\\AddLiveSearchFrontendUriResolverListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Search\\Event\\ModifyResultItemInLiveSearchEvent",
+                "class": "TYPO3\\CMS\\Backend\\Search\\EventListener\\AddLiveSearchResultActionsListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Tree\\Repository\\BeforePageTreeIsFilteredEvent",
+                "class": "TYPO3\\CMS\\Backend\\Tree\\Repository\\PageTreeFilter",
+                "method": "addTranslatedPagesFilter",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Tree\\Repository\\BeforePageTreeIsFilteredEvent",
+                "class": "TYPO3\\CMS\\Backend\\Tree\\Repository\\PageTreeFilter",
+                "method": "addUidsFromSearchPhrase",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Tree\\Repository\\BeforePageTreeIsFilteredEvent",
+                "class": "TYPO3\\CMS\\Backend\\Tree\\Repository\\PageTreeFilter",
+                "method": "addUidsFromSearchPhraseWithFrontendUri",
+                "before": "",
+                "after": "page-tree-uid-provider"
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Tree\\Repository\\BeforePageTreeIsFilteredEvent",
+                "class": "TYPO3\\CMS\\Backend\\Tree\\Repository\\PageTreeFilter",
+                "method": "addWildCardAliasFilter",
+                "before": "",
+                "after": "page-tree-uid-provider"
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\View\\Event\\PageContentPreviewRenderingEvent",
+                "class": "TYPO3\\CMS\\Backend\\Preview\\FluidBasedContentPreviewRenderer",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Authentication\\Event\\AfterUserLoggedInEvent",
+                "class": "TYPO3\\CMS\\Backend\\Security\\EmailLoginNotification",
+                "method": "emailAtLogin",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Authentication\\Event\\LoginAttemptFailedEvent",
+                "class": "TYPO3\\CMS\\Backend\\EventListener\\FailedLoginAttemptNotification",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Authentication\\Event\\MfaVerificationFailedEvent",
+                "class": "TYPO3\\CMS\\Backend\\EventListener\\FailedLoginAttemptNotification",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Authentication\\Event\\MfaVerificationFailedEvent",
+                "class": "TYPO3\\CMS\\Backend\\EventListener\\FailedMfaAttemptNotification",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Tree\\Event\\ModifyTreeDataEvent",
+                "class": "TYPO3\\CMS\\Backend\\Security\\CategoryPermissionsAspect",
+                "method": "addUserPermissionsToCategoryTreeData",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Filelist\\Event\\ModifyEditFileFormDataEvent",
+                "class": "TYPO3\\CMS\\Backend\\EventListener\\InitializeCodeEditorInEditFileForm",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "belog": {
-        "files": {}
+        "files": {},
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Backend\\Event\\SystemInformationToolbarCollectorEvent",
+                "class": "TYPO3\\CMS\\Belog\\EventListener\\SystemInformationEventListener",
+                "method": "appendMessage",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "beuser": {
-        "files": {}
+        "files": {},
+        "listeners": []
     },
     "core": {
         "files": {
@@ -120,7 +252,296 @@
                     "81: no counterpart for this expression: $metaTagManagerRegistry->registerManager("
                 ]
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Form\\Event\\ModifyEditFormUserAccessEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Security\\FileMetadataPermissionsAspect",
+                "method": "isAllowedToShowEditForm",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\AddCacheTagEvent",
+                "class": "TYPO3\\CMS\\Core\\Middleware\\CacheDataCollectorAttribute",
+                "method": "onCacheTagAdded",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Core\\Configuration\\SiteConfiguration",
+                "method": "warmupCaches",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Core\\ExpressionLanguage\\ProviderConfigurationLoader",
+                "method": "warmupCaches",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Core\\Http\\MiddlewareStackResolver",
+                "method": "warmupCaches",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Core\\Localization\\CacheWarmer",
+                "method": "warmupCaches",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Core\\Page\\ImportMapCacheWarmer",
+                "method": "warmupCaches",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Core\\Schema\\TcaSchemaFactory",
+                "method": "warmupCaches",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Core\\Site\\Set\\SetRegistry",
+                "method": "warmupCaches",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Configuration\\Event\\SiteConfigurationChangedEvent",
+                "class": "TYPO3\\CMS\\Core\\Configuration\\SiteConfiguration",
+                "method": "siteConfigurationChanged",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Configuration\\Event\\SiteConfigurationChangedEvent",
+                "class": "TYPO3\\CMS\\Core\\Site\\SiteFinder",
+                "method": "siteConfigurationChanged",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Database\\Event\\AlterTableDefinitionStatementsEvent",
+                "class": "TYPO3\\CMS\\Core\\Cache\\DatabaseSchemaService",
+                "method": "addCachingFrameworkDatabaseSchema",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\AfterPackageActivationEvent",
+                "class": "TYPO3\\CMS\\Core\\Core\\ClassLoadingInformationUpdater",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\AfterPackageDeactivationEvent",
+                "class": "TYPO3\\CMS\\Core\\Core\\ClassLoadingInformationUpdater",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\PackageInitializationEvent",
+                "class": "TYPO3\\CMS\\Core\\Package\\Initialization\\CheckForImportRequirements",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\PackageInitializationEvent",
+                "class": "TYPO3\\CMS\\Core\\Package\\Initialization\\ImportExtensionDataOnPackageInitialization",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\PackageInitializationEvent",
+                "class": "TYPO3\\CMS\\Core\\Package\\Initialization\\ImportStaticSqlDataOnPackageInitialization",
+                "method": "__invoke",
+                "before": "",
+                "after": "TYPO3\\CMS\\Core\\Package\\Initialization\\ImportExtensionDataOnPackageInitialization"
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\PackageInitializationEvent",
+                "class": "TYPO3\\CMS\\Core\\Package\\Initialization\\PublishAssetsOnPackageInitialization",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileAddedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Processing\\FileDeletionAspect",
+                "method": "cleanupProcessedFilesPostFileAdd",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileContentsSetEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForFile",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileContentsSetEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Security\\SvgEventListener",
+                "method": "afterFileContentsSet",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileDeletedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForFile",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileDeletedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Processing\\FileDeletionAspect",
+                "method": "removeFromRepositoryAfterFileDeleted",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileMetaDataCreatedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForMetaData",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileMetaDataDeletedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForMetaData",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileMetaDataUpdatedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForMetaData",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileMetaDataUpdatedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\MetaDataEventListener",
+                "method": "afterFileMetaDataUpdated",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileMovedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForFile",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileMovedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Processing\\FileDeletionAspect",
+                "method": "cleanupProcessedFilesPostFileMove",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileRenamedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForFile",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileReplacedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForFile",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFileReplacedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Processing\\FileDeletionAspect",
+                "method": "cleanupProcessedFilesPostFileReplace",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFolderRenamedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForFolder",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFolderRenamedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\SynchronizeFolderRelations",
+                "method": "synchronizeFileCollectionsAfterRename",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterFolderRenamedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\SynchronizeFolderRelations",
+                "method": "synchronizeFilemountsAfterRename",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\AfterResourceStorageInitializationEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Security\\StoragePermissionsAspect",
+                "method": "addUserPermissionsToStorage",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileAddedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Security\\SvgEventListener",
+                "method": "beforeFileAdded",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileReplacedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Security\\SvgEventListener",
+                "method": "beforeFileReplaced",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFolderMovedEvent",
+                "class": "TYPO3\\CMS\\Core\\Resource\\Cache\\FlushCacheTagForFolder",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\InvestigateMutationsEvent",
+                "class": "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Processing\\AssetHandler",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\InvestigateMutationsEvent",
+                "class": "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Processing\\GoogleMapsHandler",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "dashboard": {
         "files": {
@@ -136,7 +557,8 @@
                 "yaml": "- when: { not: { isArray: { conf: [SYS, caching, cacheConfigurations, dashboard_rss] } } }\n  set:\n    path: [SYS, caching, cacheConfigurations, dashboard_rss]\n    value:\n      frontend: TYPO3\\CMS\\Core\\Cache\\Frontend\\VariableFrontend\n      backend: TYPO3\\CMS\\Core\\Cache\\Backend\\FileBackend\n      options:\n        defaultLifetime: 900\n- append:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]\n    value: TYPO3\\CMS\\Dashboard\\Persistence\\DashboardCreationEnricher\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "extbase": {
         "files": {
@@ -148,7 +570,37 @@
                 "yaml": "- addTypoScriptSetup:\n    content: \"\\\n      \\n\\\n      config.tx_extbase {\\n\\\n      \\    mvc {\\n\\\n      \\        throwPageNotFoundExceptionIfActionCantBeResolved = 0\\n\\\n      \\    }\\n\\\n      \\    persistence {\\n\\\n      \\        enableAutomaticCacheClearing = 1\\n\\\n      \\    }\\n\\\n      }\\n\\\n      \"\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Module\\BeforeModuleCreationEvent",
+                "class": "TYPO3\\CMS\\Extbase\\EventListener\\AddDefaultModuleIcon",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Extbase\\Event\\Persistence\\EntityAddedToPersistenceEvent",
+                "class": "TYPO3\\CMS\\Extbase\\EventListener\\ExtbaseHistoryTracker",
+                "method": "onEntityPersisted",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Extbase\\Event\\Persistence\\EntityRemovedFromPersistenceEvent",
+                "class": "TYPO3\\CMS\\Extbase\\EventListener\\ExtbaseHistoryTracker",
+                "method": "onEntityRemoved",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Extbase\\Event\\Persistence\\EntityUpdatedInPersistenceEvent",
+                "class": "TYPO3\\CMS\\Extbase\\EventListener\\ExtbaseHistoryTracker",
+                "method": "onEntityUpdated",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "extensionmanager": {
         "files": {
@@ -160,7 +612,23 @@
                 "yaml": "- when:\n    not:\n      isArray: { conf: [SYS, caching, cacheConfigurations, extensionmanager_ter_api] }\n  set:\n    path: [SYS, caching, cacheConfigurations, extensionmanager_ter_api]\n    value:\n      frontend: TYPO3\\CMS\\Core\\Cache\\Frontend\\VariableFrontend\n      backend: TYPO3\\CMS\\Core\\Cache\\Backend\\FileBackend\n      options:\n        defaultLifetime: 3600\n      groups:\n        - system\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\DataHandling\\Event\\IsTableExcludedFromReferenceIndexEvent",
+                "class": "TYPO3\\CMS\\Extensionmanager\\EventListener\\ExcludeExtensionTableFromReferenceIndexEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\PackageInitializationEvent",
+                "class": "TYPO3\\CMS\\Extensionmanager\\Initialization\\DispatchAfterPackageActivationEventOnPackageInitialization",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "felogin": {
         "files": {
@@ -180,10 +648,28 @@
                 "yaml": "- addTypoScriptConstants:\n    content: \"@import 'EXT:felogin/Configuration/TypoScript/constants.typoscript'\"\n    includeInSiteSets: false\n- addTypoScriptSetup:\n    content: \"@import 'EXT:felogin/Configuration/TypoScript/setup.typoscript'\"\n    includeInSiteSets: false\n- configurePlugin:\n    extensionName: Felogin\n    pluginName: Login\n    controllerActions:\n      TYPO3\\CMS\\FrontendLogin\\Controller\\LoginController:\n        - login\n        - overview\n      TYPO3\\CMS\\FrontendLogin\\Controller\\PasswordRecoveryController:\n        - recovery\n        - showChangePassword\n        - changePassword\n    nonCacheableControllerActions:\n      TYPO3\\CMS\\FrontendLogin\\Controller\\LoginController:\n        - login\n        - overview\n      TYPO3\\CMS\\FrontendLogin\\Controller\\PasswordRecoveryController:\n        - recovery\n        - showChangePassword\n        - changePassword\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Authentication\\Event\\BeforeRequestTokenProcessedEvent",
+                "class": "TYPO3\\CMS\\FrontendLogin\\Event\\ProcessRequestTokenListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "filelist": {
-        "files": {}
+        "files": {},
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterBackendPageRenderEvent",
+                "class": "TYPO3\\CMS\\Filelist\\EventListener\\AfterBackendPageRenderEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "filemetadata": {
         "files": {
@@ -191,10 +677,20 @@
                 "yaml": "- merge:\n    path: [sys_file_metadata]\n    value:\n      ctrl:\n        type: 'file:type'\n      types:\n        - showitem: \"\\\n            \\n\\\n            \\                --div--;core.form.tabs:general,\\n\\\n            \\                    fileinfo, title, description, ranking, keywords,\\n\\\n            \\                    --palette--;;20, --palette--;;language,\\n\\\n            \\                --div--;core.form.tabs:metadata,\\n\\\n            \\                    creator, creator_tool, publisher, source, copyright,\\n\\\n            \\                    --palette--;;40,\\n\\\n            \\                    status,\\n\\\n            \\                --div--;core.form.tabs:categories,\\n\\\n            \\                    categories,\\n\\\n            \\                --div--;core.form.tabs:extended,\\n\\\n            \\            \"\n        - showitem: \"\\\n            \\n\\\n            \\                --div--;core.form.tabs:general,\\n\\\n            \\                    fileinfo, title, description, ranking, keywords,\\n\\\n            \\                    --palette--;;20, --palette--;;language,\\n\\\n            \\                --div--;core.form.tabs:metadata,\\n\\\n            \\                    creator, creator_tool, publisher, source, copyright, language,\\n\\\n            \\                    --palette--;;40,\\n\\\n            \\                    status,\\n\\\n            \\                --div--;core.form.tabs:categories,\\n\\\n            \\                    categories,\\n\\\n            \\                --div--;core.form.tabs:extended,\\n\\\n            \\            \"\n        - showitem: \"\\\n            \\n\\\n            \\                --div--;core.form.tabs:general,\\n\\\n            \\                    fileinfo, title, description, ranking, keywords,\\n\\\n            \\                    --palette--;;20, --palette--;;language,\\n\\\n            \\                --div--;core.form.tabs:metadata,\\n\\\n            \\                    creator, creator_tool, publisher, source, copyright, language,\\n\\\n            \\                    --palette--;;40,\\n\\\n            \\                    --palette--;;30,\\n\\\n            \\                    --palette--;;60,\\n\\\n            \\                    status,\\n\\\n            \\                --div--;core.form.tabs:camera,\\n\\\n            \\                    color_space,\\n\\\n            \\                    --palette--;;50,\\n\\\n            \\                --div--;core.form.tabs:categories,\\n\\\n            \\                    categories,\\n\\\n            \\                --div--;core.form.tabs:extended,\\n\\\n            \\            \"\n        - showitem: \"\\\n            \\n\\\n            \\                --div--;core.form.tabs:general,\\n\\\n            \\                    fileinfo, title, description, ranking, keywords,\\n\\\n            \\                    --palette--;;20, --palette--;;language,\\n\\\n            \\                --div--;core.form.tabs:metadata,\\n\\\n            \\                    creator, creator_tool, publisher, source, copyright, language,\\n\\\n            \\                    --palette--;;60,\\n\\\n            \\                    status,\\n\\\n            \\                --div--;core.form.tabs:audio,\\n\\\n            \\                    duration,\\n\\\n            \\                --div--;core.form.tabs:categories,\\n\\\n            \\                    categories,\\n\\\n            \\                --div--;core.form.tabs:extended,\\n\\\n            \\            \"\n        - showitem: \"\\\n            \\n\\\n            \\                --div--;core.form.tabs:general,\\n\\\n            \\                    fileinfo, title, description, ranking, keywords,\\n\\\n            \\                    --palette--;;20, --palette--;;language,\\n\\\n            \\                --div--;core.form.tabs:metadata,\\n\\\n            \\                    creator, creator_tool, publisher, source, copyright, language,\\n\\\n            \\                    --palette--;;60,\\n\\\n            \\                    status,\\n\\\n            \\                --div--;core.form.tabs:video,\\n\\\n            \\                    duration,\\n\\\n            \\                --div--;core.form.tabs:categories,\\n\\\n            \\                    categories,\\n\\\n            \\                --div--;core.form.tabs:extended,\\n\\\n            \\            \"\n        - showitem: \"\\\n            \\n\\\n            \\                --div--;core.form.tabs:general,\\n\\\n            \\                    fileinfo, title, description, ranking, keywords,\\n\\\n            \\                    --palette--;;20, --palette--;;language,\\n\\\n            \\                --div--;core.form.tabs:metadata,\\n\\\n            \\                    creator, creator_tool, publisher, source, copyright, language,\\n\\\n            \\                    --palette--;;40,\\n\\\n            \\                    pages,\\n\\\n            \\                    --palette--;;50,\\n\\\n            \\                    --palette--;;60,\\n\\\n            \\                    status,\\n\\\n            \\                --div--;core.form.tabs:categories,\\n\\\n            \\                    categories,\\n\\\n            \\                --div--;core.form.tabs:extended,\\n\\\n            \\            \"\n      palettes:\n        20:\n          label: 'core.form.palettes:accessibility'\n          showitem: 'alternative, --linebreak--, caption, --linebreak--, download_name'\n        25:\n          label: 'core.form.palettes:accessibility'\n          showitem: 'caption, --linebreak--, download_name'\n        30:\n          label: 'core.form.palettes:gps'\n          showitem: 'latitude, longitude'\n        40:\n          label: 'core.form.palettes:geolocation'\n          showitem: 'location_country, location_region, location_city'\n        50:\n          label: 'core.form.palettes:metrics'\n          showitem: 'width, height, unit'\n        60:\n          label: 'core.form.palettes:contentdate'\n          showitem: 'content_creation_date, content_modification_date'\n      columns:\n        status:\n          exclude: true\n          label: 'filemetadata.db:sys_file_metadata.status'\n          config:\n            type: select\n            renderType: selectSingle\n            items:\n              - label: 'filemetadata.db:sys_file_metadata.status.1'\n                value: 1\n                icon: actions-check\n              - label: 'filemetadata.db:sys_file_metadata.status.2'\n                value: 2\n                icon: actions-clock\n              - label: 'filemetadata.db:sys_file_metadata.status.3'\n                value: 3\n                icon: actions-view\n            fieldWizard:\n              selectIcons:\n                disabled: false\n        keywords:\n          exclude: true\n          l10n_mode: prefixLangTitle\n          label: 'filemetadata.db:sys_file_metadata.keywords'\n          config:\n            type: text\n            cols: 40\n            rows: 3\n            placeholder: 'filemetadata.db:placeholder.keywords'\n        caption:\n          exclude: true\n          l10n_mode: prefixLangTitle\n          label: 'filemetadata.db:sys_file_metadata.caption'\n          config:\n            type: text\n            cols: 40\n            rows: 3\n        creator_tool:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.creator_tool'\n          config:\n            type: input\n            size: 20\n            eval: trim\n        download_name:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.download_name'\n          config:\n            type: input\n            size: 30\n            eval: trim\n        creator:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.creator'\n          config:\n            type: input\n            size: 30\n            eval: trim\n        publisher:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.publisher'\n          config:\n            type: input\n            size: 20\n            eval: trim\n            max: 120\n        source:\n          exclude: true\n          label: 'filemetadata.db:sys_file_metadata.source'\n          config:\n            type: input\n            size: 20\n            eval: trim\n            max: 255\n        copyright:\n          exclude: true\n          label: 'filemetadata.db:sys_file_metadata.copyright'\n          config:\n            type: text\n            cols: 40\n            rows: 3\n        location_country:\n          exclude: true\n          l10n_display: ''\n          label: 'filemetadata.db:sys_file_metadata.location_country'\n          config:\n            type: input\n            size: 20\n            eval: trim\n            max: 45\n            behaviour:\n              allowLanguageSynchronization: true\n        location_region:\n          exclude: true\n          l10n_display: ''\n          label: 'filemetadata.db:sys_file_metadata.location_region'\n          config:\n            type: input\n            size: 20\n            eval: trim\n            max: 45\n            behaviour:\n              allowLanguageSynchronization: true\n        location_city:\n          exclude: true\n          l10n_display: ''\n          label: 'filemetadata.db:sys_file_metadata.location_city'\n          config:\n            type: input\n            size: 20\n            eval: trim\n            max: 45\n            behaviour:\n              allowLanguageSynchronization: true\n        latitude:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.latitude'\n          config:\n            type: input\n            size: 20\n            eval: trim\n            max: 30\n            default: '0.00000000000000'\n        longitude:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.longitude'\n          config:\n            type: input\n            size: 20\n            eval: trim\n            max: 30\n            default: '0.00000000000000'\n        ranking:\n          exclude: true\n          label: 'filemetadata.db:sys_file_metadata.ranking'\n          config:\n            type: select\n            renderType: selectSingle\n            minitems: 1\n            items:\n              - label: 0\n                value: 0\n              - label: 1\n                value: 1\n              - label: 2\n                value: 2\n              - label: 3\n                value: 3\n              - label: 4\n                value: 4\n              - label: 5\n                value: 5\n        content_creation_date:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.content_creation_date'\n          config:\n            type: datetime\n            format: date\n            default:\n              $get: { rust: time }\n        content_modification_date:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.content_modification_date'\n          config:\n            type: datetime\n            format: date\n            default:\n              $get: { rust: time }\n        note:\n          exclude: true\n          label: 'filemetadata.db:sys_file_metadata.note'\n          config:\n            type: text\n            cols: 40\n            rows: 15\n            eval: trim\n        unit:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.unit'\n          config:\n            type: select\n            renderType: selectSingle\n            items:\n              - label: ''\n                value: ''\n              - label: 'filemetadata.db:sys_file_metadata.unit.px'\n                value: px\n              - label: 'filemetadata.db:sys_file_metadata.unit.cm'\n                value: cm\n              - label: 'filemetadata.db:sys_file_metadata.unit.in'\n                value: in\n              - label: 'filemetadata.db:sys_file_metadata.unit.mm'\n                value: mm\n              - label: 'filemetadata.db:sys_file_metadata.unit.m'\n                value: m\n              - label: 'filemetadata.db:sys_file_metadata.unit.p'\n                value: p\n              - label: 'filemetadata.db:sys_file_metadata.unit.pt'\n                value: pt\n            default: ''\n            readOnly: true\n            dbFieldLength: 3\n        duration:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.duration'\n          config:\n            type: number\n            size: 10\n            default: 0\n        color_space:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.color_space'\n          config:\n            type: select\n            renderType: selectSingle\n            items:\n              - label: ''\n                value: ''\n              - label: 'filemetadata.db:sys_file_metadata.color_space.RGB'\n                value: RGB\n              - label: 'filemetadata.db:sys_file_metadata.color_space.sRGB'\n                value: sRGB\n              - label: 'filemetadata.db:sys_file_metadata.color_space.CMYK'\n                value: CMYK\n              - label: 'filemetadata.db:sys_file_metadata.color_space.CMY'\n                value: CMY\n              - label: 'filemetadata.db:sys_file_metadata.color_space.YUV'\n                value: YUV\n              - label: 'filemetadata.db:sys_file_metadata.color_space.grey'\n                value: grey\n              - label: 'filemetadata.db:sys_file_metadata.color_space.indx'\n                value: indx\n            default: ''\n            readOnly: true\n            dbFieldLength: 4\n        width:\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.width'\n          config:\n            type: number\n            size: 10\n            default: 0\n            readOnly: true\n        height:\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.height'\n          config:\n            type: number\n            size: 10\n            default: 0\n            readOnly: true\n        pages:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.pages'\n          config:\n            type: input\n            size: 30\n            eval: trim\n            readOnly: true\n        language:\n          exclude: true\n          l10n_mode: exclude\n          l10n_display: defaultAsReadonly\n          label: 'filemetadata.db:sys_file_metadata.language'\n          config:\n            type: input\n            size: 30\n            eval: trim\n            max: 45\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "fluid": {
-        "files": {}
+        "files": {},
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Cache\\Event\\CacheWarmupEvent",
+                "class": "TYPO3\\CMS\\Fluid\\EventListener\\CacheWarmupEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "fluid_styled_content": {
         "files": {
@@ -206,7 +702,8 @@
                 "yaml": "- append:\n    path: [FE, contentRenderingTemplates]\n    value: fluidstyledcontent/Configuration/TypoScript/\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "form": {
         "files": {
@@ -226,7 +723,121 @@
                 "yaml": "- when: { extension: impexp }\n  set:\n    path: [SC_OPTIONS, ext/impexp/class.tx_impexp.php, before_addSysFileRecord, 1530637161]\n    value: TYPO3\\CMS\\Form\\Hooks\\ImportExportHook->beforeAddSysFileRecordOnImport\n- setIfEmpty:\n    path: [RTE, Presets, form-label]\n    value: 'EXT:form/Configuration/RTE/FormLabel.yaml'\n- setIfEmpty:\n    path: [RTE, Presets, form-content]\n    value: 'EXT:form/Configuration/RTE/FormContent.yaml'\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, form]\n    value: TYPO3\\CMS\\Form\\Hooks\\FormDefinitionDataHandlerHook\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, form]\n    value: TYPO3\\CMS\\Form\\Hooks\\FormDefinitionDataHandlerHook\n- set:\n    path: [SC_OPTIONS, ext/form, afterFormStateInitialized, 1613296803]\n    value: TYPO3\\CMS\\Form\\Mvc\\Property\\PropertyMappingConfiguration\n- set:\n    path: [SC_OPTIONS, tce, formevals, TYPO3\\CMS\\Form\\Evaluation\\EmailOrFormElementIdentifier]\n    value: ''\n- configurePlugin:\n    extensionName: Form\n    pluginName: Formframework\n    controllerActions:\n      TYPO3\\CMS\\Form\\Controller\\FormFrontendController:\n        - render\n        - perform\n    nonCacheableControllerActions:\n      TYPO3\\CMS\\Form\\Controller\\FormFrontendController:\n        - perform\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\RecordList\\Event\\AfterRecordListRowPreparedEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\ModifyFormDefinitionRecordListRowEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\RecordList\\Event\\ModifyRecordListRecordActionsEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\ModifyFormDefinitionRecordActionsEventListener",
+                "method": "modifyRecordListRecordActions",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\RecordList\\Event\\ModifyRecordListTableActionsEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\ModifyFormDefinitionRecordActionsEventListener",
+                "method": "modifyRecordListTableActions",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Configuration\\Event\\AfterFlexFormDataStructureIdentifierInitializedEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\DataStructureIdentifierListener",
+                "method": "modifyDataStructureIdentifier",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Configuration\\Event\\AfterFlexFormDataStructureParsedEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\DataStructureIdentifierListener",
+                "method": "modifyDataStructure",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileAddedEvent",
+                "class": "TYPO3\\CMS\\Form\\Slot\\FilePersistenceSlot",
+                "method": "onPreFileAdd",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileContentsSetEvent",
+                "class": "TYPO3\\CMS\\Form\\Slot\\FilePersistenceSlot",
+                "method": "onPreFileSetContents",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileCreatedEvent",
+                "class": "TYPO3\\CMS\\Form\\Slot\\FilePersistenceSlot",
+                "method": "onPreFileCreate",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileMovedEvent",
+                "class": "TYPO3\\CMS\\Form\\Slot\\FilePersistenceSlot",
+                "method": "onPreFileMove",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileRenamedEvent",
+                "class": "TYPO3\\CMS\\Form\\Slot\\FilePersistenceSlot",
+                "method": "onPreFileRename",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFileReplacedEvent",
+                "class": "TYPO3\\CMS\\Form\\Slot\\FilePersistenceSlot",
+                "method": "onPreFileReplace",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\GeneratePublicUrlForResourceEvent",
+                "class": "TYPO3\\CMS\\Form\\Slot\\ResourcePublicationSlot",
+                "method": "getPublicUrl",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Filelist\\Event\\ProcessFileListActionsEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\ProcessFileListActionsEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Form\\Event\\BeforeRenderableIsRenderedEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\FormatDateRenderableBeforeRendering",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Form\\Event\\BeforeRenderableIsRenderedEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\TranslateDefaultValueBeforeRendering",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Form\\Event\\BeforeRenderableIsValidatedEvent",
+                "class": "TYPO3\\CMS\\Form\\EventListener\\ValidateAdvancedPasswordRenderable",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "frontend": {
         "files": {
@@ -350,7 +961,37 @@
                 "yaml": "- set:\n    path: [FE, eID_include, tx_cms_showpic]\n    value: 'TYPO3\\CMS\\Frontend\\Controller\\ShowImageController::processRequest'\n- addTypoScriptSetup:\n    content: \"\\\n      \\n\\\n      # Creates persistent ParseFunc setup for non-HTML content.\\n\\\n      lib.parseFunc {\\n\\\n      \\    makelinks = 1\\n\\\n      \\    makelinks {\\n\\\n      \\        http {\\n\\\n      \\            keep = path\\n\\\n      \\            extTarget = _blank\\n\\\n      \\        }\\n\\\n      \\        mailto {\\n\\\n      \\            keep = path\\n\\\n      \\        }\\n\\\n      \\    }\\n\\\n      \\    tags {\\n\\\n      \\        a = TEXT\\n\\\n      \\        a {\\n\\\n      \\            current = 1\\n\\\n      \\            typolink {\\n\\\n      \\                parameter.data = parameters:href\\n\\\n      \\                title.data = parameters:title\\n\\\n      \\                target.data = parameters:target\\n\\\n      \\                ATagParams.data = parameters:allParams\\n\\\n      \\            }\\n\\\n      \\        }\\n\\\n      \\    }\\n\\\n      \\    nonTypoTagStdWrap {\\n\\\n      \\        HTMLparser = 1\\n\\\n      \\        HTMLparser {\\n\\\n      \\            keepNonMatchedTags = 1\\n\\\n      \\            htmlSpecialChars = 2\\n\\\n      \\        }\\n\\\n      \\    }\\n\\\n      }\\n\\\n      \\n\\\n      # Creates persistent ParseFunc setup for RTE content (which is mainly HTML) based on the \\\"default\\\" transformation.\\n\\\n      lib.parseFunc_RTE < lib.parseFunc\\n\\\n      lib.parseFunc_RTE {\\n\\\n      \\    # Processing <ol>, <ul> and <table> blocks separately\\n\\\n      \\    externalBlocks = article, aside, blockquote, div, dd, dl, footer, header, nav, ol, section, table, ul, pre, figure, figcaption\\n\\\n      \\    externalBlocks {\\n\\\n      \\        ol {\\n\\\n      \\            stripNL = 1\\n\\\n      \\            stdWrap.parseFunc = < lib.parseFunc\\n\\\n      \\        }\\n\\\n      \\        ul {\\n\\\n      \\            stripNL = 1\\n\\\n      \\            stdWrap.parseFunc = < lib.parseFunc\\n\\\n      \\        }\\n\\\n      \\        pre {\\n\\\n      \\            stdWrap.parseFunc < lib.parseFunc\\n\\\n      \\        }\\n\\\n      \\        table {\\n\\\n      \\            stripNL = 1\\n\\\n      \\            stdWrap {\\n\\\n      \\                HTMLparser = 1\\n\\\n      \\                HTMLparser {\\n\\\n      \\                    keepNonMatchedTags = 1\\n\\\n      \\                }\\n\\\n      \\            }\\n\\\n      \\            HTMLtableCells = 1\\n\\\n      \\            HTMLtableCells {\\n\\\n      \\                # Recursive call to self but without wrapping non-wrapped cell content\\n\\\n      \\                default.stdWrap {\\n\\\n      \\                    parseFunc = < lib.parseFunc_RTE\\n\\\n      \\                    parseFunc.nonTypoTagStdWrap.encapsLines {\\n\\\n      \\                        nonWrappedTag =\\n\\\n      \\                        innerStdWrap_all.ifBlank =\\n\\\n      \\                    }\\n\\\n      \\                }\\n\\\n      \\            }\\n\\\n      \\        }\\n\\\n      \\        # ideally, \\\"div\\\" is not calling itself recursive, but instead uses a similar approach as ol/ul/pre\\n\\\n      \\        # so it is a container with content, which does not need to be wrapping <p> tags in it.\\n\\\n      \\        div {\\n\\\n      \\            stripNL = 1\\n\\\n      \\            callRecursive = 1\\n\\\n      \\        }\\n\\\n      \\        article < .div\\n\\\n      \\        aside < .div\\n\\\n      \\        figure < .div\\n\\\n      \\        figcaption {\\n\\\n      \\            stripNL = 1\\n\\\n      \\        }\\n\\\n      \\        blockquote < .div\\n\\\n      \\        footer < .div\\n\\\n      \\        header < .div\\n\\\n      \\        nav < .div\\n\\\n      \\        section < .div\\n\\\n      \\        dl < .div\\n\\\n      \\        dd < .div\\n\\\n      \\    }\\n\\\n      \\    nonTypoTagStdWrap {\\n\\\n      \\        encapsLines {\\n\\\n      \\            encapsTagList = p,pre,h1,h2,h3,h4,h5,h6,hr,dt\\n\\\n      \\            nonWrappedTag = P\\n\\\n      \\            innerStdWrap_all.ifBlank = &nbsp;\\n\\\n      \\        }\\n\\\n      \\    }\\n\\\n      }\\n\\\n      \\n\\\n      # Content selection\\n\\\n      styles.content.get = CONTENT\\n\\\n      styles.content.get {\\n\\\n      \\    table = tt_content\\n\\\n      \\    select {\\n\\\n      \\        orderBy = sorting\\n\\\n      \\        where = {#colPos}=0\\n\\\n      \\    }\\n\\\n      }\\n\\\n      \\n\\\n      \\n\\\n      # Content element rendering\\n\\\n      tt_content = CASE\\n\\\n      tt_content {\\n\\\n      \\    key {\\n\\\n      \\        field = CType\\n\\\n      \\    }\\n\\\n      \\    default = TEXT\\n\\\n      \\    default {\\n\\\n      \\        field = CType\\n\\\n      \\        htmlSpecialChars = 1\\n\\\n      \\        wrap = <p style=\\\"background-color: yellow; padding: 0.5em 1em;\\\"><strong>ERROR:</strong> Content Element with uid \\\"{field:uid}\\\" and type \\\"|\\\" has no rendering definition!</p>\\n\\\n      \\        wrap.insertData = 1\\n\\\n      \\    }\\n\\\n      }\\n\\\n      \\    \"\n- set:\n    path: [SYS, livesearch, content]\n    value: tt_content\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Page\\ResolveContentAreasEvent",
+                "class": "TYPO3\\CMS\\Frontend\\Content\\ContentAreaResolver",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\EnrichFileMetaDataEvent",
+                "class": "TYPO3\\CMS\\Frontend\\Aspect\\FileMetadataOverlayAspect",
+                "method": "languageAndWorkspaceOverlay",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\PolicyPreparedEvent",
+                "class": "TYPO3\\CMS\\Frontend\\EventListener\\AvoidContentSecurityPolicyNonceEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Frontend\\Event\\AfterTypoScriptDeterminedEvent",
+                "class": "TYPO3\\CMS\\Frontend\\Middleware\\TimeTrackerInitialization",
+                "method": "typoScriptDeterminedListener",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "impexp": {
         "files": {
@@ -370,7 +1011,23 @@
                 "yaml": "ctrl:\n  title: 'impexp.db:tx_impexp_presets'\n  label: title\n  default_sortby: title\n  tstamp: tstamp\n  crdate: crdate\n  typeicon_classes:\n    default: actions-cog\n  hideTable: true\n  rootLevel: -1\ncolumns:\n  title:\n    label: 'impexp.db:title'\n    config:\n      type: passthrough\n  public:\n    label: 'impexp.db:public'\n    config:\n      type: passthrough\n  user_uid:\n    label: 'impexp.db:user_uid'\n    config:\n      type: passthrough\n  item_uid:\n    label: 'impexp.db:item_uid'\n    config:\n      type: passthrough\n  preset_data:\n    label: 'impexp.db:preset_data'\n    config:\n      type: passthrough\ntypes:\n  - showitem: 'title, public, user_uid, item_uid, preset_data'\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\PackageInitializationEvent",
+                "class": "TYPO3\\CMS\\Impexp\\Initialization\\ImportContentOnPackageInitialization",
+                "method": "__invoke",
+                "before": "",
+                "after": "TYPO3\\CMS\\Core\\Package\\Initialization\\CheckForImportRequirements"
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Package\\Event\\PackageInitializationEvent",
+                "class": "TYPO3\\CMS\\Impexp\\Initialization\\ImportSiteConfigurationsOnPackageInitialization",
+                "method": "__invoke",
+                "before": "",
+                "after": "TYPO3\\CMS\\Impexp\\Initialization\\ImportContentOnPackageInitialization"
+            }
+        ]
     },
     "indexed_search": {
         "files": {
@@ -394,13 +1051,31 @@
                 "yaml": "- configurePlugin:\n    extensionName: IndexedSearch\n    pluginName: Pi2\n    controllerActions:\n      TYPO3\\CMS\\IndexedSearch\\Controller\\SearchController:\n        - form\n        - search\n        - noTypoScript\n    nonCacheableControllerActions:\n      TYPO3\\CMS\\IndexedSearch\\Controller\\SearchController:\n        - form\n        - search\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, clearCachePostProc, indexed_search]\n    value: TYPO3\\CMS\\IndexedSearch\\Hook\\DeleteIndexedData->delete\n- set:\n    path: [EXTCONF, indexed_search, external_parsers]\n    value:\n      pdf: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      doc: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      docx: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      dotx: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      pps: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      ppsx: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      ppt: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      pptx: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      potx: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      xls: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      xlsx: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      xltx: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      sxc: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      sxi: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      sxw: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      ods: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      odp: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      odt: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      rtf: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      txt: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      html: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      htm: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      csv: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      xml: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      jpg: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      jpeg: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n      tif: TYPO3\\CMS\\IndexedSearch\\FileContentParser\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Database\\Event\\AlterTableDefinitionStatementsEvent",
+                "class": "TYPO3\\CMS\\IndexedSearch\\Service\\DatabaseSchemaService",
+                "method": "addMysqlFulltextIndex",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Frontend\\Event\\AfterCacheableContentIsGeneratedEvent",
+                "class": "TYPO3\\CMS\\IndexedSearch\\EventListener\\FrontendGenerationPageIndexingTrigger",
+                "method": "indexPageContent",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "info": {
-        "files": {}
+        "files": {},
+        "listeners": []
     },
     "install": {
-        "files": {}
+        "files": {},
+        "listeners": []
     },
     "linkvalidator": {
         "files": {
@@ -408,10 +1083,34 @@
                 "yaml": "- when: { isset: { tca: [tx_scheduler_task] } }\n  operations:\n    - addTCAcolumns:\n        table: tx_scheduler_task\n        columnArray:\n          tx_linkvalidator_configuration:\n            label: 'linkvalidator.db:tasks.validate.conf'\n            config:\n              type: text\n          tx_linkvalidator_depth:\n            label: 'linkvalidator.db:tasks.validate.depth'\n            config:\n              type: select\n              renderType: selectSingle\n              items:\n                - value: '0'\n                  label: 'core.db.general:depth_0'\n                - value: '1'\n                  label: 'core.db.general:depth_1'\n                - value: '2'\n                  label: 'core.db.general:depth_2'\n                - value: '3'\n                  label: 'core.db.general:depth_3'\n                - value: '4'\n                  label: 'core.db.general:depth_4'\n                - value: '999'\n                  label: 'core.db.general:depth_infi'\n          tx_linkvalidator_page:\n            label: 'linkvalidator.db:tasks.validate.page'\n            config:\n              type: group\n              allowed: pages\n              minitems: 1\n              maxitems: 1\n              size: 1\n          tx_linkvalidator_languages:\n            label: 'linkvalidator.db:tasks.validate.languages'\n            config:\n              type: input\n          tx_linkvalidator_email:\n            label: 'linkvalidator.db:tasks.validate.email'\n            config:\n              type: text\n          tx_linkvalidator_email_on_broken_link_only:\n            label: 'linkvalidator.db:tasks.validate.emailOnBrokenLinkOnly'\n            config:\n              type: check\n              renderType: checkboxToggle\n              default: 1\n          tx_linkvalidator_email_template_name:\n            label: 'linkvalidator.db:tasks.validate.emailTemplateName'\n            config:\n              type: input\n    - addRecordType:\n        item:\n          label: 'linkvalidator.db:tasks.validate.name'\n          description: 'linkvalidator.db:tasks.validate.description'\n          value: TYPO3\\CMS\\Linkvalidator\\Task\\ValidatorTask\n          icon: mimetypes-x-tx_scheduler_task_group\n          group: linkvalidator\n        showItemList: \"\\\n          \\n\\\n          \\        --div--;core.form.tabs:general,\\n\\\n          \\            tasktype,\\n\\\n          \\            task_group,\\n\\\n          \\            description,\\n\\\n          \\            tx_linkvalidator_page,\\n\\\n          \\            tx_linkvalidator_depth,\\n\\\n          \\            tx_linkvalidator_languages,\\n\\\n          \\            tx_linkvalidator_configuration,\\n\\\n          \\            tx_linkvalidator_email,\\n\\\n          \\            tx_linkvalidator_email_on_broken_link_only,\\n\\\n          \\            tx_linkvalidator_email_template_name,\\n\\\n          \\        --div--;core.form.tabs:timing,\\n\\\n          \\            --palette--;;execution,\\n\\\n          \\        --div--;core.form.tabs:access,\\n\\\n          \\            disable,\\n\\\n          \\        --div--;core.form.tabs:extended,\"\n        table: tx_scheduler_task\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Html\\Event\\BrokenLinkAnalysisEvent",
+                "class": "TYPO3\\CMS\\Linkvalidator\\EventListener\\CheckBrokenRteLinkEventListener",
+                "method": "checkExternalLink",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Html\\Event\\BrokenLinkAnalysisEvent",
+                "class": "TYPO3\\CMS\\Linkvalidator\\EventListener\\CheckBrokenRteLinkEventListener",
+                "method": "checkFileLink",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Html\\Event\\BrokenLinkAnalysisEvent",
+                "class": "TYPO3\\CMS\\Linkvalidator\\EventListener\\CheckBrokenRteLinkEventListener",
+                "method": "checkPageLink",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "lowlevel": {
-        "files": {}
+        "files": {},
+        "listeners": []
     },
     "opendocs": {
         "files": {
@@ -419,7 +1118,23 @@
                 "yaml": "- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_befunc.php, updateSignalHook, 'opendocs:updateRequested']\n    value: TYPO3\\CMS\\Opendocs\\Backend\\OpenDocumentUpdateSignal->updateNumber\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, opendocs]\n    value: TYPO3\\CMS\\Opendocs\\EventListener\\TrackOpenDocumentsEventListener\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, opendocs]\n    value: TYPO3\\CMS\\Opendocs\\EventListener\\TrackOpenDocumentsEventListener\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterBackendPageRenderEvent",
+                "class": "TYPO3\\CMS\\Opendocs\\EventListener\\AfterBackendPageRenderEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterRecordOpenedEvent",
+                "class": "TYPO3\\CMS\\Opendocs\\EventListener\\TrackOpenDocumentsEventListener",
+                "method": "onRecordOpened",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "reactions": {
         "files": {
@@ -439,7 +1154,8 @@
                 "yaml": "- set:\n    path: [SYS, formEngine, nodeRegistry, 1660911089]\n    value:\n      nodeName: fieldMap\n      priority: 40\n      class: TYPO3\\CMS\\Reactions\\Form\\Element\\FieldMapElement\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "recycler": {
         "files": {
@@ -447,7 +1163,8 @@
                 "yaml": "- when: { isset: { tca: [tx_scheduler_task] } }\n  addRecordType:\n    item:\n      label: 'LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskTitle'\n      description: 'LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskDescription'\n      value: TYPO3\\CMS\\Recycler\\Task\\CleanerTask\n      icon: mimetypes-x-tx_scheduler_task_group\n      group: recycler\n    showItemList: \"\\\n      \\n\\\n      \\            --div--;core.form.tabs:general,\\n\\\n      \\                tasktype,\\n\\\n      \\                task_group,\\n\\\n      \\                description,\\n\\\n      \\                selected_tables;LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskTCA,\\n\\\n      \\                number_of_days;LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskPeriod,\\n\\\n      \\            --div--;core.form.tabs:timing,\\n\\\n      \\                --palette--;;execution,\\n\\\n      \\            --div--;core.form.tabs:access,\\n\\\n      \\                disable,\\n\\\n      \\            --div--;core.form.tabs:extended,\\n\\\n      \\        \"\n    additionalTypeInformation:\n      columnsOverrides:\n        selected_tables:\n          label: 'LLL:EXT:recycler/Resources/Private/Language/locallang_tasks.xlf:cleanerTaskTCA'\n          config:\n            size: 10\n            maxitems: 100\n            itemsProcFunc: TYPO3\\CMS\\Recycler\\Task\\CleanerTask->getAllTcaTables\n    table: tx_scheduler_task\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "redirects": {
         "files": {
@@ -463,7 +1180,79 @@
                 "yaml": "- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, clearCachePostProc, redirects]\n    value: TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerCacheFlushingHook->rebuildRedirectCacheIfNecessary\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects]\n    value: TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerSlugUpdateHook\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects-qrcode]\n    value: TYPO3\\CMS\\Redirects\\Hooks\\HandleNewQrCodeRecord\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects-short-url]\n    value: TYPO3\\CMS\\Redirects\\Hooks\\HandleNewShortUrlRecord\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirectsAccessGuard]\n    value: TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerPermissionGuardHook\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects-shadowed]\n    value: TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerShadowedRedirectHook\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, redirects-shadowed]\n    value: TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerShadowedRedirectHook\n- set:\n    path:\n      - SYS\n      - formEngine\n      - formDataGroup\n      - tcaDatabaseRecord\n      - TYPO3\\CMS\\Redirects\\FormDataProvider\\ValuePickerItemDataProvider\n    value:\n      depends:\n        - TYPO3\\CMS\\Backend\\Form\\FormDataProvider\\TcaInputPlaceholders\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1761573166]\n    value:\n      nodeName: creationInformation\n      priority: 40\n      class: TYPO3\\CMS\\Redirects\\Form\\Element\\RenderCreationInformation\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1764867024]\n    value:\n      nodeName: qrCode\n      priority: 40\n      class: TYPO3\\CMS\\Redirects\\Form\\Element\\QrCodeElement\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1770156231]\n    value:\n      nodeName: shortUrl\n      priority: 40\n      class: TYPO3\\CMS\\Redirects\\Form\\Element\\ShortUrlElement\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1770204638]\n    value:\n      nodeName: shortUrlGenerator\n      priority: 40\n      class: TYPO3\\CMS\\Redirects\\Form\\FieldControl\\ShortUrlGenerator\n- set:\n    path:\n      - SYS\n      - formEngine\n      - formDataGroup\n      - tcaDatabaseRecord\n      - TYPO3\\CMS\\Redirects\\FormDataProvider\\QrCodeSourceHostDataProvider\n    value:\n      depends:\n        - TYPO3\\CMS\\Backend\\Form\\FormDataProvider\\TcaInputPlaceholders\n- set:\n    path:\n      - SYS\n      - formEngine\n      - formDataGroup\n      - tcaDatabaseRecord\n      - TYPO3\\CMS\\Redirects\\FormDataProvider\\ShortUrlDataProvider\n    value:\n      depends:\n        - TYPO3\\CMS\\Backend\\Form\\FormDataProvider\\TcaInputPlaceholders\n- set:\n    path: [SC_OPTIONS, tce, formevals, TYPO3\\CMS\\Redirects\\Evaluation\\SourceHost]\n    value: ''\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_befunc.php, updateSignalHook, 'redirects:slugChanged']\n    value: TYPO3\\CMS\\Redirects\\Hooks\\DispatchNotificationHook->dispatchNotification\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterBackendPageRenderEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\AfterBackendPageRendererEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Form\\Event\\ModifyEditFormUserAccessEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\RedirectEditPermissionGuard",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\History\\Event\\AfterHistoryRollbackFinishedEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\RecordHistoryRollbackEventsListener",
+                "method": "afterHistoryRollbackFinishedEvent",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\History\\Event\\BeforeHistoryRollbackStartEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\RecordHistoryRollbackEventsListener",
+                "method": "beforeHistoryRollbackStartEvent",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Template\\Components\\ModifyButtonBarEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\QrCodeNewDocHeaderButton",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Template\\Components\\ModifyButtonBarEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\ShortUrlNewDocHeaderButtonEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Redirects\\Event\\AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\AddUrlsForSubPagesForIntegrityCheck",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Redirects\\Event\\RedirectWasHitEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\IncrementHitCount",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Redirects\\Event\\SlugRedirectChangeItemCreatedEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\AddPageTypeZeroSource",
+                "method": "__invoke",
+                "before": "",
+                "after": "redirects-add-plain-slug-replacement-source"
+            },
+            {
+                "event": "TYPO3\\CMS\\Redirects\\Event\\SlugRedirectChangeItemCreatedEvent",
+                "class": "TYPO3\\CMS\\Redirects\\EventListener\\AddPlainSlugReplacementSource",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "reports": {
         "files": {
@@ -471,7 +1260,16 @@
                 "yaml": "- when: { isset: { tca: [tx_scheduler_task] } }\n  operations:\n    - addTCAcolumns:\n        table: tx_scheduler_task\n        columnArray:\n          tx_reports_notification_email:\n            label: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskField_notificationEmails'\n            config:\n              type: text\n              rows: 3\n              cols: 50\n              required: true\n              placeholder: admin@example.com\n          tx_reports_notification_all:\n            label: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskField_notificationAll'\n            config:\n              type: check\n              renderType: checkboxToggle\n              default: 0\n    - addRecordType:\n        item:\n          label: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskTitle'\n          description: 'LLL:EXT:reports/Resources/Private/Language/locallang_reports.xlf:status_updateTaskDescription'\n          value: TYPO3\\CMS\\Reports\\Task\\SystemStatusUpdateTask\n          icon: mimetypes-x-tx_scheduler_task_group\n          group: reports\n        showItemList: \"\\\n          \\n\\\n          \\        --div--;core.form.tabs:general,\\n\\\n          \\            tasktype,\\n\\\n          \\            task_group,\\n\\\n          \\            description,\\n\\\n          \\            tx_reports_notification_email,\\n\\\n          \\            tx_reports_notification_all,\\n\\\n          \\        --div--;core.form.tabs:timing,\\n\\\n          \\            --palette--;;execution,\\n\\\n          \\        --div--;core.form.tabs:access,\\n\\\n          \\            disable,\\n\\\n          \\        --div--;core.form.tabs:extended,\"\n        table: tx_scheduler_task\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\ModifyGenericBackendMessagesEvent",
+                "class": "TYPO3\\CMS\\Reports\\Report\\WarningsForAboutModule",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "rte_ckeditor": {
         "files": {
@@ -479,7 +1277,16 @@
                 "yaml": "- set:\n    path: [SYS, formEngine, nodeResolver, 1480314091]\n    value:\n      nodeName: text\n      priority: 50\n      class: TYPO3\\CMS\\RteCKEditor\\Form\\Resolver\\RichTextNodeResolver\n- setIfEmpty:\n    path: [RTE, Presets, default]\n    value: 'EXT:rte_ckeditor/Configuration/RTE/Default.yaml'\n- setIfEmpty:\n    path: [RTE, Presets, minimal]\n    value: 'EXT:rte_ckeditor/Configuration/RTE/Minimal.yaml'\n- setIfEmpty:\n    path: [RTE, Presets, full]\n    value: 'EXT:rte_ckeditor/Configuration/RTE/Full.yaml'\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Configuration\\Event\\AfterRichtextConfigurationPreparedEvent",
+                "class": "TYPO3\\CMS\\RteCKEditor\\EventListener\\AfterRichtextConfigurationPreparedEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "scheduler": {
         "files": {
@@ -523,7 +1330,30 @@
                 "yaml": "- set:\n    path: [SYS, formEngine, nodeRegistry, 1746714036]\n    value:\n      nodeName: schedulerTimingOptions\n      priority: 40\n      class: TYPO3\\CMS\\Scheduler\\Form\\Element\\TimingOptionsElement\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1746714037]\n    value:\n      nodeName: schedulerAdditionalFields\n      priority: 40\n      class: TYPO3\\CMS\\Scheduler\\Form\\Element\\AdditionalSchedulerFieldsElement\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1758189546]\n    value:\n      nodeName: taskTypeInfo\n      priority: 40\n      class: TYPO3\\CMS\\Scheduler\\Form\\Element\\TaskTypeInfoElement\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1758791054]\n    value:\n      nodeName: registeredExtractors\n      priority: 40\n      class: TYPO3\\CMS\\Scheduler\\Form\\Element\\RegisteredExtractors\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1758906785]\n    value:\n      nodeName: expirePeriodInformation\n      priority: 40\n      class: TYPO3\\CMS\\Scheduler\\Form\\FieldInformation\\ExpirePeriodInformation\n- set:\n    path: [SYS, formEngine, nodeRegistry, 1759164368]\n    value:\n      nodeName: schedulableCommandConfiguration\n      priority: 40\n      class: TYPO3\\CMS\\Scheduler\\Form\\Element\\SchedulableCommandConfigurationElement\n- append:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]\n    value: TYPO3\\CMS\\Scheduler\\Hooks\\SchedulerTaskPersistenceValidator\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Backend\\Event\\SystemInformationToolbarCollectorEvent",
+                "class": "TYPO3\\CMS\\Scheduler\\SystemInformation\\ToolbarItemProvider",
+                "method": "getItem",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Template\\Components\\ModifyButtonBarEvent",
+                "class": "TYPO3\\CMS\\Scheduler\\EventListener\\ReplaceAddNewButtonToFormEngine",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Configuration\\Event\\BeforeTcaOverridesEvent",
+                "class": "TYPO3\\CMS\\Scheduler\\EventListener\\AddSchedulableCommandsAsNativeTaskTypes",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "seo": {
         "files": {
@@ -543,7 +1373,16 @@
                     "25: no counterpart for this expression: $metaTagManagerRegistry->registerManager("
                 ]
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Frontend\\Event\\ModifyHrefLangTagsEvent",
+                "class": "TYPO3\\CMS\\Seo\\HrefLang\\HrefLangGenerator",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "styleguide": {
         "files": {
@@ -891,7 +1730,8 @@
                 "yaml": "- set:\n    path: [SYS, formEngine, nodeRegistry, 1536238257]\n    value:\n      nodeName: user1Element\n      priority: 40\n      class: TYPO3\\CMS\\Styleguide\\Form\\Element\\User1Element\n- set:\n    path: [RTE, Presets, RTE-Styleguide]\n    value: 'EXT:styleguide/Configuration/RTE/RTE-Styleguide.yaml'\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "sys_note": {
         "files": {
@@ -907,7 +1747,37 @@
                 "yaml": "- append:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]\n    value: TYPO3\\CMS\\SysNote\\Persistence\\NoteCreationEnricher\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\ModifyPageLayoutContentEvent",
+                "class": "TYPO3\\CMS\\SysNote\\Provider\\PageModuleProvider",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\RenderAdditionalContentToRecordListEvent",
+                "class": "TYPO3\\CMS\\SysNote\\Provider\\RecordListProvider",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Template\\Components\\ModifyButtonBarEvent",
+                "class": "TYPO3\\CMS\\SysNote\\Provider\\ButtonBarProvider",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Info\\Controller\\Event\\ModifyInfoModuleContentEvent",
+                "class": "TYPO3\\CMS\\SysNote\\Provider\\InfoModuleProvider",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "theme_camino": {
         "files": {
@@ -984,7 +1854,8 @@
                 "yaml": "- set:\n    path: [RTE, Presets, camino_default]\n    value: 'EXT:theme_camino/Configuration/RTE/Default.yaml'\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "tstemplate": {
         "files": {
@@ -992,10 +1863,12 @@
                 "yaml": "- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, clearCachePostProc, tstemplate]\n    value: TYPO3\\CMS\\Tstemplate\\Hooks\\DataHandlerClearCachePostProcHook->clearPageCacheIfNecessary\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "viewpage": {
-        "files": {}
+        "files": {},
+        "listeners": []
     },
     "webhooks": {
         "files": {
@@ -1007,7 +1880,8 @@
                 "yaml": "- append:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]\n    value: TYPO3\\CMS\\Webhooks\\Listener\\PageModificationListener\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": []
     },
     "workspaces": {
         "files": {
@@ -1027,7 +1901,58 @@
                 "yaml": "- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, workspaces]\n    value: TYPO3\\CMS\\Workspaces\\Hook\\DataHandlerHook\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, workspaces]\n    value: TYPO3\\CMS\\Workspaces\\Hook\\DataHandlerHook\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, workspacesInternalTables]\n    value: TYPO3\\CMS\\Workspaces\\Hook\\DataHandlerInternalWorkspaceTablesHook\n- set:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, workspacesInternalTables]\n    value: TYPO3\\CMS\\Workspaces\\Hook\\DataHandlerInternalWorkspaceTablesHook\n",
                 "unfinished": []
             }
-        }
+        },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterBackendPageRenderEvent",
+                "class": "TYPO3\\CMS\\Workspaces\\EventListener\\AfterBackendPageRenderEventListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterPageTreeItemsPreparedEvent",
+                "class": "TYPO3\\CMS\\Workspaces\\EventListener\\PageTreeItemsHighlighter",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Form\\Event\\ModifyEditFormUserAccessEvent",
+                "class": "TYPO3\\CMS\\Workspaces\\Hook\\BackendUtilityHook",
+                "method": "displayEditingStagedElementInformation",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Routing\\Event\\BeforePagePreviewUriGeneratedEvent",
+                "class": "TYPO3\\CMS\\Workspaces\\Hook\\BackendUtilityHook",
+                "method": "createPageUriForWorkspaceVersion",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Backend\\Template\\Components\\Event\\ModifyPreviewUrlForQrCodeEvent",
+                "class": "TYPO3\\CMS\\Workspaces\\EventListener\\ModifyPreviewUrlForQrCodeListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Frontend\\Event\\AfterTypoScriptDeterminedEvent",
+                "class": "TYPO3\\CMS\\Workspaces\\Middleware\\WorkspacePreview",
+                "method": "typoScriptDeterminedListener",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Workspaces\\Event\\IsReferenceConsideredForDependencyEvent",
+                "class": "TYPO3\\CMS\\Workspaces\\EventListener\\WorkspaceDependencyReferenceListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            }
+        ]
     },
     "test_conversion": {
         "files": {
@@ -1052,6 +1977,71 @@
                 "unfinished": []
             }
         },
+        "listeners": [
+            {
+                "event": "TYPO3\\CMS\\Core\\Authentication\\Event\\AfterGroupsResolvedEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\Tagged",
+                "method": "groups",
+                "before": "other/groups",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Configuration\\Event\\SiteConfigurationLoadedEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\InvokedListener",
+                "method": "loaded",
+                "before": "",
+                "after": "a, b"
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Country\\Event\\BeforeCountriesEvaluatedEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\ConfiguredListener",
+                "method": "countries",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\MethodListener",
+                "method": "access",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Mail\\Event\\AfterMailerSentMessageEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\Tagged",
+                "method": "typed",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Core\\Resource\\Event\\ModifyFileDumpEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\Tagged",
+                "method": "dump",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Extbase\\Event\\Mvc\\BeforeActionCallEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\InvokedListener",
+                "method": "__invoke",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Frontend\\Event\\AfterLinkIsGeneratedEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\MethodListener",
+                "method": "union",
+                "before": "",
+                "after": ""
+            },
+            {
+                "event": "TYPO3\\CMS\\Frontend\\Event\\FilterMenuItemsEvent",
+                "class": "TYPO3Tests\\TestConversion\\EventListener\\MethodListener",
+                "method": "union",
+                "before": "",
+                "after": ""
+            }
+        ],
         "migrations": [
             "The TCA field 'title' of table 'tx_testconversion_item' defines \"required\" in its \"eval\" list. This is not evaluated anymore and should be replaced  by `'required' => true`.",
             "The TCA property ['ctrl']['cruser_id'] of table 'tx_testconversion_item'  is not evaluated anymore and has therefore been removed. Please adjust your TCA accordingly.",
@@ -1104,6 +2094,15 @@
                 ]
             }
         },
+        "listeners": [
+            {
+                "event": "Vendor\\OwnEvent",
+                "class": "TYPO3Tests\\TestConversionUnfinished\\Broken",
+                "method": "own",
+                "before": "",
+                "after": ""
+            }
+        ],
         "migrations": [],
         "hasOverrides": true,
         "overrideMigrations": [
@@ -1111,9 +2110,13 @@
         ],
         "notes": [
             "Configuration/ContentSecurityPolicies.php: write Configuration/ContentSecurityPolicies.yaml by hand, with \"mutations\" as in the csp.yaml of a site.",
-            "Configuration/Services.php: services are Rust code, there is no YAML file for it.",
+            "Configuration/Services.php: services are Rust code, there is no YAML file for it. Event listeners it registers are not in the list.",
             "Configuration/TCA/tx_testconversion_unfinished.php: not checked for outdated TCA, because it is not finished.",
-            "ext_tables.php: not used. Settings of TYPO3_CONF_VARS belong in ext_localconf.yaml, tables in Configuration/TCA."
+            "ext_tables.php: not used. Settings of TYPO3_CONF_VARS belong in ext_localconf.yaml, tables in Configuration/TCA.",
+            "Classes/Syntax.php: not checked for event listeners: Syntax error, unexpected '{', expecting T_STRING on line 3",
+            "Classes/Broken.php:9: an event listener that is not in the list: no event for TYPO3Tests\\TestConversionUnfinished\\Broken::untyped",
+            "Classes/Broken.php:12: an event listener that is not in the list: Class \"Vendor\\Missing\" not found",
+            "Configuration/Services.yaml does not exist: TYPO3 only uses #[AsEventListener] of classes that are services."
         ]
     }
 }
