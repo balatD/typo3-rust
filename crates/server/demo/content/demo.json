@@ -1,0 +1,1103 @@
+{
+    "extensions": [
+        "fluid_styled_content",
+        "belog",
+        "beuser",
+        "felogin",
+        "filelist",
+        "info",
+        "rte_ckeditor",
+        "tstemplate",
+        "viewpage",
+        "rust_demo"
+    ],
+    "settings": {
+        "SYS": {
+            "sitename": "TYPO3 Rust Demo"
+        },
+        "MAIL": {
+            "transport": "mbox",
+            "transport_mbox_file": "/instance/typo3temp/var/log/mails.mbox",
+            "defaultMailFromAddress": "demo@example.com",
+            "defaultMailFromName": "TYPO3 Rust Demo"
+        }
+    },
+    "files": {
+        "fileadmin/documents/report.csv": {
+            "modified": 1798147133,
+            "content": "month,visits\n1,42\n2,47\n"
+        },
+        "fileadmin/downloads/brochure.pdf": {
+            "modified": 1733400000,
+            "source": "typo3/sysext/core/Tests/Functional/Imaging/Fixtures/file.pdf"
+        },
+        "fileadmin/downloads/readme.txt": {
+            "modified": 1733400000,
+            "content": "The files of the demo gallery.\n"
+        },
+        "fileadmin/images/logo.png": {
+            "modified": 1733400000,
+            "source": "typo3/sysext/frontend/Tests/Functional/Fixtures/Images/typo3-logo.png"
+        },
+        "fileadmin/images/portrait.jpg": {
+            "modified": 1733400000,
+            "source": "typo3/sysext/frontend/Tests/Functional/Fixtures/Images/kasper-skarhoj1.jpg"
+        },
+        "fileadmin/images/team.jpg": {
+            "modified": 1733400000,
+            "source": "typo3/sysext/frontend/Tests/Functional/Fixtures/Images/team-t3board10.jpg"
+        },
+        "fileadmin/user_upload/drafts/draft.txt": {
+            "modified": 1798147133,
+            "content": "A draft\n"
+        },
+        "fileadmin/user_upload/notes.txt": {
+            "modified": 1798147133,
+            "content": "Notes of the editors\n"
+        },
+        "typo3conf/sites/demo/config.yaml": {
+            "content": "base: /\ndependencies:\n  - rust-demo/site\nlanguages:\n  -\n    languageId: 0\n    title: English\n    navigationTitle: English\n    websiteTitle: ''\n    base: /\n    locale: en_US.UTF-8\n    flag: global\n  -\n    languageId: 1\n    title: Deutsch\n    navigationTitle: Deutsch\n    websiteTitle: ''\n    base: /de/\n    locale: de_DE.UTF-8\n    flag: ''\n    fallbackType: fallback\n    fallbacks: '0'\nrootPageId: 1\n"
+        }
+    },
+    "records": {
+        "backend_layout": [
+            {
+                "uid": 1,
+                "pid": 8,
+                "sorting": 256,
+                "description": "Main content and sidebar, footer below",
+                "title": "Two columns with footer",
+                "config": "backend_layout {\n  colCount = 2\n  rowCount = 2\n  rows {\n    1 {\n      columns {\n        1 {\n          name = Main content\n          colPos = 0\n          identifier = main\n        }\n        2 {\n          name = Sidebar\n          colPos = 1\n          identifier = sidebar\n        }\n      }\n    }\n    2 {\n      columns {\n        1 {\n          name = Footer\n          colPos = 2\n          colspan = 2\n          identifier = footer\n        }\n      }\n    }\n  }\n}"
+            }
+        ],
+        "be_groups": [
+            {
+                "uid": 1,
+                "tables_select": "pages,tt_content,sys_category,backend_layout",
+                "title": "Editors",
+                "db_mountpoints": "1",
+                "file_mountpoints": "1",
+                "file_permissions": "readFolder,writeFolder,addFolder,renameFolder,moveFolder,copyFolder,deleteFolder,readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile",
+                "pagetypes_select": "1,254",
+                "tables_modify": "pages,tt_content,sys_category",
+                "non_exclude_fields": "pages:title,pages:hidden,pages:nav_hide,tt_content:hidden,tt_content:starttime,tt_content:endtime,sys_category:hidden",
+                "explicit_allowdeny": "tt_content:CType:text,tt_content:CType:textmedia,tt_content:CType:header,tt_content:CType:bullets",
+                "allowed_languages": "0,1",
+                "groupMods": "web_layout,records,page_preview,media_management,user_setup,about"
+            }
+        ],
+        "be_users": [
+            {
+                "uid": 1,
+                "username": "admin",
+                "email": "admin@example.com",
+                "realName": "Admin",
+                "admin": 1,
+                "file_permissions": "readFolder,writeFolder,addFolder,renameFolder,moveFolder,deleteFolder,readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile",
+                "lang": "default"
+            },
+            {
+                "uid": 2,
+                "username": "editor",
+                "usergroup": "1",
+                "email": "editor@example.com",
+                "realName": "Editor",
+                "file_permissions": "readFolder,writeFolder,addFolder,renameFolder,moveFolder,deleteFolder,readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile",
+                "lang": "default"
+            }
+        ],
+        "fe_groups": [
+            {
+                "uid": 1,
+                "title": "Members"
+            }
+        ],
+        "fe_users": [
+            {
+                "uid": 1,
+                "username": "member",
+                "usergroup": "1",
+                "first_name": "Mia",
+                "last_name": "Member",
+                "email": "member@example.com"
+            }
+        ],
+        "pages": [
+            {
+                "uid": 1,
+                "sorting": 256,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Home",
+                "slug": "/",
+                "TSconfig": "",
+                "is_siteroot": 1
+            },
+            {
+                "uid": 2,
+                "pid": 1,
+                "sorting": 256,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "About us",
+                "slug": "/about-us",
+                "TSconfig": ""
+            },
+            {
+                "uid": 3,
+                "pid": 1,
+                "sorting": 512,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Products",
+                "slug": "/products",
+                "TSconfig": "",
+                "nav_title": "Our products",
+                "backend_layout": "1",
+                "backend_layout_next_level": "1"
+            },
+            {
+                "uid": 4,
+                "pid": 3,
+                "sorting": 256,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Product A",
+                "slug": "/products/product-a",
+                "TSconfig": ""
+            },
+            {
+                "uid": 5,
+                "pid": 3,
+                "sorting": 512,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Product B",
+                "slug": "/products/product-b",
+                "TSconfig": ""
+            },
+            {
+                "uid": 6,
+                "pid": 1,
+                "sorting": 768,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 19,
+                "title": "Contact",
+                "slug": "/contact",
+                "TSconfig": ""
+            },
+            {
+                "uid": 7,
+                "pid": 1,
+                "hidden": 1,
+                "sorting": 1024,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Hidden page",
+                "slug": "/hidden-page",
+                "TSconfig": ""
+            },
+            {
+                "uid": 8,
+                "pid": 1,
+                "sorting": 1280,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "doktype": 254,
+                "title": "Storage",
+                "slug": "/storage",
+                "TSconfig": "mod.web_list.itemsLimitPerTable = 3\nmod.web_list.itemsLimitSingleTable = 5"
+            },
+            {
+                "uid": 9,
+                "pid": 5,
+                "sorting": 256,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Product B details",
+                "slug": "/products/product-b/details",
+                "TSconfig": ""
+            },
+            {
+                "uid": 10,
+                "sorting": 256,
+                "sys_language_uid": 1,
+                "l10n_parent": 1,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Startseite",
+                "slug": "/",
+                "TSconfig": "",
+                "is_siteroot": 1
+            },
+            {
+                "uid": 11,
+                "pid": 1,
+                "sorting": 256,
+                "sys_language_uid": 1,
+                "l10n_parent": 2,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Über uns",
+                "slug": "/ueber-uns",
+                "TSconfig": ""
+            },
+            {
+                "uid": 12,
+                "pid": 1,
+                "sorting": 1152,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Not in menu",
+                "slug": "/not-in-menu",
+                "TSconfig": "",
+                "nav_hide": 1
+            },
+            {
+                "uid": 13,
+                "sorting": 512,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_user": 31,
+                "title": "Intranet",
+                "slug": "/intranet",
+                "TSconfig": ""
+            },
+            {
+                "uid": 14,
+                "pid": 13,
+                "sorting": 256,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_user": 31,
+                "title": "Team",
+                "slug": "/intranet/team",
+                "TSconfig": ""
+            },
+            {
+                "uid": 15,
+                "pid": 1,
+                "sorting": 512,
+                "sys_language_uid": 1,
+                "l10n_parent": 3,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Produkte",
+                "slug": "/produkte",
+                "TSconfig": "",
+                "nav_title": "Unsere Produkte",
+                "backend_layout": "1",
+                "backend_layout_next_level": "1"
+            },
+            {
+                "uid": 16,
+                "pid": 1,
+                "sorting": 1280,
+                "sys_language_uid": 1,
+                "l10n_parent": 8,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "doktype": 254,
+                "title": "Speicher",
+                "slug": "/speicher",
+                "TSconfig": ""
+            },
+            {
+                "uid": 20,
+                "pid": 1,
+                "sorting": 640,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Gallery",
+                "slug": "/gallery",
+                "TSconfig": ""
+            },
+            {
+                "uid": 21,
+                "pid": 1,
+                "sorting": 640,
+                "sys_language_uid": 1,
+                "l10n_parent": 20,
+                "l10n_source": 20,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Galerie",
+                "slug": "/galerie",
+                "TSconfig": ""
+            },
+            {
+                "uid": 30,
+                "pid": 1,
+                "sorting": 1160,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Login",
+                "slug": "/login",
+                "TSconfig": ""
+            },
+            {
+                "uid": 31,
+                "pid": 1,
+                "fe_group": "1",
+                "sorting": 1170,
+                "l10n_diffsource": "",
+                "perms_userid": 1,
+                "perms_groupid": 1,
+                "perms_user": 31,
+                "perms_group": 27,
+                "title": "Members",
+                "slug": "/members",
+                "TSconfig": ""
+            }
+        ],
+        "sys_category": [
+            {
+                "uid": 1,
+                "pid": 8,
+                "sorting": 256,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "News"
+            },
+            {
+                "uid": 2,
+                "pid": 8,
+                "sorting": 512,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Products"
+            },
+            {
+                "uid": 3,
+                "pid": 8,
+                "sorting": 768,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Events"
+            },
+            {
+                "uid": 4,
+                "pid": 8,
+                "sorting": 1024,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Jobs"
+            },
+            {
+                "uid": 5,
+                "pid": 8,
+                "sorting": 1280,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Press"
+            },
+            {
+                "uid": 6,
+                "pid": 8,
+                "sorting": 1536,
+                "description": "",
+                "sys_language_uid": 1,
+                "l10n_parent": 1,
+                "l10n_diffsource": "",
+                "title": "Neuigkeiten"
+            },
+            {
+                "uid": 7,
+                "pid": 8,
+                "sorting": 1792,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Partners"
+            },
+            {
+                "uid": 8,
+                "pid": 8,
+                "sorting": 2048,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Projects"
+            },
+            {
+                "uid": 9,
+                "pid": 8,
+                "sorting": 2304,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Services"
+            },
+            {
+                "uid": 10,
+                "pid": 8,
+                "sorting": 2560,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Support"
+            },
+            {
+                "uid": 11,
+                "pid": 8,
+                "sorting": 2816,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Training"
+            },
+            {
+                "uid": 12,
+                "pid": 8,
+                "sorting": 3072,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Webinars"
+            },
+            {
+                "uid": 13,
+                "pid": 8,
+                "sorting": 3328,
+                "description": "",
+                "l10n_diffsource": "",
+                "title": "Workshops"
+            }
+        ],
+        "sys_file": [
+            {
+                "uid": 1,
+                "tstamp": 1798147133,
+                "last_indexed": 1798147133,
+                "identifier": "/images/team.jpg",
+                "identifier_hash": "6ec1bd3d0ff1adb973b13f10eb1ef0a7f75a8463",
+                "folder_hash": "c1a406ab82b5588738d1587da2761746ec584a6c",
+                "extension": "jpg",
+                "name": "team.jpg",
+                "sha1": "ae6951147687ed1f94f60973fca7ef46e2ba2372",
+                "creation_date": 1798147133,
+                "modification_date": 1733400000,
+                "size": 166843,
+                "storage": 1,
+                "type": 2,
+                "mime_type": "image/jpeg"
+            },
+            {
+                "uid": 2,
+                "tstamp": 1798147133,
+                "last_indexed": 1798147133,
+                "identifier": "/images/portrait.jpg",
+                "identifier_hash": "3c778350666bd5c83b7ee7e60d384134f8536e00",
+                "folder_hash": "c1a406ab82b5588738d1587da2761746ec584a6c",
+                "extension": "jpg",
+                "name": "portrait.jpg",
+                "sha1": "05d8c6dda534a0b9e7023c3031e60e4b49c3da40",
+                "creation_date": 1798147133,
+                "modification_date": 1733400000,
+                "size": 39037,
+                "storage": 1,
+                "type": 2,
+                "mime_type": "image/jpeg"
+            },
+            {
+                "uid": 3,
+                "tstamp": 1798147133,
+                "last_indexed": 1798147133,
+                "identifier": "/images/logo.png",
+                "identifier_hash": "6644ca96f971cf54491df0a0a68e574fe037f1f8",
+                "folder_hash": "c1a406ab82b5588738d1587da2761746ec584a6c",
+                "extension": "png",
+                "name": "logo.png",
+                "sha1": "cdac36562aaa65d23831b25c48cd14863b5be2ad",
+                "creation_date": 1798147133,
+                "modification_date": 1733400000,
+                "size": 1392,
+                "storage": 1,
+                "type": 2,
+                "mime_type": "image/png"
+            },
+            {
+                "uid": 4,
+                "tstamp": 1798147133,
+                "last_indexed": 1798147133,
+                "identifier": "/downloads/brochure.pdf",
+                "identifier_hash": "c43e68562198fd2bf3f99f2cbee0d22c8b7ffc5f",
+                "folder_hash": "54411e5483a280bcb37d9feababaa5d1f6c74a27",
+                "extension": "pdf",
+                "name": "brochure.pdf",
+                "sha1": "76f98c9b82660efbd4db0994933150adc07f67b2",
+                "creation_date": 1798147133,
+                "modification_date": 1733400000,
+                "size": 4301,
+                "storage": 1,
+                "type": 5,
+                "mime_type": "application/pdf"
+            },
+            {
+                "uid": 5,
+                "tstamp": 1798147133,
+                "last_indexed": 1798147133,
+                "identifier": "/downloads/readme.txt",
+                "identifier_hash": "ebea3c0cca8744cfbab1481434ac8b639b4a6d8d",
+                "folder_hash": "54411e5483a280bcb37d9feababaa5d1f6c74a27",
+                "extension": "txt",
+                "name": "readme.txt",
+                "sha1": "1444dee9ef3d00d0d63368f000d2aa7036eba644",
+                "creation_date": 1798147133,
+                "modification_date": 1733400000,
+                "size": 31,
+                "storage": 1,
+                "type": 1,
+                "mime_type": "text/plain"
+            }
+        ],
+        "sys_file_metadata": [
+            {
+                "uid": 1,
+                "tstamp": 1798147130,
+                "crdate": 1798147130,
+                "l10n_diffsource": "",
+                "title": "The team",
+                "alternative": "Team photo",
+                "file": 1,
+                "description": "The team at work",
+                "width": 1024,
+                "height": 683
+            },
+            {
+                "uid": 2,
+                "tstamp": 1798147130,
+                "crdate": 1798147130,
+                "l10n_diffsource": "",
+                "title": "Portrait",
+                "alternative": "A portrait",
+                "file": 2,
+                "width": 401,
+                "height": 600
+            },
+            {
+                "uid": 3,
+                "tstamp": 1798147130,
+                "crdate": 1798147130,
+                "l10n_diffsource": "",
+                "title": "TYPO3 logo",
+                "alternative": "TYPO3 logo",
+                "file": 3,
+                "width": 238,
+                "height": 100
+            },
+            {
+                "uid": 4,
+                "tstamp": 1798147130,
+                "crdate": 1798147130,
+                "l10n_diffsource": "",
+                "title": "Brochure",
+                "file": 4,
+                "description": "All about the port",
+                "width": 200,
+                "height": 85
+            },
+            {
+                "uid": 5,
+                "tstamp": 1798147130,
+                "crdate": 1798147130,
+                "l10n_diffsource": "",
+                "file": 5,
+                "description": "What the gallery shows"
+            },
+            {
+                "uid": 6,
+                "tstamp": 1798147130,
+                "crdate": 1798147130,
+                "sys_language_uid": 1,
+                "l10n_parent": 1,
+                "l10n_diffsource": "",
+                "title": "Das Team",
+                "alternative": "Teamfoto",
+                "file": 1,
+                "description": "Das Team bei der Arbeit",
+                "width": 1024,
+                "height": 683
+            },
+            {
+                "uid": 7,
+                "tstamp": 1798147130,
+                "crdate": 1798147130,
+                "sys_language_uid": 1,
+                "l10n_parent": 4,
+                "l10n_diffsource": "",
+                "title": "Broschüre",
+                "file": 4,
+                "description": "Alles über die Portierung",
+                "width": 200,
+                "height": 85
+            }
+        ],
+        "sys_file_reference": [
+            {
+                "uid": 101,
+                "pid": 20,
+                "uid_local": 1,
+                "uid_foreign": 40,
+                "tablenames": "tt_content",
+                "fieldname": "assets",
+                "sorting_foreign": 1
+            },
+            {
+                "uid": 102,
+                "pid": 20,
+                "uid_local": 1,
+                "uid_foreign": 41,
+                "tablenames": "tt_content",
+                "fieldname": "image",
+                "sorting_foreign": 1
+            },
+            {
+                "uid": 103,
+                "pid": 20,
+                "uid_local": 2,
+                "uid_foreign": 41,
+                "tablenames": "tt_content",
+                "fieldname": "image",
+                "sorting_foreign": 2,
+                "description": "Kasper Skårhøj"
+            },
+            {
+                "uid": 104,
+                "pid": 20,
+                "uid_local": 3,
+                "uid_foreign": 41,
+                "tablenames": "tt_content",
+                "fieldname": "image",
+                "sorting_foreign": 3,
+                "link": "t3://page?uid=1"
+            },
+            {
+                "uid": 105,
+                "pid": 20,
+                "uid_local": 4,
+                "uid_foreign": 42,
+                "tablenames": "tt_content",
+                "fieldname": "media",
+                "sorting_foreign": 1
+            },
+            {
+                "uid": 106,
+                "pid": 20,
+                "uid_local": 5,
+                "uid_foreign": 42,
+                "tablenames": "tt_content",
+                "fieldname": "media",
+                "sorting_foreign": 2
+            },
+            {
+                "uid": 107,
+                "pid": 20,
+                "uid_local": 1,
+                "title": "Team photo (JPEG)",
+                "uid_foreign": 42,
+                "tablenames": "tt_content",
+                "fieldname": "media",
+                "sorting_foreign": 3
+            },
+            {
+                "uid": 108,
+                "pid": 20,
+                "sys_language_uid": 1,
+                "l10n_parent": 101,
+                "uid_local": 1,
+                "uid_foreign": 43,
+                "tablenames": "tt_content",
+                "fieldname": "assets",
+                "sorting_foreign": 1
+            },
+            {
+                "uid": 109,
+                "pid": 20,
+                "sys_language_uid": 1,
+                "l10n_parent": 105,
+                "uid_local": 4,
+                "uid_foreign": 44,
+                "tablenames": "tt_content",
+                "fieldname": "media",
+                "sorting_foreign": 1
+            },
+            {
+                "uid": 110,
+                "pid": 20,
+                "sys_language_uid": 1,
+                "l10n_parent": 106,
+                "uid_local": 5,
+                "uid_foreign": 44,
+                "tablenames": "tt_content",
+                "fieldname": "media",
+                "sorting_foreign": 2
+            },
+            {
+                "uid": 111,
+                "pid": 20,
+                "sys_language_uid": 1,
+                "l10n_parent": 107,
+                "uid_local": 1,
+                "title": "Teamfoto (JPEG)",
+                "uid_foreign": 44,
+                "tablenames": "tt_content",
+                "fieldname": "media",
+                "sorting_foreign": 3
+            }
+        ],
+        "sys_file_storage": [
+            {
+                "uid": 1,
+                "is_public": 1,
+                "name": "fileadmin",
+                "is_default": 1,
+                "configuration": "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><T3FlexForms><data><sheet index=\"sDEF\"><language index=\"lDEF\"><field index=\"basePath\"><value index=\"vDEF\">fileadmin/</value></field><field index=\"pathType\"><value index=\"vDEF\">relative</value></field><field index=\"caseSensitive\"><value index=\"vDEF\">1</value></field></language></sheet></data></T3FlexForms>"
+            }
+        ],
+        "sys_filemounts": [
+            {
+                "uid": 1,
+                "title": "User uploads",
+                "identifier": "1:/user_upload/"
+            }
+        ],
+        "tt_content": [
+            {
+                "uid": 1,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "header": "Welcome",
+                "bodytext": "<p>This is the demo instance of the <strong>TYPO3 Rust port</strong>.</p>"
+            },
+            {
+                "uid": 2,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 512,
+                "l18n_diffsource": "",
+                "CType": "textmedia",
+                "header": "A second element",
+                "subheader": "With a subheader",
+                "bodytext": "<p>More text.</p>"
+            },
+            {
+                "uid": 3,
+                "pid": 2,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "header": "About us",
+                "bodytext": "<p>We port TYPO3 to Rust.</p>"
+            },
+            {
+                "uid": 4,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "sys_language_uid": 1,
+                "l18n_parent": 1,
+                "l10n_source": 1,
+                "l18n_diffsource": "",
+                "header": "Willkommen",
+                "bodytext": "<p>Das ist die Demo-Instanz der <strong>TYPO3 Rust-Portierung</strong>.</p>"
+            },
+            {
+                "uid": 5,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 768,
+                "l18n_diffsource": "",
+                "CType": "header",
+                "header": "What the port renders",
+                "header_layout": 2,
+                "bodytext": ""
+            },
+            {
+                "uid": 6,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 1024,
+                "l18n_diffsource": "",
+                "CType": "bullets",
+                "header": "Ported subsystems",
+                "bodytext": "TypoScript and conditions\nSites and routing\nFluid\nThe backend: page tree, Page and List module"
+            },
+            {
+                "uid": 7,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "hidden": 1,
+                "sorting": 1280,
+                "l18n_diffsource": "",
+                "header": "Hidden element",
+                "bodytext": "<p>Only visible in the backend.</p>"
+            },
+            {
+                "uid": 8,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "starttime": 4102444800,
+                "sorting": 1536,
+                "l18n_diffsource": "",
+                "header": "Scheduled element",
+                "bodytext": "<p>Published in the future.</p>"
+            },
+            {
+                "uid": 9,
+                "pid": 1,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 512,
+                "sys_language_uid": 1,
+                "l18n_parent": 2,
+                "l10n_source": 2,
+                "l18n_diffsource": "",
+                "CType": "textmedia",
+                "header": "Ein zweites Element",
+                "bodytext": "<p>Mehr Text.</p>"
+            },
+            {
+                "uid": 10,
+                "pid": 2,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "sys_language_uid": 1,
+                "l18n_parent": 3,
+                "l10n_source": 3,
+                "l18n_diffsource": "",
+                "header": "Über uns",
+                "bodytext": "<p>Wir portieren TYPO3 nach Rust.</p>"
+            },
+            {
+                "uid": 11,
+                "pid": 3,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "header": "Our products",
+                "bodytext": "<p>Two products and their details.</p>"
+            },
+            {
+                "uid": 12,
+                "pid": 3,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 512,
+                "l18n_diffsource": "",
+                "CType": "bullets",
+                "header": "Product list",
+                "bodytext": "Product A|The first product\nProduct B|The second product",
+                "bullets_type": 2
+            },
+            {
+                "uid": 13,
+                "pid": 3,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "colPos": 1,
+                "header": "Sidebar",
+                "bodytext": "<p>Contact us for prices.</p>"
+            },
+            {
+                "uid": 14,
+                "pid": 3,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "colPos": 2,
+                "CType": "header",
+                "header": "Footer of the products page",
+                "bodytext": ""
+            },
+            {
+                "uid": 15,
+                "pid": 4,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "header": "Product A",
+                "bodytext": "<p>The first product.</p>"
+            },
+            {
+                "uid": 16,
+                "pid": 5,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "header": "Product B",
+                "bodytext": "<p>The second product.</p>"
+            },
+            {
+                "uid": 17,
+                "pid": 6,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "l18n_diffsource": "",
+                "CType": "html",
+                "header": "Contact form",
+                "bodytext": "<p>Write to <a href=\"mailto:info@example.com\">info@example.com</a>.</p>"
+            },
+            {
+                "uid": 40,
+                "pid": 20,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "CType": "textmedia",
+                "header": "Our team",
+                "bodytext": "<p>The port renders images like upstream: galleries, crops, captions and links.</p>",
+                "assets": 1,
+                "imageorient": 25,
+                "imagecols": 1
+            },
+            {
+                "uid": 41,
+                "pid": 20,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 512,
+                "CType": "image",
+                "header": "Impressions",
+                "image": 3,
+                "image_zoom": 1,
+                "imagecols": 3
+            },
+            {
+                "uid": 42,
+                "pid": 20,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 768,
+                "CType": "uploads",
+                "header": "Downloads",
+                "media": 3,
+                "filelink_size": 1,
+                "uploads_description": 1,
+                "uploads_type": 1
+            },
+            {
+                "uid": 43,
+                "pid": 20,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "sys_language_uid": 1,
+                "l18n_parent": 40,
+                "l10n_source": 40,
+                "CType": "textmedia",
+                "header": "Unser Team",
+                "bodytext": "<p>Die Portierung rendert Bilder wie das Original.</p>",
+                "assets": 1,
+                "imageorient": 25,
+                "imagecols": 1
+            },
+            {
+                "uid": 44,
+                "pid": 20,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 768,
+                "sys_language_uid": 1,
+                "l18n_parent": 42,
+                "l10n_source": 42,
+                "CType": "uploads",
+                "header": "Dateien",
+                "media": 3,
+                "filelink_size": 1,
+                "uploads_description": 1,
+                "uploads_type": 1
+            },
+            {
+                "uid": 49,
+                "pid": 30,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "CType": "felogin_login"
+            },
+            {
+                "uid": 50,
+                "pid": 31,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "sorting": 256,
+                "header": "Members",
+                "bodytext": "<p>Only members see this page.</p>"
+            },
+            {
+                "uid": 51,
+                "pid": 2,
+                "tstamp": 1733400000,
+                "crdate": 1733400000,
+                "fe_group": "1",
+                "sorting": 512,
+                "header": "For members",
+                "bodytext": "<p>Only members see this element.</p>"
+            }
+        ]
+    }
+}

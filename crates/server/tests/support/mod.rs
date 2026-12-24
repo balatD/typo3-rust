@@ -143,23 +143,3 @@ pub fn try_get(port: u16, path: &str) -> std::io::Result<(u16, String, String)> 
         .unwrap_or(0);
     Ok((status, head.to_ascii_lowercase(), body.to_string()))
 }
-
-/// Adds an extension outside of the checkout to the packages of an instance.
-pub fn add_extension(instance: &Path, key: &str) {
-    let path = instance.join("instance.json");
-    let mut environment: Json =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    let package = serde_json::json!({
-        "key": key,
-        "composerName": format!("vendor/{key}"),
-        "version": "1.0.0",
-        "path": format!("/instance/typo3conf/ext/{key}/"),
-        "realPath": format!("/extensions/{key}/"),
-        "javaScriptModules": null,
-    });
-    environment["packages"]
-        .as_array_mut()
-        .unwrap()
-        .push(package);
-    std::fs::write(&path, environment.to_string()).unwrap();
-}

@@ -1,5 +1,6 @@
 //! The tools for developers: extensions, development server, package.
 
+mod demo;
 mod dev;
 mod new_extension;
 mod package;
@@ -15,14 +16,16 @@ const USAGE: &str = "\
 usage: typo3-rust <command> [options]
 
   new-extension <directory>   create an extension with a plugin and add it to typo3-rust.json
-  snapshot                    let the PHP original (in Docker) evaluate TCA and ext_localconf.php
-  dev [--port 8080]           serve on 127.0.0.1, reload on changes, rebuild Rust code
+  snapshot                    create the instance, or update its extensions and database
+  dev [--port 8080]           the same, then serve on 127.0.0.1, reload on changes, rebuild Rust code
   test                        run the tests of the extensions
   package [--output <directory>] [--debug]
                               write a directory and an archive that run without this checkout
+  demo <demo|camino> [<directory>]
+                              create a demo instance (default: var/<name>-instance of the checkout)
 
   --project <directory>       the directory with typo3-rust.json (default: the current one)
-  --instance <directory>      dev, package: this instance, without a project
+  --instance <directory>      snapshot, dev, package: this instance, without a project
   --repository <checkout>     the checkout of TYPO3 Rust (default: the one this binary is from)
 
 Without a command: typo3-rust --instance <directory> [--listen 127.0.0.1:8080]";
@@ -31,6 +34,7 @@ Without a command: typo3-rust --instance <directory> [--listen 127.0.0.1:8080]";
 #[derive(Default)]
 struct Arguments {
     directory: Option<PathBuf>,
+    demo: Option<String>,
     project: Option<PathBuf>,
     instance: Option<PathBuf>,
     repository: Option<PathBuf>,
@@ -48,14 +52,17 @@ impl Arguments {
             match (command, argument.as_str()) {
                 (_, "--project") => parsed.project = Some(value()?),
                 (_, "--repository") => parsed.repository = Some(value()?),
-                ("dev" | "package", "--instance") => parsed.instance = Some(value()?),
+                ("snapshot" | "dev" | "package", "--instance") => parsed.instance = Some(value()?),
                 ("package", "--output") => parsed.output = Some(value()?),
                 ("package", "--debug") => parsed.debug = true,
                 ("dev", "--port") => {
                     let port = value()?.to_string_lossy().parse();
                     parsed.port = Some(port.map_err(|_| USAGE)?);
                 }
-                ("new-extension", _)
+                ("demo", _) if parsed.demo.is_none() && !argument.starts_with('-') => {
+                    parsed.demo = Some(argument);
+                }
+                ("new-extension" | "demo", _)
                     if parsed.directory.is_none() && !argument.starts_with('-') =>
                 {
                     parsed.directory = Some(PathBuf::from(argument));
@@ -72,7 +79,16 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
         println!("{USAGE}");
         return Ok(());
     }
-    if !["new-extension", "snapshot", "dev", "test", "package"].contains(&command) {
+    if ![
+        "new-extension",
+        "snapshot",
+        "dev",
+        "test",
+        "package",
+        "demo",
+    ]
+    .contains(&command)
+    {
         return Err(USAGE.into());
     }
     let arguments = Arguments::parse(command, arguments)?;
@@ -87,19 +103,26 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
         let target = arguments.directory.ok_or(USAGE)?;
         return new_extension::create(&target, &directory, &repository);
     }
+    if command == "demo" {
+        return demo::create(
+            &arguments.demo.ok_or(USAGE)?,
+            arguments.directory,
+            repository,
+        );
+    }
     let project = match &arguments.instance {
         Some(instance) if arguments.project.is_none() => Project::of_instance(instance, repository),
         _ => Project::load(&directory, arguments.instance.as_deref(), repository),
     }?;
-    if command == "snapshot" {
-        return snapshot::update(&project);
+    match command {
+        "snapshot" => return snapshot::update(&project),
+        "dev" => return dev::run(&project, arguments.port.unwrap_or(8080)),
+        _ => {}
     }
-    let stale = project.check_snapshot()?;
-    if let Some(message) = &stale {
+    if let Some(message) = project.check()? {
         eprintln!("WARNING: {message}");
     }
     match command {
-        "dev" => dev::run(&project, arguments.port.unwrap_or(8080), stale),
         "test" => project.test(),
         _ => {
             let output = arguments

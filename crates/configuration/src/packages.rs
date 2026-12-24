@@ -151,15 +151,23 @@ pub const REQUIRED: [&str; 5] = ["core", "backend", "frontend", "extbase", "flui
 pub fn activate(system: &Path, others: &[&Path], keys: &[String]) -> Result<Vec<Extension>, Error> {
     let find = |key: &str| {
         for directory in std::iter::once(&system).chain(others) {
-            if let Some(extension) = read(&directory.join(key))? {
-                return match extension.package.key == key {
-                    true => Ok(extension),
-                    false => Err(Error::new(format!(
-                        "{} has the extension key {}",
-                        extension.package.path, extension.package.key
-                    ))),
-                };
+            let directory = directory.join(key);
+            if !directory.join("composer.json").is_file() {
+                continue;
             }
+            let Some(extension) = read(&directory)? else {
+                return Err(Error::new(format!(
+                    "{}/composer.json is invalid or not that of an extension: it needs a type such as \"typo3-cms-extension\" and extra.typo3/cms.extension-key",
+                    directory.display()
+                )));
+            };
+            return match extension.package.key == key {
+                true => Ok(extension),
+                false => Err(Error::new(format!(
+                    "{} has the extension key {}",
+                    extension.package.path, extension.package.key
+                ))),
+            };
         }
         Err(Error::new(format!("The extension {key} does not exist.")))
     };

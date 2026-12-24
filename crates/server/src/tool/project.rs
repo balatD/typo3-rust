@@ -8,6 +8,9 @@ use std::process::Command;
 use md5::{Digest, Md5};
 use serde_json::Value as Json;
 
+use typo3_server::Config;
+use typo3_server::environment::{EXTENSIONS_FILE, extension_keys};
+
 use super::{canonical, failed};
 
 pub const PROJECT_FILE: &str = "typo3-rust.json";
@@ -76,49 +79,66 @@ impl Project {
         self.build.join("extensions")
     }
 
-    /// Whether PHP has evaluated the extensions as they are now: an error if the instance does not
-    /// have them, a message if their files are newer.
-    pub fn check_snapshot(&self) -> Result<Option<String>, String> {
-        let path = self.instance.join("instance.json");
-        let json = std::fs::read_to_string(&path).map_err(|error| {
+    /// The instance for the server.
+    pub fn config(&self) -> Config {
+        Config {
+            instance: self.instance.clone(),
+            repository: self.repository.clone(),
+            extensions: self.extensions(),
+            register: |_| {},
+        }
+    }
+
+    pub fn check_exists(&self) -> Result<(), String> {
+        let exists = [EXTENSIONS_FILE, "instance.json"]
+            .iter()
+            .any(|file| self.instance.join(file).is_file());
+        exists.then_some(()).ok_or_else(|| {
             format!(
-                "{}: {error}\nRun `typo3-rust snapshot` to create the instance.",
-                path.display()
+                "There is no instance in {}. Run `typo3-rust snapshot` to create it.",
+                self.instance.display()
             )
-        })?;
-        let environment: Json =
-            serde_json::from_str(&json).map_err(|error| format!("{}: {error}", path.display()))?;
-        let known = |key: &str| {
-            environment["packages"]
-                .as_array()
-                .is_some_and(|packages| packages.iter().any(|package| package["key"] == key))
+        })
+    }
+
+    /// An error if there is no instance or it does not have the extensions, a message if its
+    /// database is out of date.
+    pub fn check(&self) -> Result<Option<String>, String> {
+        self.check_exists()?;
+        self.link_extensions()?;
+        let known = match extension_keys(&self.instance).map_err(|error| error.to_string())? {
+            Some(keys) => keys,
+            None => {
+                let path = self.instance.join("instance.json");
+                let environment: Json = serde_json::from_str(&read(&path)?)
+                    .map_err(|error| format!("{}: {error}", path.display()))?;
+                let packages = environment["packages"].as_array().into_iter().flatten();
+                packages
+                    .filter_map(|package| Some(package["key"].as_str()?.to_string()))
+                    .collect()
+            }
         };
-        if let Some(package) = self.packages.iter().find(|package| !known(&package.key)) {
+        if let Some(package) = self
+            .packages
+            .iter()
+            .find(|package| !known.contains(&package.key))
+        {
             return Err(format!(
                 "The instance does not know the extension {}. Run `typo3-rust snapshot`.",
                 package.key
             ));
         }
-        let modified = |path: &Path| path.metadata().and_then(|data| data.modified()).ok();
-        let snapshot = modified(&path);
-        Ok(self
-            .packages
-            .iter()
-            .flat_map(|package| super::dev::files_for_php(&package.directory))
-            .find(|file| modified(file) > snapshot)
-            .map(|file| super::dev::stale_message(&file)))
+        super::snapshot::check(self)
     }
 
     fn name(&self) -> String {
         format!("typo3-site-{}", &hash(&self.build)[..8])
     }
 
-    /// Writes the generated crate; files that are up to date keep their modification time.
-    pub fn generate(&self) -> Result<(), String> {
+    /// Writes the directory with a link to each extension.
+    pub fn link_extensions(&self) -> Result<(), String> {
         let links = self.extensions();
-        for directory in [&links, &self.build.join("src")] {
-            std::fs::create_dir_all(directory).map_err(failed(directory))?;
-        }
+        std::fs::create_dir_all(&links).map_err(failed(&links))?;
         let target = |name: &OsStr| {
             let mut packages = self.packages.iter();
             packages.find(|package| name == package.key.as_str())
@@ -136,6 +156,14 @@ impl Project {
                 std::os::unix::fs::symlink(&package.directory, &link).map_err(failed(&link))?;
             }
         }
+        Ok(())
+    }
+
+    /// Writes the generated crate; files that are up to date keep their modification time.
+    pub fn generate(&self) -> Result<(), String> {
+        self.link_extensions()?;
+        let source = self.build.join("src");
+        std::fs::create_dir_all(&source).map_err(failed(&source))?;
         let lock = self.build.join("Cargo.lock");
         if !lock.exists() {
             let source = self.repository.join("Cargo.lock");

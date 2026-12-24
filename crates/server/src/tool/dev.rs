@@ -1,5 +1,6 @@
-//! `typo3-rust dev`: watches files, has the server boot the site again, and rebuilds and restarts
-//! the server when Rust code changes. The server itself is `typo3-dev-server`.
+//! `typo3-rust dev`: watches files, updates the instance when the configuration of an extension
+//! changes, has the server boot the site again, and rebuilds and restarts the server when Rust code
+//! changes. The server itself is `typo3-dev-server`.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -8,9 +9,10 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime};
 
 use notify::{EventKind, RecursiveMode, Watcher};
-use serde_json::Value as Json;
+use typo3_server::environment::package_directories;
 
-use super::project::{Binary, Project, read};
+use super::project::{Binary, Project};
+use super::snapshot;
 
 /// How long the files have to be quiet before something happens.
 const QUIET: Duration = Duration::from_millis(150);
@@ -20,8 +22,8 @@ const QUIET: Duration = Duration::from_millis(150);
 enum Change {
     /// Booting the site again.
     Site,
-    /// PHP, which writes the snapshot.
-    Snapshot,
+    /// Updating the instance, then booting the site again.
+    Configuration,
     /// Building the server.
     Rust,
 }
@@ -71,6 +73,9 @@ fn classify(root: Root, path: &Path) -> Option<Change> {
             | "woff2"
     );
     match root {
+        Root::Instance if path.starts_with("typo3conf/system") => {
+            is_site_file.then_some(Change::Configuration)
+        }
         Root::Instance => {
             let watched = parts[0] == "typo3conf" || path == Path::new("instance.json");
             (watched && is_site_file).then_some(Change::Site)
@@ -81,38 +86,20 @@ fn classify(root: Root, path: &Path) -> Option<Change> {
         Root::Package => match (parts[0], extension) {
             ("Classes" | "Tests" | "Documentation" | "tests", _) => None,
             ("src" | "Cargo.toml" | "build.rs", _) => Some(Change::Rust),
-            ("composer.json", _) | (_, "php" | "sql") => Some(Change::Snapshot),
-            ("Configuration", _) if name.starts_with("Services.") => Some(Change::Snapshot),
+            ("composer.json" | "ext_tables.sql" | "ext_conf_template.txt", _)
+            | ("ext_localconf.yaml", _) => Some(Change::Configuration),
+            // Services are registered in Rust
+            ("Configuration", _) if name.starts_with("Services.") => None,
+            ("Configuration", _)
+                if name == "SchedulableCommands.yaml" || parts.get(1) == Some(&"TCA") =>
+            {
+                Some(Change::Configuration)
+            }
+            // Without a YAML file it is an error
+            ("Configuration" | "ext_localconf.php", "php") => Some(Change::Configuration),
             _ => is_site_file.then_some(Change::Site),
         },
     }
-}
-
-/// The files of an extension only PHP can evaluate.
-pub fn files_for_php(directory: &Path) -> Vec<PathBuf> {
-    fn collect(root: &Path, directory: &Path, files: &mut Vec<PathBuf>) {
-        for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
-            let path = entry.path();
-            let relative = path.strip_prefix(root).unwrap_or(&path);
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                if directory != root || entry.file_name() == "Configuration" {
-                    collect(root, &path, files);
-                }
-            } else if classify(Root::Package, relative) == Some(Change::Snapshot) {
-                files.push(path);
-            }
-        }
-    }
-    let mut files = Vec::new();
-    collect(directory, directory, &mut files);
-    files
-}
-
-pub fn stale_message(file: &Path) -> String {
-    format!(
-        "{} is newer than the snapshot. Only PHP can evaluate it: run `typo3-rust snapshot`. Until then the site shows the old state.",
-        file.display()
-    )
 }
 
 enum Event {
@@ -133,23 +120,21 @@ fn next_events(events: &Receiver<Event>, quiet: Duration) -> Option<Vec<Event>> 
 }
 
 /// The directories to watch.
-fn roots(project: &Project) -> Result<Vec<(Root, PathBuf)>, String> {
-    let environment: Json = serde_json::from_str(&read(&project.instance.join("instance.json"))?)
-        .map_err(|error| error.to_string())?;
+fn roots(project: &Project) -> Vec<(Root, PathBuf)> {
     let mut roots = vec![
         (Root::Instance, project.instance.clone()),
         (Root::Crates, project.repository.join("crates")),
     ];
-    for package in &project.packages {
-        roots.push((Root::Package, package.directory.clone()));
-    }
-    for package in environment["packages"].as_array().into_iter().flatten() {
-        let path = package["realPath"].as_str().unwrap_or_default();
-        if let Some(path) = path.strip_prefix("/repository/") {
-            roots.push((Root::Package, project.repository.join(path)));
+    let packages = project.packages.iter();
+    let mut directories: Vec<PathBuf> = packages.map(|package| package.directory.clone()).collect();
+    for directory in package_directories(&project.config()).unwrap_or_default() {
+        let directory = directory.canonicalize().unwrap_or(directory);
+        if !directories.contains(&directory) {
+            directories.push(directory);
         }
     }
-    Ok(roots)
+    roots.extend(directories.into_iter().map(|path| (Root::Package, path)));
+    roots
 }
 
 /// The running server. It ends when its standard input closes, also if this process is killed.
@@ -205,9 +190,9 @@ struct Dev<'p> {
     building: bool,
     /// Rust code changed during the build.
     outdated: bool,
-    /// What the pages show: a failed build, a stale snapshot.
+    /// What the pages show: a failed build, an instance that cannot be updated.
     failed: Option<String>,
-    stale: Option<String>,
+    outdated_instance: Option<String>,
 }
 
 impl Dev<'_> {
@@ -263,7 +248,7 @@ impl Dev<'_> {
     }
 
     fn show_messages(&mut self) {
-        let messages: Vec<&str> = [&self.failed, &self.stale]
+        let messages: Vec<&str> = [&self.failed, &self.outdated_instance]
             .into_iter()
             .filter_map(|message| message.as_deref())
             .collect();
@@ -273,33 +258,53 @@ impl Dev<'_> {
         }
     }
 
+    /// Creates or updates the instance. The error is shown until it succeeds.
+    fn update(&mut self) -> bool {
+        self.outdated_instance = snapshot::update(self.project).err().map(|error| {
+            eprintln!("{error}");
+            format!("{error}. This page shows the old state.")
+        });
+        self.outdated_instance.is_none()
+    }
+
+    /// Has the server boot the site again. One that ended because the site did not boot is
+    /// started again.
+    fn reload(&mut self) {
+        let Some(server) = &mut self.server else {
+            return;
+        };
+        if matches!(server.process.try_wait(), Ok(None)) {
+            server.send("reload");
+            return;
+        }
+        let binary = server.binary.clone();
+        self.server = None;
+        match Server::start(self.project, binary, self.port) {
+            Ok(server) => self.server = Some(server),
+            Err(error) => eprintln!("{error}"),
+        }
+    }
+
     fn changed(&mut self, files: &[(Change, PathBuf)]) {
         let find = |change| files.iter().find(|(kind, _)| *kind == change);
-        if let Some((_, file)) = find(Change::Snapshot) {
-            let message = stale_message(file);
-            eprintln!("{message}");
-            self.stale = Some(message);
+        for change in [Change::Configuration, Change::Site] {
+            if let Some((_, file)) = find(change) {
+                eprintln!("{} changed", file.display());
+            }
         }
-        if files
-            .iter()
-            .any(|(_, file)| file.ends_with("instance.json"))
-        {
-            self.stale = None;
-        }
-        self.show_messages();
+        let is_ready = find(Change::Configuration).is_none() || self.update();
         if let Some((_, file)) = find(Change::Rust) {
             eprintln!("{} changed, building ...", file.display());
             self.build();
         }
-        if let (Some((_, file)), Some(server)) = (find(Change::Site), &mut self.server) {
-            eprintln!("{} changed", file.display());
-            server.send("reload");
+        if is_ready && (find(Change::Configuration).is_some() || find(Change::Site).is_some()) {
+            self.reload();
         }
+        self.show_messages();
     }
 }
 
-/// `stale` is the message about a snapshot that is outdated from the start.
-pub fn run(project: &Project, port: u16, stale: Option<String>) -> Result<(), String> {
+pub fn run(project: &Project, port: u16) -> Result<(), String> {
     let (sender, events) = mpsc::channel();
     let files = sender.clone();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -311,12 +316,6 @@ pub fn run(project: &Project, port: u16, stale: Option<String>) -> Result<(), St
         }
     })
     .map_err(|error| error.to_string())?;
-    let roots = roots(project)?;
-    for (_, directory) in &roots {
-        watcher
-            .watch(directory, RecursiveMode::Recursive)
-            .map_err(|error| format!("{}: {error}", directory.display()))?;
-    }
     let mut dev = Dev {
         project,
         port,
@@ -325,8 +324,18 @@ pub fn run(project: &Project, port: u16, stale: Option<String>) -> Result<(), St
         building: false,
         outdated: false,
         failed: None,
-        stale,
+        outdated_instance: None,
     };
+    if !dev.update() {
+        // Not without an instance
+        project.check_exists()?;
+    }
+    let roots = roots(project);
+    for (_, directory) in &roots {
+        watcher
+            .watch(directory, RecursiveMode::Recursive)
+            .map_err(|error| format!("{}: {error}", directory.display()))?;
+    }
     dev.build();
     while let Some(batch) = next_events(&events, QUIET) {
         let mut changed = Vec::new();
@@ -358,7 +367,7 @@ mod tests {
 
     #[test]
     fn files_by_what_they_need() {
-        use Change::{Rust, Site, Snapshot};
+        use Change::{Configuration, Rust, Site};
         let cases = [
             (
                 Root::Package,
@@ -392,11 +401,34 @@ mod tests {
                 "Configuration/FlexForms/List.xml",
                 Some(Site),
             ),
-            (Root::Package, "Configuration/TCA/tx_a.php", Some(Snapshot)),
-            (Root::Package, "Configuration/Services.yaml", Some(Snapshot)),
-            (Root::Package, "ext_localconf.php", Some(Snapshot)),
-            (Root::Package, "ext_tables.sql", Some(Snapshot)),
-            (Root::Package, "composer.json", Some(Snapshot)),
+            (
+                Root::Package,
+                "Configuration/TCA/tx_a.yaml",
+                Some(Configuration),
+            ),
+            (
+                Root::Package,
+                "Configuration/TCA/Overrides/pages.yaml",
+                Some(Configuration),
+            ),
+            (
+                Root::Package,
+                "Configuration/TCA/tx_a.php",
+                Some(Configuration),
+            ),
+            (
+                Root::Package,
+                "Configuration/Icons.php",
+                Some(Configuration),
+            ),
+            (Root::Package, "Configuration/Icons.yaml", Some(Site)),
+            (Root::Package, "Configuration/Services.yaml", None),
+            (Root::Package, "Configuration/Services.php", None),
+            (Root::Package, "ext_localconf.yaml", Some(Configuration)),
+            (Root::Package, "ext_localconf.php", Some(Configuration)),
+            (Root::Package, "ext_conf_template.txt", Some(Configuration)),
+            (Root::Package, "ext_tables.sql", Some(Configuration)),
+            (Root::Package, "composer.json", Some(Configuration)),
             (Root::Package, "src/lib.rs", Some(Rust)),
             (Root::Package, "Cargo.toml", Some(Rust)),
             (Root::Package, "tests/plugin.rs", None),
@@ -416,6 +448,13 @@ mod tests {
                 "typo3conf/sites/main/setup.typoscript",
                 Some(Site),
             ),
+            (
+                Root::Instance,
+                "typo3conf/system/settings.yaml",
+                Some(Configuration),
+            ),
+            (Root::Instance, "typo3conf/system/extensions.yaml.new", None),
+            (Root::Instance, "database.sqlite.20260101-000000", None),
             (Root::Instance, "typo3temp/assets/a.css", None),
             (Root::Instance, "fileadmin/_processed_/a.png", None),
             (Root::Instance, "fileadmin/a.png", None),

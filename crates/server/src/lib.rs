@@ -15,6 +15,8 @@ mod http_client;
 mod run;
 pub mod testing;
 
+use environment::load_environment;
+
 pub use run::{Options, run};
 
 use std::collections::HashMap;
@@ -174,20 +176,6 @@ fn now() -> i64 {
 
 /// The body of a request may have 16 MiB, unless `SERVER.maxRequestSize` says something else.
 const MAX_REQUEST_SIZE: usize = 16 * 1024 * 1024;
-
-fn load_environment(config: &Config) -> Result<Json, Error> {
-    match environment::assemble(config)? {
-        Some(environment) => Ok(environment),
-        None => {
-            let environment = read_snapshot(config)?;
-            eprintln!(
-                "{} is the recording of an instance of PHP. `typo3-rust snapshot` gives it files of its own.",
-                config.instance.join("instance.json").display()
-            );
-            Ok(environment)
-        }
-    }
-}
 
 /// The recording of PHP.
 fn read_snapshot(config: &Config) -> Result<Json, Error> {

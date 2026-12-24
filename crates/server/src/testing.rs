@@ -8,7 +8,8 @@ use typo3_backend::http::IncomingRequest;
 use typo3_database::Connection;
 use typo3_frontend::{Instance, Response};
 
-use crate::{Config, Error, Registration, boot, handle, load_environment};
+use crate::environment::load_environment;
+use crate::{Config, Error, Registration, boot, handle};
 
 /// A copy of the instance, removed when it is dropped.
 pub struct TestInstance {

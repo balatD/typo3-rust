@@ -84,6 +84,21 @@ fn activate(config: &Config, keys: &[String]) -> Result<Vec<Extension>, Error> {
     packages::activate(&system, &others.each_ref().map(PathBuf::as_path), keys).map_err(failed)
 }
 
+/// The directory of an active extension, `None` if there is none.
+pub fn extension_directory(config: &Config, key: &str) -> Option<PathBuf> {
+    std::iter::once(config.repository.join("typo3/sysext"))
+        .chain(other_extensions(config))
+        .map(|directory| directory.join(key))
+        .find(|directory| directory.join("composer.json").is_file())
+}
+
+/// The directories of the active extensions.
+pub fn package_directories(config: &Config) -> Result<Vec<PathBuf>, Error> {
+    let environment = load_environment(config)?;
+    let packages = environment_packages(&environment).active.into_iter();
+    Ok(packages.map(|package| package.path.into()).collect())
+}
+
 /// The locales of the system, asked once.
 fn locales() -> &'static [String] {
     static LOCALES: OnceLock<Vec<String>> = OnceLock::new();
@@ -113,6 +128,14 @@ fn context() -> String {
         .unwrap_or_else(|| "Production".into())
 }
 
+/// The environment of an instance, from its files or the recording of PHP.
+pub fn load_environment(config: &Config) -> Result<Json, Error> {
+    if let Some(environment) = assemble(config)? {
+        return Ok(environment);
+    }
+    crate::read_snapshot(config)
+}
+
 /// The environment of an instance with `typo3conf/system/extensions.yaml`, `None` without.
 pub fn assemble(config: &Config) -> Result<Option<Json>, Error> {
     let Some(keys) = extension_keys(&config.instance)? else {
@@ -121,7 +144,8 @@ pub fn assemble(config: &Config) -> Result<Option<Json>, Error> {
     assemble_with(config, &keys).map(Some)
 }
 
-fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
+/// `assemble()` with these extensions instead of those in the list.
+pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
     let extensions = activate(config, keys).map_err(|error| {
         let file = config.instance.join(EXTENSIONS_FILE);
         Error(format!("{}: {error}", file.display()))
@@ -217,6 +241,20 @@ fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
         "maxUploadFileSize": max_request_size(&conf)? / 1024,
         "maxRequestSize": max_request_size(&conf)?,
     }))
+}
+
+/// The active packages of an environment, with their real directories.
+pub fn environment_packages(environment: &Json) -> PackageManager {
+    let packages = environment["packages"].as_array().into_iter().flatten();
+    PackageManager {
+        active: packages
+            .map(|package| Package {
+                key: package["key"].as_str().unwrap_or_default().to_string(),
+                composer_name: package["composerName"].as_str().map(str::to_string),
+                path: package["realPath"].as_str().unwrap_or_default().to_string(),
+            })
+            .collect(),
+    }
 }
 
 fn package_manager(extensions: &[Extension]) -> PackageManager {

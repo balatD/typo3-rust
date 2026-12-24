@@ -77,7 +77,7 @@ pub fn create(target: &Path, project: &Path, repository: &Path) -> Result<(), St
     let content: Json = json!({"extensions": extensions});
     std::fs::write(&project_file, format!("{content:#}\n")).map_err(failed(&project_file))?;
     eprintln!(
-        "Created {} and listed it in {}.\nNext: typo3-rust snapshot, then typo3-rust dev",
+        "Created {} and listed it in {}.\nNext: typo3-rust dev",
         target.display(),
         project_file.display()
     );

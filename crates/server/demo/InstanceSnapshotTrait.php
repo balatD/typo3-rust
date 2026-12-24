@@ -36,10 +36,69 @@ trait InstanceSnapshotTrait
                 rtrim(ORIGINAL_ROOT, '/') . '/crates/server/tests/fixtures/' . $match[1] . '.json',
                 json_encode($recorded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) . "\n"
             );
+            $this->writeContent($target, $match[1], array_column($recorded['packages'], 'key'));
         }
         // The database lives in the tmpfs of the test instances; copy it out before it is gone.
         copy($GLOBALS['TYPO3_CONF_VARS']['DB']['Connections']['Default']['path'], $target . '/database.sqlite');
         self::assertFileExists($target . '/database.sqlite');
+    }
+
+    /**
+     * Writes what `typo3-rust demo` creates the instance from to `content/<name>.json`: extensions,
+     * settings, records without default values and passwords, and files.
+     */
+    private function writeContent(string $target, string $name, array $packages): void
+    {
+        $root = rtrim(ORIGINAL_ROOT, '/') . '/';
+        $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
+        $records = [];
+        foreach ($connection->executeQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")->fetchFirstColumn() as $table) {
+            if (in_array($table, ['be_sessions', 'fe_sessions', 'sys_log', 'sys_history', 'sys_registry', 'tx_impexp_presets'], true)) {
+                continue;
+            }
+            $defaults = [];
+            foreach ($connection->executeQuery('PRAGMA table_info(' . $connection->quoteIdentifier($table) . ')')->fetchAllAssociative() as $column) {
+                $defaults[$column['name']] = in_array($column['dflt_value'], [null, 'NULL'], true) ? null : trim($column['dflt_value'], "'");
+            }
+            foreach ($connection->executeQuery('SELECT * FROM ' . $connection->quoteIdentifier($table) . ' ORDER BY rowid')->fetchAllAssociative() as $row) {
+                $records[$table][] = array_filter(
+                    $row,
+                    static fn(mixed $value, string $field): bool => $field !== 'password' && !str_starts_with($field, 'tx_impexp_')
+                        && ($value === null ? $defaults[$field] !== null : $defaults[$field] === null || (string)$value !== $defaults[$field]),
+                    ARRAY_FILTER_USE_BOTH
+                );
+            }
+        }
+        // Files are taken from the repository where it has them
+        $sources = [];
+        foreach ([...glob($root . 'typo3/sysext/theme_camino/Initialisation/data.xml.files/*'), ...array_map(static fn(string $source): string => $root . $source, defined(static::class . '::GALLERY_FILES') ? self::GALLERY_FILES : [])] as $source) {
+            if (is_file($source)) {
+                $sources[sha1_file($source)] = substr($source, strlen($root));
+            }
+        }
+        $files = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($target, \FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            $path = substr($file->getPathname(), strlen($target) + 1);
+            if (!str_starts_with($path, 'fileadmin/') && !str_starts_with($path, 'typo3conf/')) {
+                continue;
+            }
+            $source = $sources[sha1_file($file->getPathname())] ?? null;
+            $files[$path] = ['modified' => $file->getMTime()] + ($source === null ? ['content' => file_get_contents($file->getPathname())] : ['source' => $source]);
+            if (!str_starts_with($path, 'fileadmin/')) {
+                unset($files[$path]['modified']);
+            }
+        }
+        ksort($files);
+        file_put_contents(
+            $root . 'crates/server/demo/content/' . $name . '.json',
+            json_encode([
+                'extensions' => array_values(array_diff($packages, ['core', 'backend', 'frontend', 'extbase', 'fluid'])),
+                'settings' => $this->configurationToUseInTestInstance,
+                'files' => $files,
+                'records' => $records,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n"
+        );
     }
 
     /**

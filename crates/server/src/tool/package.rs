@@ -6,61 +6,72 @@
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::Value as Json;
 use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
 use typo3_database::Connection;
 use typo3_php::Array;
+use typo3_server::environment::{EXTENSIONS_FILE, load_environment};
 
-use super::project::{Project, read, run};
+use super::project::{Project, run};
 use super::{copy_directory, failed};
 
 /// Tables of an instance that a new installation has to start without.
 const EMPTY_TABLES: [&str; 3] = ["be_sessions", "fe_sessions", "sys_file_processedfile"];
 
 pub fn write(project: &Project, binary: &Path, output: &Path) -> Result<(), String> {
+    let has_files = project.instance.join(EXTENSIONS_FILE).is_file();
+    let config = project.config();
+    let environment = load_environment(&config).map_err(|error| error.to_string())?;
+    let key = environment["confVars"]["SYS"]["encryptionKey"].as_str();
+    if key.unwrap_or_default().len() < 40 {
+        return Err(format!(
+            "The encryption key of the instance is the public one of the PHP tests or too short, so that everybody could sign logins. Replace SYS.encryptionKey in {} by 96 random hex digits, e.g. from `openssl rand -hex 48`.",
+            if has_files {
+                "typo3conf/system/settings.yaml"
+            } else {
+                "instance.json (confVars)"
+            }
+        ));
+    }
     std::fs::create_dir_all(output).map_err(failed(output))?;
     let copy =
         |from: &Path, name: &str| std::fs::copy(from, output.join(name)).map_err(failed(from));
     copy(binary, "typo3-rust")?;
     copy(&project.repository.join("LICENSE.txt"), "LICENSE.txt")?;
 
-    let environment: Json = serde_json::from_str(&read(&project.instance.join("instance.json"))?)
-        .map_err(|error| error.to_string())?;
     for package in environment["packages"].as_array().into_iter().flatten() {
-        let path = package["realPath"].as_str().unwrap_or_default();
-        let (source, target) = if let Some(path) = path.strip_prefix("/repository/") {
-            (project.repository.join(path), format!("repository/{path}"))
-        } else if let Some(path) = path.strip_prefix("/extensions/") {
-            (
-                project.extensions().join(path),
-                format!("extensions/{path}"),
-            )
-        } else {
-            return Err(format!(
-                "{path}: a package must be in the checkout or in typo3-rust.json"
-            ));
+        let source = Path::new(package["realPath"].as_str().unwrap_or_default());
+        let key = package["key"].as_str().unwrap_or_default();
+        let target = match source.strip_prefix(&project.repository) {
+            _ if source.starts_with(&config.extensions) => Path::new("extensions").join(key),
+            Ok(path) if !has_files || path.starts_with("typo3/sysext") => {
+                Path::new("repository").join(path)
+            }
+            _ => Path::new("extensions").join(key),
         };
-        copy_directory(&source, &output.join(target), &|path| !is_needed(path))?;
+        copy_directory(source, &output.join(target), &|path| !is_needed(path))?;
     }
 
     let instance = output.join("instance");
     std::fs::create_dir_all(instance.join("typo3temp")).map_err(failed(&instance))?;
-    copy(
-        &project.instance.join("instance.json"),
-        "instance/instance.json",
-    )?;
+    if !has_files {
+        copy(
+            &project.instance.join("instance.json"),
+            "instance/instance.json",
+        )?;
+    }
     for name in ["typo3conf", "fileadmin"] {
         let source = project.instance.join(name);
         if source.is_dir() {
             copy_directory(&source, &instance.join(name), &|path| {
-                path.ends_with("_processed_")
+                // Extensions are copied above
+                path.ends_with("_processed_") || name == "typo3conf" && path.starts_with("ext")
             })?;
         }
     }
     let database = instance.join("database.sqlite");
     copy_database(&project.instance.join("database.sqlite"), &database)
         .map_err(|error| format!("database: {error:?}"))?;
-    for warning in warnings(&environment, &database)? {
+    for warning in warnings(&database)? {
         eprintln!("WARNING: {warning}");
     }
 
@@ -109,8 +120,8 @@ fn copy_database(from: &Path, to: &Path) -> Result<(), typo3_database::Error> {
     copy.execute_batch("VACUUM")
 }
 
-/// What must not go online: the password of the demos and the encryption key of the PHP tests.
-fn warnings(environment: &Json, database: &Path) -> Result<Vec<String>, String> {
+/// What must not go online: the password of the demos.
+fn warnings(database: &Path) -> Result<Vec<String>, String> {
     let error = |error: typo3_database::Error| format!("database: {error:?}");
     let connection = Connection::open(&database.to_string_lossy()).map_err(error)?;
     let mut warnings = Vec::new();
@@ -131,12 +142,6 @@ fn warnings(environment: &Json, database: &Path) -> Result<Vec<String>, String> 
                 ));
             }
         }
-    }
-    let key = &environment["confVars"]["SYS"]["encryptionKey"];
-    if key.as_str().unwrap_or_default().len() < 40 {
-        warnings.push(
-            "the encryption key (confVars.SYS.encryptionKey in instance.json) is the public one of the demos. Replace it with 96 random hex digits, e.g. from `openssl rand -hex 48`.".into(),
-        );
     }
     Ok(warnings)
 }

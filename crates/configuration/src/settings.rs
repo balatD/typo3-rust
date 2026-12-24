@@ -27,24 +27,33 @@ pub fn write(site: Site, conf_vars: &Json) -> Result<bool, Error> {
     };
     let key =
         encryption_key(&recorded).ok_or_else(|| Error::new("confVars has no encryption key"))?;
-    let directory = Path::new(site.config_path).join("system");
-    let path = directory.join("settings.yaml");
-    if path.exists() {
+    if Path::new(site.config_path)
+        .join("system/settings.yaml")
+        .exists()
+    {
         return check_existing(site, &key).map(|()| false);
     }
 
     let settings = from_snapshot(site, &recorded)?;
+    if create_file(site.config_path, &settings)? {
+        return Ok(true);
+    }
+    check_existing(site, &key).map(|()| false)
+}
+
+/// Creates `system/settings.yaml`, readable only for its owner. Returns false when it exists.
+pub fn create_file(config_path: &str, settings: &Array) -> Result<bool, Error> {
+    let directory = Path::new(config_path).join("system");
+    let path = directory.join("settings.yaml");
     let yaml = typo3_site::yaml_dump::dump(&settings.clone().into(), false);
-    if typo3_site::yaml::parse(&yaml, false).ok() != Some(settings.into()) {
+    if typo3_site::yaml::parse(&yaml, false).ok() != Some(settings.clone().into()) {
         return Err(Error::new("the settings do not survive as YAML"));
     }
     let error = |error: std::io::Error| Error::new(format!("{}: {error}", path.display()));
     std::fs::create_dir_all(&directory).map_err(error)?;
     match write_new(&path, &yaml) {
         Ok(()) => Ok(true),
-        Err(failure) if failure.kind() == ErrorKind::AlreadyExists && path.exists() => {
-            check_existing(site, &key).map(|()| false)
-        }
+        Err(failure) if failure.kind() == ErrorKind::AlreadyExists && path.exists() => Ok(false),
         Err(failure) => Err(error(failure)),
     }
 }
@@ -174,7 +183,8 @@ fn add_paths(value: &Value, path: String, paths: &mut Vec<String>) {
     }
 }
 
-fn value(json: &Json) -> Value {
+/// A JSON value as value of the configuration.
+pub fn value(json: &Json) -> Value {
     match json {
         Json::Null => Value::Null,
         Json::Bool(value) => Value::Bool(*value),
