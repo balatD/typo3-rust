@@ -7,6 +7,7 @@ use serde_json::Value as Json;
 use typo3_configuration::extension_management::{
     execute_positioned_string_insertion, remove_duplicates_for_insertion,
 };
+use typo3_configuration::localconf::Localconf;
 use typo3_configuration::tca::{enrichment::enrich, preparation::prepare};
 use typo3_configuration::{Array, Context, Error, Instance, Key, TimeZone, Value, run};
 use typo3_core::PackageManager;
@@ -27,6 +28,8 @@ fn call(call: &Json) -> Result<Value, Error> {
         conf: &conf,
         now: 0,
         timezone: TimeZone::Utc,
+        locales: &[],
+        env: &Default::default(),
     };
     match method {
         "enrich" => {
@@ -49,15 +52,35 @@ fn call(call: &Json) -> Result<Value, Error> {
                 .map(Value::String)
         }
         operation => {
+            let before = &call["before"];
+            let localconf = before["services"].is_array() || before["services"].is_object();
             let mut context = Context {
                 instance,
-                tca: array(&call["before"]),
+                tca: if localconf {
+                    Array::new()
+                } else {
+                    array(before)
+                },
+                localconf: localconf.then(|| Localconf {
+                    conf: array(&before["conf"]),
+                    services: array(&before["services"]),
+                }),
             };
             let operation: Array = [(Key::from(operation), json(arguments))]
                 .into_iter()
                 .collect();
             run(&mut context, &Array::list([operation.into()]).into())?;
-            Ok(context.tca.into())
+            Ok(match context.localconf {
+                None => context.tca.into(),
+                Some(localconf) => Value::Array(
+                    [
+                        (Key::from("conf"), localconf.conf.into()),
+                        (Key::from("services"), localconf.services.into()),
+                    ]
+                    .into_iter()
+                    .collect(),
+                ),
+            })
         }
     }
 }
@@ -66,7 +89,7 @@ fn call(call: &Json) -> Result<Value, Error> {
 fn calls_of_the_upstream_tests_have_the_recorded_results() {
     let calls: Vec<Json> =
         serde_json::from_str(include_str!("fixtures/upstream_tests.json")).expect("valid JSON");
-    assert_eq!(calls.len(), 597);
+    assert_eq!(calls.len(), 679);
     let mut failures = Vec::new();
     for recorded in &calls {
         let returns = matches!(

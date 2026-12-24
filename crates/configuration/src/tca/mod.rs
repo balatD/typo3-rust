@@ -15,6 +15,7 @@ pub fn create(instance: Instance) -> Result<Array, Error> {
     let mut context = Context {
         instance,
         tca: Array::new(),
+        localconf: None,
     };
     let mut tca = Array::new();
     each_file(instance, "Configuration/TCA", |name, value| {

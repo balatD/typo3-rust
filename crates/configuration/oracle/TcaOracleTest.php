@@ -16,7 +16,8 @@ use TYPO3\CMS\Core\Resource\Driver\DriverRegistry;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Scheduler\EventListener\AddSchedulableCommandsAsNativeTaskTypes;
-use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
+
+require_once __DIR__ . '/AbstractExtensionSetsTestCase.php';
 
 /**
  * Records the TCA `TcaFactory::create()` computes for sets of system extensions: each one alone
@@ -24,25 +25,12 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/TcaOracleTest.php
  */
-final class TcaOracleTest extends FunctionalTestCase
+final class TcaOracleTest extends AbstractExtensionSetsTestCase
 {
     private const TARGET = __DIR__ . '/../tests/fixtures/tca.json';
 
     /** What replaces `time()` */
     private const NOW = 1700000000;
-
-    private const MINIMAL = ['core', 'backend', 'frontend', 'extbase', 'fluid'];
-
-    private const DEMO = ['fluid_styled_content', 'felogin', 'rte_ckeditor', 'filelist', 'info', 'belog', 'beuser', 'tstemplate', 'viewpage'];
-
-    private const CAMINO = ['impexp', 'theme_camino', 'rte_ckeditor', 'filelist', 'filemetadata', 'info', 'belog', 'beuser', 'tstemplate', 'viewpage'];
-
-    protected array $coreExtensionsToLoad = [
-        'adminpanel', 'belog', 'beuser', 'dashboard', 'extensionmanager', 'felogin', 'filelist', 'filemetadata',
-        'fluid_styled_content', 'form', 'impexp', 'indexed_search', 'info', 'install', 'linkvalidator', 'lowlevel', 'opendocs',
-        'reactions', 'recycler', 'redirects', 'reports', 'rte_ckeditor', 'scheduler', 'seo', 'styleguide', 'sys_note',
-        'theme_camino', 'tstemplate', 'viewpage', 'webhooks', 'workspaces',
-    ];
 
     private array $tables = [];
 
@@ -55,13 +43,6 @@ final class TcaOracleTest extends FunctionalTestCase
     public function record(): void
     {
         ini_set('serialize_precision', '-1');
-        $packageManager = $this->get(PackageManager::class);
-        $packages = [];
-        foreach ($packageManager->getActivePackages() as $key => $package) {
-            if (!in_array($key, ['json_response', 'private_container'], true)) {
-                $packages[$key] = $package;
-            }
-        }
         foreach ($this->get(CommandRegistry::class)->getSchedulableCommandsConfiguration() as $name => $command) {
             if ($command['aliasFor'] !== null) {
                 continue;
@@ -71,67 +52,19 @@ final class TcaOracleTest extends FunctionalTestCase
             $this->commands[$matches[1]][$name] = $command['description'];
         }
         $extensions = $GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS'];
-        $names = [];
-        foreach ($packages as $key => $package) {
-            $names[$package->getValueFromComposerManifest('name')] = $key;
-        }
-        $requirements = static function (array $keys) use ($packages, $names): array {
-            $result = [];
-            while ($keys !== []) {
-                $key = array_shift($keys);
-                if (isset($result[$key])) {
-                    continue;
-                }
-                $result[$key] = true;
-                foreach ($packages[$key]->getValueFromComposerManifest('require') ?? [] as $name => $_) {
-                    if (isset($names[$name])) {
-                        $keys[] = $names[$name];
-                    }
-                }
-            }
-            return array_values(array_filter(array_keys($packages), static fn(string $key): bool => isset($result[$key])));
-        };
-
-        $sets = [];
-        foreach (array_keys($packages) as $key) {
-            $sets[$key] = [$requirements([$key])];
-        }
-        // These name fewer requirements than they have
-        foreach (['extbase', 'fluid', 'install', 'indexed_search', 'felogin', 'styleguide', 'theme_camino'] as $key) {
-            $sets[$key . ' with frontend'] = [$requirements([...self::MINIMAL, $key])];
-        }
-        $all = array_keys($packages);
-        $sets['demo'] = [$requirements([...self::MINIMAL, ...self::DEMO])];
-        $sets['camino'] = [$requirements([...self::MINIMAL, ...self::CAMINO])];
-        $sets['all'] = [$all];
-        $settings = [
-            'hidePagesIfNotTranslatedByDefault' => ['FE' => ['hidePagesIfNotTranslatedByDefault' => true]],
-            'other password policies' => ['BE' => ['passwordPolicy' => 'mine'], 'FE' => ['passwordPolicy' => '']],
-            'no password policies' => ['BE' => ['passwordPolicy' => null], 'FE' => ['passwordPolicy' => null]],
-            'offlineMode' => ['EXTENSIONS' => ['extensionmanager' => ['offlineMode' => '1']]],
-            'file extensions' => ['GFX' => ['imagefile_ext' => 'gif, png,,gif'], 'SYS' => ['mediafile_ext' => 'mp4']],
-            'drivers' => ['SYS' => ['fal' => ['registeredDrivers' => [
-                'Local' => ['label' => ''],
-                'Other' => ['class' => \TYPO3\CMS\Core\Resource\Driver\LocalDriver::class, 'shortName' => 'x', 'label' => 'Other'],
-            ]]]],
-        ];
-        foreach ($settings as $name => $conf) {
-            $sets[$name] = [$all, $conf];
-        }
-        $sets['time zone'] = [$all, [], 'Etc/GMT-2'];
 
         // What a real instance computes
         $real = $this->normalize(fn(): array => $this->get(TcaFactory::class)->create());
 
         $defaults = require ORIGINAL_ROOT . 'typo3/sysext/core/Configuration/DefaultConfiguration.php';
         $recorded = [];
-        foreach ($sets as $name => $set) {
+        foreach ($this->sets() as $name => $set) {
             [$keys, $conf, $timezone] = $set + [1 => [], 2 => 'UTC'];
             $GLOBALS['TYPO3_CONF_VARS'] = array_replace_recursive($defaults, ['EXTENSIONS' => $extensions], $conf);
             date_default_timezone_set($timezone);
             GeneralUtility::setSingletonInstance(DriverRegistry::class, new DriverRegistry());
             try {
-                $tca = $this->create(array_intersect_key($packages, array_flip($keys)));
+                $tca = $this->create($keys);
                 if ($name === 'all') {
                     self::assertSame($real, $tca);
                 }
@@ -160,21 +93,18 @@ final class TcaOracleTest extends FunctionalTestCase
         return $hash;
     }
 
-    private function create(array $packages): array
+    private function create(array $keys): array
     {
-        $packageManager = $this->createStub(PackageManager::class);
-        $packageManager->method('getActivePackages')->willReturn($packages);
-        $packageManager->method('isPackageActive')->willReturnCallback(static fn(string $key): bool => isset($packages[$key]));
-        $packageManager->method('getPackage')->willReturnCallback(static fn(string $key) => $packages[$key]);
+        $packageManager = $this->packageManager($keys);
         $commands = new CommandRegistry(new Container());
         foreach ($this->get(CommandRegistry::class)->getSchedulableCommandsConfiguration() as $name => $command) {
-            foreach (array_keys($packages) as $key) {
+            foreach ($keys as $key) {
                 if (isset($this->commands[$key][$name])) {
                     $commands->addLazyCommand($name, $command['serviceName'], $command['description'], false, true);
                 }
             }
         }
-        $eventDispatcher = new class (isset($packages['scheduler']) ? new AddSchedulableCommandsAsNativeTaskTypes($commands) : null) implements EventDispatcherInterface {
+        $eventDispatcher = new class (in_array('scheduler', $keys, true) ? new AddSchedulableCommandsAsNativeTaskTypes($commands) : null) implements EventDispatcherInterface {
             public function __construct(private readonly ?AddSchedulableCommandsAsNativeTaskTypes $listener) {}
             public function dispatch(object $event): object
             {

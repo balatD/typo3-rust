@@ -1,0 +1,14 @@
+- when:
+    not:
+      isArray:
+        conf: [SYS, caching, cacheConfigurations, dashboard_rss]
+  set:
+    path: [SYS, caching, cacheConfigurations, dashboard_rss]
+    value:
+      frontend: TYPO3\CMS\Core\Cache\Frontend\VariableFrontend
+      backend: TYPO3\CMS\Core\Cache\Backend\FileBackend
+      options:
+        defaultLifetime: 900
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]
+    value: TYPO3\CMS\Dashboard\Persistence\DashboardCreationEnricher

@@ -1,0 +1,14 @@
+- set:
+    path: [SC_OPTIONS, TYPO3\CMS\Frontend\Page\PageGenerator, generateMetaTags, metatag]
+    value: TYPO3\CMS\Seo\MetaTag\MetaTagGenerator->generate
+- set:
+    path: [SC_OPTIONS, TYPO3\CMS\Frontend\Page\PageGenerator, generateMetaTags, canonical]
+    value: TYPO3\CMS\Seo\Canonical\CanonicalGenerator->generate
+- addTypoScriptSetup:
+    content: "\
+      config.pageTitleProviders {\n\
+      \        seo {\n\
+      \            provider = TYPO3\\CMS\\Seo\\PageTitle\\SeoTitlePageTitleProvider\n\
+      \            before = record\n\
+      \        }\n\
+      \    }"

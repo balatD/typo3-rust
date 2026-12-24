@@ -40,6 +40,8 @@ fn set(name: &str, set: &Json, recording: &Json) -> Result<(), String> {
         conf: &conf,
         now: recording["now"].as_i64().unwrap(),
         timezone: TimeZone::Offset(set["offset"].as_i64().unwrap() as i32),
+        locales: &[],
+        env: &Default::default(),
     });
     let tca = match (tca, set["error"].as_str()) {
         (Ok(tca), None) => tca,

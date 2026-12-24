@@ -1,0 +1,12 @@
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, workspaces]
+    value: TYPO3\CMS\Workspaces\Hook\DataHandlerHook
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, workspaces]
+    value: TYPO3\CMS\Workspaces\Hook\DataHandlerHook
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, workspacesInternalTables]
+    value: TYPO3\CMS\Workspaces\Hook\DataHandlerInternalWorkspaceTablesHook
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, workspacesInternalTables]
+    value: TYPO3\CMS\Workspaces\Hook\DataHandlerInternalWorkspaceTablesHook

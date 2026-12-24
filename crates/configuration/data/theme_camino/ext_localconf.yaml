@@ -1,0 +1,3 @@
+- set:
+    path: [RTE, Presets, camino_default]
+    value: 'EXT:theme_camino/Configuration/RTE/Default.yaml'

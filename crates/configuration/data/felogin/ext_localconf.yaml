@@ -1,0 +1,25 @@
+- addTypoScriptConstants:
+    content: "@import 'EXT:felogin/Configuration/TypoScript/constants.typoscript'"
+    includeInSiteSets: false
+- addTypoScriptSetup:
+    content: "@import 'EXT:felogin/Configuration/TypoScript/setup.typoscript'"
+    includeInSiteSets: false
+- configurePlugin:
+    extensionName: Felogin
+    pluginName: Login
+    controllerActions:
+      TYPO3\CMS\FrontendLogin\Controller\LoginController:
+        - login
+        - overview
+      TYPO3\CMS\FrontendLogin\Controller\PasswordRecoveryController:
+        - recovery
+        - showChangePassword
+        - changePassword
+    nonCacheableControllerActions:
+      TYPO3\CMS\FrontendLogin\Controller\LoginController:
+        - login
+        - overview
+      TYPO3\CMS\FrontendLogin\Controller\PasswordRecoveryController:
+        - recovery
+        - showChangePassword
+        - changePassword

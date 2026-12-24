@@ -1,0 +1,9 @@
+- set:
+    path: [SYS, formEngine, nodeRegistry, 1536238257]
+    value:
+      nodeName: user1Element
+      priority: 40
+      class: TYPO3\CMS\Styleguide\Form\Element\User1Element
+- set:
+    path: [RTE, Presets, RTE-Styleguide]
+    value: 'EXT:styleguide/Configuration/RTE/RTE-Styleguide.yaml'

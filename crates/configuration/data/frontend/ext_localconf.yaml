@@ -1,0 +1,134 @@
+- set:
+    path: [FE, eID_include, tx_cms_showpic]
+    value: 'TYPO3\CMS\Frontend\Controller\ShowImageController::processRequest'
+- addTypoScriptSetup:
+    content: "\
+      \n\
+      # Creates persistent ParseFunc setup for non-HTML content.\n\
+      lib.parseFunc {\n\
+      \    makelinks = 1\n\
+      \    makelinks {\n\
+      \        http {\n\
+      \            keep = path\n\
+      \            extTarget = _blank\n\
+      \        }\n\
+      \        mailto {\n\
+      \            keep = path\n\
+      \        }\n\
+      \    }\n\
+      \    tags {\n\
+      \        a = TEXT\n\
+      \        a {\n\
+      \            current = 1\n\
+      \            typolink {\n\
+      \                parameter.data = parameters:href\n\
+      \                title.data = parameters:title\n\
+      \                target.data = parameters:target\n\
+      \                ATagParams.data = parameters:allParams\n\
+      \            }\n\
+      \        }\n\
+      \    }\n\
+      \    nonTypoTagStdWrap {\n\
+      \        HTMLparser = 1\n\
+      \        HTMLparser {\n\
+      \            keepNonMatchedTags = 1\n\
+      \            htmlSpecialChars = 2\n\
+      \        }\n\
+      \    }\n\
+      }\n\
+      \n\
+      # Creates persistent ParseFunc setup for RTE content (which is mainly HTML) based on the \"default\" transformation.\n\
+      lib.parseFunc_RTE < lib.parseFunc\n\
+      lib.parseFunc_RTE {\n\
+      \    # Processing <ol>, <ul> and <table> blocks separately\n\
+      \    externalBlocks = article, aside, blockquote, div, dd, dl, footer, header, nav, ol, section, table, ul, pre, figure, figcaption\n\
+      \    externalBlocks {\n\
+      \        ol {\n\
+      \            stripNL = 1\n\
+      \            stdWrap.parseFunc = < lib.parseFunc\n\
+      \        }\n\
+      \        ul {\n\
+      \            stripNL = 1\n\
+      \            stdWrap.parseFunc = < lib.parseFunc\n\
+      \        }\n\
+      \        pre {\n\
+      \            stdWrap.parseFunc < lib.parseFunc\n\
+      \        }\n\
+      \        table {\n\
+      \            stripNL = 1\n\
+      \            stdWrap {\n\
+      \                HTMLparser = 1\n\
+      \                HTMLparser {\n\
+      \                    keepNonMatchedTags = 1\n\
+      \                }\n\
+      \            }\n\
+      \            HTMLtableCells = 1\n\
+      \            HTMLtableCells {\n\
+      \                # Recursive call to self but without wrapping non-wrapped cell content\n\
+      \                default.stdWrap {\n\
+      \                    parseFunc = < lib.parseFunc_RTE\n\
+      \                    parseFunc.nonTypoTagStdWrap.encapsLines {\n\
+      \                        nonWrappedTag =\n\
+      \                        innerStdWrap_all.ifBlank =\n\
+      \                    }\n\
+      \                }\n\
+      \            }\n\
+      \        }\n\
+      \        # ideally, \"div\" is not calling itself recursive, but instead uses a similar approach as ol/ul/pre\n\
+      \        # so it is a container with content, which does not need to be wrapping <p> tags in it.\n\
+      \        div {\n\
+      \            stripNL = 1\n\
+      \            callRecursive = 1\n\
+      \        }\n\
+      \        article < .div\n\
+      \        aside < .div\n\
+      \        figure < .div\n\
+      \        figcaption {\n\
+      \            stripNL = 1\n\
+      \        }\n\
+      \        blockquote < .div\n\
+      \        footer < .div\n\
+      \        header < .div\n\
+      \        nav < .div\n\
+      \        section < .div\n\
+      \        dl < .div\n\
+      \        dd < .div\n\
+      \    }\n\
+      \    nonTypoTagStdWrap {\n\
+      \        encapsLines {\n\
+      \            encapsTagList = p,pre,h1,h2,h3,h4,h5,h6,hr,dt\n\
+      \            nonWrappedTag = P\n\
+      \            innerStdWrap_all.ifBlank = &nbsp;\n\
+      \        }\n\
+      \    }\n\
+      }\n\
+      \n\
+      # Content selection\n\
+      styles.content.get = CONTENT\n\
+      styles.content.get {\n\
+      \    table = tt_content\n\
+      \    select {\n\
+      \        orderBy = sorting\n\
+      \        where = {#colPos}=0\n\
+      \    }\n\
+      }\n\
+      \n\
+      \n\
+      # Content element rendering\n\
+      tt_content = CASE\n\
+      tt_content {\n\
+      \    key {\n\
+      \        field = CType\n\
+      \    }\n\
+      \    default = TEXT\n\
+      \    default {\n\
+      \        field = CType\n\
+      \        htmlSpecialChars = 1\n\
+      \        wrap = <p style=\"background-color: yellow; padding: 0.5em 1em;\"><strong>ERROR:</strong> Content Element with uid \"{field:uid}\" and type \"|\" has no rendering definition!</p>\n\
+      \        wrap.insertData = 1\n\
+      \    }\n\
+      }\n\
+      \    "
+- set:
+    path: [SYS, livesearch, content]
+    value: tt_content

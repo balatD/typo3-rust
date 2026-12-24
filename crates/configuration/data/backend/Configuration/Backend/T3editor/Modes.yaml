@@ -1,0 +1,71 @@
+css:
+  module:
+    name: '@codemirror/lang-css'
+    exportName: css
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - css
+html:
+  module:
+    name: '@codemirror/lang-html'
+    exportName: html
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - htm
+    - html
+  default: true
+javascript:
+  module:
+    name: '@codemirror/lang-javascript'
+    exportName: javascript
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - javascript
+json:
+  module:
+    name: '@codemirror/lang-json'
+    exportName: json
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - json
+php:
+  module:
+    name: '@codemirror/lang-php'
+    exportName: php
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - php
+    - php5
+    - php7
+    - phps
+sql:
+  module:
+    name: '@codemirror/lang-sql'
+    exportName: sql
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - sql
+typoscript:
+  module:
+    name: '@typo3/backend/code-editor/language/typoscript.js'
+    exportName: typoscript
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - ts
+    - typoscript
+    - tsconfig
+xml:
+  module:
+    name: '@codemirror/lang-xml'
+    exportName: xml
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  extensions:
+    - xml

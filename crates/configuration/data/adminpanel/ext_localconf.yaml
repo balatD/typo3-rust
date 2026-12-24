@@ -1,0 +1,60 @@
+- set:
+    path: [EXTCONF, adminpanel, modules]
+    value:
+      preview:
+        module: TYPO3\CMS\Adminpanel\Modules\PreviewModule
+        before:
+          - cache
+      cache:
+        module: TYPO3\CMS\Adminpanel\Modules\CacheModule
+        after:
+          - preview
+      tsdebug:
+        module: TYPO3\CMS\Adminpanel\Modules\TsDebugModule
+        after:
+          - edit
+        submodules:
+          ts-waterfall:
+            module: TYPO3\CMS\Adminpanel\Modules\TsDebug\TypoScriptWaterfall
+      info:
+        module: TYPO3\CMS\Adminpanel\Modules\InfoModule
+        after:
+          - tsdebug
+        submodules:
+          general:
+            module: TYPO3\CMS\Adminpanel\Modules\Info\GeneralInformation
+          request:
+            module: TYPO3\CMS\Adminpanel\Modules\Info\RequestInformation
+          phpinfo:
+            module: TYPO3\CMS\Adminpanel\Modules\Info\PhpInformation
+          userint:
+            module: TYPO3\CMS\Adminpanel\Modules\Info\UserIntInformation
+      debug:
+        module: TYPO3\CMS\Adminpanel\Modules\DebugModule
+        after:
+          - info
+        submodules:
+          log:
+            module: TYPO3\CMS\Adminpanel\Modules\Debug\Log
+          queryInformation:
+            module: TYPO3\CMS\Adminpanel\Modules\Debug\QueryInformation
+          pageTitle:
+            module: TYPO3\CMS\Adminpanel\Modules\Debug\PageTitle
+          events:
+            module: TYPO3\CMS\Adminpanel\Modules\Debug\Events
+- set:
+    path: [LOG, writerConfiguration, debug, TYPO3\CMS\Adminpanel\Log\InMemoryLogWriter]
+    value: []
+- when:
+    not:
+      isArray:
+        conf: [DB, Connections, Default, driverMiddlewares]
+  set:
+    path: [SYS, DB, Connections, Default, driverMiddlewares]
+    value: []
+- set:
+    path: [DB, Connections, Default, driverMiddlewares, adminpanel_loggingmiddleware]
+    value:
+      target: TYPO3\CMS\Adminpanel\Log\DoctrineSqlLoggingMiddleware
+      after:
+        - typo3/core/custom-platform-driver-middleware

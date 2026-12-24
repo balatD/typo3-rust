@@ -1,0 +1,11 @@
+- set:
+    path: [site, columns, tx_b_a]
+    value:
+      label: a
+      config: {type: input, size: 25, max: 255}
+- set:
+    path: [site, types, 0, showitem]
+    value: "--palette--;;default,--palette--;;base,dependencies,\n                --div--;LLL:EXT:backend/Resources/Private/Language/locallang_siteconfiguration_tca.xlf:site.tab.languages, languages,\n                --div--;LLL:EXT:backend/Resources/Private/Language/locallang_siteconfiguration_tca.xlf:site.tab.errorHandling, errorHandling,\n                --div--;LLL:EXT:backend/Resources/Private/Language/locallang_siteconfiguration_tca.xlf:site.tab.routes, routes,tx_a_a,tx_b_a"
+- set:
+    path: [site, columns, tx_a_a, description]
+    value: Awesome description by extension b

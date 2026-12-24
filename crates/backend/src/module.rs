@@ -4,6 +4,7 @@
 //! (`Configuration/Backend/Modules.php`).
 
 use indexmap::IndexMap;
+use typo3_php::standard::array_replace_recursive;
 use typo3_php::{Array, Key, Value};
 
 use crate::php::{key_string, to_string};
@@ -35,6 +36,11 @@ pub struct Module {
     pub extension_name: String,
     /// `ExtbaseModule::getControllerActions()`.
     pub controller_actions: Array,
+    package_name: String,
+    /// The routes of a module without `controllerActions`.
+    routes: Array,
+    /// Options all routes of the module have.
+    route_options: Array,
 }
 
 /// `ExtbaseModule::sanitizeExtensionName()`: "blog_example" becomes "BlogExample".
@@ -146,6 +152,14 @@ impl Module {
                 _ => String::new(),
             },
         };
+        let is_extbase = matches!(get("controllerActions"), Some(Value::Array(_)));
+        let default = |value: &str| {
+            if is_extbase {
+                value.to_string()
+            } else {
+                String::new()
+            }
+        };
         Self {
             identifier: identifier.to_string(),
             path: format!("/{}", path.trim_start_matches('/')),
@@ -155,9 +169,9 @@ impl Module {
             short_description,
             position,
             appearance: array("appearance"),
-            access: truthy_string("access").unwrap_or_default(),
+            access: truthy_string("access").unwrap_or_else(|| default("admin")),
             workspace_access: truthy_string("workspaces").unwrap_or_default(),
-            parent: truthy_string("parent").unwrap_or_default(),
+            parent: truthy_string("parent").unwrap_or_else(|| default("content")),
             standalone: get("standalone").is_some_and(Value::to_bool),
             component: truthy_string("component")
                 .unwrap_or_else(|| "@typo3/backend/module/iframe".into()),
@@ -174,6 +188,9 @@ impl Module {
                 .map(|name| extension_name(&to_string(name)))
                 .unwrap_or_default(),
             controller_actions: controller_actions(&array("controllerActions")),
+            package_name: get("packageName").map(to_string).unwrap_or_default(),
+            routes: array("routes"),
+            route_options: array("routeOptions"),
         }
     }
 
@@ -419,6 +436,144 @@ impl ModuleRegistry {
         self.order
             .iter()
             .map(|identifier| &self.modules[identifier])
+    }
+
+    /// `registerRoutesForModules()`: adds the routes of the modules to those of the packages,
+    /// identifier => path, methods, defaults and options.
+    pub fn add_routes(&self, routes: &mut Array) -> Result<(), crate::Error> {
+        for module in self.modules() {
+            if self.parent(&module.identifier).is_none() && !module.standalone {
+                continue;
+            }
+            let options = self.default_route_options(module)?;
+            let (default, others): (Vec<_>, Vec<_>) = options
+                .iter()
+                .partition(|(identifier, _)| **identifier == Key::from("_default"));
+            for (identifier, options) in default.into_iter().chain(others) {
+                let Value::Array(options) = options else {
+                    continue;
+                };
+                let identifier = key_string(identifier);
+                let (identifier, path) = if identifier == "_default" {
+                    (module.identifier.clone(), module.path.clone())
+                } else {
+                    let path = match options.get(&Key::from("path")).filter(|v| v.to_bool()) {
+                        Some(path) => to_string(path),
+                        None => format!("/{identifier}"),
+                    };
+                    let prefix = module.path.trim_matches('/');
+                    (
+                        format!("{}.{identifier}", module.identifier),
+                        format!("/{prefix}/{}", path.trim().trim_start_matches('/')),
+                    )
+                };
+                // Symfony takes defaults and requirements out of placeholders
+                if path.contains('{') {
+                    return Err(crate::Error::unsupported(format!(
+                        "placeholders in the path of the route \"{identifier}\""
+                    )));
+                }
+                let methods: Array = match options.get(&Key::from("methods")) {
+                    Some(Value::Array(methods)) => methods
+                        .values()
+                        .map(|method| Value::from(to_string(method).to_ascii_uppercase()))
+                        .collect(),
+                    Some(Value::Null) | None => Array::new(),
+                    Some(method) => [Value::from(to_string(method).to_ascii_uppercase())]
+                        .into_iter()
+                        .collect(),
+                };
+                let mut options = options.clone();
+                options.remove(&Key::from("path"));
+                options.remove(&Key::from("methods"));
+                let route: Array = [
+                    ("path", Value::from(path)),
+                    ("methods", Value::Array(methods)),
+                    ("defaults", Value::Array(Array::new())),
+                    ("options", Value::Array(options)),
+                ]
+                .into_iter()
+                .collect();
+                // A route that is replaced moves to the end
+                routes.remove(&Key::from(identifier.as_str()));
+                routes.insert(identifier, route);
+            }
+        }
+        Ok(())
+    }
+
+    /// `getDefaultRouteOptions()`: route identifier => options.
+    fn default_route_options(&self, module: &Module) -> Result<Array, crate::Error> {
+        let options = |route: &Array, additional: &[(&str, &str)]| {
+            let module_options: Array = [
+                ("module", module.identifier.as_str()),
+                ("packageName", module.package_name.as_str()),
+                ("access", module.access.as_str()),
+            ]
+            .into_iter()
+            .chain(additional.iter().copied())
+            .collect();
+            let options = array_replace_recursive(&module.route_options, route);
+            Value::Array(array_replace_recursive(&options, &module_options))
+        };
+        let mut result = Array::new();
+        if !module.controller_actions.is_empty() {
+            for controller in module.controller_actions.values() {
+                let Value::Array(controller) = controller else {
+                    continue;
+                };
+                let alias = controller
+                    .get(&Key::from("alias"))
+                    .map(to_string)
+                    .unwrap_or_default();
+                let Some(Value::Array(actions)) = controller.get(&Key::from("actions")) else {
+                    continue;
+                };
+                for action in actions.values().map(to_string) {
+                    let additional = [
+                        (
+                            "target",
+                            "TYPO3\\CMS\\Extbase\\Core\\Bootstrap::handleBackendRequest",
+                        ),
+                        ("controller", alias.as_str()),
+                        ("action", action.as_str()),
+                    ];
+                    if result.is_empty() {
+                        result.insert("_default", options(&Array::new(), &additional));
+                    }
+                    let path = format!("{alias}/{action}");
+                    let route = [("path", path.as_str())].into_iter().collect();
+                    result.insert(format!("{alias}_{action}"), options(&route, &additional));
+                }
+            }
+        } else if !module.routes.is_empty() {
+            for (identifier, route) in module.routes.iter() {
+                if let Value::Array(route) = route {
+                    result.insert(identifier.clone(), options(route, &[]));
+                }
+            }
+        } else if module.show_submodule_overview {
+            let route = [(
+                "target",
+                "TYPO3\\CMS\\Backend\\Controller\\SubmoduleOverviewController::handleRequest",
+            )]
+            .into_iter()
+            .collect();
+            result.insert("_default", options(&route, &[]));
+        } else if let Some(sub_module) = self.sub_modules(&module.identifier).first() {
+            result = self.default_route_options(&self.modules[sub_module])?;
+        }
+        if !result.contains_key(&Key::from("_default")) {
+            return Err(crate::Error::exception(
+                "TYPO3\\CMS\\Backend\\Exception\\NonRoutableModuleException",
+                1674063354,
+                format!(
+                    "No default route could be resolved for module {}",
+                    module.identifier
+                ),
+            ));
+        }
+        Ok(result)
     }
 
     /// `getModuleAliases()`.

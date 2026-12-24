@@ -1,10 +1,11 @@
 //! `TYPO3\CMS\Core\Utility\ExtensionManagementUtility` and
-//! `TYPO3\CMS\Extbase\Utility\ExtensionUtility::registerPlugin()`, working on a given TCA.
+//! `TYPO3\CMS\Extbase\Utility\ExtensionUtility`, working on a given TCA or `TYPO3_CONF_VARS`.
 
 use typo3_core::php::{trim, trim_explode, trim_explode_limit};
 use typo3_php::pcre::{preg_match, preg_match_all, preg_quote, preg_replace, preg_split};
 
 use crate::array::{at, entry, merge, replace_recursive, set_at, writable};
+use crate::localconf::Localconf;
 use crate::{Array, Error, Key, Value};
 
 fn keys(path: &[&str]) -> Vec<Key> {
@@ -537,18 +538,8 @@ fn add_plugin(tca: &mut Array, item: SelectItem, flex_form: &str) -> Result<(), 
     Ok(())
 }
 
-/// `ExtensionUtility::registerPlugin()`.
-#[allow(clippy::too_many_arguments)]
-pub fn register_plugin(
-    tca: &mut Array,
-    extension: &str,
-    plugin: &str,
-    title: &str,
-    icon: Option<&str>,
-    group: Option<&str>,
-    description: &str,
-    flex_form: &str,
-) -> Result<(), Error> {
+/// `checkPluginNameFormat()` and `checkExtensionNameFormat()`.
+fn check_plugin_names(extension: &str, plugin: &str) -> Result<(), Error> {
     let empty = |value: &str| value.is_empty() || value == "0";
     if empty(plugin) {
         return Err(Error::with_code(
@@ -562,6 +553,23 @@ pub fn register_plugin(
             1239891990,
         ));
     }
+    Ok(())
+}
+
+/// `ExtensionUtility::registerPlugin()`.
+#[allow(clippy::too_many_arguments)]
+pub fn register_plugin(
+    tca: &mut Array,
+    extension: &str,
+    plugin: &str,
+    title: &str,
+    icon: Option<&str>,
+    group: Option<&str>,
+    description: &str,
+    flex_form: &str,
+) -> Result<(), Error> {
+    let empty = |value: &str| value.is_empty() || value == "0";
+    check_plugin_names(extension, plugin)?;
     // ucwords() only changes the case, which strtolower() undoes
     let signature = format!("{}_{plugin}", extension.replace(['_', ' '], "")).to_ascii_lowercase();
     let item = SelectItem {
@@ -661,4 +669,173 @@ pub(crate) fn replace_strings(config: &mut Array, values: &[(&str, &str)]) {
         .map(|(key, value)| (Key::from(*key), Value::from(*value)))
         .collect();
     replace_recursive(config, &values);
+}
+
+/// `$array[$k1]... .= $text`, with a line break before it when `break_line` and there is a text.
+fn append(array: &mut Array, path: &[&str], text: &str, break_line: bool) -> Result<(), Error> {
+    let mut content = crate::array::string_at(array, path);
+    if break_line && !content.is_empty() && content != "0" {
+        content.push('\n');
+    }
+    set_at(array, path, content + text)
+}
+
+/// `addTypoScriptSetup()` and `addTypoScriptConstants()`.
+pub fn add_default_typo_script(
+    conf: &mut Array,
+    kind: &str,
+    content: &str,
+    include_in_site_sets: bool,
+) -> Result<(), Error> {
+    let name = format!("defaultTypoScript_{kind}");
+    append(conf, &["FE", &name], content, true)?;
+    if include_in_site_sets {
+        append(
+            conf,
+            &["FE", &format!("{name}."), "siteSets"],
+            content,
+            true,
+        )?;
+    }
+    Ok(())
+}
+
+/// `addService()`.
+pub fn add_service(
+    localconf: &mut Localconf,
+    extension: &str,
+    service_type: &str,
+    service_key: &str,
+    mut info: Array,
+) -> Result<(), Error> {
+    if service_type.is_empty() || service_type == "0" {
+        return Err(Error::with_code("No serviceType given.", 1507321535));
+    }
+    let (Some(Value::Int(priority)), Some(Value::String(subtypes))) =
+        (info.get("priority"), info.get("subtype"))
+    else {
+        return Err(Error::new(
+            "\"info\" needs an integer \"priority\" and a string \"subtype\"",
+        ));
+    };
+    let subtypes: Array = trim_explode(",", subtypes, false)
+        .into_iter()
+        .map(|subtype| (Key::from(subtype), subtype.into()))
+        .collect();
+    let priority = Value::Int((*priority).clamp(0, 100));
+    info.insert("priority", priority);
+    info.insert("extKey", extension.into());
+    info.insert("serviceKey", service_key.into());
+    info.insert("serviceType", service_type.into());
+    if let Some(Value::Array(changes)) =
+        at(&localconf.conf, &["T3_SERVICES", service_type, service_key])
+    {
+        info = merge(&info, changes);
+    }
+    let systems = crate::array::string_at(&info, &["os"]);
+    if info.get("available").is_some_and(Value::truthy)
+        && !systems.is_empty()
+        && !trim_explode(",", &systems.to_ascii_uppercase(), false).contains(&"UNIX")
+    {
+        info.insert("available", Value::Bool(false));
+    }
+    info.insert("serviceSubTypes", subtypes.into());
+    set_at(&mut localconf.services, &[service_type, service_key], info)
+}
+
+/// `ExtensionUtility::resolveControllerAliasFromControllerClassName()`.
+fn controller_alias(class: &str) -> &str {
+    let Some(name) = class.strip_suffix("Controller") else {
+        return "";
+    };
+    // A position of 0 counts as not found
+    match name.rfind("Controller\\") {
+        Some(position) => &name[position + "Controller\\".len()..],
+        None => match name.rfind('\\') {
+            Some(position) if position > 0 => &name[position + 1..],
+            _ => name,
+        },
+    }
+}
+
+/// `ExtensionUtility::configurePlugin()`.
+pub fn configure_plugin(
+    conf: &mut Array,
+    extension: &str,
+    plugin: &str,
+    controller_actions: &Array,
+    non_cacheable_actions: &Array,
+    plugin_type: &str,
+) -> Result<(), Error> {
+    check_plugin_names(extension, plugin)?;
+    if plugin_type != "CType" {
+        return Err(Error::with_code(
+            "Fifth parameter $pluginType has to be omitted or set to \"CType\"",
+            1730801526,
+        ));
+    }
+    let extension: String = extension
+        .split(['_', ' '])
+        .map(|word| match word.split_at_checked(1) {
+            Some((first, rest)) => first.to_ascii_uppercase() + rest,
+            None => word.to_string(),
+        })
+        .collect();
+    let path = [
+        "EXTCONF",
+        "extbase",
+        "extensions",
+        &extension,
+        "plugins",
+        plugin,
+    ];
+    if !matches!(at(conf, &path), Some(Value::Array(_))) {
+        set_at(conf, &path, Array::new())?;
+    }
+    let actions = |actions: &Value| match actions {
+        Value::Array(actions) => actions.clone(),
+        actions => trim_explode(",", &actions.to_php_string(), false)
+            .into_iter()
+            .map(Value::from)
+            .enumerate()
+            .map(|(index, action)| (Key::Int(index as i64), action))
+            .collect(),
+    };
+    for (class, list) in controller_actions.iter() {
+        let class = class.to_php_string();
+        let mut controller: Array = [
+            ("className", class.as_str().into()),
+            ("alias", controller_alias(&class).into()),
+            ("actions", actions(list).into()),
+        ]
+        .into_iter()
+        .map(|(key, value): (&str, Value)| (Key::from(key), value))
+        .collect();
+        if let Some(list) = non_cacheable_actions.get(class.as_str()).map(actions)
+            && !list.is_empty()
+        {
+            controller.insert("nonCacheableActions", list.into());
+        }
+        set_at(
+            conf,
+            &[&path[..], &["controllers", &class]].concat(),
+            controller,
+        )?;
+    }
+    let signature = format!("{extension}_{plugin}").to_ascii_lowercase();
+    let typo_script = format!(
+        "\n\n[GLOBAL]\n#############################################\n\
+         ## TypoScript added by extension \"{extension}\"\n\
+         #############################################\n\n\
+         \n# Setting {extension} plugin TypoScript\n\
+         tt_content.{signature} =< lib.contentElement\n\
+         tt_content.{signature} {{\n    templateName = Generic\n    20 = EXTBASEPLUGIN\n    20 {{\n\
+         \x20       extensionName = {extension}\n        pluginName = {plugin}\n    }}\n}}"
+    );
+    append(
+        conf,
+        &["FE", "defaultTypoScript_setup.", "defaultContentRendering"],
+        &typo_script,
+        false,
+    )
 }

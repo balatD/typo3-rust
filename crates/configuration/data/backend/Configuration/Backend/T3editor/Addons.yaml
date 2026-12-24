@@ -1,0 +1,103 @@
+highlightActiveLineGutter:
+  module:
+    name: '@codemirror/view'
+    exportName: highlightActiveLineGutter
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+history:
+  module:
+    name: '@codemirror/commands'
+    exportName: history
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  keymap:
+    name: '@codemirror/commands'
+    exportName: historyKeymap
+    flags: 2
+    items: []
+foldGutter:
+  module:
+    name: '@codemirror/language'
+    exportName: foldGutter
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  keymap:
+    name: '@codemirror/language'
+    exportName: foldKeymap
+    flags: 2
+    items: []
+dropCursor:
+  module:
+    name: '@codemirror/view'
+    exportName: dropCursor
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+indentOnInput:
+  module:
+    name: '@codemirror/language'
+    exportName: indentOnInput
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+bracketMatching:
+  module:
+    name: '@codemirror/language'
+    exportName: bracketMatching
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+closeBrackets:
+  module:
+    name: '@codemirror/autocomplete'
+    exportName: closeBrackets
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  keymap:
+    name: '@codemirror/autocomplete'
+    exportName: closeBracketsKeymap
+    flags: 2
+    items: []
+autocompletion:
+  module:
+    name: '@codemirror/autocomplete'
+    exportName: autocompletion
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  keymap:
+    name: '@codemirror/autocomplete'
+    exportName: completionKeymap
+    flags: 2
+    items: []
+rectangularSelection:
+  module:
+    name: '@codemirror/view'
+    exportName: rectangularSelection
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+crosshairCursor:
+  module:
+    name: '@codemirror/view'
+    exportName: crosshairCursor
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+highlightActiveLine:
+  module:
+    name: '@codemirror/view'
+    exportName: highlightActiveLine
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+highlightSelectionMatches:
+  module:
+    name: '@codemirror/search'
+    exportName: highlightSelectionMatches
+    flags: 2
+    items: [{ type: invoke, method: null, args: [] }]
+  keymap:
+    name: '@codemirror/search'
+    exportName: searchKeymap
+    flags: 2
+    items: []
+lint:
+  keymap:
+    name: '@codemirror/lint'
+    exportName: lintKeymap
+    flags: 2
+    items: []

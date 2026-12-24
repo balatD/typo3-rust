@@ -1,0 +1,5 @@
+backend:
+  mutations:
+    - mode: extend
+      directive: img-src
+      sources: ['https://extensions.typo3.org']

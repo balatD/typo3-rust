@@ -1,0 +1,12 @@
+- addTypoScriptSetup:
+    content: "\
+      \n\
+      config.tx_extbase {\n\
+      \    mvc {\n\
+      \        throwPageNotFoundExceptionIfActionCantBeResolved = 0\n\
+      \    }\n\
+      \    persistence {\n\
+      \        enableAutomaticCacheClearing = 1\n\
+      \    }\n\
+      }\n\
+      "

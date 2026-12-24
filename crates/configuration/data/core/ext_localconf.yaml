@@ -1,0 +1,68 @@
+- append:
+    path: [SC_OPTIONS, TYPO3\CMS\Core\Utility\GeneralUtility, moveUploadedFile]
+    value: TYPO3\CMS\Core\Resource\Security\SvgHookHandler->processMoveUploadedFile
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]
+    value: TYPO3\CMS\Core\Resource\Security\FileMetadataPermissionsAspect
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]
+    value: TYPO3\CMS\Core\Hooks\BackendUserPasswordCheck
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]
+    value: TYPO3\CMS\Core\Hooks\SystemMaintainerAllowanceCheck
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, checkModifyAccessList]
+    value: TYPO3\CMS\Core\Resource\Security\FileMetadataPermissionsAspect
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, checkModifyAccessList]
+    value: TYPO3\CMS\Core\Resource\Security\FilePermissionAspect
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]
+    value: TYPO3\CMS\Core\Resource\Security\FilePermissionAspect
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]
+    value: TYPO3\CMS\Core\Hooks\DestroySessionHook
+- append:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]
+    value: TYPO3\CMS\Core\Hooks\PagesTsConfigGuard
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, TYPO3\CMS\Core\Hooks\CreateSiteConfiguration]
+    value: TYPO3\CMS\Core\Hooks\CreateSiteConfiguration
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, TYPO3\CMS\Core\Hooks\UpdateFileIndexEntry]
+    value: TYPO3\CMS\Core\Hooks\UpdateFileIndexEntry
+- set:
+    path: [SC_OPTIONS, TYPO3\CMS\Core\Type\File\FileInfo, mimeTypeGuessers, TYPO3\CMS\Core\Resource\MimeTypeCompatibilityTypeGuesser]
+    value: TYPO3\CMS\Core\Resource\MimeTypeCompatibilityTypeGuesser->guessMimeType
+- set:
+    path: [FE, eID_include, dumpFile]
+    value: 'TYPO3\CMS\Core\Controller\FileDumpController::dumpAction'
+# The renderers of media files, text extractors and meta tag managers are part of the Rust code.
+- addService:
+    extKey: core
+    serviceType: auth
+    serviceKey: TYPO3\CMS\Core\Authentication\AuthenticationService
+    info:
+      title: 'User authentication'
+      description: 'Authentication with username/password.'
+      subtype: 'getUserBE,getUserFE,authUserBE,authUserFE,processLoginDataBE,processLoginDataFE'
+      available: true
+      priority: 50
+      quality: 50
+      os: ''
+      exec: ''
+      className: TYPO3\CMS\Core\Authentication\AuthenticationService
+- addTypoScriptSetup:
+    content: "\
+      \n\
+      \    config.pageTitleProviders {\n\
+      \        record.provider = TYPO3\\CMS\\Core\\PageTitle\\RecordPageTitleProvider\n\
+      \        recordTitle {\n\
+      \            provider = TYPO3\\CMS\\Core\\PageTitle\\RecordTitleProvider\n\
+      \            before = record\n\
+      \        }\n\
+      \    }\n\
+      "
+- setIfEmpty:
+    path: [RTE, Presets, sys_news]
+    value: 'EXT:core/Configuration/RTE/SysNews.yaml'

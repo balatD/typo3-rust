@@ -1,0 +1,13 @@
+- when:
+    not:
+      isArray:
+        conf: [SYS, caching, cacheConfigurations, extensionmanager_ter_api]
+  set:
+    path: [SYS, caching, cacheConfigurations, extensionmanager_ter_api]
+    value:
+      frontend: TYPO3\CMS\Core\Cache\Frontend\VariableFrontend
+      backend: TYPO3\CMS\Core\Cache\Backend\FileBackend
+      options:
+        defaultLifetime: 3600
+      groups:
+        - system

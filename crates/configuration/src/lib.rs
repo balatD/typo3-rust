@@ -1,6 +1,8 @@
 //! The configuration of the active extensions, computed from YAML files. The format is described
 //! in `docs/Configuration.md`.
 
+use std::collections::HashMap;
+
 use typo3_core::PackageManager;
 pub use typo3_php::datetime::TimeZone;
 pub use typo3_site::{Array, Key, Value};
@@ -8,11 +10,17 @@ pub use typo3_site::{Array, Key, Value};
 pub mod array;
 pub mod extension_management;
 mod file;
+pub mod localconf;
+pub mod merge;
 mod operation;
+pub mod packages;
+mod site;
+pub mod system;
 pub mod tca;
 
 pub use file::{list, load};
 pub use operation::{Context, evaluate, run};
+pub use site::site_tca;
 
 /// What the configuration of the extensions is computed from.
 #[derive(Debug, Clone, Copy)]
@@ -25,6 +33,10 @@ pub struct Instance<'a> {
     pub now: i64,
     /// `date_default_timezone_get()`.
     pub timezone: TimeZone,
+    /// The locales of the system, see [`system::system_locales()`].
+    pub locales: &'a [String],
+    /// The environment as `getenv()` reports it.
+    pub env: &'a HashMap<String, String>,
 }
 
 /// A configuration that is invalid or not supported; the message names the file and the entry.

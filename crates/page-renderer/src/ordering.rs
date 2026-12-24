@@ -1,4 +1,4 @@
-//! `TYPO3\CMS\Core\Service\DependencyOrderingService::orderByDependencies()`.
+//! `TYPO3\CMS\Core\Service\DependencyOrderingService`.
 
 use indexmap::IndexMap;
 use typo3_php::sort::{compare_keys, sort};
@@ -33,7 +33,8 @@ fn array_key(value: &Value) -> Result<Key> {
         .map_err(|_| Error::new("TypeError", 0, "Illegal offset type"))
 }
 
-type Graph = IndexMap<Key, IndexMap<Key, bool>>;
+/// The adjacency matrix: identifier => identifiers it comes after.
+pub type Graph = IndexMap<Key, IndexMap<Key, bool>>;
 
 fn incoming_edge_count(graph: &Graph, identifier: &Key) -> usize {
     graph
@@ -42,8 +43,42 @@ fn incoming_edge_count(graph: &Graph, identifier: &Key) -> usize {
         .count()
 }
 
-/// `buildDependencyGraph()` (without the package manager's "after-resilient" relation).
-fn build_graph(items: &Array) -> Result<Graph> {
+/// `findRootIds()`: the identifiers nothing comes after.
+pub fn find_root_ids(graph: &Graph) -> Vec<Key> {
+    graph
+        .keys()
+        .filter(|id| incoming_edge_count(graph, id) == 0)
+        .cloned()
+        .collect()
+}
+
+/// Whether `findPathInGraph()` finds a path. The original does not terminate for graphs with
+/// cycles, which `calculate_order()` reports.
+fn has_path(graph: &Graph, from: &Key, to: &Key) -> bool {
+    let mut visited = vec![from];
+    let mut position = 0;
+    while let Some(id) = visited.get(position).copied() {
+        position += 1;
+        for (next, _) in graph
+            .get(id)
+            .into_iter()
+            .flatten()
+            .filter(|(_, edge)| **edge)
+        {
+            if next == to {
+                return true;
+            }
+            if !visited.contains(&next) {
+                visited.push(next);
+            }
+        }
+    }
+    false
+}
+
+/// `buildDependencyGraph()` with the relations "before", "after" and the "after-resilient" of the
+/// package manager, which is ignored when it contradicts the others.
+pub fn build_graph(items: &Array) -> Result<Graph> {
     let mut prepared: IndexMap<Key, (Vec<Key>, Vec<Key>)> = IndexMap::new();
     for (id, dependency) in items.iter() {
         let before = relation(dependency, "before")?;
@@ -71,20 +106,30 @@ fn build_graph(items: &Array) -> Result<Graph> {
             graph[id].insert(after_id.clone(), true);
         }
     }
+    for id in &identifiers {
+        let Some(item) = items.get(id) else { continue };
+        for after_id in relation(item, "after-resilient")? {
+            if !has_path(&graph, &after_id, id) {
+                graph[id].insert(after_id, true);
+            }
+        }
+    }
     Ok(graph)
 }
 
 /// `calculateOrder()`.
-fn calculate_order(mut graph: Graph) -> Result<Vec<Key>> {
+pub fn calculate_order(mut graph: Graph) -> Result<Vec<Key>> {
     let count_edges = |graph: &Graph, id: &Key| {
         graph
             .get(id)
             .map_or(0, |row| row.values().filter(|edge| **edge).count())
     };
-    let mut roots: IndexMap<Key, usize> = graph
-        .keys()
-        .filter(|id| incoming_edge_count(&graph, id) == 0)
-        .map(|id| (id.clone(), count_edges(&graph, id)))
+    let mut roots: IndexMap<Key, usize> = find_root_ids(&graph)
+        .into_iter()
+        .map(|id| {
+            let count = count_edges(&graph, &id);
+            (id, count)
+        })
         .collect();
     let mut sorted = Vec::new();
     while !roots.is_empty() {

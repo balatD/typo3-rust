@@ -1,0 +1,23 @@
+frontend:
+  mutations:
+    - mode: extend
+      directive: default-src
+      sources: ["'self'"]
+    - mode: extend
+      directive: script-src
+      sources: ["'nonce-proxy'"]
+    - mode: set
+      directive: style-src-attr
+      sources: ["'unsafe-inline'"]
+    - mode: extend
+      directive: img-src
+      sources: ['data:']
+    - mode: set
+      directive: base-uri
+      sources: ["'self'"]
+    - mode: extend
+      directive: frame-src
+      sources: ['*.youtube-nocookie.com', '*.youtube.com', '*.vimeo.com']
+    - mode: extend
+      directive: img-src
+      sources: ['*.ytimg.com', '*.vimeocdn.com']
