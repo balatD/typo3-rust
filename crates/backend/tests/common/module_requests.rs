@@ -125,6 +125,8 @@ impl Normalizer {
             ("request-time", r"requestTime=\d+"),
             ("hint", r#"live-search-hint hint="[^"]*""#),
             ("module-session", r#"s:40:\\"[0-9a-f]{40}\\""#),
+            ("claim", r"claim=[0-9a-f]{40}"),
+            ("claim-id", r#"[0-9a-f]{40}\\""#),
         ];
         // The serialized arguments of Extbase forms hold the token of the route.
         let arguments = Regex::new(r#"value="(YT[A-Za-z0-9+/=]+)([0-9a-f]{64}")"#).unwrap();
@@ -212,7 +214,8 @@ fn update_jar(jar: &mut IndexMap<String, String>, headers: &[(String, Vec<String
 
 /// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
 fn resolve(template: &str, bodies: &[String]) -> String {
-    let placeholder = Regex::new(r"\{(requestToken|token:[^}]+|field:[^}]+)\}").unwrap();
+    let placeholder =
+        Regex::new(r"\{(requestToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+)\}").unwrap();
     placeholder
         .replace_all(template, |captures: &regex::Captures| {
             if let Some(name) = captures[1].strip_prefix("field:") {
@@ -227,6 +230,36 @@ fn resolve(template: &str, bodies: &[String]) -> String {
                         .replace("&gt;", ">")
                         .replace("&amp;", "&")
                 });
+            }
+            let unescaped = |body: &String| {
+                body.replace("\\/", "/")
+                    .replace("&amp;", "&")
+                    .replace("\\u0026", "&")
+            };
+            if let Some(path) = captures[1].strip_prefix("url:") {
+                let link = Regex::new(&format!(r#"{}\?[^"'\s<]*"#, regex::escape(path))).unwrap();
+                return bodies
+                    .iter()
+                    .rev()
+                    .find_map(|body| {
+                        let body = unescaped(body);
+                        Some(link.find_iter(&body).last()?.as_str().to_string())
+                    })
+                    .unwrap_or_default();
+            }
+            if let Some(query) = captures[1].strip_prefix("query:") {
+                let (names, path) = query.split_once(':').expect("names and path");
+                let link = Regex::new(&format!(r#"{}\?([^"'\s<]*)"#, regex::escape(path))).unwrap();
+                let query = bodies
+                    .iter()
+                    .rev()
+                    .find_map(|body| link.captures(&unescaped(body)).map(|c| c[1].to_string()));
+                return query
+                    .unwrap_or_default()
+                    .split('&')
+                    .filter(|part| names.split(',').any(|n| part.split('=').next() == Some(n)))
+                    .collect::<Vec<_>>()
+                    .join("&");
             }
             let pattern = if &captures[1] == "requestToken" {
                 r#"(?:name="__RequestToken" value="|"requestToken":")([^"]*)""#.to_string()
@@ -309,17 +342,64 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
         .collect()
 }
 
-fn observed_tables(instance: &Instance) -> Json {
+/// Claims of step-up authentication as the oracle keeps them: without the server parameters.
+fn normalize_session(row: &mut Json) {
+    use typo3_php::{Key, Value};
+    const CLAIMS: &str = "backend.sudo-mode.claim";
+    let data = row["ses_data"].as_str().unwrap_or_default();
+    let Some(Value::Array(mut data)) = typo3_php::serialize::unserialize(data.as_bytes()) else {
+        return;
+    };
+    let Some(Value::String(claims)) = data.get(&Key::from(CLAIMS)) else {
+        return;
+    };
+    let mut claims: Json = serde_json::from_slice(claims).expect("claims");
+    for (_, claim) in claims.as_object_mut().into_iter().flatten() {
+        claim["instruction"]
+            .as_object_mut()
+            .expect("instruction")
+            .retain(|name, _| matches!(name.as_str(), "method" | "parsedBody"));
+    }
+    data.insert(CLAIMS, typo3_backend::snapshot::php_value(&claims));
+    let json = typo3_php::format::json_encode(&Value::Array(data), 0).expect("session data");
+    row["ses_data"] = Json::from(String::from_utf8(json).unwrap());
+}
+
+/// The tables of a recorded step: those every suite records, the columns of `be_users` and
+/// further tables as far as the suite records them.
+fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
     let connection = &instance.connection;
     let mut tables = serde_json::json!({
-        "be_sessions": table_rows(connection, "be_sessions", "*", "ses_id"),
+        "be_sessions": table_rows(connection, "be_sessions", "*", "rowid"),
         "sys_log": table_rows(connection, "sys_log", "*", "uid"),
         "be_users": table_rows(connection, "be_users", "uid, username, lastlogin, uc, user_settings", "uid"),
         "sys_registry": table_rows(connection, "sys_registry", "*", "uid"),
     });
+    for row in tables["be_sessions"].as_array_mut().unwrap() {
+        normalize_session(row);
+    }
+    let columns = |table: &str| {
+        let row = recorded[table].as_array()?.first()?.as_object()?;
+        let columns: Vec<String> = row.keys().map(|name| format!("\"{name}\"")).collect();
+        Some(columns.join(", "))
+    };
+    if let Some(columns) = columns("be_users") {
+        tables["be_users"] = table_rows(connection, "be_users", &columns, "uid").into();
+    }
     if instance.packages.is_active("extbase_upload") {
         for (name, rows) in uploads::observed(connection, &instance.environment) {
             tables[name] = rows;
+        }
+        return tables;
+    }
+    for table in recorded.as_object().expect("tables").keys() {
+        if tables.get(table).is_none() {
+            // An empty table has no columns in the recording
+            let (columns, order) = columns(table).map_or_else(
+                || ("*".into(), "1".into()),
+                |columns| (columns, "1".to_string()),
+            );
+            tables[table] = table_rows(connection, table, &columns, &order).into();
         }
     }
     tables
@@ -340,8 +420,8 @@ fn run_scenario(
     let directory = TempDir::new().unwrap();
     let (instance, backend) = boot(environment, scenario, directory.path(), prepare);
     let mut failures = Vec::new();
-    let mut jar: IndexMap<String, String> = IndexMap::new();
-    let mut bodies: Vec<String> = Vec::new();
+    let mut jars: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
+    let mut pages: IndexMap<String, Vec<String>> = IndexMap::new();
     let mut expected_normalizer = Normalizer::default();
     let mut actual_normalizer = Normalizer::default();
     for (index, step) in scenario["steps"]
@@ -353,6 +433,17 @@ fn run_scenario(
     {
         let request = &step["request"];
         let template = &request["template"];
+        let session = request["session"].as_str().unwrap_or_default().to_string();
+        let links = request["links"].as_str().unwrap_or(&session);
+        let links = pages.get(links).cloned().unwrap_or_default();
+        let jar = jars.entry(session.clone()).or_default();
+        let bodies = pages.entry(session).or_default();
+        for statement in request["sql"].as_array().into_iter().flatten() {
+            instance
+                .connection
+                .execute_batch(statement.as_str().unwrap())
+                .expect("statement of the step");
+        }
         let selected = only.is_none_or(|only| only == index)
             && filter
                 .as_deref()
@@ -372,13 +463,13 @@ fn run_scenario(
                         .as_str()
                         .unwrap_or_default(),
                 ),
-                &bodies,
+                &links,
             ),
             headers,
             cookies: jar.clone(),
             body: template["body"]
                 .is_object()
-                .then(|| form_body(&template["body"], &bodies)),
+                .then(|| form_body(&template["body"], &links)),
             remote_address: request["server"]["REMOTE_ADDR"]
                 .as_str()
                 .unwrap_or("127.0.0.1")
@@ -422,6 +513,18 @@ fn run_scenario(
                     other => typo3_backend::Error::Engine(other.to_string()),
                 })
         });
+        if request["ported"] == Json::Bool(false) {
+            // the module itself answers 501 or with a note, but the checks before it pass
+            let passed = match &result {
+                Ok(response) => response.body.contains("is not ported to Rust yet"),
+                Err(error) => matches!(error, typo3_backend::Error::Unsupported(_)),
+            };
+            if !passed {
+                failures.push(format!("{name} #{index} {}: refused", incoming.url));
+            }
+            bodies.push(String::new());
+            continue;
+        }
         let actual = match result {
             Ok(actual) => actual,
             Err(error) => {
@@ -440,7 +543,7 @@ fn run_scenario(
             }
         };
         let actual_header_list = actual_headers(&actual);
-        update_jar(&mut jar, &actual_header_list);
+        update_jar(jar, &actual_header_list);
         let location = actual.headers.line("location");
         bodies.push(format!("{}\n{location}", actual.body));
         let compare = request["compare"].as_bool().unwrap_or(true);
@@ -492,7 +595,8 @@ fn run_scenario(
             continue;
         }
         let expected_tables = expected_normalizer.normalize(&step["database"].to_string());
-        let actual_tables = actual_normalizer.normalize(&observed_tables(&instance).to_string());
+        let actual_tables =
+            actual_normalizer.normalize(&observed_tables(&instance, &step["database"]).to_string());
         if expected_tables != actual_tables {
             let start = expected_tables
                 .chars()

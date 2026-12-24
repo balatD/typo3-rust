@@ -445,6 +445,7 @@ fn run_data_handler(instance: &Instance, step: &Json) {
         default_permissions: PhpArray::new(),
         timezone: "UTC".into(),
         page_caches: Some(&instance.page_cache),
+        security: None,
     };
     let map = |name: &str| match common::php_value(&step[name]) {
         PhpValue::Array(map) => map,

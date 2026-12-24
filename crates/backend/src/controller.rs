@@ -139,6 +139,18 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::renameResourceAction" => {
             crate::file_controller::rename_resource_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\Security\\SudoModeController::moduleAction" => {
+            crate::sudo_mode::module_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Security\\SudoModeController::errorAction" => {
+            crate::sudo_mode::error_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Security\\SudoModeController::applyAction" => {
+            crate::sudo_mode::apply_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Security\\SudoModeController::verifyAction" => {
+            crate::sudo_mode::verify_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\StateTrackerController::mainAction" => {
             Ok(Response::html("", 200, &[]))
         }

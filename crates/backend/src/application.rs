@@ -118,6 +118,8 @@ pub(crate) struct Scope<'a> {
     pub nonce: RefCell<ConsumableNonce>,
     /// Whether an error page added its policy mutation to the `PolicyRegistry`.
     pub error_page_policy: Cell<bool>,
+    /// The claim a `VerificationRequiredException` or `RequestGrantedException` carries.
+    pub sudo_mode_claim: RefCell<Option<Array>>,
     /// `$_SERVER['REMOTE_ADDR']`.
     pub remote_address: String,
     /// `NormalizedParams::getRemoteAddress()` of the request.
@@ -179,6 +181,16 @@ impl<'i> Application<'i> {
         request: ServerRequest,
         globals: RequestGlobals,
     ) -> Result<Response, Error> {
+        self.handle_as_sub_request(request, globals, &RefCell::new(None))
+    }
+
+    /// `handle()` that leaves its user in `global_user`, like `$GLOBALS['BE_USER']`.
+    pub(crate) fn handle_as_sub_request(
+        &self,
+        request: ServerRequest,
+        globals: RequestGlobals,
+        global_user: &RefCell<Option<BackendUser>>,
+    ) -> Result<Response, Error> {
         let remote_address = request
             .server_params
             .get("REMOTE_ADDR")
@@ -202,6 +214,7 @@ impl<'i> Application<'i> {
             form_protection_token: RefCell::new(None),
             nonce: RefCell::new(ConsumableNonce::new(globals.request_id.nonce.clone())),
             error_page_policy: Cell::new(false),
+            sudo_mode_claim: RefCell::new(None),
             remote_address,
             request_remote_address: normalized_params.remote_address.clone(),
             globals,
@@ -217,7 +230,9 @@ impl<'i> Application<'i> {
             module_data: None,
             page_context: None,
         };
-        middleware::dispatch(&scope, request)
+        let response = middleware::dispatch(&scope, request);
+        *global_user.borrow_mut() = scope.user.take();
+        response
     }
 }
 
