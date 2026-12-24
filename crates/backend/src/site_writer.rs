@@ -149,12 +149,10 @@ pub(crate) fn write_settings(
 /// `rename()`: the folder of the site.
 pub(crate) fn rename(shell: &Shell<'_, '_>, current: &str, new: &str) -> Result<(), Error> {
     let fal = crate::fal::fal(shell)?;
-    // without a name the target is the folder of all sites
-    let renamed = !new.is_empty()
-        && fal
-            .fal
-            .fs()
-            .rename(&folder(shell, current), &folder(shell, new));
+    let renamed = fal
+        .fal
+        .fs()
+        .rename(&folder(shell, current), &folder(shell, new));
     if !renamed {
         return Err(write_error(
             1522491300,

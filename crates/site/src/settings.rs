@@ -975,11 +975,7 @@ pub fn settings_from_form_data(
                 format!("Setting type {} is not defined.", definition.r#type),
             ));
         };
-        let value = if settings_type.validate(value, definition) {
-            settings_type.transform_value(value, definition)
-        } else {
-            definition.default.clone()
-        };
+        let value = settings_type.transform_value(value, definition);
         result.insert(key.clone(), value);
     }
     Ok(result)
