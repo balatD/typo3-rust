@@ -19,3 +19,9 @@ fn prepare(environment: &serde_json::Value, instance: &mut Instance) {
 fn replays_recorded_requests() {
     module_requests::replay("beuser.json", &prepare);
 }
+
+/// Recorded by `BeuserDebugOracleTest.php`.
+#[test]
+fn replays_requests_with_debug_information() {
+    module_requests::replay("beuser-debug.json", &prepare);
+}

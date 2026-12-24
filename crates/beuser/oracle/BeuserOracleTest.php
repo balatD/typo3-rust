@@ -19,7 +19,7 @@ require_once __DIR__ . '/../../extbase/oracle/ExtbaseRecording.php';
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/beuser/oracle/BeuserOracleTest.php
  */
-final class BeuserOracleTest extends BackendModulesOracleTest
+class BeuserOracleTest extends BackendModulesOracleTest
 {
     use ExtbaseRecording;
 
@@ -69,6 +69,8 @@ final class BeuserOracleTest extends BackendModulesOracleTest
             ]);
         }
         $connection->update('be_users', ['uc' => serialize(['recentSwitchedToUsers' => [6, 12, 5, 2]])], ['uid' => 4]);
+        // The recording gives all users a password, this one has none
+        $connection->executeStatement("CREATE TRIGGER no_password AFTER UPDATE OF password ON be_users WHEN NEW.uid = 19 AND NEW.password <> '' BEGIN UPDATE be_users SET password = '' WHERE uid = 19; END");
         if ($this->dataName() === 'admin pages of a list') {
             for ($number = 1; $number <= 101; $number++) {
                 $connection->insert('be_users', ['uid' => 100 + $number, 'username' => sprintf('bulk-%03d', $number)]);
@@ -88,7 +90,7 @@ final class BeuserOracleTest extends BackendModulesOracleTest
     public static function tearDownAfterClass(): void
     {
         parent::tearDownAfterClass();
-        $file = __DIR__ . '/../tests/fixtures/beuser.json';
+        $file = __DIR__ . '/../tests/fixtures/' . basename(static::FIXTURE);
         $recording = json_decode((string)file_get_contents($file));
         foreach ($recording->scenarios as $scenario) {
             foreach ($scenario->steps as $step) {
@@ -284,7 +286,7 @@ final class BeuserOracleTest extends BackendModulesOracleTest
         yield 'admin resets refused' => [[
             ...$start('admin'),
             $users('list'),
-            ...array_map(static fn(int $uid): array => $users('initiatePasswordReset', '', ['user' => (string)$uid]), [1, 5, 6, 7, 8, 11, 999]),
+            ...array_map(static fn(int $uid): array => $users('initiatePasswordReset', '', ['user' => (string)$uid]), [1, 5, 6, 7, 8, 11, 17, 18, 19, 999]),
             $users('list'),
         ]];
         yield 'admin switches to the editor and back' => [[
