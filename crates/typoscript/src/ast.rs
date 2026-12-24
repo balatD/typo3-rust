@@ -432,10 +432,7 @@ impl Ast {
     ) -> Option<NodeId> {
         let mut source_node = if source.relative { current } else { self.root };
         for part in &source.parts {
-            match self.child(source_node, part) {
-                Some(found) => source_node = found,
-                None => return None,
-            }
+            source_node = self.child(source_node, part)?;
         }
         let is_source_value_null = self.nodes[source_node].value.is_none();
 

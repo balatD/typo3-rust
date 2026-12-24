@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Backend;
 
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
+use TYPO3\CMS\Core\Cache\CacheManager;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
@@ -297,12 +298,13 @@ final class TypoScriptModulesOracleTest extends BackendModulesOracleTest
         yield 'cached pages' => [[
             $home,
             $sub,
-            $home,
             $sub,
             ...$typoScript,
             $module(self::ACTIVE, 'id=1'),
-            $edit(1, 'setup', self::identifier('TypoScript setup', 1)),
-            $update(['pageUid' => '1', 'type' => 'setup', 'currentObjectPath' => 'page.20.wrap', 'value' => '<i>|</i>', 'updateValue' => 'Update']),
+            $edit(5, 'setup', self::identifier('TypoScript setup')),
+            // the cache identifier of /sub does not know the record its template is based on
+            $module(self::ACTIVE, 'id=5', ['selectedTemplate' => '12']),
+            $update(['pageUid' => '5', 'type' => 'setup', 'currentObjectPath' => 'page.90.value', 'value' => 'shared and changed', 'updateValue' => 'Update'], 'id=5'),
             ['GET', $https . '/typo3/logout?token={token:/typo3/logout}', ['headers' => ['Referer' => $https . '/typo3/main']]],
             $home,
             $sub,
@@ -497,6 +499,8 @@ final class TypoScriptModulesOracleTest extends BackendModulesOracleTest
     protected function setUp(): void
     {
         FunctionalTestCase::setUp();
+        // the TypoScript cache of the scenario before does not notice changed "basedOn" records
+        $this->get(CacheManager::class)->flushCaches();
         $this->importCSVDataSet(__DIR__ . '/TypoScriptFixtures/typoscript.csv');
         $language = $this->buildDefaultLanguageConfiguration('EN', '/');
         $this->writeSiteConfiguration('modules', $this->buildSiteConfiguration(1, 'https://localhost/'), [
