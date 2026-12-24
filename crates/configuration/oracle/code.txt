@@ -1,114 +1,114 @@
-adminpanel/Configuration/ContentSecurityPolicies.php: Expr_StaticCall in line 19
-backend/Configuration/Backend/T3editor/Addons.php: Expr_MethodCall in line 10
-backend/Configuration/Backend/T3editor/Modes.php: Expr_MethodCall in line 10
-backend/Configuration/ContentSecurityPolicies.php: Expr_StaticCall in line 18
-backend/Configuration/Services.php: Stmt_Namespace in line 5
-backend/Configuration/SiteConfiguration/site_language.php: Expr_StaticCall in line 74
-backend/Configuration/TCA/Overrides/be_users.php: Stmt_Expression in line 9
-core/Configuration/DefaultAppResources.php: Expr_Closure in line 8
-core/Configuration/DefaultPackageResources.php: Expr_Closure in line 9
-core/Configuration/Services.php: Stmt_Namespace in line 5
-core/Configuration/TCA/Overrides/be_groups.php: Stmt_Expression in line 3
-core/Configuration/TCA/Overrides/be_users.php: Stmt_Expression in line 3
-core/Configuration/TCA/Overrides/pages.php: Stmt_Expression in line 5
-core/Configuration/TCA/Overrides/sys_category.php: Stmt_Expression in line 3
-core/Configuration/TCA/Overrides/sys_file_metadata.php: Stmt_Expression in line 3
-core/Configuration/TCA/Overrides/sys_file_reference.php: Stmt_Expression in line 3
-core/Configuration/TCA/Overrides/sys_file_storage.php: Stmt_Expression in line 3
-core/Configuration/TCA/be_users.php: Expr_BinaryOp_Coalesce in line 49
-core/Configuration/TCA/pages.php: Expr_Ternary in line 593
-dashboard/Configuration/Services.php: Stmt_Namespace in line 5
-dashboard/Configuration/TCA/Overrides/be_groups.php: Stmt_Expression in line 3
-extbase/Configuration/Services.php: Stmt_Namespace in line 5
-extbase/Configuration/TCA/Overrides/fe_users.php: Stmt_Expression in line 3
-extensionmanager/Configuration/ContentSecurityPolicies.php: Expr_StaticCall in line 16
-extensionmanager/Configuration/Services.php: Stmt_Namespace in line 5
-extensionmanager/Configuration/TCA/Overrides/scheduler_download_extensionlist_task.php: Stmt_Expression in line 8
-felogin/Configuration/TCA/Overrides/fe_groups.php: Stmt_Expression in line 3
-felogin/Configuration/TCA/Overrides/fe_users.php: Stmt_Expression in line 3
-felogin/Configuration/TCA/Overrides/tt_content.php: Stmt_Expression in line 3
-filemetadata/Configuration/TCA/Overrides/sys_file_metadata.php: Stmt_Expression in line 3
-fluid/Configuration/Services.php: Stmt_Namespace in line 5
-fluid_styled_content/Configuration/TCA/Overrides/sys_template.php: Stmt_Expression in line 3
-form/Configuration/Services.php: Stmt_Namespace in line 5
-form/Configuration/TCA/Overrides/sys_template.php: Stmt_Expression in line 3
-form/Configuration/TCA/Overrides/tt_content.php: Stmt_Expression in line 3
-frontend/Configuration/ContentSecurityPolicies.php: Expr_StaticCall in line 18
-frontend/Configuration/Services.php: Stmt_Namespace in line 5
-frontend/Configuration/TCA/Overrides/100-sys_reaction.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/200-tt_content.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/220-tt_content-content_type-textpic.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/225-tt_content-content_type-image.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/230-tt_content-content_type-textmedia.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/235-tt_content-content_type-bullets.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/240-tt_content-content_type-table.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/245-tt_content-content_type-uploads.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/250-tt_content-content_type-menu_abstract.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/255-tt_content-content_type-menu_categorized_content.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/255-tt_content-content_type-menu_categorized_pages.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/260-tt_content-content_type-menu_pages.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/260-tt_content-content_type-menu_subpages.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/265-tt_content-content_type-menu_recently_updated.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/270-tt_content-content_type-menu_related_pages.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/275-tt_content-content_type-menu_section.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/275-tt_content-content_type-menu_section_pages.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/280-tt_content-content_type-menu_sitemap.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/280-tt_content-content_type-menu_sitemap_pages.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/285-tt_content-content_type-shortcut.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/290-tt_content-content_type-div.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/295-tt_content-content_type-html.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/fe_groups.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/Overrides/fe_users.php: Stmt_Expression in line 3
-frontend/Configuration/TCA/fe_users.php: Expr_BinaryOp_Coalesce in line 39
-impexp/Configuration/TCA/Overrides/pages.php: Stmt_Expression in line 3
-impexp/Configuration/TCA/Overrides/sys_template.php: Stmt_Expression in line 3
-impexp/Configuration/TCA/Overrides/tt_content.php: Stmt_Expression in line 3
-indexed_search/Configuration/ContentSecurityPolicies.php: Expr_StaticCall in line 18
-indexed_search/Configuration/TCA/Overrides/index_config.php: Stmt_Expression in line 3
-indexed_search/Configuration/TCA/Overrides/sys_template.php: Stmt_Expression in line 3
-indexed_search/Configuration/TCA/Overrides/tt_content.php: Stmt_Expression in line 3
-linkvalidator/Configuration/Services.php: Stmt_Namespace in line 5
-linkvalidator/Configuration/TCA/Overrides/scheduler_validator_task.php: Stmt_Expression in line 6
-lowlevel/Configuration/Services.php: Stmt_Namespace in line 5
-opendocs/Configuration/Services.php: Stmt_Namespace in line 5
-reactions/Configuration/Services.php: Stmt_Namespace in line 5
-reactions/Configuration/TCA/Overrides/sys_reaction_create_record.php: Stmt_Expression in line 3
-recycler/Configuration/TCA/Overrides/scheduler_cleaner_task.php: Stmt_Expression in line 6
-redirects/Configuration/TCA/Overrides/sys_redirect.php: Stmt_Expression in line 3
-reports/Configuration/Services.php: Stmt_Namespace in line 5
-reports/Configuration/TCA/Overrides/scheduler_system_status_update_task.php: Stmt_Expression in line 6
-scheduler/Configuration/TCA/Overrides/scheduler_caching_framework_garbage_collection_task.php: Stmt_Expression in line 6
-scheduler/Configuration/TCA/Overrides/scheduler_file_storage_extraction_task.php: Stmt_Expression in line 6
-scheduler/Configuration/TCA/Overrides/scheduler_file_storage_indexing_task.php: Stmt_Expression in line 6
-scheduler/Configuration/TCA/Overrides/scheduler_ip_anonymization_task.php: Stmt_Expression in line 6
-scheduler/Configuration/TCA/Overrides/scheduler_optimize_database_table_task.php: Stmt_Expression in line 6
-scheduler/Configuration/TCA/Overrides/scheduler_recycler_garbage_collection_task.php: Stmt_Expression in line 6
-scheduler/Configuration/TCA/Overrides/scheduler_table_garbage_collection_task.php: Stmt_Expression in line 6
-seo/Configuration/Services.php: Stmt_Namespace in line 5
-seo/Configuration/TCA/Overrides/pages.php: Stmt_Expression in line 3
-seo/Configuration/TCA/Overrides/sys_template.php: Stmt_Expression in line 3
-styleguide/Configuration/TCA/Overrides/be_groups.php: Stmt_Expression in line 3
-styleguide/Configuration/TCA/Overrides/be_users.php: Stmt_Expression in line 3
-styleguide/Configuration/TCA/Overrides/fe_groups.php: Stmt_Expression in line 3
-styleguide/Configuration/TCA/Overrides/fe_users.php: Stmt_Expression in line 3
-styleguide/Configuration/TCA/Overrides/pages.php: Stmt_Expression in line 3
-styleguide/Configuration/TCA/Overrides/sys_template.php: Stmt_Expression in line 3
-styleguide/Configuration/TCA/Overrides/tt_content.php: Stmt_Expression in line 3
-sys_note/Configuration/Services.php: Stmt_Namespace in line 5
-sys_note/Configuration/TCA/Overrides/sys_reaction.php: Stmt_If in line 3
-theme_camino/Configuration/TCA/Overrides/05_pages.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/10_tt_content.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_author.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_hero.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_hero_small.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_hero_text_only.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_linklist.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_sociallinks.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_testimonial.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_textmedia_teaser.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_textmedia_teaser_grid.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/20_tt_content_textteaser.php: Stmt_Expression in line 7
-theme_camino/Configuration/TCA/Overrides/98_sharedicons.php: Stmt_Expression in line 5
-theme_camino/Configuration/TCA/Overrides/99_sys_file_reference.php: Stmt_Expression in line 7
-webhooks/Configuration/Services.php: Stmt_Namespace in line 5
-workspaces/Configuration/TCA/Overrides/be_users.php: Stmt_Expression in line 5
+adminpanel/Configuration/ContentSecurityPolicies.php: the value is only known in PHP in line 19
+backend/Configuration/Backend/T3editor/Addons.php: the result of the method is only known in PHP in line 10
+backend/Configuration/Backend/T3editor/Modes.php: the result of the method is only known in PHP in line 10
+backend/Configuration/ContentSecurityPolicies.php: the value is only known in PHP in line 18
+backend/Configuration/Services.php: no counterpart for this kind of statement in line 5
+backend/Configuration/SiteConfiguration/site_language.php: the value is only known in PHP in line 74
+backend/Configuration/TCA/Overrides/be_users.php: this global cannot be changed in this file in line 11
+core/Configuration/DefaultAppResources.php: the value is only known in PHP in line 8
+core/Configuration/DefaultPackageResources.php: the value is only known in PHP in line 9
+core/Configuration/Services.php: no counterpart for this kind of statement in line 5
+core/Configuration/TCA/Overrides/be_groups.php: this global cannot be changed in this file in line 5
+core/Configuration/TCA/Overrides/be_users.php: this global cannot be changed in this file in line 6
+core/Configuration/TCA/Overrides/pages.php: this method has no effect in this file in line 8
+core/Configuration/TCA/Overrides/sys_category.php: this global cannot be changed in this file in line 6
+core/Configuration/TCA/Overrides/sys_file_metadata.php: this global cannot be changed in this file in line 6
+core/Configuration/TCA/Overrides/sys_file_reference.php: this global cannot be changed in this file in line 6
+core/Configuration/TCA/Overrides/sys_file_storage.php: no counterpart for this expression in line 5
+core/Configuration/TCA/be_users.php: this global is not known in this file in line 49
+core/Configuration/TCA/pages.php: this global is not known in this file in line 593
+dashboard/Configuration/Services.php: no counterpart for this kind of statement in line 5
+dashboard/Configuration/TCA/Overrides/be_groups.php: this method has no effect in this file in line 19
+extbase/Configuration/Services.php: no counterpart for this kind of statement in line 5
+extbase/Configuration/TCA/Overrides/fe_users.php: this global is not known in this file in line 5
+extensionmanager/Configuration/ContentSecurityPolicies.php: the value is only known in PHP in line 16
+extensionmanager/Configuration/Services.php: no counterpart for this kind of statement in line 5
+extensionmanager/Configuration/TCA/Overrides/scheduler_download_extensionlist_task.php: this global is not known in this file in line 11
+felogin/Configuration/TCA/Overrides/fe_groups.php: this method has no effect in this file in line 20
+felogin/Configuration/TCA/Overrides/fe_users.php: this method has no effect in this file in line 27
+felogin/Configuration/TCA/Overrides/tt_content.php: this method has no effect in this file in line 6
+filemetadata/Configuration/TCA/Overrides/sys_file_metadata.php: the result of the function is only known in PHP in line 342
+fluid/Configuration/Services.php: no counterpart for this kind of statement in line 5
+fluid_styled_content/Configuration/TCA/Overrides/sys_template.php: this method has no effect in this file in line 5
+form/Configuration/Services.php: no counterpart for this kind of statement in line 5
+form/Configuration/TCA/Overrides/sys_template.php: this method has no effect in this file in line 6
+form/Configuration/TCA/Overrides/tt_content.php: this method has no effect in this file in line 7
+frontend/Configuration/ContentSecurityPolicies.php: the value is only known in PHP in line 18
+frontend/Configuration/Services.php: no counterpart for this kind of statement in line 5
+frontend/Configuration/TCA/Overrides/100-sys_reaction.php: this method has no effect in this file in line 6
+frontend/Configuration/TCA/Overrides/200-tt_content.php: this global cannot be changed in this file in line 9
+frontend/Configuration/TCA/Overrides/220-tt_content-content_type-textpic.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/225-tt_content-content_type-image.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/230-tt_content-content_type-textmedia.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/235-tt_content-content_type-bullets.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/240-tt_content-content_type-table.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/245-tt_content-content_type-uploads.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/250-tt_content-content_type-menu_abstract.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/255-tt_content-content_type-menu_categorized_content.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/255-tt_content-content_type-menu_categorized_pages.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/260-tt_content-content_type-menu_pages.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/260-tt_content-content_type-menu_subpages.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/265-tt_content-content_type-menu_recently_updated.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/270-tt_content-content_type-menu_related_pages.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/275-tt_content-content_type-menu_section.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/275-tt_content-content_type-menu_section_pages.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/280-tt_content-content_type-menu_sitemap.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/280-tt_content-content_type-menu_sitemap_pages.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/285-tt_content-content_type-shortcut.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/290-tt_content-content_type-div.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/295-tt_content-content_type-html.php: this method has no effect in this file in line 5
+frontend/Configuration/TCA/Overrides/fe_groups.php: this global cannot be changed in this file in line 5
+frontend/Configuration/TCA/Overrides/fe_users.php: this global cannot be changed in this file in line 5
+frontend/Configuration/TCA/fe_users.php: this global is not known in this file in line 39
+impexp/Configuration/TCA/Overrides/pages.php: this method has no effect in this file in line 13
+impexp/Configuration/TCA/Overrides/sys_template.php: this method has no effect in this file in line 13
+impexp/Configuration/TCA/Overrides/tt_content.php: this method has no effect in this file in line 13
+indexed_search/Configuration/ContentSecurityPolicies.php: the value is only known in PHP in line 18
+indexed_search/Configuration/TCA/Overrides/index_config.php: this global cannot be changed in this file in line 5
+indexed_search/Configuration/TCA/Overrides/sys_template.php: this method has no effect in this file in line 5
+indexed_search/Configuration/TCA/Overrides/tt_content.php: this method has no effect in this file in line 6
+linkvalidator/Configuration/Services.php: no counterpart for this kind of statement in line 5
+linkvalidator/Configuration/TCA/Overrides/scheduler_validator_task.php: this global is not known in this file in line 8
+lowlevel/Configuration/Services.php: no counterpart for this kind of statement in line 5
+opendocs/Configuration/Services.php: no counterpart for this kind of statement in line 5
+reactions/Configuration/Services.php: no counterpart for this kind of statement in line 5
+reactions/Configuration/TCA/Overrides/sys_reaction_create_record.php: this method has no effect in this file in line 3
+recycler/Configuration/TCA/Overrides/scheduler_cleaner_task.php: this global is not known in this file in line 8
+redirects/Configuration/TCA/Overrides/sys_redirect.php: this global cannot be changed in this file in line 5
+reports/Configuration/Services.php: no counterpart for this kind of statement in line 5
+reports/Configuration/TCA/Overrides/scheduler_system_status_update_task.php: this global is not known in this file in line 8
+scheduler/Configuration/TCA/Overrides/scheduler_caching_framework_garbage_collection_task.php: this method has no effect in this file in line 8
+scheduler/Configuration/TCA/Overrides/scheduler_file_storage_extraction_task.php: this method has no effect in this file in line 8
+scheduler/Configuration/TCA/Overrides/scheduler_file_storage_indexing_task.php: this method has no effect in this file in line 8
+scheduler/Configuration/TCA/Overrides/scheduler_ip_anonymization_task.php: this method has no effect in this file in line 8
+scheduler/Configuration/TCA/Overrides/scheduler_optimize_database_table_task.php: this method has no effect in this file in line 8
+scheduler/Configuration/TCA/Overrides/scheduler_recycler_garbage_collection_task.php: this method has no effect in this file in line 8
+scheduler/Configuration/TCA/Overrides/scheduler_table_garbage_collection_task.php: this method has no effect in this file in line 8
+seo/Configuration/Services.php: no counterpart for this kind of statement in line 5
+seo/Configuration/TCA/Overrides/pages.php: this global cannot be changed in this file in line 254
+seo/Configuration/TCA/Overrides/sys_template.php: this method has no effect in this file in line 5
+styleguide/Configuration/TCA/Overrides/be_groups.php: this method has no effect in this file in line 15
+styleguide/Configuration/TCA/Overrides/be_users.php: this method has no effect in this file in line 15
+styleguide/Configuration/TCA/Overrides/fe_groups.php: this method has no effect in this file in line 15
+styleguide/Configuration/TCA/Overrides/fe_users.php: this method has no effect in this file in line 15
+styleguide/Configuration/TCA/Overrides/pages.php: this method has no effect in this file in line 15
+styleguide/Configuration/TCA/Overrides/sys_template.php: this method has no effect in this file in line 6
+styleguide/Configuration/TCA/Overrides/tt_content.php: this method has no effect in this file in line 15
+sys_note/Configuration/Services.php: no counterpart for this kind of statement in line 5
+sys_note/Configuration/TCA/Overrides/sys_reaction.php: this method has no effect in this file in line 4
+theme_camino/Configuration/TCA/Overrides/05_pages.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/10_tt_content.php: this method has no effect in this file in line 10
+theme_camino/Configuration/TCA/Overrides/20_tt_content_author.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_hero.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_hero_small.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_hero_text_only.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_linklist.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_sociallinks.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_testimonial.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_textmedia_teaser.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_textmedia_teaser_grid.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/20_tt_content_textteaser.php: this method has no effect in this file in line 9
+theme_camino/Configuration/TCA/Overrides/98_sharedicons.php: this global cannot be changed in this file in line 110
+theme_camino/Configuration/TCA/Overrides/99_sys_file_reference.php: this global cannot be changed in this file in line 14
+webhooks/Configuration/Services.php: no counterpart for this kind of statement in line 5
+workspaces/Configuration/TCA/Overrides/be_users.php: this global cannot be changed in this file in line 7

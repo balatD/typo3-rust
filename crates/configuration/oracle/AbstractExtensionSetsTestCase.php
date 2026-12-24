@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Configuration;
 
+use TYPO3\CMS\Core\Cache\Frontend\PhpFrontend;
+use TYPO3\CMS\Core\Configuration\ConfigurationManager;
+use TYPO3\CMS\Core\Configuration\Extension\ExtLocalconfFactory;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Package\PackageManager;
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 /**
@@ -13,6 +19,11 @@ use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
  */
 abstract class AbstractExtensionSetsTestCase extends FunctionalTestCase
 {
+    /** Globals `ext_localconf.php` changes; TYPO3_USER_SETTINGS is always the same */
+    private const GLOBALS = ['TYPO3_CONF_VARS', 'T3_SERVICES', 'TYPO3_USER_SETTINGS'];
+
+    protected array $parts = [];
+
     protected array $coreExtensionsToLoad = [
         'adminpanel', 'belog', 'beuser', 'dashboard', 'extensionmanager', 'felogin', 'filelist', 'filemetadata',
         'fluid_styled_content', 'form', 'impexp', 'indexed_search', 'info', 'install', 'linkvalidator', 'lowlevel', 'opendocs',
@@ -107,5 +118,45 @@ abstract class AbstractExtensionSetsTestCase extends FunctionalTestCase
             unset($this->packagePathMatchRegex);
         }, $packageManager, PackageManager::class)();
         return $packageManager;
+    }
+
+    /**
+     * The steps of `Bootstrap::init()`, with the extension configuration as the install tool and the
+     * first access write it.
+     */
+    protected function load(array $keys, array $settings, string $additional): array
+    {
+        $directory = dirname((new ConfigurationManager())->getSystemConfigurationFileLocation());
+        file_put_contents($directory . '/settings.php', '<?php return ' . var_export($settings, true) . ';');
+        file_put_contents($directory . '/additional.php', '<?php ' . $additional);
+        $packageManager = $this->packageManager($keys);
+        $original = $this->get(PackageManager::class);
+        ExtensionManagementUtility::setPackageManager($packageManager);
+        GeneralUtility::setSingletonInstance(PackageManager::class, $packageManager);
+        unset($GLOBALS['T3_SERVICES'], $GLOBALS['TYPO3_USER_SETTINGS']);
+        $before = array_diff_key($GLOBALS, array_flip(self::GLOBALS));
+        try {
+            (new ConfigurationManager())->exportConfiguration();
+            (new ExtensionConfiguration())->synchronizeExtConfTemplateWithLocalConfigurationOfAllExtensions(true);
+            (new ExtLocalconfFactory($packageManager, $this->createStub(PhpFrontend::class)))->loadUncached();
+        } finally {
+            ExtensionManagementUtility::setPackageManager($original);
+            GeneralUtility::removeSingletonInstance(PackageManager::class, $packageManager);
+        }
+        self::assertSame($before, array_diff_key($GLOBALS, array_flip(self::GLOBALS)));
+        if (in_array('backend', $keys, true)) {
+            self::assertSame(['columns' => [], 'showitem' => ''], $GLOBALS['TYPO3_USER_SETTINGS']);
+        }
+        return ['TYPO3_CONF_VARS' => $GLOBALS['TYPO3_CONF_VARS'], 'T3_SERVICES' => $GLOBALS['T3_SERVICES'] ?? []];
+    }
+
+    /**
+     * Most parts are the same in many sets and only written once.
+     */
+    protected function store(mixed $part): string
+    {
+        $hash = substr(md5(serialize($part)), 0, 12);
+        $this->parts[$hash] = $part;
+        return $hash;
     }
 }

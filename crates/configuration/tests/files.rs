@@ -60,4 +60,15 @@ fn an_extension_brings_its_own_files() {
             "Configuration/Backend/Routes"
         ]
     );
+
+    for content in [
+        "- when: {extension: missing}\n  operations:\n    - $unfinished: {line: 7, reason: why, source: x}\n",
+        "$unfinished:\n  - {line: 7, reason: why, source: x}\n",
+    ] {
+        write("Configuration/Icons.yaml", content);
+        assert_eq!(
+            load(&package, "Configuration/Icons").unwrap_err().message,
+            "EXT:my_extension/Configuration/Icons.yaml: unfinished, line 7 of the PHP file has no counterpart: why"
+        );
+    }
 }

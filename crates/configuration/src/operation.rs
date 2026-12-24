@@ -207,12 +207,19 @@ pub fn run(context: &mut Context, operations: &Value) -> Result<(), Error> {
 
 fn run_one(context: &mut Context, entry: &Value) -> Result<(), Error> {
     let mut operation = entry.as_array().cloned().unwrap_or_default();
-    if let Some(condition) = operation.remove("when")
-        && !context
-            .condition(&condition)
-            .map_err(|error| error.at("when"))?
-    {
-        return Ok(());
+    let otherwise = operation.remove("else");
+    match operation.remove("when") {
+        Some(condition) => {
+            if !context
+                .condition(&condition)
+                .map_err(|error| error.at("when"))?
+            {
+                let otherwise = otherwise.unwrap_or(Value::Null);
+                return run(context, &otherwise).map_err(|error| error.at("else"));
+            }
+        }
+        None if otherwise.is_some() => return Err(Error::new("\"else\" needs \"when\"")),
+        None => {}
     }
     let operation = Value::Array(operation);
     let (name, argument) = single(&operation, "an operation")?;
