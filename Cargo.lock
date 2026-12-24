@@ -1678,6 +1678,7 @@ dependencies = [
  "sha1",
  "sha2",
  "typo3-authentication",
+ "typo3-backend-utility",
  "typo3-core",
  "typo3-database",
  "typo3-datahandler",

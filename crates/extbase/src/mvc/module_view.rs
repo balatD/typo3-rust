@@ -1,11 +1,12 @@
 //! `Backend\Template\ModuleTemplate` as actions of backend modules use it.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use typo3_php::Array;
+use typo3_php::{Array, Value};
 
 use super::{ActionContext, Request, Response};
-use crate::{Extbase, Result};
+use crate::{Error, Extbase, Result};
 
 /// `ModuleTemplateFactory::create($request)` with what the action sets.
 #[derive(Clone)]
@@ -19,7 +20,40 @@ pub struct ModuleView {
     /// `setFlashMessageQueue($this->getFlashMessageQueue())`: the module shows the flash
     /// messages of the controller.
     pub shows_flash_messages: bool,
+    /// `setLayout(ModuleLayout::NORMAL)` instead of the wide layout.
+    pub normal_layout: bool,
+    /// `PageRenderer::loadJavaScriptModule()`.
+    pub java_script_modules: Vec<String>,
+    pub buttons: Vec<ModuleButton>,
+    /// The menu of the document header.
+    pub menu: Option<ModuleMenu>,
+    pub shortcut: Option<ModuleShortcut>,
     pub(super) request: Rc<Request>,
+}
+
+/// A `LinkButton` with its label on the left of the button bar.
+#[derive(Debug, Clone)]
+pub struct ModuleButton {
+    pub icon: String,
+    pub title: String,
+    pub href: String,
+    pub group: i64,
+}
+
+/// A `Menu` of the `MenuRegistry`.
+#[derive(Debug, Clone, Default)]
+pub struct ModuleMenu {
+    pub label: String,
+    /// Title, address and whether the item is active.
+    pub items: Vec<(String, String, bool)>,
+}
+
+/// `DocHeaderComponent::setShortcutContext()`.
+#[derive(Debug, Clone)]
+pub struct ModuleShortcut {
+    pub route: String,
+    pub display_name: String,
+    pub arguments: Array,
 }
 
 /// What a backend module needs of the running backend request, besides the services that outlive
@@ -30,6 +64,25 @@ pub trait ModuleHost {
 
     /// `BackendUtility::getPagesTSconfig()`.
     fn page_ts_config(&self, page: i64) -> Result<Array>;
+
+    /// `BackendUtility` with `$GLOBALS['BE_USER']` and `$GLOBALS['LANG']`.
+    fn utility(&self) -> typo3_backend_utility::Context<'_>;
+
+    /// The `moduleData` attribute, shared by all actions of the request.
+    fn module_data(&self) -> &RefCell<Array>;
+
+    /// `ModuleProvider::getModule()` as templates read it, `None` for unregistered modules.
+    fn module(&self, identifier: &str) -> Option<Value>;
+
+    /// `$backendUser->pushModuleData()` with the [`ModuleHost::module_data`] of a module.
+    fn push_module_data(&self, module: &str) -> Result<()> {
+        let utility = self.utility();
+        let data = self.module_data().borrow().clone();
+        if let Some(user) = utility.user.borrow_mut().as_mut() {
+            user.push_module_data(&utility.auth, module, data.into(), false)?;
+        }
+        Ok(())
+    }
 }
 
 impl ModuleView {
@@ -38,7 +91,19 @@ impl ModuleView {
     }
 }
 
-impl ActionContext {
+impl<'h> ActionContext<'h> {
+    /// The backend request of a module; plugins have none.
+    pub fn module_host(&self) -> Result<&'h dyn ModuleHost> {
+        self.module_host
+            .ok_or_else(|| Error::unsupported("a backend module in the frontend"))
+    }
+
+    /// `$backendUser->pushModuleData()` with the module data as it is now.
+    pub fn push_module_data(&self) -> Result<()> {
+        self.module_host()?
+            .push_module_data(&self.request.plugin_name)
+    }
+
     /// A module template for [`ActionContext::module_response`].
     pub fn module_view(&self, template: &str) -> ModuleView {
         ModuleView {
@@ -47,6 +112,11 @@ impl ActionContext {
             title: String::new(),
             title_context: String::new(),
             shows_flash_messages: false,
+            normal_layout: false,
+            java_script_modules: Vec::new(),
+            buttons: Vec::new(),
+            menu: None,
+            shortcut: None,
             request: self.request.clone(),
         }
     }

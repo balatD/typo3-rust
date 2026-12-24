@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use super::controller::process_request;
-use super::{Request, Response};
+use super::{ModuleHost, Request, Response};
 use crate::{Error, Extbase, Result};
 
 const MAXIMUM_LOOPS: usize = 100;
@@ -12,7 +12,11 @@ pub struct Dispatcher;
 
 impl Dispatcher {
     /// `dispatch()`: calls the controller until its response is no forward.
-    pub fn dispatch(extbase: &Rc<Extbase>, request: Request) -> Result<Response> {
+    pub fn dispatch(
+        extbase: &Rc<Extbase>,
+        request: Request,
+        module_host: Option<&dyn ModuleHost>,
+    ) -> Result<Response> {
         let mut request = request;
         for _ in 0..MAXIMUM_LOOPS {
             if request.controller_class.is_empty() {
@@ -23,7 +27,7 @@ impl Dispatcher {
                 ));
             }
             let controller = extbase.registry().controller(&request.controller_class)?;
-            let response = process_request(extbase, &*controller, &request)?;
+            let response = process_request(extbase, &*controller, &request, module_host)?;
             match &response.forward {
                 Some(forward) => request = request.forwarded(forward)?,
                 None => {

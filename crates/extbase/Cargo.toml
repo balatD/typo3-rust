@@ -10,6 +10,7 @@ indexmap = "2"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
 typo3-authentication = { path = "../authentication" }
+typo3-backend-utility = { path = "../backend-utility" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-datahandler = { path = "../datahandler" }

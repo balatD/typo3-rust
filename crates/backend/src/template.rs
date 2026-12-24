@@ -1097,10 +1097,13 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
                 .template_paths()
                 .set_template_source(source.as_bytes().to_vec());
         }
-        // the messages a previous request stored in the session come first
+        // the messages a previous request stored in the session come first; a module with a queue
+        // of its own leaves them to the next one
+        let shows_backend_messages =
+            self.flash_message_queue == crate::data_handler::FLASH_MESSAGES;
         let stored =
             crate::data_handler::session_flash_messages(shell, crate::data_handler::FLASH_MESSAGES);
-        if !stored.is_empty() {
+        if shows_backend_messages && !stored.is_empty() {
             let queued = shell
                 .flash_messages
                 .take_all(crate::data_handler::FLASH_MESSAGES);
@@ -1117,7 +1120,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             }
         }
         // f:flashMessages of the layout flushes its queue
-        {
+        if shows_backend_messages {
             let ctx = scope.auth();
             let mut user = scope.user.borrow_mut();
             let user = user.as_mut().expect("backend user");

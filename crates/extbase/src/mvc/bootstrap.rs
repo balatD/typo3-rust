@@ -122,7 +122,7 @@ impl Bootstrap {
                 convert_to_user_int: true,
             });
         }
-        let response = Dispatcher::dispatch(extbase, request)?;
+        let response = Dispatcher::dispatch(extbase, request, None)?;
         if response.status == 400 {
             clear_cache_on_error(extbase)?;
         }
@@ -147,7 +147,7 @@ impl Bootstrap {
         .collect();
         initialize(extbase, &configuration, None)?;
         let request = build(extbase, Some(module))?;
-        let mut response = Dispatcher::dispatch(extbase, request)?;
+        let mut response = Dispatcher::dispatch(extbase, request, Some(host))?;
         if let Some(view) = response.module.take() {
             response.body = host.render(extbase, &view)?;
             if let Some(error) = extbase.take_reported_error() {
