@@ -1,15 +1,16 @@
-//! HTTP server for the Rust port of TYPO3: boots one instance from a snapshot directory and
-//! serves its frontend and backend (`/typo3/…`) plus the public resources of its packages.
+//! HTTP server for the Rust port of TYPO3: boots one instance from its directory and serves its
+//! frontend and backend (`/typo3/…`) plus the public resources of its packages.
 //!
-//! A snapshot directory, as `crates/server/demo/DemoInstanceTest.php` writes it, contains
-//! `instance.json` (packages, TCA, `TYPO3_CONF_VARS`, paths and backend data with the paths
-//! `/instance` for the directory itself, `/repository` for this checkout and `/extensions` for the
-//! packages outside of it),
-//! `database.sqlite`, `typo3conf/sites/` and a writable `typo3temp/`.
+//! The directory has `typo3conf/system/` with the list of extensions and the settings,
+//! `typo3conf/sites/`, `database.sqlite` and a writable `typo3temp/`. Without the list the server
+//! uses the recording of an instance of PHP, `instance.json` (packages, TCA, `TYPO3_CONF_VARS`,
+//! paths and backend data with the paths `/instance` for the directory itself, `/repository` for
+//! this checkout and `/extensions` for the packages outside of it).
 //!
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
+pub mod environment;
 mod http_client;
 mod run;
 pub mod testing;
@@ -53,12 +54,12 @@ pub struct Registration {
 /// Where the instance comes from.
 #[derive(Debug, Clone)]
 pub struct Config {
-    /// The snapshot directory.
+    /// The directory of the instance.
     pub instance: PathBuf,
-    /// The checkout the snapshot's `/repository` paths refer to.
+    /// The checkout with `typo3/sysext/`, `/repository` in recordings.
     pub repository: PathBuf,
-    /// The directory the snapshot's `/extensions` paths refer to, with one directory (or link to
-    /// one) for each package outside of the checkout.
+    /// The directory with one directory (or link to one) for each extension outside of the
+    /// checkout, by extension key; `/extensions` in recordings.
     pub extensions: PathBuf,
     /// Adds the Rust code of the extensions; called on the worker thread.
     pub register: fn(&mut Registration),
@@ -117,13 +118,18 @@ struct Booted {
     worker: mpsc::Sender<Job>,
     /// URL prefix => directory of public files.
     public_directories: Vec<(String, PathBuf)>,
+    max_request_size: usize,
 }
 
 impl Booted {
     fn new(config: &Config) -> Result<Self, Error> {
         let environment = load_environment(config)?;
         let public_directories = public_directories(config, &environment);
+        let max_request_size = environment["maxRequestSize"]
+            .as_u64()
+            .map_or(MAX_REQUEST_SIZE, |size| size as usize);
         Ok(Self {
+            max_request_size,
             worker: start_worker(config.clone(), environment)?,
             public_directories,
         })
@@ -166,10 +172,33 @@ fn now() -> i64 {
         .map_or(0, |duration| duration.as_secs() as i64)
 }
 
+/// The body of a request may have 16 MiB, unless `SERVER.maxRequestSize` says something else.
+const MAX_REQUEST_SIZE: usize = 16 * 1024 * 1024;
+
 fn load_environment(config: &Config) -> Result<Json, Error> {
+    match environment::assemble(config)? {
+        Some(environment) => Ok(environment),
+        None => {
+            let environment = read_snapshot(config)?;
+            eprintln!(
+                "{} is the recording of an instance of PHP. `typo3-rust snapshot` gives it files of its own.",
+                config.instance.join("instance.json").display()
+            );
+            Ok(environment)
+        }
+    }
+}
+
+/// The recording of PHP.
+fn read_snapshot(config: &Config) -> Result<Json, Error> {
     let path = config.instance.join("instance.json");
-    let json = std::fs::read_to_string(&path)
-        .map_err(|error| Error(format!("cannot read {}: {error}", path.display())))?;
+    let json = std::fs::read_to_string(&path).map_err(|error| {
+        Error(format!(
+            "cannot read {}: {error}. An instance has {} or the instance.json of PHP.",
+            path.display(),
+            environment::EXTENSIONS_FILE
+        ))
+    })?;
     let mut environment: Json = serde_json::from_str(&json)
         .map_err(|error| Error(format!("invalid {}: {error}", path.display())))?;
     for package in environment["packages"].as_array_mut().into_iter().flatten() {
@@ -516,10 +545,10 @@ async fn dispatch(
     request: Request,
 ) -> HttpResponse {
     let path = request.uri().path().to_string();
-    let (worker, file) = {
+    let (worker, file, max_request_size) = {
         let booted = site.booted.read().unwrap_or_else(PoisonError::into_inner);
         let file = public_file(&booted.public_directories, &path);
-        (booted.worker.clone(), file)
+        (booted.worker.clone(), file, booted.max_request_size)
     };
     if let Some(file) = file {
         return match tokio::fs::read(&file).await {
@@ -530,9 +559,9 @@ async fn dispatch(
             Err(_) => status(StatusCode::NOT_FOUND),
         };
     }
-    let (incoming, uploads) = match incoming_request(request, remote).await {
-        Some(incoming) => incoming,
-        None => return status(StatusCode::BAD_REQUEST),
+    let (incoming, uploads) = match incoming_request(request, remote, max_request_size).await {
+        Ok(incoming) => incoming,
+        Err(code) => return status(code),
     };
     let (reply, response) = oneshot::channel();
     let sent = worker
@@ -568,7 +597,8 @@ fn status(code: StatusCode) -> HttpResponse {
 async fn incoming_request(
     request: Request,
     remote: SocketAddr,
-) -> Option<(IncomingRequest, Vec<Upload>)> {
+    max_request_size: usize,
+) -> Result<(IncomingRequest, Vec<Upload>), StatusCode> {
     let (parts, body) = request.into_parts();
     let host = parts
         .headers
@@ -607,7 +637,13 @@ async fn incoming_request(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_string();
-    let bytes = to_bytes(body, 16 * 1024 * 1024).await.ok()?;
+    let bytes = to_bytes(body, max_request_size).await.map_err(|error| {
+        let source = std::error::Error::source(&error);
+        match source.is_some_and(|source| source.is::<http_body_util::LengthLimitError>()) {
+            true => StatusCode::PAYLOAD_TOO_LARGE,
+            false => StatusCode::BAD_REQUEST,
+        }
+    })?;
     let mut uploads = Vec::new();
     let body = if parts.method != "POST" {
         None
@@ -627,7 +663,7 @@ async fn incoming_request(
         remote_address: remote.ip().to_string(),
         server: IndexMap::new(),
     };
-    Some((incoming, uploads))
+    Ok((incoming, uploads))
 }
 
 /// The fields of a `multipart/form-data` body as URL-encoded form, which PHP would parse into

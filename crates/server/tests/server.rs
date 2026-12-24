@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use support::{get, repository, snapshot, start};
 use typo3_server::Config;
+use typo3_server::environment::migrate;
 
 #[test]
 fn serves_frontend_backend_and_resources() {
@@ -88,5 +89,183 @@ fn public_files_stay_below_their_directory() {
         let (_, _, body) = get(port, &path);
         assert!(!body.contains("a secret"), "{path} is public");
         assert!(!body.contains("SQLite format"), "{path} is public");
+    }
+}
+
+/// An instance with its own files instead of the recording of PHP.
+fn instance() -> (tempfile::TempDir, Config) {
+    let directory = tempfile::TempDir::new().unwrap();
+    snapshot(directory.path());
+    let path = directory.path().join("instance.json");
+    let mut environment: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    // Those of the testing framework
+    let packages = environment["packages"].as_array_mut().unwrap();
+    packages.retain(|package| {
+        !["json_response", "private_container"].contains(&package["key"].as_str().unwrap())
+    });
+    std::fs::write(&path, environment.to_string()).unwrap();
+    let config = Config {
+        instance: directory.path().to_path_buf(),
+        repository: repository(),
+        extensions: PathBuf::new(),
+        register: |registration| {
+            registration
+                .extensions
+                .extend(oracle_extension::extensions());
+        },
+    };
+    assert!(migrate(&config, &[]).unwrap());
+    std::fs::rename(
+        directory.path().join("instance.json"),
+        directory.path().join("instance.json.old"),
+    )
+    .unwrap();
+    (directory, config)
+}
+
+#[test]
+fn an_instance_runs_without_the_recording_of_php() {
+    let (_directory, config) = instance();
+    let (_runtime, port) = start(config);
+    let (status, _, body) = get(port, "/");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("<h1>Hello from Rust</h1>"), "{body}");
+    assert!(body.contains("second index"), "{body}");
+    let (status, head, body) = get(port, "/typo3/login");
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains("id=\"typo3-login-form\""), "{body}");
+    assert!(
+        head.contains("img-src") && head.contains("*.ytimg.com"),
+        "{head}"
+    );
+}
+
+#[test]
+fn configuration_and_database_are_never_served() {
+    let (directory, config) = instance();
+    let write = |path: &str, content: &str| {
+        let path = directory.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    let additional = "# TOPSECRET\n- set: {path: [SYS, sitename], value: a}\n";
+    write("typo3conf/system/additional.yaml", additional);
+    write("database.sqlite.20260101-000000", "SQLite format 3");
+    write("fileadmin/a.txt", "a file");
+    write("typo3temp/a.txt", "a file");
+    let link = |target: &str, name: &str| {
+        let target = directory.path().join(target);
+        std::os::unix::fs::symlink(target, directory.path().join(name)).unwrap();
+    };
+    link("typo3conf", "fileadmin/configuration");
+    link("database.sqlite", "fileadmin/database");
+    let (_runtime, port) = start(config);
+    // Otherwise the addresses below prove nothing
+    assert_eq!(get(port, "/fileadmin/a.txt").2, "a file");
+
+    let mut paths = Vec::new();
+    for file in [
+        "typo3conf/system/settings.yaml",
+        "typo3conf/system/additional.yaml",
+        "typo3conf/system/extensions.yaml",
+        "typo3conf/sites/main/config.yaml",
+        "database.sqlite",
+        "database.sqlite.20260101-000000",
+        "instance.json.old",
+    ] {
+        let (first, rest) = file.split_at(1);
+        paths.extend([
+            format!("/{file}"),
+            format!("//{file}"),
+            format!("/./{file}"),
+            format!("/%2e/{file}"),
+            format!("/{}", file.replace('/', "//")),
+            format!("/{}", file.replace('/', "%2f")),
+            format!("/{}", file.replace('/', "%252f")),
+            format!("/{}", file.replace('.', "%2e")),
+            format!("/%{:02x}{rest}", first.as_bytes()[0]),
+            format!("/{}", file.to_uppercase()),
+            format!("/instance/{file}"),
+            format!("/{file}?a=b"),
+        ]);
+        for directory in [
+            "fileadmin",
+            "typo3temp",
+            "FILEADMIN",
+            "typo3/sysext/core/Resources/Public",
+        ] {
+            let up = "../".repeat(directory.split('/').count());
+            for up in [
+                up.clone(),
+                up.replace("..", "%2e%2e"),
+                up.replace("..", ".%2E"),
+                up.replace('/', "%2F"),
+                up.replace('/', "//"),
+            ] {
+                paths.push(format!("/{directory}/{up}{file}"));
+            }
+        }
+    }
+    paths.extend([
+        "/fileadmin/configuration/system/settings.yaml".into(),
+        "/fileadmin/database".into(),
+        format!(
+            "/fileadmin/{}/typo3conf/system/settings.yaml",
+            directory.path().display()
+        ),
+    ]);
+    for path in paths {
+        let (_, _, body) = get(port, &path);
+        for secret in [
+            "encryptionKey",
+            "TOPSECRET",
+            "The active extensions",
+            "rootPageId",
+            "SQLite format",
+        ] {
+            assert!(!body.contains(secret), "{path} is public");
+        }
+    }
+}
+
+#[test]
+fn a_larger_request_is_refused() {
+    use std::io::{Read, Write};
+    let (directory, config) = instance();
+    let path = directory.path().join("typo3conf/system/settings.yaml");
+    let settings = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, settings + "SERVER: {maxRequestSize: 1}\n").unwrap();
+    let (_runtime, port) = start(config);
+    let post = |size: usize, chunked: bool| {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let length = match chunked {
+            true => "Transfer-Encoding: chunked".to_string(),
+            false => format!("Content-Length: {size}"),
+        };
+        let head = format!(
+            "POST / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/x-www-form-urlencoded\r\n{length}\r\n\r\n"
+        );
+        stream.write_all(head.as_bytes()).unwrap();
+        let body = vec![b'a'; size];
+        // The server may answer before it has everything
+        let _ = match chunked {
+            true => write!(stream, "{size:x}\r\n")
+                .and_then(|()| stream.write_all(&body))
+                .and_then(|()| stream.write_all(b"\r\n0\r\n\r\n")),
+            false => stream.write_all(&body),
+        };
+        let mut response = Vec::new();
+        let _ = stream.read_to_end(&mut response);
+        String::from_utf8_lossy(&response)
+            .split(' ')
+            .nth(1)
+            .unwrap_or_default()
+            .to_string()
+    };
+    let limit = 1024 * 1024;
+    for chunked in [false, true] {
+        assert_eq!(post(limit, chunked), "200");
+        assert_eq!(post(limit + 1, chunked), "413");
     }
 }

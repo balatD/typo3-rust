@@ -38,9 +38,16 @@ pub fn labels_path(public_path: &str) -> String {
     format!("{public_path}/typo3conf/l10n")
 }
 
-/// `PackageStatesPackageCache::getIdentifier()`: changes with the file that lists the packages.
-pub fn package_states_identifier(file: &str, modification_time: i64, size: u64) -> String {
-    Md5::digest(format!("{TYPO3_VERSION}{file}{modification_time}{size}"))
+/// Stands for `PackageManager::getCacheIdentifier()`: changes with the packages, their versions
+/// and paths. PHP has a hash of the file that lists them.
+pub fn packages_identifier<'p>(
+    packages: impl IntoIterator<Item = (&'p str, &'p str, &'p str)>,
+) -> String {
+    let mut hash = Md5::new();
+    for (key, version, path) in packages {
+        hash.update(format!("{key}\0{version}\0{path}\0"));
+    }
+    hash.finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
@@ -49,7 +56,7 @@ pub fn package_states_identifier(file: &str, modification_time: i64, size: u64) 
 /// `PackageDependentCacheIdentifier` for an instance.
 pub struct CacheIdentifier<'i> {
     pub project_path: &'i str,
-    /// `PackageManager::getCacheIdentifier()`.
+    /// `PackageManager::getCacheIdentifier()`, here [`packages_identifier()`].
     pub packages: &'i str,
 }
 

@@ -143,6 +143,52 @@ pub fn scan(base_paths: &[&Path]) -> Result<Vec<Extension>, Error> {
     Ok(extensions.into_values().collect())
 }
 
+/// The system extensions every instance has.
+pub const REQUIRED: [&str; 5] = ["core", "backend", "frontend", "extbase", "fluid"];
+
+/// The extensions with these keys, the required ones and the system extensions they need, in
+/// loading order. Each is the directory of this name in `system` or else in one of `others`.
+pub fn activate(system: &Path, others: &[&Path], keys: &[String]) -> Result<Vec<Extension>, Error> {
+    let find = |key: &str| {
+        for directory in std::iter::once(&system).chain(others) {
+            if let Some(extension) = read(&directory.join(key))? {
+                return match extension.package.key == key {
+                    true => Ok(extension),
+                    false => Err(Error::new(format!(
+                        "{} has the extension key {}",
+                        extension.package.path, extension.package.key
+                    ))),
+                };
+            }
+        }
+        Err(Error::new(format!("The extension {key} does not exist.")))
+    };
+    let system_extensions = scan(&[system])?;
+    let mut wanted: Vec<&str> = REQUIRED.into_iter().collect();
+    for key in keys {
+        if !wanted.contains(&key.as_str()) {
+            wanted.push(key);
+        }
+    }
+    let mut active = Vec::new();
+    let mut position = 0;
+    while let Some(key) = wanted.get(position).copied() {
+        position += 1;
+        let extension = find(key)?;
+        for name in &extension.requires {
+            let required = system_extensions
+                .iter()
+                .find(|extension| extension.package.composer_name.as_ref() == Some(name))
+                .map(|extension| extension.package.key.as_str());
+            if let Some(required) = required.filter(|key| !wanted.contains(key)) {
+                wanted.push(required);
+            }
+        }
+        active.push(extension);
+    }
+    sort(active)
+}
+
 /// `MetaData::setVersion()`: the version without build metadata, normalized by Composer and
 /// shortened to three numbers.
 fn normalize_version(version: &str) -> Result<String, String> {

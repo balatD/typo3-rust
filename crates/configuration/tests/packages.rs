@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use typo3_configuration::packages::{scan, sort};
+use typo3_configuration::packages::{activate, scan, sort};
 
 #[test]
 fn loading_order() {
@@ -77,4 +77,68 @@ fn ext_emconf_needs_php() {
         message.starts_with("unsupported: EXT:old/ext_emconf.php"),
         "{message}"
     );
+}
+
+#[test]
+fn active_extensions_bring_the_system_extensions_they_require() {
+    let system = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../typo3/sysext");
+    let others = tempfile::tempdir().unwrap();
+    let write = |directory: &str, key: &str, require: &str| {
+        let directory = others.path().join(directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        let manifest = serde_json::json!({
+            "name": format!("a/{key}"), "type": "typo3-cms-extension", "require": {require: "*"},
+            "extra": {"typo3/cms": {"extension-key": key}},
+        });
+        std::fs::write(directory.join("composer.json"), manifest.to_string()).unwrap();
+    };
+    write("mine", "mine", "typo3/cms-adminpanel");
+    write("wrong", "right", "typo3/cms-core");
+    write("needy", "needy", "a/missing");
+    // Never replaces a system extension
+    write("info", "info", "typo3/cms-core");
+    let keys = |keys: &[&str]| {
+        let keys: Vec<String> = keys.iter().map(|key| key.to_string()).collect();
+        activate(&system, &[others.path()], &keys)
+            .map(|extensions| {
+                let keys = extensions.into_iter().map(|e| e.package.key);
+                keys.collect::<Vec<_>>()
+            })
+            .map_err(|error| error.message)
+    };
+    assert_eq!(
+        keys(&[]).unwrap(),
+        ["core", "extbase", "fluid", "backend", "frontend"]
+    );
+    assert_eq!(
+        keys(&["mine", "core"]).unwrap(),
+        [
+            "core",
+            "extbase",
+            "fluid",
+            "backend",
+            "frontend",
+            "adminpanel",
+            "mine"
+        ]
+    );
+    assert_eq!(
+        keys(&["nothing"]).unwrap_err(),
+        "The extension nothing does not exist."
+    );
+    assert!(
+        keys(&["wrong"])
+            .unwrap_err()
+            .contains("has the extension key right")
+    );
+    assert!(
+        keys(&["needy"])
+            .unwrap_err()
+            .contains("depends on \"a/missing\"")
+    );
+    let info = activate(&system, &[others.path()], &["info".into()]).unwrap();
+    let info = info
+        .iter()
+        .find(|extension| extension.package.key == "info");
+    assert!(info.unwrap().package.path.contains("typo3/sysext"));
 }

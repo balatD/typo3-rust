@@ -87,12 +87,15 @@ fn check_existing(site: Site, key: &str) -> Result<(), Error> {
 /// The settings that differ from what the instance has without any.
 fn from_snapshot(site: Site, recorded: &Array) -> Result<Array, Error> {
     let mut recorded = recorded.clone();
-    if let Some(Value::Array(system)) = recorded.get_mut("SYS") {
-        for key in SNAPSHOT_KEYS {
-            system.remove(key);
+    let mut base = create_with(site, &Array::new().into())?.conf;
+    // Otherwise the settings would remove them
+    for conf in [&mut recorded, &mut base] {
+        if let Some(Value::Array(system)) = conf.get_mut("SYS") {
+            for key in SNAPSHOT_KEYS {
+                system.remove(key);
+            }
         }
     }
-    let base = create_with(site, &Array::new().into())?.conf;
     let mut settings = Array::new();
     for (group, recorded) in recorded.iter() {
         if let Some(changed) = changed(base.get(group.clone()), recorded, is_complete(group)) {

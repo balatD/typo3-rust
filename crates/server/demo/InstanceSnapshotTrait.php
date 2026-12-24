@@ -29,6 +29,14 @@ trait InstanceSnapshotTrait
         $json = json_encode($this->environment(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
         $json = str_replace([Environment::getProjectPath(), rtrim(ORIGINAL_ROOT, '/')], ['/instance', '/repository'], $json);
         file_put_contents($target . '/instance.json', $json . "\n");
+        // What crates/server/tests/environment.rs compares
+        if (preg_match('#/(demo|camino)-instance$#', $target, $match)) {
+            $recorded = array_diff_key(json_decode($json, true), ['schema' => 1, 'importMaps' => 1]);
+            file_put_contents(
+                rtrim(ORIGINAL_ROOT, '/') . '/crates/server/tests/fixtures/' . $match[1] . '.json',
+                json_encode($recorded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) . "\n"
+            );
+        }
         // The database lives in the tmpfs of the test instances; copy it out before it is gone.
         copy($GLOBALS['TYPO3_CONF_VARS']['DB']['Connections']['Default']['path'], $target . '/database.sqlite');
         self::assertFileExists($target . '/database.sqlite');

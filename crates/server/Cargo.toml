@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 axum = "0.8"
+http-body-util = "0.1"
 indexmap = "2"
 md-5 = "0.10"
 notify = "8"
@@ -18,6 +19,8 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "fs", "signal", "time"] }
 typo3-authentication = { path = "../authentication" }
 typo3-backend = { path = "../backend" }
+typo3-configuration = { path = "../configuration" }
+typo3-core = { path = "../core" }
 typo3-belog = { path = "../belog" }
 typo3-database = { path = "../database" }
 typo3-extbase = { path = "../extbase" }
@@ -27,6 +30,8 @@ typo3-frontend = { path = "../frontend" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource" }
 typo3-routing = { path = "../routing" }
+typo3-schema = { path = "../schema" }
+typo3-site = { path = "../site" }
 ureq = "3"
 
 [dev-dependencies]

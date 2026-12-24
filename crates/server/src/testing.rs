@@ -52,16 +52,29 @@ impl TestInstance {
         };
         let io = |error: std::io::Error| Error(error.to_string());
         std::fs::create_dir_all(directory.0.join("typo3temp")).map_err(io)?;
-        std::fs::copy(
-            source.join("instance.json"),
-            directory.0.join("instance.json"),
-        )
-        .map_err(io)?;
-        copy_directory(
-            &source.join("typo3conf/sites"),
-            &directory.0.join("typo3conf/sites"),
-        )
-        .map_err(io)?;
+        // The recording of PHP, for an instance that has no files of its own yet
+        if source.join("instance.json").is_file() {
+            std::fs::copy(
+                source.join("instance.json"),
+                directory.0.join("instance.json"),
+            )
+            .map_err(io)?;
+        }
+        for name in ["typo3conf/sites", "typo3conf/system"] {
+            if source.join(name).is_dir() {
+                copy_directory(&source.join(name), &directory.0.join(name)).map_err(io)?;
+            }
+        }
+        let extensions = "typo3conf/ext";
+        if let Ok(entries) = std::fs::read_dir(source.join(extensions)) {
+            std::fs::create_dir_all(directory.0.join(extensions)).map_err(io)?;
+            for entry in entries {
+                let entry = entry.map_err(io)?;
+                let extension = entry.path().canonicalize().map_err(io)?;
+                let link = directory.0.join(extensions).join(entry.file_name());
+                std::os::unix::fs::symlink(extension, link).map_err(io)?;
+            }
+        }
         let database = |error: typo3_database::Error| Error(format!("{error:?}"));
         let copy = directory.0.join("database.sqlite");
         let connection = Connection::open(&source.join("database.sqlite").to_string_lossy())

@@ -374,19 +374,14 @@ fn import_maps() {
 fn cache_identifiers() {
     for instance in instances().0 {
         let recorded = &instance.recorded["identifiers"];
-        let packages = system::package_states_identifier(
-            recorded["file"].as_str().unwrap(),
-            recorded["time"].as_i64().unwrap(),
-            recorded["size"].as_u64().unwrap(),
-        );
-        assert_eq!(packages, recorded["packages"]);
+        let packages = recorded["packages"].as_str().unwrap();
         assert_eq!(
             system::labels_path("/instance"),
             instance.recorded["labelsPath"]
         );
         let identifier = CacheIdentifier {
             project_path: "/instance",
-            packages: &packages,
+            packages,
         };
         assert_eq!(identifier.backend_icons(), recorded["backendIcons"]);
         assert_eq!(
@@ -428,5 +423,21 @@ fn locales_of_the_system() {
             .map(|locale| locale.as_str().unwrap())
             .collect();
         assert_eq!(system::system_locales(output), expected, "{output:?}");
+    }
+}
+
+#[test]
+fn the_identifier_of_the_packages_depends_on_each_part() {
+    let identifiers = [
+        vec![("a", "1", "/a/")],
+        vec![("b", "1", "/a/")],
+        vec![("a", "2", "/a/")],
+        vec![("a", "1", "/b/")],
+        vec![("a", "1", "/a/"), ("b", "1", "/b/")],
+        vec![("b", "1", "/b/"), ("a", "1", "/a/")],
+    ]
+    .map(system::packages_identifier);
+    for (position, identifier) in identifiers.iter().enumerate() {
+        assert!(!identifiers[..position].contains(identifier));
     }
 }
