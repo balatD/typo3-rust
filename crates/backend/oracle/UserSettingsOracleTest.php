@@ -345,9 +345,19 @@ final class UserSettingsOracleTest extends BackendModulesOracleTest
             $admin($password('Password.1')),
             $admin(['user_settings__theme' => 'fresh']),
         ]];
+        yield 'names of columns in the settings' => [[
+            ...$login('editor'),
+            ['POST', $https . '/typo3/ajax/usersettings/process?token={token:/typo3/ajax/usersettings/process}', ['compare' => false, 'body' => ['action' => 'set', 'key' => 'realName', 'value' => 'Old setting']]],
+            $open,
+            $editor(['user_settings__theme' => 'fresh']),
+        ]];
         yield 'switched to an editor' => [[
             ...$login('editor'),
-            $with($open, ['sql' => [sprintf($switched, 1)]]),
+            // the password in use is allowed again for a user somebody switched to
+            $with($open, ['sql' => [
+                sprintf($switched, 1),
+                "UPDATE be_users SET password = '" . crypt(base64_encode(hash('sha384', 'Password.1', true)), '$2y$10$abcdefghijklmnopqrstuu') . "' WHERE uid = 2",
+            ]]),
             $editor($password('Password.1')),
         ]];
         yield 'disabled fields' => [[
