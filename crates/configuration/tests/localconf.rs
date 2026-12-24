@@ -1,104 +1,33 @@
 //! `TYPO3_CONF_VARS` with `ext_localconf` equals that of the original for sets of system extensions
-//! and settings of the instance, recorded by `oracle/LocalconfOracleTest.php`.
+//! and settings of the instance.
 
 mod common;
+#[path = "common/recordings.rs"]
+mod recordings;
 
 use std::collections::HashMap;
 
-use common::{difference, json, package};
-use serde_json::Value as Json;
-use typo3_configuration::localconf::{Localconf, Site, create};
-use typo3_configuration::{Error, Value};
+use common::package;
+use recordings::with_files;
+use typo3_configuration::Value;
 use typo3_core::PackageManager;
 
-fn packages(keys: &[&str]) -> PackageManager {
-    let sysext = concat!(env!("CARGO_MANIFEST_DIR"), "/../../typo3/sysext");
+fn core() -> PackageManager {
     PackageManager {
-        active: keys
-            .iter()
-            .map(|key| package(key, &format!("{sysext}/{key}/")))
-            .collect(),
+        active: vec![package("core", &recordings::sysext("core"))],
     }
-}
-
-/// Runs with the files in a configuration directory.
-fn with_files(
-    packages: &PackageManager,
-    env: &HashMap<String, String>,
-    files: &[(&str, &str)],
-) -> Result<Localconf, Error> {
-    let directory = tempfile::tempdir().unwrap();
-    std::fs::create_dir(directory.path().join("system")).unwrap();
-    for (name, content) in files {
-        std::fs::write(directory.path().join("system").join(name), content).unwrap();
-    }
-    let path = directory.path().to_str().unwrap();
-    create(Site {
-        packages,
-        config_path: path,
-        context: "Development/Local/Mine",
-        env,
-        now: 0,
-    })
-    .map_err(|error| Error {
-        message: error.message.replace(path, "/config"),
-        ..error
-    })
 }
 
 #[test]
 fn conf_vars_of_system_extensions_equal_the_original() {
-    let recording: Json =
-        serde_json::from_str(include_str!("fixtures/localconf.json")).expect("valid JSON");
-    let instances = recording["instances"].as_object().unwrap();
-    assert_eq!(instances.len(), 59);
-    let env: HashMap<String, String> = serde_json::from_value(recording["env"].clone()).unwrap();
-    let part = |hash: &Json| recording["parts"][hash.as_str().unwrap()].clone();
-    let mut failures = Vec::new();
-    for (name, instance) in instances {
-        let keys: Vec<&str> = instance["packages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|key| key.as_str().unwrap())
-            .collect();
-        let settings = typo3_site::yaml_dump::dump(&json(&instance["settings"]), false);
-        let mut files = vec![("settings.yaml", settings.as_str())];
-        files.extend(
-            instance["additional"]
-                .as_str()
-                .map(|yaml| ("additional.yaml", yaml)),
-        );
-        let actual = match with_files(&packages(&keys), &env, &files) {
-            Ok(actual) => actual,
-            Err(error) => {
-                failures.push(format!("{name}: {error}"));
-                continue;
-            }
-        };
-        let conf: serde_json::Map<String, Json> = instance["conf"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(key, hash)| (key.clone(), part(hash)))
-            .collect();
-        for (actual, expected) in [
-            (actual.conf, Json::Object(conf)),
-            (actual.services, part(&instance["services"])),
-        ] {
-            failures.extend(
-                difference(&Value::Array(actual), &json(&expected))
-                    .map(|difference| format!("{name}{difference}")),
-            );
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let wrong = recordings::wrong_conf_vars(&recordings::sysext);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
 fn settings_and_operations_of_the_instance() {
     let env = HashMap::from([("NAME".to_string(), "from env".to_string())]);
-    let core = packages(&["core"]);
+    let core = core();
     let conf = |files: &[(&str, &str)]| with_files(&core, &env, files).map(|result| result.conf);
     let get =
         |conf: &typo3_configuration::Array, name: &str| conf.get("SYS").unwrap().get(name).cloned();
@@ -176,11 +105,7 @@ fn settings_and_operations_of_the_instance() {
 #[test]
 fn only_the_authentication_service_of_the_core_is_supported() {
     let check = |additional: &str| {
-        let result = with_files(
-            &packages(&["core"]),
-            &HashMap::new(),
-            &[("additional.yaml", additional)],
-        );
+        let result = with_files(&core(), &HashMap::new(), &[("additional.yaml", additional)]);
         result
             .unwrap()
             .check_authentication_services()

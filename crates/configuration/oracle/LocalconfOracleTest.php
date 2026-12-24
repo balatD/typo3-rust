@@ -5,13 +5,7 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Configuration;
 
 use PHPUnit\Framework\Attributes\Test;
-use TYPO3\CMS\Core\Cache\Frontend\PhpFrontend;
 use TYPO3\CMS\Core\Configuration\ConfigurationManager;
-use TYPO3\CMS\Core\Configuration\Extension\ExtLocalconfFactory;
-use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
-use TYPO3\CMS\Core\Package\PackageManager;
-use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 require_once __DIR__ . '/AbstractExtensionSetsTestCase.php';
 
@@ -24,11 +18,6 @@ require_once __DIR__ . '/AbstractExtensionSetsTestCase.php';
 final class LocalconfOracleTest extends AbstractExtensionSetsTestCase
 {
     private const TARGET = __DIR__ . '/../tests/fixtures/localconf.json';
-
-    /** Globals `ext_localconf.php` changes; TYPO3_USER_SETTINGS is always the same */
-    private const GLOBALS = ['TYPO3_CONF_VARS', 'T3_SERVICES', 'TYPO3_USER_SETTINGS'];
-
-    private array $parts = [];
 
     /**
      * Settings of the instance, the code of additional.php and what replaces it in YAML.
@@ -131,7 +120,7 @@ final class LocalconfOracleTest extends AbstractExtensionSetsTestCase
         }
 
         // What the bootstrap of a real instance computed
-        $real = $this->load($directory, $sets['all'][0], $original, '');
+        $real = $this->load($sets['all'][0], $original, '');
         // From ext_tables.php of the styleguide
         unset($bootstrapped['BE']['customPermOptions']['tx_styleguide_custom']);
         self::assertSame($bootstrapped, $real['TYPO3_CONF_VARS']);
@@ -139,7 +128,7 @@ final class LocalconfOracleTest extends AbstractExtensionSetsTestCase
         $recorded = [];
         foreach ($instances + self::instances() as $name => $instance) {
             $keys = $instance['extensions'] ?? $sets['all'][0];
-            $globals = $this->load($directory, $keys, $instance['settings'], $instance['php'] ?? '');
+            $globals = $this->load($keys, $instance['settings'], $instance['php'] ?? '');
             $recorded[$name] = [
                 'packages' => $keys,
                 'settings' => (object)$instance['settings'],
@@ -153,44 +142,5 @@ final class LocalconfOracleTest extends AbstractExtensionSetsTestCase
             'instances' => $recorded,
             'parts' => $this->parts,
         ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
-    }
-
-    /**
-     * The steps of `Bootstrap::init()`, with the extension configuration as the install tool and the
-     * first access write it.
-     */
-    private function load(string $directory, array $keys, array $settings, string $additional): array
-    {
-        file_put_contents($directory . '/settings.php', '<?php return ' . var_export($settings, true) . ';');
-        file_put_contents($directory . '/additional.php', '<?php ' . $additional);
-        $packageManager = $this->packageManager($keys);
-        $original = $this->get(PackageManager::class);
-        ExtensionManagementUtility::setPackageManager($packageManager);
-        GeneralUtility::setSingletonInstance(PackageManager::class, $packageManager);
-        unset($GLOBALS['T3_SERVICES'], $GLOBALS['TYPO3_USER_SETTINGS']);
-        $before = array_diff_key($GLOBALS, array_flip(self::GLOBALS));
-        try {
-            (new ConfigurationManager())->exportConfiguration();
-            (new ExtensionConfiguration())->synchronizeExtConfTemplateWithLocalConfigurationOfAllExtensions(true);
-            (new ExtLocalconfFactory($packageManager, $this->createStub(PhpFrontend::class)))->loadUncached();
-        } finally {
-            ExtensionManagementUtility::setPackageManager($original);
-            GeneralUtility::removeSingletonInstance(PackageManager::class, $packageManager);
-        }
-        self::assertSame($before, array_diff_key($GLOBALS, array_flip(self::GLOBALS)));
-        if (in_array('backend', $keys, true)) {
-            self::assertSame(['columns' => [], 'showitem' => ''], $GLOBALS['TYPO3_USER_SETTINGS']);
-        }
-        return ['TYPO3_CONF_VARS' => $GLOBALS['TYPO3_CONF_VARS'], 'T3_SERVICES' => $GLOBALS['T3_SERVICES'] ?? []];
-    }
-
-    /**
-     * Most parts are the same in many sets and only written once.
-     */
-    private function store(mixed $part): string
-    {
-        $hash = substr(md5(serialize($part)), 0, 12);
-        $this->parts[$hash] = $part;
-        return $hash;
     }
 }

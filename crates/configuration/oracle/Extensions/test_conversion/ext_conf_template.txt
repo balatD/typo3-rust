@@ -1,0 +1,4 @@
+# cat=basic; type=boolean; label=Enabled
+enabled = 1
+# cat=basic; type=string; label=Name
+view.name = From template

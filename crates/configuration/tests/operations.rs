@@ -143,6 +143,15 @@ fn conditions_decide_about_the_operation() {
         .unwrap();
         assert_eq!(tca.contains_key("x"), expected, "{condition}");
     }
+    for (condition, expected) in [("seo", "x: 1"), ("form", "y: 2\nz: 3")] {
+        assert_result(
+            &format!(
+                "- unset: {{path: [pages]}}\n- when: {{extension: {condition}}}\n  set: {{path: [x], value: 1}}\n  \
+                 else:\n    - set: {{path: [y], value: 2}}\n    - set: {{path: [z], value: 3}}"
+            ),
+            expected,
+        );
+    }
     // The condition of a group is only checked once
     assert_result(
         "- when: {isset: {tca: [pages]}}\n  operations:\n    - unset: {path: [pages]}\n    - set: {path: [x], value: 1}",

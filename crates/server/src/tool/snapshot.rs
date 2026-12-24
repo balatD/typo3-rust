@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::{Value as Json, json};
 use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
 use typo3_authentication::php::{gmdate, random_hex};
-use typo3_configuration::{Array, Key, Value, settings};
+use typo3_configuration::{Array, Key, Value, from_json, settings};
 use typo3_core::Tca;
 use typo3_database::{Connection, Row};
 use typo3_schema::reader::{create_table_statements, tables_definition};
@@ -235,7 +235,7 @@ fn merge(target: &mut Array, values: &Json) {
         let key = Key::from(key.as_str());
         match (target.get_mut(key.clone()), value) {
             (Some(Value::Array(target)), Json::Object(_)) => merge(target, value),
-            _ => target.insert(key, settings::value(value)),
+            _ => target.insert(key, from_json(value)),
         }
     }
 }

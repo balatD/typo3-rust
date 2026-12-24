@@ -1,5 +1,6 @@
 //! The tools for developers: extensions, development server, package.
 
+mod convert;
 mod demo;
 mod dev;
 mod new_extension;
@@ -16,6 +17,9 @@ const USAGE: &str = "\
 usage: typo3-rust <command> [options]
 
   new-extension <directory>   create an extension with a plugin and add it to typo3-rust.json
+  convert <directory> [--force]
+                              translate the PHP configuration of an extension to YAML (in Docker);
+                              --force replaces YAML files that exist
   snapshot                    create the instance, or update its extensions and database
   dev [--port 8080]           the same, then serve on 127.0.0.1, reload on changes, rebuild Rust code
   test                        run the tests of the extensions
@@ -41,6 +45,7 @@ struct Arguments {
     output: Option<PathBuf>,
     port: Option<u16>,
     debug: bool,
+    force: bool,
 }
 
 impl Arguments {
@@ -62,7 +67,8 @@ impl Arguments {
                 ("demo", _) if parsed.demo.is_none() && !argument.starts_with('-') => {
                     parsed.demo = Some(argument);
                 }
-                ("new-extension" | "demo", _)
+                ("convert", "--force") => parsed.force = true,
+                ("new-extension" | "demo" | "convert", _)
                     if parsed.directory.is_none() && !argument.starts_with('-') =>
                 {
                     parsed.directory = Some(PathBuf::from(argument));
@@ -81,6 +87,7 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
     }
     if ![
         "new-extension",
+        "convert",
         "snapshot",
         "dev",
         "test",
@@ -109,6 +116,10 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
             arguments.directory,
             repository,
         );
+    }
+    if command == "convert" {
+        let extension = arguments.directory.ok_or(USAGE)?;
+        return convert::run(&extension, &directory, &repository, arguments.force);
     }
     let project = match &arguments.instance {
         Some(instance) if arguments.project.is_none() => Project::of_instance(instance, repository),

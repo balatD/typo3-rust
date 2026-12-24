@@ -55,21 +55,27 @@ struct Project {
 
 impl Project {
     fn new() -> Self {
-        let project = Self {
-            root: TempDir::new().unwrap(),
-        };
+        let project = Self::empty();
         let created = project.run(&["new-extension", "packages/book_list"]);
         assert!(created.status.success(), "{created:?}");
         let created = project.run(&["snapshot"]);
         assert!(created.status.success(), "{created:?}");
-        std::fs::write(project.path("cargo"), CARGO).unwrap();
-        let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        std::fs::set_permissions(project.path("cargo"), executable).unwrap();
         project
     }
 
     fn path(&self, path: &str) -> PathBuf {
         self.root.path().join(path)
+    }
+
+    /// A directory with the script that stands in for Cargo, but without extensions.
+    fn empty() -> Self {
+        let project = Self {
+            root: TempDir::new().unwrap(),
+        };
+        project.write("cargo", CARGO);
+        let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(project.path("cargo"), executable).unwrap();
+        project
     }
 
     fn command(&self, arguments: &[&str]) -> Command {
@@ -213,7 +219,7 @@ fn development_server_follows_the_files() {
         std::thread::sleep(Duration::from_millis(40));
     }
     project.write(site, &config.replace("en_US", "de_DE"));
-    let id = dev.wait_for_boot(&id);
+    dev.wait_for_boot(&id);
     assert!(get(dev.port, "/").2.contains("lang=\"de-DE\""));
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(
@@ -796,9 +802,7 @@ fn an_update_keeps_everything() {
 #[test]
 fn an_instance_of_php_is_taken_over() {
     let directory = TempDir::new().unwrap();
-    let project = Project {
-        root: TempDir::new().unwrap(),
-    };
+    let project = Project::empty();
     snapshot(directory.path());
     let path = directory.path().join("instance.json");
     let recorded = std::fs::read_to_string(&path).unwrap();
@@ -830,9 +834,7 @@ fn an_instance_of_php_is_taken_over() {
 
 #[test]
 fn demo_instances() {
-    let project = Project {
-        root: TempDir::new().unwrap(),
-    };
+    let project = Project::empty();
     let mut keys = Vec::new();
     for (name, text) in [("demo", "Rendered by the Rust port"), ("camino", "Camino")] {
         let output = project.run(&["demo", name, name]);
@@ -873,6 +875,25 @@ fn demo_instances() {
         let output = project.run(&["snapshot", "--instance", name]);
         assert!(output.status.success(), "{output:?}");
         assert_eq!(errors(&output), "", "{name}");
+
+        // The package has the extension the instance links to
+        let out = format!("out/{name}");
+        let output = project.run(&["package", "--debug", "--instance", name, "--output", &out]);
+        assert!(output.status.success(), "{output:?}");
+        let (_runtime, port) = start(Config {
+            instance: project.path(&format!("{out}/instance")),
+            repository: project.path(&format!("{out}/repository")),
+            extensions: project.path(&format!("{out}/extensions")),
+            register: |_| {},
+        });
+        let (status, _, page) = get(port, "/");
+        assert_eq!(status, 200, "{page}");
+        assert!(page.contains(text), "{page}");
+        assert!(
+            !project
+                .path(&format!("{out}/instance/typo3conf/ext"))
+                .exists()
+        );
     }
     assert_ne!(keys[0], keys[1]);
 }

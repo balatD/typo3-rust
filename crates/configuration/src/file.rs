@@ -1,5 +1,5 @@
-//! Finds and parses the YAML files of an extension: those of the system extensions are embedded,
-//! any other extension has them in its own directory.
+//! Finds and parses the YAML files of an extension in its directory. Those of the system extensions
+//! are embedded.
 
 use typo3_core::package::Package;
 
@@ -14,8 +14,30 @@ fn embedded(prefix: &str) -> &'static [(&'static str, &'static str)] {
     &files[..files.partition_point(|(path, _)| path.starts_with(prefix))]
 }
 
-fn is_system_extension(key: &str) -> bool {
-    !embedded(&format!("{key}/")).is_empty()
+/// Parses a file. One that `typo3-rust convert` could not translate completely is an error.
+fn parse(source: &str) -> Result<Value, Error> {
+    let value =
+        typo3_site::yaml::parse(source, false).map_err(|error| Error::new(error.message))?;
+    match unfinished(&value) {
+        Some(entry) => {
+            let entry = entry.get(0).unwrap_or(entry);
+            let get = |name: &str| entry.get(name).map_or(String::new(), Value::to_php_string);
+            Err(Error::new(format!(
+                "unfinished, line {} of the PHP file has no counterpart: {}",
+                get("line"),
+                get("reason")
+            )))
+        }
+        None => Ok(value),
+    }
+}
+
+/// The first `$unfinished` in a value.
+fn unfinished(value: &Value) -> Option<&Value> {
+    let array = value.as_array()?;
+    array
+        .get("$unfinished")
+        .or_else(|| array.values().find_map(unfinished))
 }
 
 /// The value of a configuration file, `None` when the extension does not have it. `name` is the
@@ -25,19 +47,17 @@ fn is_system_extension(key: &str) -> bool {
 pub fn load(package: &Package, name: &str) -> Result<Option<Value>, Error> {
     let file = format!("EXT:{}/{name}.yaml", package.key);
     let path = format!("{}{name}.yaml", package.path);
-    let source = if is_system_extension(&package.key) {
-        let path = format!("{}/{name}.yaml", package.key);
-        FILES
-            .binary_search_by(|(file, _)| (*file).cmp(path.as_str()))
-            .ok()
-            .map(|index| FILES[index].1.to_string())
-    } else if std::path::Path::new(&path).is_file() {
+    let source = if std::path::Path::new(&path).is_file() {
         Some(
             std::fs::read_to_string(&path)
                 .map_err(|error| Error::new(format!("{file}: {error}")))?,
         )
     } else {
-        None
+        let path = format!("{}/{name}.yaml", package.key);
+        FILES
+            .binary_search_by(|(file, _)| (*file).cmp(path.as_str()))
+            .ok()
+            .map(|index| FILES[index].1.to_string())
     };
     let Some(source) = source else {
         if std::path::Path::new(&format!("{}{name}.php", package.path)).is_file() {
@@ -48,9 +68,7 @@ pub fn load(package: &Package, name: &str) -> Result<Option<Value>, Error> {
         }
         return Ok(None);
     };
-    typo3_site::yaml::parse(&source, false)
-        .map(Some)
-        .map_err(|error| Error::new(format!("{file}: {}", error.message)))
+    parse(&source).map(Some).map_err(|error| error.at(file))
 }
 
 /// The names for [`load()`] of the files directly in a directory of the extension, sorted by file
@@ -93,7 +111,5 @@ pub(crate) fn load_path(path: &str) -> Result<Option<Value>, Error> {
     }
     let source =
         std::fs::read_to_string(&file).map_err(|error| Error::new(format!("{file}: {error}")))?;
-    typo3_site::yaml::parse(&source, false)
-        .map(Some)
-        .map_err(|error| Error::new(format!("{file}: {}", error.message)))
+    parse(&source).map(Some).map_err(|error| error.at(file))
 }
