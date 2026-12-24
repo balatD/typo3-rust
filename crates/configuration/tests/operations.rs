@@ -29,6 +29,7 @@ fn with_instance<T>(function: impl FnOnce(Instance) -> T) -> T {
         now: 1_700_000_000,
         timezone: TimeZone::Utc,
         locales: &[],
+        env: &Default::default(),
     })
 }
 
@@ -37,6 +38,7 @@ fn apply(operations: &str) -> Result<Array, Error> {
         let mut context = Context {
             instance,
             tca: yaml(TCA).as_array().cloned().unwrap(),
+            localconf: None,
         };
         run(&mut context, &yaml(operations)).map(|()| context.tca)
     })
@@ -109,6 +111,9 @@ fn conditions_decide_about_the_operation() {
         ("{isset: {tca: [pages, columns, title, label, x]}}", false),
         ("{isset: {conf: [FE, disabled]}}", true),
         ("{isset: {conf: [FE, nothing]}}", false),
+        ("{isArray: {tca: [pages, columns]}}", true),
+        ("{isArray: {tca: [pages, 7]}}", false),
+        ("{isArray: {tca: [missing]}}", false),
         ("{enabled: {conf: [FE, enabled]}}", true),
         ("{enabled: {conf: [FE, disabled]}}", false),
         ("{enabled: {conf: [FE, missing]}}", false),
@@ -174,7 +179,7 @@ fn errors_name_the_entry() {
         ("a: 1", "expected a list of operations"),
         (
             "- set: {path: [a], value: 1}\n- ste: {}",
-            "entry 2: ste: unknown operation",
+            "entry 2: ste: unknown operation for the TCA",
         ),
         (
             "- set: {}\n  unset: {}",
@@ -298,6 +303,7 @@ fn an_extension_adds_tables_overrides_and_commands() {
             now: 0,
             timezone: TimeZone::Utc,
             locales: &[],
+            env: &Default::default(),
         })
     };
     let tca = create().unwrap();

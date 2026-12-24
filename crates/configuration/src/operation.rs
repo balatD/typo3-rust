@@ -4,34 +4,54 @@ use typo3_php::datetime::DateTime;
 
 use crate::array::{entry, get, replace_recursive, unset, writable};
 use crate::extension_management as management;
+use crate::localconf::Localconf;
 use crate::{Array, Error, Instance, Key, Value};
 
 /// What operations read and change.
 pub struct Context<'a> {
     pub instance: Instance<'a>,
     pub tca: Array,
+    /// Set before there is a TCA: the operations change `TYPO3_CONF_VARS` then, which is used
+    /// instead of that of the instance.
+    pub localconf: Option<Localconf>,
 }
 
 impl Context<'_> {
+    fn conf(&self) -> &Array {
+        self.localconf
+            .as_ref()
+            .map_or(self.instance.conf, |localconf| &localconf.conf)
+    }
+
     /// The value a reference such as `{conf: [BE, passwordPolicy]}` points to, `None` if it is
     /// missing or null.
     fn reference(&self, reference: &Value) -> Result<Option<Value>, Error> {
         let (kind, argument) = single(reference, "a reference")?;
         match kind {
-            "conf" => Ok(get(self.instance.conf, &path(argument)?).cloned()),
+            "conf" => Ok(get(self.conf(), &path(argument)?).cloned()),
+            "env" => {
+                let name = argument
+                    .as_str()
+                    .ok_or_else(|| Error::new("\"env\" needs the name of a variable"))?;
+                Ok(self
+                    .instance
+                    .env
+                    .get(name)
+                    .map(|value| value.as_str().into()))
+            }
+            "tca" if self.localconf.is_some() => Err(Error::new(
+                "there is no TCA in ext_localconf and in the settings",
+            )),
             "tca" => Ok(get(&self.tca, &path(argument)?).cloned()),
             "extensionConfiguration" => {
                 let mut keys = vec![Key::from("EXTENSIONS")];
                 keys.extend(path(argument)?);
-                get(self.instance.conf, &keys)
-                    .cloned()
-                    .map(Some)
-                    .ok_or_else(|| {
-                        Error::new(format!(
-                            "extension configuration {} does not exist",
-                            show(&keys[1..])
-                        ))
-                    })
+                get(self.conf(), &keys).cloned().map(Some).ok_or_else(|| {
+                    Error::new(format!(
+                        "extension configuration {} does not exist",
+                        show(&keys[1..])
+                    ))
+                })
             }
             "rust" => function(self, argument.as_str().unwrap_or_default()).map(Some),
             kind => Err(Error::new(format!("unknown reference \"{kind}\""))),
@@ -52,6 +72,7 @@ impl Context<'_> {
                 .map(|key| self.instance.packages.is_active(key))
                 .ok_or_else(|| Error::new("\"extension\" needs an extension key")),
             "isset" => Ok(self.reference(argument)?.is_some()),
+            "isArray" => Ok(matches!(self.reference(argument)?, Some(Value::Array(_)))),
             "enabled" => Ok(self
                 .reference(argument)?
                 .is_some_and(|value| value.truthy())),
@@ -120,6 +141,11 @@ fn get_value(context: &Context, argument: &Value) -> Result<Value, Error> {
         Some(default) => evaluate(context, &default),
         None => {
             let (kind, argument) = single(&reference, "a reference")?;
+            if let Some(name) = argument.as_str() {
+                return Err(Error::new(format!(
+                    "{kind} {name} is missing and has no default"
+                )));
+            }
             Err(Error::new(format!(
                 "{kind} {} is missing and has no default",
                 show(&path(argument)?)
@@ -183,19 +209,22 @@ fn run_one(context: &mut Context, entry: &Value) -> Result<(), Error> {
 }
 
 fn apply(context: &mut Context, name: &str, argument: &Value) -> Result<(), Error> {
-    let tca = &mut context.tca;
+    let root = match &mut context.localconf {
+        Some(localconf) => &mut localconf.conf,
+        None => &mut context.tca,
+    };
     let arguments = |names| Arguments::new(name, argument, names);
     match name {
         "set" => {
             let arguments = arguments(&["path", "value"])?;
-            *entry(tca, &path(arguments.required("path")?)?)? =
+            *entry(root, &path(arguments.required("path")?)?)? =
                 arguments.required("value")?.clone();
         }
         "setIfEmpty" => {
             let arguments = arguments(&["path", "value"])?;
             let path = path(arguments.required("path")?)?;
-            if !get(tca, &path).is_some_and(Value::truthy) {
-                *entry(tca, &path)? = arguments.required("value")?.clone();
+            if !get(root, &path).is_some_and(Value::truthy) {
+                *entry(root, &path)? = arguments.required("value")?.clone();
             }
         }
         "unset" => {
@@ -203,18 +232,18 @@ fn apply(context: &mut Context, name: &str, argument: &Value) -> Result<(), Erro
             if path.is_empty() {
                 return Err(Error::new("the path is empty"));
             }
-            unset(tca, &path);
+            unset(root, &path);
         }
         "append" => {
             let arguments = arguments(&["path", "value"])?;
-            let list = entry(tca, &path(arguments.required("path")?)?)?;
+            let list = entry(root, &path(arguments.required("path")?)?)?;
             writable(list)?.push(arguments.required("value")?.clone());
         }
         "concat" => {
             let arguments = arguments(&["path", "value"])?;
             let value = arguments.string("value")?;
             let path = path(arguments.required("path")?)?;
-            match entry(tca, &path)? {
+            match entry(root, &path)? {
                 Value::String(text) => text.push_str(&value),
                 text @ Value::Null => *text = value.into(),
                 other => {
@@ -227,15 +256,96 @@ fn apply(context: &mut Context, name: &str, argument: &Value) -> Result<(), Erro
             let arguments = arguments(&["path", "value"])?;
             let path = path(arguments.required("path")?)?;
             let value = arguments.array("value")?;
+            if path.is_empty() {
+                replace_recursive(root, &value);
+                return Ok(());
+            }
             // A missing value is a TypeError in PHP
-            if get(tca, &path).is_none() {
+            if get(root, &path).is_none() {
                 return Err(Error::new(format!("{} does not exist", show(&path))));
             }
-            match entry(tca, &path)? {
+            match entry(root, &path)? {
                 Value::Array(array) => replace_recursive(array, &value),
                 _ => return Err(Error::new(format!("{} is not an array", show(&path)))),
             }
         }
+        _ => match &mut context.localconf {
+            Some(localconf) => return apply_to_localconf(localconf, name, argument),
+            None => return apply_to_tca(context, name, argument),
+        },
+    }
+    Ok(())
+}
+
+fn apply_to_localconf(
+    localconf: &mut Localconf,
+    name: &str,
+    argument: &Value,
+) -> Result<(), Error> {
+    let arguments = |names| Arguments::new(name, argument, names);
+    match name {
+        "addTypoScriptSetup" | "addTypoScriptConstants" => {
+            let arguments = arguments(&["content", "includeInSiteSets"])?;
+            let include_in_site_sets = match arguments.values.get("includeInSiteSets") {
+                None => true,
+                Some(Value::Bool(value)) => *value,
+                Some(_) => {
+                    return Err(Error::new(
+                        "parameter \"includeInSiteSets\" must be true or false",
+                    ));
+                }
+            };
+            let kind = if name == "addTypoScriptSetup" {
+                "setup"
+            } else {
+                "constants"
+            };
+            management::add_default_typo_script(
+                &mut localconf.conf,
+                kind,
+                &arguments.string("content")?,
+                include_in_site_sets,
+            )?;
+        }
+        "addService" => {
+            let arguments = arguments(&["extKey", "serviceType", "serviceKey", "info"])?;
+            management::add_service(
+                localconf,
+                &arguments.string("extKey")?,
+                &arguments.string("serviceType")?,
+                &arguments.string("serviceKey")?,
+                arguments.array("info")?,
+            )?;
+        }
+        "configurePlugin" => {
+            let arguments = arguments(&[
+                "extensionName",
+                "pluginName",
+                "controllerActions",
+                "nonCacheableControllerActions",
+                "pluginType",
+            ])?;
+            management::configure_plugin(
+                &mut localconf.conf,
+                &arguments.string("extensionName")?,
+                &arguments.string("pluginName")?,
+                &arguments.array("controllerActions")?,
+                &arguments.array_or_empty("nonCacheableControllerActions")?,
+                arguments
+                    .nullable_string_or("pluginType", "CType")?
+                    .as_deref()
+                    .unwrap_or("CType"),
+            )?;
+        }
+        _ => return Err(Error::new("unknown operation for TYPO3_CONF_VARS")),
+    }
+    Ok(())
+}
+
+fn apply_to_tca(context: &mut Context, name: &str, argument: &Value) -> Result<(), Error> {
+    let tca = &mut context.tca;
+    let arguments = |names| Arguments::new(name, argument, names);
+    match name {
         "addTCAcolumns" => {
             let arguments = arguments(&["table", "columnArray"])?;
             management::add_tca_columns(
@@ -358,7 +468,7 @@ fn apply(context: &mut Context, name: &str, argument: &Value) -> Result<(), Erro
             }
             name => return Err(Error::new(format!("unknown Rust function \"{name}\""))),
         },
-        _ => return Err(Error::new("unknown operation")),
+        _ => return Err(Error::new("unknown operation for the TCA")),
     }
     Ok(())
 }

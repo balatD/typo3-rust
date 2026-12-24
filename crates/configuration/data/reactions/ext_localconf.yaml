@@ -1,0 +1,6 @@
+- set:
+    path: [SYS, formEngine, nodeRegistry, 1660911089]
+    value:
+      nodeName: fieldMap
+      priority: 40
+      class: TYPO3\CMS\Reactions\Form\Element\FieldMapElement

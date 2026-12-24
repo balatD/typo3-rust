@@ -1,0 +1,9 @@
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_befunc.php, updateSignalHook, 'opendocs:updateRequested']
+    value: TYPO3\CMS\Opendocs\Backend\OpenDocumentUpdateSignal->updateNumber
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, opendocs]
+    value: TYPO3\CMS\Opendocs\EventListener\TrackOpenDocumentsEventListener
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, opendocs]
+    value: TYPO3\CMS\Opendocs\EventListener\TrackOpenDocumentsEventListener

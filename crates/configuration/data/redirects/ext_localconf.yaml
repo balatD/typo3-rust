@@ -1,0 +1,66 @@
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, clearCachePostProc, redirects]
+    value: TYPO3\CMS\Redirects\Hooks\DataHandlerCacheFlushingHook->rebuildRedirectCacheIfNecessary
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects]
+    value: TYPO3\CMS\Redirects\Hooks\DataHandlerSlugUpdateHook
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects-qrcode]
+    value: TYPO3\CMS\Redirects\Hooks\HandleNewQrCodeRecord
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects-short-url]
+    value: TYPO3\CMS\Redirects\Hooks\HandleNewShortUrlRecord
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirectsAccessGuard]
+    value: TYPO3\CMS\Redirects\Hooks\DataHandlerPermissionGuardHook
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, redirects-shadowed]
+    value: TYPO3\CMS\Redirects\Hooks\DataHandlerShadowedRedirectHook
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, redirects-shadowed]
+    value: TYPO3\CMS\Redirects\Hooks\DataHandlerShadowedRedirectHook
+- set:
+    path: [SYS, formEngine, formDataGroup, tcaDatabaseRecord, TYPO3\CMS\Redirects\FormDataProvider\ValuePickerItemDataProvider]
+    value:
+      depends:
+        - TYPO3\CMS\Backend\Form\FormDataProvider\TcaInputPlaceholders
+- set:
+    path: [SYS, formEngine, nodeRegistry, 1761573166]
+    value:
+      nodeName: creationInformation
+      priority: 40
+      class: TYPO3\CMS\Redirects\Form\Element\RenderCreationInformation
+- set:
+    path: [SYS, formEngine, nodeRegistry, 1764867024]
+    value:
+      nodeName: qrCode
+      priority: 40
+      class: TYPO3\CMS\Redirects\Form\Element\QrCodeElement
+- set:
+    path: [SYS, formEngine, nodeRegistry, 1770156231]
+    value:
+      nodeName: shortUrl
+      priority: 40
+      class: TYPO3\CMS\Redirects\Form\Element\ShortUrlElement
+- set:
+    path: [SYS, formEngine, nodeRegistry, 1770204638]
+    value:
+      nodeName: shortUrlGenerator
+      priority: 40
+      class: TYPO3\CMS\Redirects\Form\FieldControl\ShortUrlGenerator
+- set:
+    path: [SYS, formEngine, formDataGroup, tcaDatabaseRecord, TYPO3\CMS\Redirects\FormDataProvider\QrCodeSourceHostDataProvider]
+    value:
+      depends:
+        - TYPO3\CMS\Backend\Form\FormDataProvider\TcaInputPlaceholders
+- set:
+    path: [SYS, formEngine, formDataGroup, tcaDatabaseRecord, TYPO3\CMS\Redirects\FormDataProvider\ShortUrlDataProvider]
+    value:
+      depends:
+        - TYPO3\CMS\Backend\Form\FormDataProvider\TcaInputPlaceholders
+- set:
+    path: [SC_OPTIONS, tce, formevals, TYPO3\CMS\Redirects\Evaluation\SourceHost]
+    value: ''
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_befunc.php, updateSignalHook, 'redirects:slugChanged']
+    value: TYPO3\CMS\Redirects\Hooks\DispatchNotificationHook->dispatchNotification

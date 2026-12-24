@@ -1,0 +1,15 @@
+- set:
+    path: [SYS, formEngine, nodeResolver, 1480314091]
+    value:
+      nodeName: text
+      priority: 50
+      class: TYPO3\CMS\RteCKEditor\Form\Resolver\RichTextNodeResolver
+- setIfEmpty:
+    path: [RTE, Presets, default]
+    value: 'EXT:rte_ckeditor/Configuration/RTE/Default.yaml'
+- setIfEmpty:
+    path: [RTE, Presets, minimal]
+    value: 'EXT:rte_ckeditor/Configuration/RTE/Minimal.yaml'
+- setIfEmpty:
+    path: [RTE, Presets, full]
+    value: 'EXT:rte_ckeditor/Configuration/RTE/Full.yaml'

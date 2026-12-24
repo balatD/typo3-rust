@@ -1,0 +1,33 @@
+- when:
+    extension: impexp
+  set:
+    path: [SC_OPTIONS, ext/impexp/class.tx_impexp.php, before_addSysFileRecord, 1530637161]
+    value: TYPO3\CMS\Form\Hooks\ImportExportHook->beforeAddSysFileRecordOnImport
+- setIfEmpty:
+    path: [RTE, Presets, form-label]
+    value: 'EXT:form/Configuration/RTE/FormLabel.yaml'
+- setIfEmpty:
+    path: [RTE, Presets, form-content]
+    value: 'EXT:form/Configuration/RTE/FormContent.yaml'
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, form]
+    value: TYPO3\CMS\Form\Hooks\FormDefinitionDataHandlerHook
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processCmdmapClass, form]
+    value: TYPO3\CMS\Form\Hooks\FormDefinitionDataHandlerHook
+- set:
+    path: [SC_OPTIONS, ext/form, afterFormStateInitialized, 1613296803]
+    value: TYPO3\CMS\Form\Mvc\Property\PropertyMappingConfiguration
+- set:
+    path: [SC_OPTIONS, tce, formevals, TYPO3\CMS\Form\Evaluation\EmailOrFormElementIdentifier]
+    value: ''
+- configurePlugin:
+    extensionName: Form
+    pluginName: Formframework
+    controllerActions:
+      TYPO3\CMS\Form\Controller\FormFrontendController:
+        - render
+        - perform
+    nonCacheableControllerActions:
+      TYPO3\CMS\Form\Controller\FormFrontendController:
+        - perform

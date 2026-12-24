@@ -1,0 +1,45 @@
+- configurePlugin:
+    extensionName: IndexedSearch
+    pluginName: Pi2
+    controllerActions:
+      TYPO3\CMS\IndexedSearch\Controller\SearchController:
+        - form
+        - search
+        - noTypoScript
+    nonCacheableControllerActions:
+      TYPO3\CMS\IndexedSearch\Controller\SearchController:
+        - form
+        - search
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, clearCachePostProc, indexed_search]
+    value: TYPO3\CMS\IndexedSearch\Hook\DeleteIndexedData->delete
+- set:
+    path: [EXTCONF, indexed_search, external_parsers]
+    value:
+      pdf: TYPO3\CMS\IndexedSearch\FileContentParser
+      doc: TYPO3\CMS\IndexedSearch\FileContentParser
+      docx: TYPO3\CMS\IndexedSearch\FileContentParser
+      dotx: TYPO3\CMS\IndexedSearch\FileContentParser
+      pps: TYPO3\CMS\IndexedSearch\FileContentParser
+      ppsx: TYPO3\CMS\IndexedSearch\FileContentParser
+      ppt: TYPO3\CMS\IndexedSearch\FileContentParser
+      pptx: TYPO3\CMS\IndexedSearch\FileContentParser
+      potx: TYPO3\CMS\IndexedSearch\FileContentParser
+      xls: TYPO3\CMS\IndexedSearch\FileContentParser
+      xlsx: TYPO3\CMS\IndexedSearch\FileContentParser
+      xltx: TYPO3\CMS\IndexedSearch\FileContentParser
+      sxc: TYPO3\CMS\IndexedSearch\FileContentParser
+      sxi: TYPO3\CMS\IndexedSearch\FileContentParser
+      sxw: TYPO3\CMS\IndexedSearch\FileContentParser
+      ods: TYPO3\CMS\IndexedSearch\FileContentParser
+      odp: TYPO3\CMS\IndexedSearch\FileContentParser
+      odt: TYPO3\CMS\IndexedSearch\FileContentParser
+      rtf: TYPO3\CMS\IndexedSearch\FileContentParser
+      txt: TYPO3\CMS\IndexedSearch\FileContentParser
+      html: TYPO3\CMS\IndexedSearch\FileContentParser
+      htm: TYPO3\CMS\IndexedSearch\FileContentParser
+      csv: TYPO3\CMS\IndexedSearch\FileContentParser
+      xml: TYPO3\CMS\IndexedSearch\FileContentParser
+      jpg: TYPO3\CMS\IndexedSearch\FileContentParser
+      jpeg: TYPO3\CMS\IndexedSearch\FileContentParser
+      tif: TYPO3\CMS\IndexedSearch\FileContentParser

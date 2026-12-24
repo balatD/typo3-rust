@@ -9,6 +9,7 @@ pub fn site_tca(instance: Instance) -> Result<Array, Error> {
     let mut context = Context {
         instance,
         tca: Array::new(),
+        localconf: None,
     };
     for directory in [
         "Configuration/SiteConfiguration",

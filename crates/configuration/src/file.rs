@@ -79,3 +79,21 @@ pub fn list(package: &Package, directory: &str) -> Result<Vec<String>, Error> {
     names.dedup();
     Ok(names)
 }
+
+/// The value of a file of the instance, `None` when it does not exist. `path` has no suffix.
+pub(crate) fn load_path(path: &str) -> Result<Option<Value>, Error> {
+    let file = format!("{path}.yaml");
+    if !std::path::Path::new(&file).is_file() {
+        if std::path::Path::new(&format!("{path}.php")).is_file() {
+            return Err(Error::new(format!(
+                "unsupported: {path}.php has no YAML file"
+            )));
+        }
+        return Ok(None);
+    }
+    let source =
+        std::fs::read_to_string(&file).map_err(|error| Error::new(format!("{file}: {error}")))?;
+    typo3_site::yaml::parse(&source, false)
+        .map(Some)
+        .map_err(|error| Error::new(format!("{file}: {}", error.message)))
+}

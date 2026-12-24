@@ -274,6 +274,7 @@ fn site_configuration_tables() {
             now: 0,
             timezone: TimeZone::Utc,
             locales: &locales,
+            env: &Default::default(),
         })
         .unwrap();
         assert_same(
