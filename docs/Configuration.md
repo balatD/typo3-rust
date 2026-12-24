@@ -28,6 +28,9 @@ and are part of the binary. They are generated where the PHP file only returns d
 hand where it has code; [code.txt](../crates/configuration/oracle/code.txt) lists the files with code.
 A PHP file without a YAML file is an error when it is needed, and never ignored.
 
+The converter is in `crates/configuration/converter/`, `typo3-rust convert` uses it too. An own YAML
+file in the directory of a system extension comes before the embedded one.
+
 ```bash
 # converts the PHP files again and records their values for the test
 docker run --rm -v "$PWD":/app -w /app php:8.3-cli php crates/configuration/oracle/convert.php
@@ -137,6 +140,18 @@ because keys contain dots and slashes. In `Overrides/` they start in the TCA, in
 | `enabled: <reference>` | the value is true as in PHP |
 | `not: <condition>`, `all: [...]`, `any: [...]` | combinations |
 
+An entry with `when` may have `else`, a list of operations for the other case:
+
+```yaml
+- when: {extension: seo}
+  set: {path: [a], value: 1}
+  else:
+    - unset: {path: [a]}
+```
+
+`$unfinished` marks what `typo3-rust convert` could not translate. A file with it cannot be loaded,
+see [Writing extensions](Extensions.md#converting-an-extension).
+
 An unknown operation, parameter, condition or function is an error that names the file and the entry.
 
 ## How the TCA is computed
@@ -153,7 +168,7 @@ An unknown operation, parameter, condition or function is an error that names th
 
 `TcaMigration` is not ported, apart from its check that every column has a `type`: the recording
 asserts that it changes nothing in the system extensions. TCA of other extensions has to be in the
-form of TYPO3 v14, outdated options are not migrated and not reported.
+form of TYPO3 v14: `typo3-rust convert` migrates it, and nothing reports outdated options later.
 
 ## How TYPO3_CONF_VARS is computed
 
@@ -212,6 +227,7 @@ order.
 | `localconf.rs` | `TYPO3_CONF_VARS` and `T3_SERVICES` for the same sets, and for settings of an instance |
 | `settings.rs` | the configuration from a written `settings.yaml` with that of the demo instances |
 | `upstream_tests.rs` | the calls the upstream unit tests make, and more, with their results |
+| `converted.rs` | the TCA and `TYPO3_CONF_VARS` from the output of `typo3-rust convert`: for the system extensions, where it translates 81 of 85 overrides and 20 of 23 `ext_localconf.php` completely, and for an extension with PHP in many forms |
 | `operations.rs` | the format described here, and its errors |
 | `packages.rs` | versions and loading order for directories of extensions |
 | `instances.rs`, `routes.rs` in `typo3-backend` | everything besides the TCA, for the same extensions and one that changes the files of others |
@@ -221,6 +237,8 @@ Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/TcaOracleTest.
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/LocalconfOracleTest.php
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/InstanceOracleTest.php
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/PackageOrderOracleTest.php
+Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/ConversionOracleTest.php
 Build/Scripts/rustOracle.sh configuration upstream_tests
+Build/Scripts/rustOracle.sh configuration converted
 cargo test -p typo3-configuration
 ```

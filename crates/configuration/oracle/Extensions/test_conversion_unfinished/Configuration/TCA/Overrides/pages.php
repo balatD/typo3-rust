@@ -31,3 +31,11 @@ ExtensionManagementUtility::addPiFlexFormValue('', 'x', 'y');
 $columns = &$GLOBALS['TCA']['pages']['columns'];
 $columns['z'] = 1;
 ExtensionManagementUtility::addTCAcolumns('pages', ['old' => ['label' => 'Old', 'config' => ['type' => 'input', 'eval' => 'int']]]);
+$state = 'a';
+if (ExtensionManagementUtility::isLoaded('missing_extension')) {
+    $state = 'b';
+}
+$GLOBALS['TCA']['pages']['state'] = $state;
+$types = $GLOBALS['TCA']['pages']['types'];
+unset($GLOBALS['TCA']['pages']['types'][1]);
+$GLOBALS['TCA']['pages']['copy'] = $types;

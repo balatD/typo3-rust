@@ -8,7 +8,8 @@ lie anywhere on disk, and adding one changes nothing in this repository.
 | Part | Where it comes from |
 |---|---|
 | Templates, labels, TypoScript, site sets, FlexForms, CSS, JavaScript | the files, read by the Rust server |
-| TCA, `ext_localconf.php`, `ext_tables.sql`, `Services.yaml` | the files, evaluated by **PHP in Docker** with `typo3-rust snapshot` |
+| TCA, `ext_localconf` and other configuration | [YAML files](Configuration.md) instead of PHP; `typo3-rust convert` translates existing ones |
+| `ext_tables.sql`, `Services.yaml` | the files, evaluated by **PHP in Docker** with `typo3-rust snapshot` |
 | Controllers, models, repositories, validators, ViewHelpers, event listeners, `userFunc`, `itemsProcFunc` | the Rust crate, compiled into the server |
 
 There are no plugins at runtime: Rust has no stable binary interface. The tool generates a small
@@ -57,6 +58,68 @@ The project now has this structure:
 Paths are relative to the file or absolute. An extension without `Cargo.toml`, such as a theme, is
 only listed. After a change of the list run `typo3-rust snapshot` and start `typo3-rust dev` again.
 
+## Converting an extension
+
+`typo3-rust convert` translates the PHP configuration of an existing extension to YAML. It is the only
+command that runs its PHP code, in Docker, without network and with all directories read-only.
+
+```bash
+typo3-rust convert packages/my_shop            # writes the YAML files next to the PHP files
+typo3-rust convert packages/my_shop --force    # replaces YAML files that exist
+```
+
+The PHP files stay as they are. `typo3-rust snapshot` still reads them and not yet the YAML files. Run the command where `typo3-rust.json` is, so that it finds the
+classes of the other extensions in the list. Packages of Composer are found in the `vendor/` directory
+of the extension.
+
+What it does with the files:
+
+| PHP | Result |
+|---|---|
+| Files that return data | the values, with class constants and enum cases |
+| `Configuration/TCA/*.php` | the same, with values of `TYPO3_CONF_VARS` as `$get`. Outdated TCA is migrated as TYPO3 v14 does it, and each change is printed |
+| `TCA/Overrides/`, `SiteConfiguration/Overrides/`, `ext_localconf.php` | a list of [operations](Configuration.md#operations) |
+| `ContentSecurityPolicies.php` | a message: write the YAML file by hand |
+| `Services.php`, `ext_tables.php`, `ext_emconf.php` | a message: not used |
+
+It translates assignments, `.=`, `??=`, `[] =`, `unset()`, `array_replace_recursive()`, the methods of
+`ExtensionManagementUtility` and `ExtensionUtility` that have an operation, conditions, loops over fixed
+lists, and variables and functions that only structure the file. Comments are not copied.
+
+**It never guesses.** Any other statement is printed with its line and marked in the YAML file:
+
+```yaml
+- $unfinished:
+    line: 12
+    reason: 'no operation for this method: ExtensionManagementUtility::addPlugin('
+    source: "ExtensionManagementUtility::addPlugin(['label' => 'Old', 'value' => 'old']);"
+```
+
+A file with `$unfinished` cannot be loaded. Replace each entry by operations with the same effect, in
+the same place, or remove it if it is not needed.
+
+**Outdated TCA in `Overrides/` is not migrated.** TYPO3 migrates the finished TCA, which only exists
+with all other extensions. The command names outdated columns it recognizes; change them in the YAML file. Single
+options, palettes and types are not checked, and nothing reports them later. If in doubt, run TYPO3 v14 with the
+extension and look for the message "Automatic TCA migration done during bootstrap" in its deprecation log.
+
+### What has to become Rust
+
+| PHP | In Rust |
+|---|---|
+| Controllers, models, repositories, validators, ViewHelpers | the crate of the extension, see [below](#the-rust-crate) |
+| Event listeners, also those of TCA events | `event_listener`; what a listener does with the TCA belongs in `Overrides/` |
+| `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
+| FormEngine nodes, own field evaluations | no interface yet; a form that uses one answers with status 501 |
+| Hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
+| Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
+
+A login service that an extension registers with `addService` is meant to be an error, because the server
+would ignore it.
+
+Commands for the scheduler need a line in `Configuration/SchedulableCommands.yaml`, the converter does not
+write it.
+
 ## The snapshot
 
 `typo3-rust snapshot` runs the original TYPO3 in Docker with your extensions and stores the result
@@ -90,7 +153,7 @@ pub fn register(registration: &mut typo3_server::Registration) {
 `crates/felogin/` is a complete example: the login plugin of TYPO3 with controllers, settings, database
 access, mails and events of its own.
 
-- `registration.extensions` takes the classes under their PHP names. `ext_localconf.php` and the TCA
+- `registration.extensions` takes the classes under their PHP names. `ext_localconf.yaml` and the TCA
   refer to these names, no PHP class has to exist.
 - `registration.user_functions.register("Vendor\\Class->method", …)` adds a `userFunc`.
 - `registration.items_processors.insert("Vendor\\Class->method".into(), …)` adds an `itemsProcFunc`.

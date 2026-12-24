@@ -10,7 +10,7 @@ use serde_json::Value as Json;
 use crate::array::at;
 use crate::localconf::{Site, create, create_with};
 use crate::system::STRIP_PARAMETERS;
-use crate::{Array, Error, Key, Value};
+use crate::{Array, Error, Key, Value, from_json};
 
 /// Set by the snapshot, whatever the instance has.
 const SNAPSHOT_KEYS: [&str; 2] = ["displayErrors", "debugExceptionHandler"];
@@ -21,7 +21,7 @@ const SNAPSHOT_KEYS: [&str; 2] = ["displayErrors", "debugExceptionHandler"];
 ///
 /// Nothing is written when a value of the snapshot cannot be kept; the error names it.
 pub fn write(site: Site, conf_vars: &Json) -> Result<bool, Error> {
-    let recorded = match value(conf_vars) {
+    let recorded = match from_json(conf_vars) {
         Value::Array(recorded) => recorded,
         _ => return Err(Error::new("confVars is not an object")),
     };
@@ -168,24 +168,5 @@ fn add_paths(value: &Value, path: String, paths: &mut Vec<String>) {
             }
         }
         _ => paths.push(path),
-    }
-}
-
-fn value(json: &Json) -> Value {
-    match json {
-        Json::Null => Value::Null,
-        Json::Bool(value) => Value::Bool(*value),
-        Json::Number(number) => match number.as_i64() {
-            Some(int) => Value::Int(int),
-            None => Value::Float(number.as_f64().unwrap_or_default()),
-        },
-        Json::String(value) => value.as_str().into(),
-        Json::Array(values) => Array::list(values.iter().map(self::value)).into(),
-        Json::Object(entries) => Value::Array(
-            entries
-                .iter()
-                .map(|(key, value)| (Key::from(key.as_str()), self::value(value)))
-                .collect(),
-        ),
     }
 }

@@ -167,6 +167,6 @@ fn unfinished_files_cannot_be_loaded() {
         .iter()
         .map(|entry| entry.as_str().unwrap().split(':').next().unwrap())
         .collect();
-    let expected = "8 9 10 11 14 22 23 25 26 27 28 29 30 31";
+    let expected = "8 9 10 11 14 22 23 25 26 27 28 29 30 31 38 41";
     assert_eq!(lines.join(" "), expected);
 }

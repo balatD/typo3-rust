@@ -10,6 +10,7 @@ pub use typo3_site::{Array, Key, Value};
 pub mod array;
 pub mod extension_management;
 mod file;
+mod json;
 pub mod localconf;
 pub mod merge;
 mod operation;
@@ -20,6 +21,7 @@ pub mod system;
 pub mod tca;
 
 pub use file::{list, load};
+pub use json::{from_json, yaml_has_value};
 pub use operation::{Context, evaluate, run};
 pub use site::site_tca;
 

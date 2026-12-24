@@ -2002,6 +2002,7 @@ dependencies = [
  "typo3-backend",
  "typo3-belog",
  "typo3-beuser",
+ "typo3-configuration",
  "typo3-database",
  "typo3-dev-server",
  "typo3-extbase",

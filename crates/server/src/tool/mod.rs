@@ -1,5 +1,6 @@
 //! The tools for developers: extensions, development server, package.
 
+mod convert;
 mod dev;
 mod new_extension;
 mod package;
@@ -15,6 +16,9 @@ const USAGE: &str = "\
 usage: typo3-rust <command> [options]
 
   new-extension <directory>   create an extension with a plugin and add it to typo3-rust.json
+  convert <directory> [--force]
+                              translate the PHP configuration of an extension to YAML (in Docker);
+                              --force replaces YAML files that exist
   snapshot                    let the PHP original (in Docker) evaluate TCA and ext_localconf.php
   dev [--port 8080]           serve on 127.0.0.1, reload on changes, rebuild Rust code
   test                        run the tests of the extensions
@@ -37,6 +41,7 @@ struct Arguments {
     output: Option<PathBuf>,
     port: Option<u16>,
     debug: bool,
+    force: bool,
 }
 
 impl Arguments {
@@ -55,7 +60,8 @@ impl Arguments {
                     let port = value()?.to_string_lossy().parse();
                     parsed.port = Some(port.map_err(|_| USAGE)?);
                 }
-                ("new-extension", _)
+                ("convert", "--force") => parsed.force = true,
+                ("new-extension" | "convert", _)
                     if parsed.directory.is_none() && !argument.starts_with('-') =>
                 {
                     parsed.directory = Some(PathBuf::from(argument));
@@ -72,7 +78,16 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
         println!("{USAGE}");
         return Ok(());
     }
-    if !["new-extension", "snapshot", "dev", "test", "package"].contains(&command) {
+    if ![
+        "new-extension",
+        "convert",
+        "snapshot",
+        "dev",
+        "test",
+        "package",
+    ]
+    .contains(&command)
+    {
         return Err(USAGE.into());
     }
     let arguments = Arguments::parse(command, arguments)?;
@@ -86,6 +101,10 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
     if command == "new-extension" {
         let target = arguments.directory.ok_or(USAGE)?;
         return new_extension::create(&target, &directory, &repository);
+    }
+    if command == "convert" {
+        let extension = arguments.directory.ok_or(USAGE)?;
+        return convert::run(&extension, &directory, &repository, arguments.force);
     }
     let project = match &arguments.instance {
         Some(instance) if arguments.project.is_none() => Project::of_instance(instance, repository),

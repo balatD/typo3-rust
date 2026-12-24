@@ -67,6 +67,9 @@ if (!is_array($GLOBALS['TYPO3_CONF_VARS']['SYS']['caching']['cacheConfigurations
 if (empty($GLOBALS['TYPO3_CONF_VARS']['RTE']['Presets']['test'])) {
     $GLOBALS['TYPO3_CONF_VARS']['RTE']['Presets']['test'] = 'EXT:test_conversion/Preset.yaml';
 }
+if (empty($GLOBALS['TYPO3_CONF_VARS']['BE']['passwordPolicy'])) {
+    $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['test_conversion']['first'] = 'no policy';
+}
 if (Environment::getContext()->isTesting()) {
     $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['test_conversion']['context'] = 'testing';
 }

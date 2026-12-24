@@ -19,6 +19,7 @@ tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync",
 typo3-authentication = { path = "../authentication" }
 typo3-backend = { path = "../backend" }
 typo3-belog = { path = "../belog" }
+typo3-configuration = { path = "../configuration" }
 typo3-database = { path = "../database" }
 typo3-extbase = { path = "../extbase" }
 typo3-beuser = { path = "../beuser" }
