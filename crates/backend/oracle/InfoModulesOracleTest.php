@@ -198,6 +198,14 @@ final class InfoModulesOracleTest extends BackendModulesOracleTest
                 $preview('id=13'),
             ], [$user => $fields]];
         }
+        yield 'editor without the right to change pages' => [[
+            ...$start('editor'),
+            $with($overview('id=2&depth=1'), ['sql' => ["UPDATE be_groups SET tables_modify = 'tt_content'"]]),
+            $overview('id=2&pages=1'),
+            $translations('id=2&depth=1'),
+            // the titles link to the Page module only with access to it
+            $with($translations('id=2&depth=1'), ['sql' => ["UPDATE be_groups SET groupMods = replace(groupMods, 'web_layout', '')"]]),
+        ]];
         yield 'editor without selector' => [[
             ...$start('editor'),
             $preview('id=4&languages%5B0%5D=1'),
