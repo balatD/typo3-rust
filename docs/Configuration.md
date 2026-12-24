@@ -16,6 +16,8 @@ Logic belongs in Rust.
 |---|---|
 | `Configuration/TCA/<table>.php` | `Configuration/TCA/<table>.yaml` |
 | `Configuration/TCA/Overrides/<name>.php` | `Configuration/TCA/Overrides/<name>.yaml`, a list of [operations](#operations) |
+| `Configuration/SiteConfiguration/Overrides/<name>.php` | the same path with `.yaml`, a list of operations that start in the tables of the site configuration |
+| `Configuration/ContentSecurityPolicies.php` | the same path with `.yaml`: `mutations` by scope, as in the `csp.yaml` of a site |
 | `ext_localconf.php` | `ext_localconf.yaml`, a list of operations |
 | other files below `Configuration/` that return an array | the same path with `.yaml` |
 | commands the scheduler offers (`#[AsCommand]`, `console.command`) | `Configuration/SchedulableCommands.yaml`, descriptions by command name |
@@ -51,7 +53,7 @@ passwordPolicy:
 | `conf: [...]` | `TYPO3_CONF_VARS` |
 | `tca: [...]` | the TCA as it is at this point; empty in `Configuration/TCA/<table>.yaml` |
 | `extensionConfiguration: [<key>, <name>]` | a setting of `ext_conf_template.txt` |
-| `rust: <name>` | a function in Rust, for values only code can provide: `time` |
+| `rust: <name>` | a function in Rust, for values only code can provide: `time`, `systemLocales` (the items of the locale field) |
 
 A value that is null counts as missing. Without `default` a missing value is an error.
 
@@ -116,6 +118,22 @@ An unknown operation, parameter, condition or function is an error that names th
 asserts that it changes nothing in the system extensions. TCA of other extensions has to be in the
 form of TYPO3 v14, outdated options are not migrated and not reported.
 
+## How the rest is computed
+
+| Function | Result |
+|---|---|
+| `packages::scan()`, `packages::sort()` | the extensions of directories with version and loading order, from composer.json |
+| `merge::modules()`, `merge::routes()` | the backend modules, the routes of `Routes` and `AjaxRoutes`; `ModuleRegistry::add_routes()` in `typo3-backend` adds those of the modules |
+| `merge::middlewares()` | the ordered middlewares of each stack |
+| `merge::code_editor()`, `merge::persistence_classes()`, `merge::content_security_policies()` | the merged files |
+| `site_tca()` | the tables of the site configuration |
+| `system::configuration()` | `TYPO3_CONF_VARS` before `ext_localconf` |
+| `system::CacheIdentifier` | the identifiers that change with the packages |
+
+An extension with `ext_emconf.php` needs the version and `providesPackages` in its composer.json, as
+TYPO3 v14 recommends; without them it is an error. Where PHP has the order of the file system (site
+tables, files of import maps), files are used in the order of their names.
+
 ## How it is tested
 
 The result has to be equal to what the original computes for the same extensions, including types and
@@ -127,9 +145,13 @@ order.
 | `tca.rs` | the TCA of each system extension alone with its requirements, of all together, of the demo instances, and with other settings |
 | `upstream_tests.rs` | the calls the upstream unit tests make, and more, with their results |
 | `operations.rs` | the format described here, and its errors |
+| `packages.rs` | versions and loading order for directories of extensions |
+| `instances.rs`, `routes.rs` in `typo3-backend` | everything besides the TCA, for the same extensions and one that changes the files of others |
 
 ```bash
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/TcaOracleTest.php
+Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/InstanceOracleTest.php
+Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/PackageOrderOracleTest.php
 Build/Scripts/rustOracle.sh configuration upstream_tests
 cargo test -p typo3-configuration
 ```
