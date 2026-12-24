@@ -99,7 +99,7 @@ fn replays_requests_of_the_login_plugin() {
 fn transports_without_port_are_refused_for_every_user() {
     let fixture = common::fixture("felogin.json");
     let recording = &fixture["scenarios"]["recovery for \"member\""];
-    for transport in ["smtp", "sendmail"] {
+    for transport in ["Some\\Transport", "ses"] {
         for user in ["member", "nobody"] {
             let mut scenario = recording.clone();
             scenario["configuration"] = json!({"MAIL": {"transport": transport}});

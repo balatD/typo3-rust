@@ -1,10 +1,13 @@
 //! Mails: `Mail\FluidEmail` with `TemplatedEmailFactory`, the messages of symfony/mime as far as
-//! they need it, and `Mail\Mailer` with the transports "mbox" and "null". Other transports answer
-//! `Unsupported`; attachments, signatures and spools are not ported.
+//! they need it, and `Mail\Mailer` with the transports "smtp", "sendmail", "mbox", "null" and "dsn"
+//! for these. Other transports answer `Unsupported`; attachments, signatures and spools are not
+//! ported.
 
 mod fluid_email;
 mod header;
 mod message;
+mod smtp;
+mod stream;
 mod transport;
 
 pub use fluid_email::{FluidEmail, TemplatePathOverrides};

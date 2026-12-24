@@ -21,7 +21,7 @@ status 501 ("Not supported by the Rust port yet").
 ## Open
 
 ### Frontend
-- Sending mails: the password recovery of the login plugin only writes them to a file (`mbox`)
+- Mails with attachments, mail spools, and mail services other than SMTP and sendmail
 - GIFBUILDER and the SVG content object
 - Multi-factor login of website users, and the login form on error pages
 
