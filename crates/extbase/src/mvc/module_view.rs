@@ -74,6 +74,9 @@ pub trait ModuleHost {
     /// `ModuleProvider::getModule()` as templates read it, `None` for unregistered modules.
     fn module(&self, identifier: &str) -> Option<Value>;
 
+    /// `BackendUtility::setUpdateSignal()` without parameters.
+    fn set_update_signal(&self, signal: &str) -> Result<()>;
+
     /// `$backendUser->pushModuleData()` with the [`ModuleHost::module_data`] of a module.
     fn push_module_data(&self, module: &str) -> Result<()> {
         let utility = self.utility();

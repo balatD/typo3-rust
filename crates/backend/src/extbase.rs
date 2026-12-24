@@ -500,6 +500,11 @@ impl ModuleHost for Module<'_, '_, '_> {
         self.shell.utility()
     }
 
+    fn set_update_signal(&self, signal: &str) -> typo3_extbase::Result<()> {
+        crate::data_handler::set_update_signal(self.shell, signal, Value::from(""))
+            .map_err(to_extbase_error)
+    }
+
     fn module_data(&self) -> &RefCell<Array> {
         &self.data
     }

@@ -166,6 +166,10 @@ pub fn register(registry: &ViewHelperRegistry) {
             Value::object(severity),
         );
     }
+    typo3_fluid::view_helpers::register_constant(
+        "TYPO3\\CMS\\Core\\Domain\\DateTimeFormat::ISO8601_LOCALTIME",
+        Value::from("Y-m-d\\TH:i:s"),
+    );
     for (name, value) in [
         ("UNKNOWN", 0),
         ("TEXT", 1),

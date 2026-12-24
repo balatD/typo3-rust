@@ -1,0 +1,28 @@
+[package]
+name = "typo3-belog"
+description = "The log module of the TYPO3 backend (typo3/cms-belog)"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+typo3-authentication = { path = "../authentication" }
+typo3-backend-utility = { path = "../backend-utility" }
+typo3-database = { path = "../database" }
+typo3-datahandler = { path = "../datahandler" }
+typo3-extbase = { path = "../extbase" }
+typo3-fluid = { path = "../fluid" }
+typo3-fluid-typo3 = { path = "../fluid-typo3" }
+typo3-php = { path = "../php" }
+
+[dev-dependencies]
+indexmap = "2"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+tempfile = "3"
+typo3-backend = { path = "../backend" }
+typo3-core = { path = "../core" }
+typo3-frontend = { path = "../frontend" }
+typo3-resource = { path = "../resource" }
+typo3-routing = { path = "../routing" }

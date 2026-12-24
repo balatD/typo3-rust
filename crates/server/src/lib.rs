@@ -187,6 +187,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     if is_active("felogin") {
         extensions.push(typo3_felogin::extension());
     }
+    if is_active("belog") {
+        extensions.push(typo3_belog::extension());
+    }
     extensions
 }
 
