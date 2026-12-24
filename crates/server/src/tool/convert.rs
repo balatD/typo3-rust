@@ -8,6 +8,8 @@ use std::path::{Component, Path};
 use std::process::{Command, Stdio};
 
 use serde_json::Value as Json;
+use typo3_configuration::uncalled::registrations_of;
+use typo3_configuration::{Value, from_json};
 
 use super::project::{PROJECT_FILE, extension_paths};
 use super::{canonical, failed};
@@ -72,7 +74,51 @@ pub fn run(directory: &Path, project: &Path, repository: &Path, force: bool) -> 
         }
     }
     report(&result, unfinished);
+    report_uncalled(&directory, files);
     Ok(())
+}
+
+/// What the extension registers in vain.
+fn report_uncalled(directory: &Path, files: &[Json]) {
+    let named = |is_named: &dyn Fn(&str) -> bool| -> Vec<Value> {
+        files
+            .iter()
+            .filter(|file| is_named(text(&file["path"])))
+            .map(|file| from_json(&file["value"]))
+            .collect()
+    };
+    let localconf = named(&|path| path == "ext_localconf.yaml");
+    let middlewares = named(&|path| path == "Configuration/RequestMiddlewares.yaml");
+    let overrides = named(&|path| path.starts_with("Configuration/TCA/Overrides/"));
+    let registrations = registrations_of(
+        &extension_key(directory),
+        localconf.first(),
+        middlewares.first(),
+        &overrides,
+    );
+    if registrations.is_empty() {
+        return;
+    }
+    println!(
+        "\nRegistered, but no Rust code calls it. Statements without a counterpart and event listeners are not checked:"
+    );
+    for registration in registrations {
+        println!("- {registration}");
+    }
+}
+
+/// The key in the composer.json, else the name of the directory.
+fn extension_key(directory: &Path) -> String {
+    let composer = std::fs::read(directory.join("composer.json")).unwrap_or_default();
+    let composer: Json = serde_json::from_slice(&composer).unwrap_or_default();
+    match composer["extra"]["typo3/cms"]["extension-key"].as_str() {
+        Some(key) => key.to_string(),
+        None => directory
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+    }
 }
 
 fn report(result: &Json, unfinished: usize) {

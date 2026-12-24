@@ -121,6 +121,8 @@ struct Booted {
     /// URL prefix => directory of public files.
     public_directories: Vec<(String, PathBuf)>,
     max_request_size: usize,
+    /// What extensions register and no Rust code calls.
+    uncalled: Vec<String>,
 }
 
 impl Booted {
@@ -130,11 +132,26 @@ impl Booted {
         let max_request_size = environment["maxRequestSize"]
             .as_u64()
             .map_or(MAX_REQUEST_SIZE, |size| size as usize);
+        let uncalled = environment["uncalled"].as_array().into_iter().flatten();
+        let uncalled = uncalled
+            .filter_map(|entry| Some(entry.as_str()?.to_string()))
+            .collect();
         Ok(Self {
+            uncalled,
             max_request_size,
             worker: start_worker(config.clone(), environment)?,
             public_directories,
         })
+    }
+}
+
+/// Says which registrations of extensions have no effect: a missing check is a security problem.
+fn report_uncalled(uncalled: &[String]) {
+    if !uncalled.is_empty() {
+        eprintln!("WARNING: extensions register this, but no Rust code calls it:");
+    }
+    for entry in uncalled {
+        eprintln!("- {entry}");
     }
 }
 
@@ -148,8 +165,10 @@ pub struct Site {
 impl Site {
     /// Boots the instance; fails if it does not boot.
     pub fn boot(config: Config) -> Result<Self, Error> {
+        let booted = Booted::new(&config)?;
+        report_uncalled(&booted.uncalled);
         Ok(Self {
-            booted: Arc::new(RwLock::new(Booted::new(&config)?)),
+            booted: Arc::new(RwLock::new(booted)),
             config: Arc::new(config),
         })
     }
@@ -158,7 +177,11 @@ impl Site {
     /// ready, and still do when it does not boot.
     pub fn reboot(&self) -> Result<(), Error> {
         let booted = Booted::new(&self.config)?;
-        *self.booted.write().unwrap_or_else(PoisonError::into_inner) = booted;
+        let mut current = self.booted.write().unwrap_or_else(PoisonError::into_inner);
+        if booted.uncalled != current.uncalled {
+            report_uncalled(&booted.uncalled);
+        }
+        *current = booted;
         Ok(())
     }
 

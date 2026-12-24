@@ -65,6 +65,7 @@ fn call(call: &Json) -> Result<Value, Error> {
                 localconf: localconf.then(|| Localconf {
                     conf: array(&before["conf"]),
                     services: array(&before["services"]),
+                    ..Localconf::default()
                 }),
             };
             let operation: Array = [(Key::from(operation), json(arguments))]
@@ -90,7 +91,7 @@ fn call(call: &Json) -> Result<Value, Error> {
 fn calls_of_the_upstream_tests_have_the_recorded_results() {
     let calls: Vec<Json> =
         serde_json::from_str(include_str!("fixtures/upstream_tests.json")).expect("valid JSON");
-    assert_eq!(calls.len(), 679);
+    assert_eq!(calls.len(), 785);
     let mut failures = Vec::new();
     for recorded in &calls {
         let returns = matches!(

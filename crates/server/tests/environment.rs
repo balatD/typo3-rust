@@ -106,6 +106,8 @@ fn expected(snapshot: &str, instance: &Path, actual: &Json) -> Json {
     }
     assert!(actual["maxRequestSize"].is_number());
     expected["maxRequestSize"] = actual["maxRequestSize"].clone();
+    // Every registration of these extensions has its Rust code
+    expected["uncalled"] = json!([]);
     // The testing framework has these, not the instance
     let system = &mut expected["confVars"]["SYS"];
     system["displayErrors"] = (-1).into();

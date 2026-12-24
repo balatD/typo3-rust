@@ -154,8 +154,8 @@ because keys contain dots and slashes. In `Overrides/` they start in the TCA, in
 | `concat` | appends the string `value` to the string at `path`, as `.=` does; a missing string starts empty, any other type is an error |
 | `merge` | `array_replace_recursive()` with `value` at `path`, which has to exist; `path: []` is the whole configuration |
 | `operations` | a list of operations, to give them one `when`, which is checked once |
-| `addTCAcolumns`, `addToAllTCAtypes`, `addFieldsToPalette`, `addTcaSelectItem`, `addTcaSelectItemGroup`, `addRecordType`, `addUserSetting`, `addStaticFile`, `registerPlugin` | the method of this name in `ExtensionManagementUtility` or `ExtensionUtility`, with its parameters by name, only for the TCA |
-| `addTypoScriptSetup`, `addTypoScriptConstants`, `addService`, `configurePlugin` | the same, only for `TYPO3_CONF_VARS` |
+| `addTCAcolumns`, `addToAllTCAtypes`, `addFieldsToPalette`, `addTcaSelectItem`, `addTcaSelectItemGroup`, `addRecordType`, `addUserSetting`, `addStaticFile`, `addPlugin`, `registerPlugin`, `registerPageTSConfigFile` | the method of this name in `ExtensionManagementUtility` or `ExtensionUtility`, with its parameters by name, only for the TCA |
+| `addTypoScript`, `addTypoScriptSetup`, `addTypoScriptConstants`, `addService`, `configurePlugin` | the same, only for `TYPO3_CONF_VARS` |
 | `rust` | a function in Rust: `addFileStorageDrivers` |
 
 | Condition | True when |
@@ -214,6 +214,12 @@ authentication service, that of the core. `Localconf::check_authentication_servi
 that names the extension and the service when there is another one, or when that of the core is not
 available. Services of other types are not used.
 
+`typo3_configuration::uncalled::registrations()` lists what extensions register and no Rust code calls:
+hooks in `SC_OPTIONS`, middlewares, FormEngine nodes, evaluations, scheduler tasks, replaced classes (XCLASS),
+file filters, services and other classes in `TYPO3_CONF_VARS`. Each entry has the extension, which is recorded
+while its `ext_localconf.yaml` runs, the kind, the class, and whether the kind takes part in permissions.
+When a class becomes Rust code, add it to `IMPLEMENTED` in `uncalled.rs`.
+
 Left out, because the Rust code has these fixed and reads no registration:
 
 | In `ext_localconf.php` | In Rust |
@@ -254,6 +260,7 @@ order.
 | `tca.rs` | the TCA of each system extension alone with its requirements, of all together, of the demo instances, and with other settings |
 | `localconf.rs` | `TYPO3_CONF_VARS` and `T3_SERVICES` for the same sets, and for settings of an instance |
 | `settings.rs` | the configuration from a written `settings.yaml` with that of the demo instances |
+| `uncalled.rs` | the registrations of extensions that are never called |
 | `upstream_tests.rs` | the calls the upstream unit tests make, and more, with their results |
 | `converted.rs` | the TCA and `TYPO3_CONF_VARS` from the output of `typo3-rust convert`: for the system extensions, where it translates 81 of 85 overrides and 20 of 23 `ext_localconf.php` completely, and for an extension with PHP in many forms |
 | `operations.rs` | the format described here, and its errors |

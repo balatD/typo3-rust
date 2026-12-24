@@ -13,6 +13,8 @@ ExtensionManagementUtility::addTCAcolumns('pages', [
 ExtensionManagementUtility::addToAllTCAtypes('pages', 'tx_testconversion_number', position: 'after:title');
 $GLOBALS['TCA']['pages']['palettes']['title']['showitem'] .= ', --linebreak--, tx_testconversion_number';
 
+ExtensionManagementUtility::registerPageTSConfigFile('test_conversion', 'Configuration/page.tsconfig', 'Test');
+
 $types = $GLOBALS['TCA']['pages']['types']['1'];
 $GLOBALS['TCA']['pages']['types'][116] = $types;
 $GLOBALS['TCA']['pages']['types'][117] = $types;
@@ -24,3 +26,5 @@ if (!isset($GLOBALS['TCA']['tt_content'])) {
 $signature = ExtensionUtility::registerPlugin('TestConversion', 'List', 'List', group: null);
 $GLOBALS['TCA']['tt_content']['types'][$signature]['columnsOverrides']['header']['label'] = 'Own';
 ExtensionManagementUtility::addTcaSelectItem('tt_content', 'header_layout', new SelectItem('select', 'Own', 77, group: 'g'), '1', 'before');
+ExtensionManagementUtility::addPlugin(['label' => 'Array', 'value' => 'test_array', 'icon' => 'x'], 'FILE:EXT:test_conversion/a.xml');
+ExtensionManagementUtility::addPlugin(new SelectItem('select', 'Item', 'test_item'));

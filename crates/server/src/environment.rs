@@ -14,7 +14,7 @@ use typo3_configuration::localconf::{self, Site};
 use typo3_configuration::packages::{self, Extension};
 use typo3_configuration::system::{self, CacheIdentifier};
 use typo3_configuration::{
-    Array, Instance, Key, TimeZone, Value, load, merge, settings, site_tca, tca,
+    Array, Instance, Key, TimeZone, Value, load, merge, settings, site_tca, tca, uncalled,
 };
 use typo3_core::{Package, PackageManager};
 
@@ -166,6 +166,11 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
     })
     .map_err(failed)?;
     localconf.check_authentication_services().map_err(failed)?;
+    let uncalled: Vec<String> = uncalled::registrations(packages, &localconf)
+        .map_err(failed)?
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     let conf = localconf.conf;
     require_encryption_key(&conf, &config_path)?;
     let instance = Instance {
@@ -240,6 +245,7 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
             to_json(&merge::persistence_classes(packages).map_err(failed)?.into()),
         "maxUploadFileSize": max_request_size(&conf)? / 1024,
         "maxRequestSize": max_request_size(&conf)?,
+        "uncalled": uncalled,
     }))
 }
 

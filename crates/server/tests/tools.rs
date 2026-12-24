@@ -296,6 +296,20 @@ fn development_server_follows_the_files() {
     };
     assert_eq!(copies(&project), 1, "{}", dev.log());
 
+    // A hook that nothing calls is named once
+    let id = dev.state().0;
+    let localconf = format!("{extension}/ext_localconf.yaml");
+    project.append(
+        &localconf,
+        "\n- set: {path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, mine], value: Vendor\\Guard}\n",
+    );
+    let id = dev.wait_for_boot(&id);
+    let uncalled = "book_list: hook processDatamapClass (t3lib/class.t3lib_tcemain.php): Vendor\\Guard: this check does not take place";
+    assert_eq!(dev.log().matches(uncalled).count(), 1, "{}", dev.log());
+    project.write("packages/book_list/Resources/Public/a.css", "a{}");
+    dev.wait_for_boot(&id);
+    assert_eq!(dev.log().matches(uncalled).count(), 1, "{}", dev.log());
+
     // Files of the server and of PHP classes do not boot the site
     let id = dev.state().0;
     project.write("instance/typo3temp/assets/a.css", "a{}");

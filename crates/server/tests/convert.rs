@@ -105,6 +105,38 @@ fn files_are_written_but_never_replaced_without_force() {
 }
 
 #[test]
+fn registrations_nothing_calls_are_named() {
+    let hook = json!([{"append": {
+        "path": ["SC_OPTIONS", "t3lib/class.t3lib_tcemain.php", "processDatamapClass"],
+        "value": "My\\Guard",
+    }}]);
+    let yaml = "- append:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]\n    value: My\\Guard\n";
+    let task =
+        json!([{"addRecordType": {"table": "tx_scheduler_task", "item": {"value": "My\\Task"}}}]);
+    let task_yaml = "- addRecordType: {table: tx_scheduler_task, item: {value: My\\Task}}\n";
+    let middleware = json!({"frontend": {"my/a": {"target": "My\\Middleware"}}});
+    let project = Project::new(&result(&[
+        file("ext_localconf.yaml", yaml, hook),
+        file("Configuration/TCA/Overrides/a.yaml", task_yaml, task),
+        file(
+            "Configuration/RequestMiddlewares.yaml",
+            "frontend: {my/a: {target: My\\Middleware}}\n",
+            middleware,
+        ),
+    ]));
+    let composer = r#"{"extra": {"typo3/cms": {"extension-key": "my_ext"}}}"#;
+    project.write("my/composer.json", composer);
+    let text = output(&project.convert(&[]));
+    let expected = "\
+- my_ext: hook processDatamapClass (t3lib/class.t3lib_tcemain.php): My\\Guard: this check does not take place
+- my_ext: middleware (frontend): My\\Middleware
+- my_ext: scheduler task: My\\Task
+";
+    assert!(text.contains(expected), "{text}");
+    assert!(!output(&Project::new(&result(&[])).convert(&[])).contains("no Rust code calls"));
+}
+
+#[test]
 fn php_runs_without_network_and_cannot_write() {
     let project = Project::new(&result(&[]));
     project.write("other/composer.json", "{}");
