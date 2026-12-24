@@ -287,18 +287,87 @@ impl FormEngine<'_, '_, '_> {
         Ok(result)
     }
 
+    /// `SelectMultipleSideBySideElement::renderReadOnly()`.
+    fn read_only_side_by_side(
+        &self,
+        data: &FormData,
+        name: &str,
+        possible: &Array,
+        selected: &[Value],
+        size: i64,
+    ) -> Result<NodeResult, Error> {
+        let mut values = Vec::new();
+        let mut options = Vec::new();
+        for value in selected {
+            let item = possible.values().find_map(|item| match item {
+                Value::Array(item) => {
+                    let candidate = item.get(&Key::from("value")).unwrap_or(&Value::Null);
+                    loose_equals(candidate, value).then_some(item)
+                }
+                _ => None,
+            });
+            if let Some(item) = item {
+                let title = htmlspecialchars(&string_of(item, "label"));
+                let value = to_string(value);
+                options.push(format!(
+                    "<option value=\"{}\" title=\"{title}\">{title}</option>",
+                    htmlspecialchars(&value)
+                ));
+                values.push(value);
+            }
+        }
+        let mut result = NodeResult::default();
+        let information = self.element_information(data, Array::new(), &mut result)?;
+        let id = unique_id("tceforms-multiselect-");
+        let name = htmlspecialchars(name);
+        result.html = [
+            self.render_label(data, &id)?,
+            "<div class=\"formengine-field-item t3js-formengine-field-item\">".into(),
+            information,
+            "<div class=\"form-wizards-wrap\">".into(),
+            "<div class=\"form-wizards-item-element\">".into(),
+            "<label>".into(),
+            htmlspecialchars(&self.sl(
+                "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.selected",
+            )?),
+            "</label>".into(),
+            "<div class=\"form-wizards-wrap\">".into(),
+            "<div class=\"form-wizards-item-element\">".into(),
+            "<select".into(),
+            format!(" id=\"{id}\""),
+            format!(" size=\"{size}\""),
+            " class=\"form-select\"".into(),
+            if size == 1 {
+                ""
+            } else {
+                " multiple=\"multiple\""
+            }
+            .into(),
+            format!(" data-formengine-input-name=\"{name}\""),
+            " disabled=\"disabled\">".into(),
+            "/>".into(),
+            options.join("\n"),
+            "</select>".into(),
+            "</div>".into(),
+            "</div>".into(),
+            format!(
+                "<input type=\"hidden\" name=\"{name}\" value=\"{}\" />",
+                htmlspecialchars(&values.join(","))
+            ),
+            "</div>".into(),
+            "</div>".into(),
+            "</div>".into(),
+        ]
+        .join("\n");
+        Ok(result)
+    }
+
     /// `SelectMultipleSideBySideElement`.
     pub(super) fn select_multiple_side_by_side_element(
         &self,
         data: &FormData,
     ) -> Result<NodeResult, Error> {
         let config = data.array(&["parameterArray", "fieldConf", "config"]);
-        if config
-            .get(&Key::from("readOnly"))
-            .is_some_and(Value::to_bool)
-        {
-            return Err(Error::unsupported("read only side by side select fields"));
-        }
         let name = data.string(&["parameterArray", "itemFormElName"]);
         let possible = config.array_at(&["items"]).cloned().unwrap_or_default();
         let selected: Vec<Value> = match data.at(&["parameterArray", "itemFormElValue"]) {
@@ -320,6 +389,12 @@ impl FormEngine<'_, '_, '_> {
         if auto_size_max > 0 {
             size = size.max(1);
             size = (selected.len() as i64 + 1).clamp(size, auto_size_max.max(size));
+        }
+        if config
+            .get(&Key::from("readOnly"))
+            .is_some_and(Value::to_bool)
+        {
+            return self.read_only_side_by_side(data, &name, &possible, &selected, size);
         }
         let multiple = config
             .get(&Key::from("multiple"))

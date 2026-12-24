@@ -583,6 +583,41 @@ impl FormEngine<'_, '_, '_> {
         })
     }
 
+    /// `AdminIsSystemMaintainer`.
+    pub(in super::super) fn admin_is_system_maintainer(
+        &self,
+        data: &FormData,
+    ) -> Result<NodeResult, Error> {
+        if data.table() != "be_users" || data.string(&["fieldName"]) != "admin" {
+            return Err(Error::exception(
+                "RuntimeException",
+                1537273550,
+                "The adminIsSystemMaintainer field information can be used for admin field in be_users table only",
+            ));
+        }
+        let uid = data.at(&["vanillaUid"]).map_or(0, to_int);
+        let is_maintainer = match self.shell.scope.sys(&["systemMaintainers"]) {
+            Some(Value::Array(maintainers)) => maintainers.values().any(|id| to_int(id) == uid),
+            _ => false,
+        };
+        if data.command() == "new" || !is_maintainer {
+            return Ok(NodeResult::default());
+        }
+        let is_admin = data.at(&["databaseRow", "admin"]).map_or(0, to_int) == 1;
+        let label = self.sl(&format!(
+            "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:formEngine.beUser.admin.information.{}",
+            if is_admin {
+                "userIsSystemMaintainer"
+            } else {
+                "userWillBecomeSystemMaintainer"
+            }
+        ))?;
+        Ok(NodeResult {
+            html: format!("<strong>{}</strong>", htmlspecialchars(&label)),
+            ..Default::default()
+        })
+    }
+
     /// `BackendLayoutFromParentPage`.
     pub(in super::super) fn backend_layout_from_parent_page(
         &self,

@@ -631,6 +631,13 @@ fn parse_single_condition_string(
                 ));
             }
             named.insert("function", part(1).unwrap_or_default());
+            let mut parameters: Vec<String> = part(2).into_iter().collect();
+            if let Some(more) = part(3) {
+                parameters.extend(trim_explode(":", &more, false));
+            }
+            let parameters: Array = parameters.into_iter().map(Value::from).collect();
+            named.insert("parameters", parameters);
+            named.insert("record", row.clone());
         }
         _ => {
             return Err(runtime(

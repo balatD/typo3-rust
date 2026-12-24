@@ -88,6 +88,16 @@ impl Object for StoredDateTime {
         properties
     }
 
+    fn call_method(&self, name: &str, _: Vec<Value>) -> Result<Value, typo3_php::Error> {
+        if name.eq_ignore_ascii_case("getTimestamp") {
+            return Ok(Value::Int(self.timestamp));
+        }
+        Err(typo3_php::Error::new(
+            typo3_php::Error::ERROR,
+            format!("Call to undefined method DateTimeImmutable::{name}()"),
+        ))
+    }
+
     fn instance_of(&self, class: &str) -> bool {
         ["DateTimeImmutable", "DateTimeInterface"]
             .iter()

@@ -214,10 +214,29 @@ impl FormEngine<'_, '_, '_> {
             } else {
                 String::new()
             };
-            if !trim_explode(",", &content, true).is_empty() {
-                return Err(Error::unsupported("folder fields with folders (FAL)"));
+            let mut items = Array::new();
+            for folder in trim_explode(",", &content, true) {
+                let object = typo3_resource::factory::retrieve_file_or_folder_object(
+                    &self.fal()?.fal,
+                    &folder,
+                );
+                match object {
+                    Ok(Some(typo3_resource::factory::FileOrFolder::Folder(_))) => {
+                        let item: Array = [("folder", folder.as_str())].into_iter().collect();
+                        items.push(item);
+                    }
+                    Ok(_) => {}
+                    Err(typo3_resource::Error::Exception { class, .. })
+                        if [
+                            "DoesNotExistException",
+                            "InsufficientFolderAccessPermissionsException",
+                        ]
+                        .iter()
+                        .any(|skipped| class.ends_with(skipped)) => {}
+                    Err(error) => return Err(crate::fal::fal_error(error)),
+                }
             }
-            r.set(&["databaseRow", &field], Array::new());
+            r.set(&["databaseRow", &field], items);
         }
         Ok(())
     }

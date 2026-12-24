@@ -13,7 +13,7 @@ use crate::form_engine::{FormData, FormEngine, string_of, unique_id};
 use crate::php::{htmlspecialchars, to_int, to_string};
 
 impl FormEngine<'_, '_, '_> {
-    /// `GroupElement`.
+    /// `GroupElement`, and `FolderElement`, which is the same without records and suggestions.
     pub(in super::super) fn group_element(&self, data: &FormData) -> Result<NodeResult, Error> {
         let table = data.table();
         let field = data.string(&["fieldName"]);
@@ -35,10 +35,20 @@ impl FormEngine<'_, '_, '_> {
                 .min(auto_size_max.max(size));
         }
         let id = unique_id("tceforms-multiselect-");
+        let is_folder = string_of(&config, "type") == "folder";
         let mut values = Vec::new();
         let mut options = Vec::new();
         for item in selected.values() {
             let Value::Array(item) = item else { continue };
+            if is_folder {
+                let folder = string_of(item, "folder");
+                let escaped = htmlspecialchars(&folder);
+                options.push(format!(
+                    "<option value=\"{escaped}\" title=\"{escaped}\">{escaped}</option>"
+                ));
+                values.push(folder);
+                continue;
+            }
             let value = format!("{}_{}", string_of(item, "table"), string_of(item, "uid"));
             values.push(value.clone());
             let mut title = string_of(item, "title");
@@ -132,30 +142,38 @@ impl FormEngine<'_, '_, '_> {
         if max_items != 1 && size != 1 {
             selector.push(("multiple".into(), "multiple".into()));
         }
-        let controls = expansion(&[
-            ("elementBrowser", &[], false),
-            ("insertClipboard", &["elementBrowser"], false),
-            ("editPopup", &["insertClipboard"], true),
-            ("addRecord", &["editPopup"], true),
-            ("listModule", &["addRecord"], true),
-        ]);
+        let controls = if is_folder {
+            expansion(&[("elementBrowser", &[], false)])
+        } else {
+            expansion(&[
+                ("elementBrowser", &[], false),
+                ("insertClipboard", &["elementBrowser"], false),
+                ("editPopup", &["insertClipboard"], true),
+                ("addRecord", &["editPopup"], true),
+                ("listModule", &["addRecord"], true),
+            ])
+        };
         let control = self.element_control(data, controls, &mut result)?;
-        let wizards = expansion(&[
-            ("tableList", &[], false),
-            ("recordsOverview", &["tableList"], false),
-            ("localizationStateSelector", &["recordsOverview"], false),
-            (
-                "otherLanguageContent",
-                &["localizationStateSelector"],
-                false,
-            ),
-            (
-                "defaultLanguageDifferences",
-                &["otherLanguageContent"],
-                false,
-            ),
-            ("shortcutValidation", &["defaultLanguageDifferences"], false),
-        ]);
+        let wizards = if is_folder {
+            super::standard_wizards()
+        } else {
+            expansion(&[
+                ("tableList", &[], false),
+                ("recordsOverview", &["tableList"], false),
+                ("localizationStateSelector", &["recordsOverview"], false),
+                (
+                    "otherLanguageContent",
+                    &["localizationStateSelector"],
+                    false,
+                ),
+                (
+                    "defaultLanguageDifferences",
+                    &["otherLanguageContent"],
+                    false,
+                ),
+                ("shortcutValidation", &["defaultLanguageDifferences"], false),
+            ])
+        };
         let wizard = self.element_wizard(data, wizards, &mut result)?;
         let mut html = vec![
             self.render_label(data, &id)?,
@@ -163,7 +181,10 @@ impl FormEngine<'_, '_, '_> {
             information,
             "<div class=\"form-wizards-wrap\">".into(),
         ];
-        if !matches!(config.get(&Key::from("hideSuggest")), Some(value) if value.to_bool()) {
+        let hides_suggest = config
+            .get(&Key::from("hideSuggest"))
+            .is_some_and(Value::to_bool);
+        if !is_folder && !hides_suggest {
             html.extend([
                 "<div class=\"form-wizards-item-top\">".to_string(),
                 "<div class=\"autocomplete t3-form-suggest-container\">".into(),
@@ -311,15 +332,20 @@ impl FormEngine<'_, '_, '_> {
         ));
         html.push(format!("<input {}>", implode_attributes(&hidden)));
         html.push("</div>".into());
+        if is_folder {
+            result.module(module(
+                "@typo3/backend/form-engine/element/folder-element.js",
+            ));
+            result.html = format!(
+                "<typo3-formengine-element-folder class=\"formengine-field-item\" recordFieldId=\"{id}\">\n                {}\n            </typo3-formengine-element-folder>",
+                html.join("\n")
+            );
+            return Ok(result);
+        }
         let mut instruction = module("@typo3/backend/form-engine/element/group-element.js");
         instruction.instance(vec![Value::from(id.as_str())]);
         result.module(instruction);
         result.html = html.join("\n");
         Ok(result)
-    }
-
-    /// `FolderElement`.
-    pub(in super::super) fn folder_element(&self, _data: &FormData) -> Result<NodeResult, Error> {
-        Err(Error::unsupported("folder fields (FAL)"))
     }
 }

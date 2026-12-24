@@ -1,12 +1,12 @@
 //! The elements of the user settings: `AvatarElement` and `MfaInfoElement`.
 
-use typo3_php::{Array, Value};
+use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::form_engine::data::has_active_mfa_provider;
 use crate::form_engine::render::{NodeResult, form_max_width, nl2br};
 use crate::form_engine::{FormData, FormEngine, unique_id};
-use crate::php::htmlspecialchars;
+use crate::php::{htmlspecialchars, to_int};
 
 const LABELS: &str = "LLL:EXT:backend/Resources/Private/Language/user_profile.xlf:";
 const CORE: &str = "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:";
@@ -69,15 +69,27 @@ impl FormEngine<'_, '_, '_> {
         })
     }
 
-    /// `MfaInfoElement` in the user settings without active providers: with one the login is not
+    /// `MfaInfoElement` of backend users without active providers: with one the login is not
     /// supported yet.
     pub(in super::super) fn mfa_info_element(&self, data: &FormData) -> Result<NodeResult, Error> {
-        if data.table() != crate::user_settings::TABLE {
-            return Err(Error::unsupported(
-                "multi-factor authentication in user records",
-            ));
-        }
-        if self.user(|user| has_active_mfa_provider(&user.user.clone().unwrap_or_default())) {
+        let (is_active, is_own_record) = match data.table().as_str() {
+            crate::user_settings::TABLE => {
+                let user = self.user(|user| user.user.clone().unwrap_or_default());
+                (has_active_mfa_provider(&user), true)
+            }
+            "be_users" => {
+                let record = data.array(&["databaseRow"]);
+                let uid = record.get(&Key::from("uid")).map(to_int);
+                let is_own_record = self.user(|user| user.user_id()) == uid;
+                (has_active_mfa_provider(&record), is_own_record)
+            }
+            _ => {
+                return Err(Error::unsupported(
+                    "multi-factor authentication of website users",
+                ));
+            }
+        };
+        if is_active {
             return Err(Error::unsupported("active multi-factor authentication"));
         }
         let label = |label: &str| self.sl(label).map(|label| htmlspecialchars(&label));
@@ -87,10 +99,10 @@ impl FormEngine<'_, '_, '_> {
             label(&format!("{CORE}labels.mfa.disabled"))?,
         );
         let id = unique_id("t3js-form-field-mfa-id-");
-        let html = [
-            format!(
-                "{status}<div class=\"formengine-field-item t3js-formengine-field-item\" id=\"{id}\">"
-            ),
+        let has_form_value =
+            crate::shell::json_decode(&data.string(&["parameterArray", "itemFormElValue"]))
+                .is_some_and(|value| value.to_bool());
+        let setup = [
             format!(
                 "<div class=\"form-description\">{}</div>",
                 nl2br(&label(&format!("{LABELS}mfa_providers.description"))?)
@@ -103,6 +115,17 @@ impl FormEngine<'_, '_, '_> {
             label(&format!("{LABELS}mfa_providers.setup_link_title"))?,
             "</a>".into(),
             "</div></div>".into(),
+        ]
+        .join("\n");
+        let html = [
+            format!(
+                "{status}<div class=\"formengine-field-item t3js-formengine-field-item\" id=\"{id}\">"
+            ),
+            if is_own_record && !has_form_value {
+                setup
+            } else {
+                String::new()
+            },
             format!(
                 "<div class=\"form-control-wrap\" style=\"max-width: {}px\">",
                 form_max_width(30)
