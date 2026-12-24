@@ -27,6 +27,7 @@ page.mod.x = y"
 ,17,0,"_cli_","",0,"","","","cli@example.com","default",3,0,0,0,0,0,"","","","","","",""
 ,18,0,"","",0,"","Without username","","nameless@example.com","default",3,0,0,0,0,0,"","","","","","",""
 ,19,0,"no-password","",0,"","","","nopassword@example.com","default",3,0,0,0,0,0,"","","","","","",""
+,20,1,"on-a-page","",0,"","","","page@example.com","default",3,0,0,0,0,0,"","","","","","",""
 "sys_filemounts"
 ,"uid","pid","title","description","identifier","hidden","read_only","deleted"
 ,1,0,"User uploads","","1:/user_upload/",0,0,0

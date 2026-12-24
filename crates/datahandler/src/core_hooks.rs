@@ -5,7 +5,7 @@
 //! `DataHandlerAuthenticationContext` and `DataHandlerContentElementRestrictionHook`.
 //!
 //! Sessions (`DestroySessionHook`) and step-up authentication (`DataHandlerAuthenticationContext`)
-//! are not part of the database this port writes; the host handles them. It also writes the site
+//! belong to the request, so the host handles them ([`crate::context::SecurityHooks`]). It also writes the site
 //! configuration files (`CreateSiteConfiguration`, [`crate::SiteConfigurations`]).
 
 use typo3_php::{Array, Value};
@@ -631,8 +631,33 @@ impl<'c, 'a> Instance<'c, 'a> {
         )?))
     }
 
-    /// The `processDatamap_postProcessFieldArray` hooks: `SystemMaintainerAllowanceCheck`.
+    /// The `processDatamap_postProcessFieldArray` hooks: `SystemMaintainerAllowanceCheck`,
+    /// `DestroySessionHook` and `DataHandlerAuthenticationContext`.
     pub(crate) fn post_process_field_array_hooks(
+        &mut self,
+        status: &str,
+        table: &str,
+        id: &Value,
+        field_array: &mut Array,
+    ) -> Result<(), Error> {
+        self.check_system_maintainer_allowance(status, table, id, field_array)?;
+        let Some(security) = self.ctx.env.security else {
+            return Ok(());
+        };
+        if status == "update"
+            && matches!(table, "be_users" | "fe_users")
+            && !string_at(field_array, "password").is_empty()
+        {
+            security.password_changed(table, php::int(id))?;
+        }
+        if self.s.is_importing || self.s.bypass_access_check_for_records {
+            return Ok(());
+        }
+        security.before_write(table, &php::string(id), field_array)
+    }
+
+    /// `SystemMaintainerAllowanceCheck`.
+    fn check_system_maintainer_allowance(
         &mut self,
         status: &str,
         table: &str,

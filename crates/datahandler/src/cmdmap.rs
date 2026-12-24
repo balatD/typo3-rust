@@ -85,6 +85,13 @@ impl<'c, 'a> Instance<'c, 'a> {
                         value = get(extended, "target").cloned().unwrap_or(Value::Null);
                     }
                     self.s.copy_mapping_array = Array::new();
+                    if command == "copy"
+                        && !self.s.is_importing
+                        && !self.s.bypass_access_check_for_records
+                        && let Some(security) = self.ctx.env.security
+                    {
+                        security.before_copy(&table)?;
+                    }
                     match command.as_str() {
                         "move" => {
                             self.move_record(&table, id, php::int(&value))?;

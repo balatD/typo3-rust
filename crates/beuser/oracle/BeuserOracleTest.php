@@ -8,14 +8,15 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Package\PackageManager;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\RustOracle\Backend\BackendModulesOracleTest;
+use TYPO3\CMS\RustOracle\Backend\SudoModeRecording;
 use TYPO3\CMS\RustOracle\Extbase\ExtbaseRecording;
 
 require_once __DIR__ . '/../../backend/oracle/BackendModulesOracleTest.php';
+require_once __DIR__ . '/../../backend/oracle/SudoModeRecording.php';
 require_once __DIR__ . '/../../extbase/oracle/ExtbaseRecording.php';
 
 /**
- * Records the modules of EXT:beuser: users, groups, file mounts, sessions and page permissions, and
- * switching to another user and back, for administrators, a system maintainer and an editor.
+ * Records the modules of EXT:beuser: users, groups, file mounts, sessions and page permissions.
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/beuser/oracle/BeuserOracleTest.php
  */
@@ -24,13 +25,6 @@ class BeuserOracleTest extends BackendModulesOracleTest
     use ExtbaseRecording;
 
     protected const FIXTURE = '../../../beuser/tests/fixtures/beuser.json';
-
-    /** Both sides run these after every request. */
-    private const QUERIES = [
-        'pages' => 'SELECT uid, title, perms_userid, perms_groupid, perms_user, perms_group, perms_everybody, editlock, tstamp FROM pages ORDER BY uid',
-        'history' => 'SELECT uid, tablename, recuid, actiontype, usertype, userid, originaluserid, history_data, tstamp FROM sys_history ORDER BY uid',
-        'resets' => "SELECT uid, password_reset_token FROM be_users WHERE password_reset_token <> '' ORDER BY uid",
-    ];
 
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
@@ -69,6 +63,8 @@ class BeuserOracleTest extends BackendModulesOracleTest
             ]);
         }
         $connection->update('be_users', ['uc' => serialize(['recentSwitchedToUsers' => [6, 12, 5, 2]])], ['uid' => 4]);
+        // Only administrators see them
+        $connection->update('be_users', ['uc' => serialize(['recentSwitchedToUsers' => [1]])], ['uid' => 2]);
         // The recording gives all users a password, this one has none
         $connection->executeStatement("CREATE TRIGGER no_password AFTER UPDATE OF password ON be_users WHEN NEW.uid = 19 AND NEW.password <> '' BEGIN UPDATE be_users SET password = '' WHERE uid = 19; END");
         if ($this->dataName() === 'admin pages of a list') {
@@ -109,20 +105,38 @@ class BeuserOracleTest extends BackendModulesOracleTest
         $environment['confVars']['MAIL'] = $GLOBALS['TYPO3_CONF_VARS']['MAIL'];
         $environment['files'] += ['fileadmin/user_upload/sub/index.html' => '', 'fileadmin/bulk/index.html' => ''];
         $environment['persistenceClasses'] = self::persistenceClasses($this->get(PackageManager::class));
-        $environment['observedQueries'] = self::QUERIES;
         return $environment;
     }
 
     protected function observedTables(): array
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
-        return parent::observedTables() + array_map(
-            static fn(string $query): array => $connection->executeQuery($query)->fetchAllAssociative(),
-            self::QUERIES
-        );
+        $tables = parent::observedTables();
+        foreach ([
+            'be_users' => 'uid, username, disable, deleted, email, lastlogin, uc, user_settings, password_reset_token',
+            'be_groups' => 'uid, hidden, deleted',
+            'sys_filemounts' => 'uid, hidden, deleted',
+            'pages' => 'uid, title, perms_userid, perms_groupid, perms_user, perms_group, perms_everybody, editlock, tstamp',
+            'sys_history' => 'uid, tablename, recuid, actiontype, usertype, userid, originaluserid, history_data, tstamp',
+        ] as $table => $columns) {
+            $tables[$table] = $connection->executeQuery('SELECT ' . $columns . ' FROM ' . $table . ' ORDER BY uid')->fetchAllAssociative();
+        }
+        return SudoModeRecording::sessions($tables);
     }
 
+    /** The scenarios of `SwitchUserOracleTest`. */
+    protected const SWITCHES = '/switch|recent|maintainer|editor/';
+
     public static function scenarios(): \Generator
+    {
+        foreach (self::allScenarios() as $name => $scenario) {
+            if (preg_match(self::SWITCHES, $name) !== 1) {
+                yield $name => $scenario;
+            }
+        }
+    }
+
+    protected static function allScenarios(): \Generator
     {
         $https = 'https://localhost';
         $referer = ['headers' => ['Referer' => $https . '/typo3/main']];
@@ -286,7 +300,7 @@ class BeuserOracleTest extends BackendModulesOracleTest
         yield 'admin resets refused' => [[
             ...$start('admin'),
             $users('list'),
-            ...array_map(static fn(int $uid): array => $users('initiatePasswordReset', '', ['user' => (string)$uid]), [1, 5, 6, 7, 8, 11, 17, 18, 19, 999]),
+            ...array_map(static fn(int $uid): array => $users('initiatePasswordReset', '', ['user' => (string)$uid]), [1, 5, 6, 7, 8, 11, 17, 18, 19, 20, 999]),
             $users('list'),
         ]];
         yield 'admin switches to the editor and back' => [[
@@ -346,6 +360,52 @@ class BeuserOracleTest extends BackendModulesOracleTest
             $exit,
             $users('list'),
         ]];
+        // The links of the lists; the form that deletes a user sends its command as a name
+        $commit = static fn(string $query, ?array $body = null): array => $request('/typo3/record/commit', $query . '&redirect=/typo3/module/users/management', $body);
+        yield 'admin enables, disables and deletes' => [[
+            ...$start('admin'),
+            $users('list'),
+            $commit('data%5Bbe_users%5D%5B5%5D%5Bdisable%5D=0'),
+            $commit('data%5Bbe_users%5D%5B2%5D%5Bdisable%5D=1'),
+            $commit('data%5Bbe_users%5D%5B1%5D%5Bdisable%5D=1'),
+            $commit('', ['cmd' => ['be_users' => ['12' => ['delete' => '1']]]]),
+            $users('groups'),
+            $commit('data%5Bbe_groups%5D%5B3%5D%5Bhidden%5D=1'),
+            $commit('', ['cmd' => ['be_groups' => ['2' => ['delete' => '1']]]]),
+            $users('filemounts'),
+            $commit('data%5Bsys_filemounts%5D%5B2%5D%5Bhidden%5D=0'),
+            $commit('cmd%5Bsys_filemounts%5D%5B3%5D%5Bdelete%5D=1'),
+            $users('filemounts'),
+            $users('list'),
+        ]];
+        // The confirmation with a password belongs to the session, which the other user continues
+        $follow = static fn(string $path): array => ['GET', $https . '{url:' . $path . '}', $referer];
+        $verify = static fn(string $password): array => ['POST', $https . '{url:/typo3/ajax/sudo-mode/verify}', $referer + ['body' => ['password' => $password]]];
+        $email = static fn(int $uid, string $email): array => $commit('', ['data' => ['be_users' => [$uid => ['email' => $email]]]]);
+        yield 'admin confirms and switches' => [[
+            ...$start('admin'),
+            $users('list'),
+            $email(12, 'one@example.com'),
+            $follow('/typo3/sudo-mode/module'),
+            $verify(self::PASSWORD),
+            $follow('/typo3/sudo-mode/apply'),
+            $switch('4'),
+            $email(12, 'two@example.com'),
+            $exit,
+            $email(12, 'three@example.com'),
+        ]];
+        yield 'admin switches and confirms' => [[
+            ...$start('admin'),
+            $users('list'),
+            $switch('4'),
+            $email(12, 'one@example.com'),
+            $follow('/typo3/sudo-mode/module'),
+            $verify('wrong'),
+            $verify(self::PASSWORD),
+            $follow('/typo3/sudo-mode/apply'),
+            $exit,
+            $email(12, 'two@example.com'),
+        ]];
         yield 'maintainer' => [[
             ...$start('maintainer'),
             $main,
@@ -359,6 +419,7 @@ class BeuserOracleTest extends BackendModulesOracleTest
         yield 'some recent users are gone' => [[...$start('second-admin'), $main, $switch('1'), $exit, $main]];
         yield 'editor' => [[
             ...$start('editor'),
+            $main,
             $switch('1'),
             $switch('11'),
             $switch('2'),

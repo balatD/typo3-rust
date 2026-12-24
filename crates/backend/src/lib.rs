@@ -59,6 +59,7 @@ mod shell;
 mod simple_data_handler;
 mod site_writer;
 pub mod snapshot;
+mod sudo_mode;
 mod switch_user;
 mod template;
 mod thumbnails;

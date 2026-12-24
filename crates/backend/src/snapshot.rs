@@ -135,6 +135,9 @@ pub fn configurations(
                 module: module.to_string(),
                 target: string(&route["options"]["target"]),
                 access: route["options"]["access"].as_str().map(str::to_string),
+                sudo_mode: route["options"]["sudoMode"]
+                    .is_object()
+                    .then(|| object_array(&route["options"]["sudoMode"])),
                 package_name: string(&route["options"]["packageName"]),
                 action: route["options"]["controller"]
                     .as_str()

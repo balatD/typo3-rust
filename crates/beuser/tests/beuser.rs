@@ -1,5 +1,6 @@
 //! Replays the modules of EXT:beuser and the switches between users recorded by
-//! `Build/Scripts/rustFunctionalOracle.sh crates/beuser/oracle/BeuserOracleTest.php`.
+//! `Build/Scripts/rustFunctionalOracle.sh crates/beuser/oracle/BeuserOracleTest.php`,
+//! `SwitchUserOracleTest.php` and `BeuserDebugOracleTest.php`.
 
 #[path = "../../backend/tests/common/mod.rs"]
 mod common;
@@ -20,7 +21,11 @@ fn replays_recorded_requests() {
     module_requests::replay("beuser.json", &prepare);
 }
 
-/// Recorded by `BeuserDebugOracleTest.php`.
+#[test]
+fn replays_switches_between_users() {
+    module_requests::replay("switch-user.json", &prepare);
+}
+
 #[test]
 fn replays_requests_with_debug_information() {
     module_requests::replay("beuser-debug.json", &prepare);

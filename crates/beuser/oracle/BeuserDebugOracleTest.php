@@ -25,7 +25,7 @@ final class BeuserDebugOracleTest extends BeuserOracleTest
     {
         // Login, module, a user and a group, comparing both
         $steps = [];
-        foreach (parent::scenarios() as $name => [$recorded]) {
+        foreach (self::allScenarios() as $name => [$recorded]) {
             if ($name === 'admin users') {
                 $steps = array_slice($recorded, 0, 4);
             } elseif ($name === 'admin details') {
@@ -35,7 +35,7 @@ final class BeuserDebugOracleTest extends BeuserOracleTest
             }
         }
         $reset = array_values(array_filter(
-            iterator_to_array(parent::scenarios())['admin resets refused'][0],
+            iterator_to_array(self::allScenarios())['admin resets refused'][0],
             static fn(array $step): bool => str_contains($step[1], 'initiatePasswordReset')
         ))[0];
         $reset[2]['body']['user'] = '4';

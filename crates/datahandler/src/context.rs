@@ -216,6 +216,18 @@ impl RichtextProcessor for NoRichtextProcessor {
     }
 }
 
+/// The hooks of the core and backend that need the request and the session of the user.
+pub trait SecurityHooks {
+    /// `DestroySessionHook`: a user gets a new password.
+    fn password_changed(&self, table: &str, id: i64) -> Result<(), Error>;
+
+    /// `DataHandlerAuthenticationContext` before the fields of a record are written.
+    fn before_write(&self, table: &str, id: &str, fields: &Array) -> Result<(), Error>;
+
+    /// `DataHandlerAuthenticationContext` before a record is copied.
+    fn before_copy(&self, table: &str) -> Result<(), Error>;
+}
+
 /// What the DataHandler reads of the instance.
 pub struct Environment<'a> {
     pub connection: &'a typo3_database::Connection,
@@ -245,6 +257,8 @@ pub struct Environment<'a> {
     pub timezone: String,
     /// The page caches changed records flush; `None` without a frontend.
     pub page_caches: Option<&'a dyn typo3_core::PageCaches>,
+    /// `None` outside of backend requests.
+    pub security: Option<&'a dyn SecurityHooks>,
 }
 
 /// `cache.runtime` entries of the DataHandler: nested element calls and elements to be deleted.

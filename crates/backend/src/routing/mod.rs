@@ -42,7 +42,7 @@ pub(crate) struct PackageRoutes {
 
 /// A route of a backend module, as the module registry adds it (instance input until the
 /// module registry is ported).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ModuleRoute {
     pub identifier: String,
     pub path: String,
@@ -51,13 +51,15 @@ pub struct ModuleRoute {
     pub module: String,
     pub target: String,
     pub access: Option<String>,
+    /// The `sudoMode` option.
+    pub sudo_mode: Option<Array>,
     pub package_name: String,
     /// The controller alias and action of a route of an Extbase module.
     pub action: Option<(String, String)>,
 }
 
 /// A backend route with the options TYPO3 sets.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Route {
     pub identifier: String,
     pub path: String,
@@ -70,7 +72,7 @@ pub struct Route {
     pub parameters: Vec<(String, String)>,
     redirect: Option<Redirect>,
     pub module: Option<String>,
-    pub sudo_mode: Option<String>,
+    pub sudo_mode: Option<Array>,
     pub inherit_access_from_module: Option<String>,
     pub request_page_context: bool,
     pub package_name: String,
@@ -107,7 +109,12 @@ impl Route {
                 .collect(),
             redirect: definition.redirect.clone(),
             module: None,
-            sudo_mode: definition.sudo_mode.map(str::to_string),
+            // the lifetime of all routes of the core
+            sudo_mode: definition.sudo_mode.map(|group| {
+                [("group", group), ("lifetime", "medium")]
+                    .into_iter()
+                    .collect()
+            }),
             inherit_access_from_module: definition.inherit_access_from_module.map(str::to_string),
             request_page_context: definition.request_page_context,
             package_name: package.to_string(),
@@ -131,7 +138,7 @@ impl Route {
             parameters: Vec::new(),
             redirect: None,
             module: Some(route.module.clone()),
-            sudo_mode: None,
+            sudo_mode: route.sudo_mode.clone(),
             inherit_access_from_module: None,
             request_page_context: false,
             package_name: route.package_name.clone(),
