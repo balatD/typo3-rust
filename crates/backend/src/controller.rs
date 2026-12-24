@@ -364,10 +364,60 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Beuser\\Controller\\PermissionController::handleAjaxRequest" => {
             crate::permissions::handle_ajax_request(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::overviewAction" => {
+            crate::site_configuration::overview_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::detailAction" => {
+            crate::site_configuration::detail_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::editAction" => {
+            crate::site_configuration::edit_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::saveAction" => {
+            crate::site_configuration_save::save_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteConfigurationController::deleteAction" => {
+            crate::site_configuration_save::delete_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteSettingsController::editAction" => {
+            crate::site_settings::edit_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteSettingsController::saveAction" => {
+            crate::site_settings::save_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteSettingsController::dumpAction" => {
+            crate::site_settings::dump_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteInlineAjaxController::newInlineChildAction" => {
+            crate::site_inline_ajax::new_inline_child_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\SiteInlineAjaxController::openInlineChildAction" => {
+            crate::site_inline_ajax::open_inline_child_action(scope, request)
+        }
         "TYPO3\\CMS\\Extbase\\Core\\Bootstrap::handleBackendRequest"
             if crate::extbase::is_registered(scope, request) =>
         {
             crate::extbase::handle_request(scope, request)
+        }
+        target
+            if let Some(target) = target.strip_prefix("TYPO3\\CMS\\Tstemplate\\Controller\\") =>
+        {
+            crate::typoscript::dispatch(scope, request, target)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigRecordsOverviewController::handleRequest" => {
+            crate::typoscript::page_ts_config::records_overview(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigActiveController::handleRequest" => {
+            crate::typoscript::page_ts_config::active(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigIncludesController::indexAction" => {
+            crate::typoscript::page_ts_config::includes(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigIncludesController::sourceAction" => {
+            crate::typoscript::page_ts_config::source(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigIncludesController::sourceWithIncludesAction" => {
+            crate::typoscript::page_ts_config::source_with_includes(scope, request)
         }
         _ if request.module.is_some() => {
             let module = request.module.clone().unwrap_or_default();

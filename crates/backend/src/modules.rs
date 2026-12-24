@@ -3,6 +3,7 @@
 //! `RecordBreadcrumbProvider` for pages), and a placeholder inside the module layout for the
 //! modules whose content is not ported yet.
 
+use typo3_backend_utility::record::{crop_to_title_length, get_record_title};
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
 
@@ -363,6 +364,20 @@ pub(crate) fn breadcrumb(
     let page_tree = without_module
         || registry.navigation_component(module) == "@typo3/backend/tree/page-tree-element";
     let module = if without_module { "web_layout" } else { module };
+    // extractRouteIdentifier(): a route of the module that needs no further parameters is kept
+    let request = shell.request;
+    let route = match &request.route {
+        Some(result)
+            if page.is_some()
+                && request.module.as_deref() == Some(module)
+                && request.query.keys().all(|name| {
+                    *name == Key::from("token") || (page_tree && *name == Key::from("id"))
+                }) =>
+        {
+            result.route.identifier.as_str()
+        }
+        _ => module,
+    };
     let mut nodes = Array::new();
     if without_module && page.is_some() {
         let parameters: Array = [("id", "0")].into_iter().collect();
@@ -402,7 +417,14 @@ pub(crate) fn breadcrumb(
             &shell.sl(&definition.title)?,
             &registry.icon_identifier(identifier),
             None,
-            Some(shell.uri(identifier, &parameters)?),
+            Some(shell.uri(
+                if identifier == module {
+                    route
+                } else {
+                    identifier
+                },
+                &parameters,
+            )?),
             true,
         ));
     }
@@ -472,24 +494,20 @@ pub(crate) fn breadcrumb(
                 .map(to_string)
                 .unwrap_or_default();
             entries.push((page.clone(), Value::from(uid)));
-            for (record, id) in entries {
+            let last = entries.len() - 1;
+            for (index, (record, id)) in entries.into_iter().enumerate() {
                 let icon = scope
                     .backend
                     .icon_factory
                     .get_icon_for_record("pages", &record, typo3_fluid_typo3::icon::IconSize::Small)
                     .map_err(fluid_error)?;
-                let title = record
-                    .get(&Key::from("title"))
-                    .map(to_string)
-                    .unwrap_or_default();
-                let length = shell
-                    .uc()
-                    .get(&Key::from("titleLen"))
-                    .map(to_int)
-                    .unwrap_or(50);
-                if typo3_php::string::mb_strlen(title.as_bytes()) as i64 > length {
-                    return Err(Error::unsupported("cropped page titles in breadcrumbs"));
-                }
+                let utility = shell.utility();
+                let title = if index == last {
+                    get_record_title(&utility, "pages", &record, false, true)?
+                } else {
+                    typo3_backend_utility::php::get_string(&record, "title")
+                };
+                let title = crop_to_title_length(&utility, &title, 0);
                 let parameters: Array = [("id", id.clone())].into_iter().collect();
                 nodes.push(node(
                     &to_string(&id),
@@ -497,7 +515,7 @@ pub(crate) fn breadcrumb(
                     icon.identifier(),
                     icon.overlay_icon()
                         .map(|overlay| overlay.identifier().to_string()),
-                    Some(shell.uri(module, &parameters)?),
+                    Some(shell.uri(route, &parameters)?),
                     false,
                 ));
             }

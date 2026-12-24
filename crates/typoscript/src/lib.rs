@@ -3,6 +3,7 @@
 mod ast;
 pub mod frontend;
 pub mod include_tree;
+pub mod lossless;
 mod modifier;
 pub mod page_ts_config;
 pub mod sys_template_repository;
@@ -10,7 +11,7 @@ pub mod tokenizer;
 
 use std::collections::HashMap;
 
-pub use ast::{ArrayValue, Ast, TypoScriptArray};
+pub use ast::{ArrayValue, Ast, NodeId, TypoScriptArray};
 pub use frontend::{FrontendTypoScript, FrontendTypoScriptFactory};
 
 /// A failure upstream reports by exception. `code` is the upstream exception code,
@@ -30,4 +31,14 @@ impl Error {
 /// `TypoScriptStringFactory::parseFromString()`, with flat constants for `{$name}`.
 pub fn parse(source: &str, constants: &HashMap<String, String>) -> Result<Ast, Error> {
     ast::build(&tokenizer::tokenize(source)?, constants)
+}
+
+/// [`parse()`] with the lossless tokenizer.
+pub fn parse_lossless(source: &str) -> Result<Ast, Error> {
+    ast::build(&lossless::tokenize(source)?, &HashMap::new())
+}
+
+/// `hash('xxh3', $data)`.
+pub fn xxh3(data: &str) -> String {
+    format!("{:016x}", xxhash_rust::xxh3::xxh3_64(data.as_bytes()))
 }

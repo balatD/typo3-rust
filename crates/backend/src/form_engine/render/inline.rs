@@ -844,21 +844,19 @@ impl FormEngine<'_, '_, '_> {
             ));
         }
         let object_id = htmlspecialchars(object_id);
-        let icon = self
-            .shell
-            .scope
-            .backend
-            .icon_factory
-            .get_icon_for_record(&foreign_table, &record, IconSize::Small)
-            .map_err(crate::view::fluid_error)?;
-        icon.set_title(Some(
-            &typo3_backend_utility::record::get_record_icon_alt_text(
+        let icon = self.record_icon(&foreign_table, &record)?;
+        let alt_text = if self.shell.scope.instance.tca.has(&foreign_table) {
+            typo3_backend_utility::record::get_record_icon_alt_text(
                 &self.utility,
                 &record,
                 &foreign_table,
                 false,
-            )?,
-        ));
+            )?
+        } else {
+            // the tables of site configurations are not part of the global TCA
+            format!("id={}", string_of(&record, "uid"))
+        };
+        icon.set_title(Some(&alt_text));
         Ok(format!(
             "\n            <button class=\"panel-button{}\" type=\"button\"\n                    data-bs-toggle=\"collapse\" data-bs-target=\"[id=&quot;{aria_controls}&quot;]\"\n                    aria-expanded=\"{}\" aria-controls=\"{aria_controls}\">\n                <span class=\"caret\"></span>\n                <div class=\"panel-icon\" id=\"{object_id}_iconcontainer\">\n                    {}\n                </div>\n                <div class=\"panel-title\"><span id=\"{object_id}_label\">{title}</span></div>\n            </button>\n            <div class=\"panel-actions t3js-formengine-irre-control\">\n                {}\n            </div>",
             if expanded { "" } else { " collapsed" },

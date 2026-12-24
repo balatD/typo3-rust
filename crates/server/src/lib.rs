@@ -198,13 +198,17 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
     let database = config.instance.join("database.sqlite");
     let connection = typo3_database::Connection::open(&database.to_string_lossy())
         .map_err(|error| Error(format!("cannot open {}: {error:?}", database.display())))?;
-    let (instance, mut backend) = typo3_backend::snapshot::configurations(
+    let (mut instance, mut backend) = typo3_backend::snapshot::configurations(
         environment,
         &config.repository,
         &config.instance,
         connection,
         now(),
     );
+    // for `%env()%` in site configurations and `getenv()` in conditions
+    instance.env = std::env::vars_os()
+        .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
+        .collect();
     let mut registration = Registration {
         extensions: system_extensions(environment),
         user_functions: UserFunctions::default(),

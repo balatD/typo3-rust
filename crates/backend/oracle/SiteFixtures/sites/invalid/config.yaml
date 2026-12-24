@@ -1,0 +1,15 @@
+rootPageId: 21
+base: 'https://invalid.example.com/'
+languages:
+  -
+    title: English
+    languageId: 0
+    base: /
+    locale: en_US.UTF-8
+  -
+    title: German
+    languageId: 1
+    base: 'https://'
+    locale: de_DE.UTF-8
+routes:
+  - { route: a, type: staticText, content: A }

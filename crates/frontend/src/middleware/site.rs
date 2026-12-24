@@ -90,6 +90,11 @@ pub(super) fn base_redirect_resolver<'a>(
     }
     if let Some(language) = &request.language
         && !language.enabled
+        && !scope
+            .backend_user
+            .borrow()
+            .as_ref()
+            .is_some_and(|user| user.check_language_access(language.language_id))
     {
         return error_controller::page_not_found(
             scope,

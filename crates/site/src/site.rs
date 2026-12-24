@@ -613,7 +613,7 @@ pub struct SiteConfiguration<'a> {
 }
 
 impl SiteConfiguration<'_> {
-    fn loader(&self) -> YamlFileLoader<'_> {
+    pub(crate) fn loader(&self) -> YamlFileLoader<'_> {
         YamlFileLoader {
             context: self.context,
         }
@@ -641,6 +641,41 @@ impl SiteConfiguration<'_> {
     pub fn load(&self, identifier: &str) -> Result<Array, Error> {
         self.loader()
             .load(&self.site_file(identifier, "config.yaml"), PROCESS_IMPORTS)
+    }
+
+    /// `resolveAllExistingSitesRaw()`: the sites with the settings of their `config.yaml` only,
+    /// without those that are not valid.
+    pub fn resolve_raw(
+        &self,
+        evaluate: ConditionEvaluator<'_>,
+    ) -> Result<IndexMap<String, Site>, Error> {
+        let mut sites = IndexMap::new();
+        for identifier in self.site_identifiers() {
+            let flags = PROCESS_PLACEHOLDERS | PROCESS_IMPORTS | RETHROW_IMPORT_EXCEPTIONS;
+            let file = self.site_file(&identifier, "config.yaml");
+            let configuration = match self.loader().load(&file, flags) {
+                Ok(configuration) => configuration,
+                Err(error) if is_configuration_error(&error) => continue,
+                Err(error) => return Err(error),
+            };
+            let root_page_id = configuration.get("rootPageId").map_or(0, Value::to_int);
+            if root_page_id <= 0 {
+                continue;
+            }
+            let site = Site::new(
+                &identifier,
+                root_page_id,
+                configuration,
+                None,
+                None,
+                None,
+                evaluate,
+            );
+            if let Ok(site) = site {
+                sites.insert(identifier, site);
+            }
+        }
+        Ok(sites)
     }
 
     /// `getSitesForValidation()`: all sites and the invalid ones, read fresh from files.
@@ -748,6 +783,17 @@ impl SiteConfiguration<'_> {
         })
     }
 
+    /// `SiteSettingsFactory::loadLocalSettings()`: the `settings.yaml` of a site.
+    pub fn local_settings(&self, identifier: &str) -> Result<Option<Array>, Error> {
+        let file = self.site_file(identifier, "settings.yaml");
+        if !self.context.environment.file_exists(&file) {
+            return Ok(None);
+        }
+        let flags =
+            PROCESS_PLACEHOLDERS | PROCESS_IMPORTS | ALLOW_EMPTY_FILE | RETHROW_IMPORT_EXCEPTIONS;
+        self.loader().load(&file, flags).map(Some)
+    }
+
     /// `SiteSettingsFactory::createSettings()`: `settings.yaml` replaces inline settings.
     pub fn create_settings(
         &self,
@@ -755,17 +801,12 @@ impl SiteConfiguration<'_> {
         identifier: Option<&str>,
         inline: &Array,
     ) -> Result<SiteSettings, Error> {
-        let mut raw = inline.clone();
-        if let Some(identifier) = identifier {
-            let file = self.site_file(identifier, "settings.yaml");
-            if self.context.environment.file_exists(&file) {
-                let flags = PROCESS_PLACEHOLDERS
-                    | PROCESS_IMPORTS
-                    | ALLOW_EMPTY_FILE
-                    | RETHROW_IMPORT_EXCEPTIONS;
-                raw = self.loader().load(&file, flags)?;
-            }
-        }
+        let raw = match identifier {
+            Some(identifier) => self
+                .local_settings(identifier)?
+                .unwrap_or_else(|| inline.clone()),
+            None => Array::new(),
+        };
         compose_settings(self.registry, &raw, sets)
     }
 
@@ -826,6 +867,94 @@ impl SiteConfiguration<'_> {
         }
         invalid
     }
+}
+
+/// An error of `SiteBaseValidator::validate()`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseError {
+    pub message: String,
+    pub field: String,
+}
+
+/// `SiteBaseValidator::validate()`: every base and the base of every base variant on its own.
+pub fn validate_bases(
+    identifier: &str,
+    root_page_id: i64,
+    configuration: &Array,
+    evaluate: ConditionEvaluator<'_>,
+) -> Result<Vec<BaseError>, Error> {
+    fn entries(value: Option<&Value>) -> Vec<(&Key, &Value)> {
+        value
+            .and_then(Value::as_array)
+            .map(|array| array.iter().collect())
+            .unwrap_or_default()
+    }
+    let base_of = |variant: &Value| {
+        Value::String(
+            variant
+                .get("base")
+                .map(Value::to_php_string)
+                .unwrap_or_default(),
+        )
+    };
+    let mut plain = configuration.clone();
+    plain.remove("baseVariants");
+    if let Some(Value::Array(languages)) = plain.get_mut("languages") {
+        let keys: Vec<Key> = languages.keys().cloned().collect();
+        for key in keys {
+            if let Some(Value::Array(language)) = languages.get_mut(key) {
+                language.remove("baseVariants");
+            }
+        }
+    }
+    let mut candidates = vec![(plain.clone(), None)];
+    for (index, variant) in entries(configuration.get("baseVariants")) {
+        let mut candidate = plain.clone();
+        candidate.insert("base", base_of(variant));
+        let field = format!("baseVariants.{}.base", index.to_php_string());
+        candidates.push((candidate, Some(("base".to_string(), field))));
+    }
+    for (language_index, language) in entries(configuration.get("languages")) {
+        let path = format!("languages.{}", language_index.to_php_string());
+        for (index, variant) in entries(language.get("baseVariants")) {
+            let mut candidate = plain.clone();
+            if let Some(Value::Array(languages)) = candidate.get_mut("languages")
+                && let Some(Value::Array(language)) = languages.get_mut(language_index.clone())
+            {
+                language.insert("base", base_of(variant));
+            }
+            let field = format!("{path}.baseVariants.{}.base", index.to_php_string());
+            candidates.push((candidate, Some((format!("{path}.base"), field))));
+        }
+    }
+    let mut errors = Vec::new();
+    for (candidate, variant) in candidates {
+        let result = Site::new(
+            identifier,
+            root_page_id,
+            candidate,
+            None,
+            None,
+            None,
+            evaluate,
+        );
+        let Err(error) = result else {
+            continue;
+        };
+        let Some(field) = error.field else {
+            return Err(error.cause);
+        };
+        let field = match variant {
+            Some((replaced, _)) if field != replaced => continue,
+            Some((_, variant)) => variant,
+            None => field,
+        };
+        errors.push(BaseError {
+            message: error.cause.message,
+            field,
+        });
+    }
+    Ok(errors)
 }
 
 /// Exceptions `SiteConfiguration` collects as invalid sites instead of passing them on.

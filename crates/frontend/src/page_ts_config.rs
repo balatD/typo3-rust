@@ -12,8 +12,8 @@ use typo3_page::{Field, Record};
 use typo3_php::Array;
 use typo3_site::site::Sites;
 use typo3_site::{SetRegistry, Site};
-use typo3_typoscript::include_tree::Context;
-use typo3_typoscript::{TypoScriptArray, page_ts_config};
+use typo3_typoscript::include_tree::{Context, IncludeKind, IncludeTree, ts_config_tree};
+use typo3_typoscript::{TypoScriptArray, lossless, page_ts_config};
 
 use crate::bridge::{php_path, php_string, typoscript_to_php};
 use crate::services::{Services, page_error};
@@ -108,6 +108,32 @@ pub fn backend_page_ts_config(
         .map(|page_ts_config| typoscript_to_php(&page_ts_config))
 }
 
+/// `TsConfigTreeBuilder::getPagesTsConfigTree()` with the lossless tokenizer for the backend
+/// modules, followed by the `page.` settings of the user TSconfig.
+pub fn backend_page_ts_config_tree(
+    instance: &Instance,
+    root_line: &[Array],
+    overrides: &str,
+) -> Result<IncludeTree, Error> {
+    let factory = Factory {
+        environment: &instance.environment,
+        packages: &instance.packages,
+        sites: instance.sites(),
+        set_registry: &instance.set_registry,
+    };
+    let sources = factory.page_ts_config_sources(root_line);
+    ts_config_tree(&factory.context(), &sources, lossless::tokenize)
+        .and_then(|mut tree| {
+            if !overrides.is_empty() {
+                tree.add_source(IncludeKind::TsConfig, USER_OVERRIDES, overrides)?;
+            }
+            Ok(tree)
+        })
+        .map_err(|error| Error::exception(error.code, error.message))
+}
+
+const USER_OVERRIDES: &str = "pageTsConfig-overrides-by-userTsConfig";
+
 struct Factory<'a> {
     environment: &'a Environment,
     packages: &'a PackageManager,
@@ -131,19 +157,26 @@ impl Factory<'_> {
         let settings = site
             .map(|site| site.typoscript_site(self.set_registry).settings)
             .unwrap_or_default();
-        let context = Context {
+        let mut sources = self.page_ts_config_sources(root_line);
+        if !overrides.is_empty() {
+            sources.push((USER_OVERRIDES.into(), String::new(), overrides.into()));
+        }
+        page_ts_config::create(
+            &self.context(),
+            &sources,
+            &settings,
+            &mut matcher.evaluator(),
+        )
+        .map_err(|error| Error::exception(error.code, error.message))
+    }
+
+    fn context(&self) -> Context {
+        Context {
             environment: self.environment.clone(),
             packages: self.packages.clone(),
             file_name_validator: FileNameValidator::new(DEFAULT_FILE_DENY_PATTERN),
             ..Context::default()
-        };
-        let mut sources = self.page_ts_config_sources(root_line);
-        if !overrides.is_empty() {
-            let name = "pageTsConfig-overrides-by-userTsConfig";
-            sources.push((name.into(), String::new(), overrides.into()));
         }
-        page_ts_config::create(&context, &sources, &settings, &mut matcher.evaluator())
-            .map_err(|error| Error::exception(error.code, error.message))
     }
 
     /// `getPagesTsConfigTree()`.

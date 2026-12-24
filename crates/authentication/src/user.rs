@@ -677,7 +677,22 @@ impl BackendUser {
         action: i64,
         error: i64,
         details: &str,
+        data: Array,
+    ) -> Result<(), Error> {
+        self.writelog_of_table(ctx, log_type, action, error, details, data, "")
+    }
+
+    /// `writelog()` with a table name.
+    #[allow(clippy::too_many_arguments)]
+    pub fn writelog_of_table(
+        &self,
+        ctx: &Context<'_>,
+        log_type: i64,
+        action: i64,
+        error: i64,
+        details: &str,
         mut data: Array,
+        table: &str,
     ) -> Result<(), Error> {
         if let Some(original) = self.original_user_id_when_in_switch_user_mode() {
             data.insert("originalUser", original);
@@ -704,7 +719,7 @@ impl BackendUser {
         row.insert("error".into(), DbValue::Int(error));
         row.insert("details".into(), DbValue::Text(details.into()));
         row.insert("log_data".into(), DbValue::Text(log_data));
-        row.insert("tablename".into(), DbValue::Text(String::new()));
+        row.insert("tablename".into(), DbValue::Text(table.into()));
         row.insert("recuid".into(), DbValue::Int(0));
         row.insert("IP".into(), DbValue::Text(ctx.log_ip.clone()));
         row.insert("tstamp".into(), DbValue::Int(ctx.exec_time));

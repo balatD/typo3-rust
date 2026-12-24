@@ -179,6 +179,12 @@ pub fn configurations(
             .flatten()
             .map(|(identifier, configuration)| (identifier.clone(), object_array(configuration)))
             .collect(),
+        site_tca: Tca::new(
+            environment["siteTca"]
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        ),
         system_information: system_information(&environment["systemInformation"]),
     };
     (instance, backend)

@@ -31,6 +31,19 @@ pub fn rows_by_rootline(
     access_time: i64,
     visibility: Visibility,
 ) -> Result<Vec<Row>, Error> {
+    rows_by_rootline_with_uid_override(connection, tca, rootline, 0, access_time, visibility)
+}
+
+/// `getSysTemplateRowsByRootlineWithUidOverride()`: `template_uid` is the record taken on the
+/// first page of the rootline, 0 the first one.
+pub fn rows_by_rootline_with_uid_override(
+    connection: &Connection,
+    tca: &Tca,
+    rootline: &[i64],
+    template_uid: i64,
+    access_time: i64,
+    visibility: Visibility,
+) -> Result<Vec<Row>, Error> {
     if rootline.is_empty() {
         return Ok(Vec::new());
     }
@@ -45,6 +58,12 @@ pub fn rows_by_rootline(
         .order_by("sys_template.root", Order::Desc)
         .order_by("sys_template.sorting", Order::Asc);
     let mut rows = query.fetch_all()?;
+    if template_uid != 0 && rootline[0] != 0 {
+        let int = |row: &Row, field: &str| row.get(field).map(|value| value.as_int());
+        rows.retain(|row| {
+            int(row, "pid") != Some(rootline[0]) || int(row, "uid") == Some(template_uid)
+        });
+    }
     // Upstream joins the rootline as a value list to sort by depth; a stable sort is equivalent.
     rows.sort_by_key(|row| {
         root_first

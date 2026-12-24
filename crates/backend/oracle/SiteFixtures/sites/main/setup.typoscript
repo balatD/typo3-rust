@@ -1,0 +1,14 @@
+page = PAGE
+page.10 = TEXT
+page.10.data = site:identifier
+page.20 = TEXT
+page.20.data = site:websiteTitle
+page.20.noTrimWrap = | / | / |
+page.30 = TEXT
+page.30.data = siteLanguage:title
+page.40 = TEXT
+page.40.value = {$oracle.string}
+page.40.noTrimWrap = | / ||
+page.50 = TEXT
+page.50.typolink.parameter = 2
+page.50.noTrimWrap = | / ||

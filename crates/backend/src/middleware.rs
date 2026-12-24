@@ -515,6 +515,16 @@ fn backend_module_validator<'a>(
             module_data,
             persist,
         } => {
+            // the last used sub module of a parent module brings its own controller
+            if let Some(result) = &mut request.route
+                && result.route.module.as_ref() != Some(&module)
+                && let Some(route) = scope.backend.router.route(&module)
+            {
+                result.route.module = route.module.clone();
+                result.route.target = route.target.clone();
+                result.route.action = route.action.clone();
+                result.route.package_name = route.package_name.clone();
+            }
             request.module = Some(module);
             request.module_data = Some(module_data);
             let response = next(request)?;

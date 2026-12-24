@@ -12,6 +12,16 @@ pub enum ValueToken {
     Constant(String),
 }
 
+impl ValueToken {
+    /// The lossless tokenizer keeps `\r\n`.
+    pub(crate) fn line_break(text: &str) -> Self {
+        match text {
+            "\n" => Self::Newline,
+            _ => Self::Value(text.to_string()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Identifier {
     pub parts: Vec<String>,
@@ -22,7 +32,8 @@ pub struct Identifier {
 impl Identifier {
     /// `IdentifierTokenStream::__toString()`.
     pub fn to_path(&self) -> String {
-        let path = self.parts.join(".");
+        let parts: Vec<String> = self.parts.iter().map(|p| p.replace('.', "\\.")).collect();
+        let path = parts.join(".");
         if self.relative {
             format!(".{path}")
         } else {
@@ -57,9 +68,92 @@ pub enum Line {
     ConditionElse,
     ConditionStop,
     Import(String),
+    /// Only the lossless tokenizer knows the following lines.
+    Empty,
+    Comment,
+    Invalid,
 }
 
-pub fn tokenize(source: &str) -> Result<Vec<Line>, Error> {
+/// `TokenType`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenType {
+    Identifier = 100,
+    Value = 200,
+    OperatorAssignment = 300,
+    OperatorReference = 301,
+    OperatorCopy = 302,
+    OperatorUnset = 303,
+    OperatorFunction = 304,
+    OperatorMultilineStart = 310,
+    OperatorMultilineStop = 311,
+    BlockStart = 400,
+    BlockStop = 401,
+    Dot = 500,
+    Blank = 600,
+    Newline = 700,
+    CommentHash = 800,
+    CommentDoubleSlash = 801,
+    CommentMultilineStart = 802,
+    CommentMultilineStop = 803,
+    FunctionName = 900,
+    FunctionValueStart = 901,
+    FunctionValueStop = 902,
+    ConditionStart = 1000,
+    ConditionStop = 1001,
+    ConditionElse = 1002,
+    ConditionEnd = 1003,
+    ConditionGlobal = 1004,
+    Constant = 1100,
+    ImportKeyword = 1200,
+    ImportStart = 1201,
+    ImportStop = 1202,
+}
+
+/// A piece of the source with its position, both counted from 0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Token {
+    pub kind: TokenType,
+    pub value: String,
+    pub line: usize,
+    pub column: usize,
+}
+
+/// The source of tokens (`TokenStream::__toString()`).
+pub fn source_of(tokens: &[Token]) -> String {
+    tokens
+        .iter()
+        .map(|token| match token.kind {
+            TokenType::Identifier => token.value.replace('.', "\\."),
+            _ => token.value.clone(),
+        })
+        .collect()
+}
+
+/// A line with its tokens, which only the lossless tokenizer keeps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLine {
+    pub line: Line,
+    pub tokens: Vec<Token>,
+}
+
+impl SourceLine {
+    /// The value token of a condition or an import.
+    pub(crate) fn value_token(&self) -> Option<&Token> {
+        self.tokens
+            .iter()
+            .find(|token| token.kind == TokenType::Value)
+    }
+}
+
+/// `LineStream::__toString()`.
+pub fn source_of_lines(lines: &[SourceLine]) -> String {
+    lines.iter().map(|line| source_of(&line.tokens)).collect()
+}
+
+/// `TokenizerInterface::tokenize()`.
+pub type Tokenize = fn(&str) -> Result<Vec<SourceLine>, Error>;
+
+pub fn tokenize(source: &str) -> Result<Vec<SourceLine>, Error> {
     let mut tokenizer = Tokenizer {
         lines: source
             .split('\n')
@@ -77,21 +171,26 @@ pub fn tokenize(source: &str) -> Result<Vec<Line>, Error> {
         tokenizer.line()?;
         next = tokenizer.line_number + 1;
     }
-    Ok(tokenizer.out)
+    let line = |line| SourceLine {
+        line,
+        tokens: Vec::new(),
+    };
+    Ok(tokenizer.out.into_iter().map(line).collect())
 }
 
-const ERR_ASSIGNMENT_IDENTIFIER: Error =
+pub(crate) const ERR_ASSIGNMENT_IDENTIFIER: Error =
     Error::new(1655824257, "Identifier token stream must not be empty");
-const ERR_ASSIGNMENT_VALUE: Error = Error::new(1655824258, "Value token stream must not be empty");
-const ERR_BLOCK_IDENTIFIER: Error =
+pub(crate) const ERR_ASSIGNMENT_VALUE: Error =
+    Error::new(1655824258, "Value token stream must not be empty");
+pub(crate) const ERR_BLOCK_IDENTIFIER: Error =
     Error::new(1655824621, "Identifier token stream must not be empty");
-const ERR_COPY_IDENTIFIER: Error =
+pub(crate) const ERR_COPY_IDENTIFIER: Error =
     Error::new(1655824946, "Identifier token stream must not be empty");
-const ERR_FUNCTION_IDENTIFIER: Error =
+pub(crate) const ERR_FUNCTION_IDENTIFIER: Error =
     Error::new(1655825120, "Identifier token stream must not be empty");
-const ERR_REFERENCE_IDENTIFIER: Error =
+pub(crate) const ERR_REFERENCE_IDENTIFIER: Error =
     Error::new(1655825891, "Identifier token stream must not be empty");
-const ERR_UNSET_IDENTIFIER: Error =
+pub(crate) const ERR_UNSET_IDENTIFIER: Error =
     Error::new(1655826025, "Identifier token stream must not be empty");
 
 struct Tokenizer<'a> {

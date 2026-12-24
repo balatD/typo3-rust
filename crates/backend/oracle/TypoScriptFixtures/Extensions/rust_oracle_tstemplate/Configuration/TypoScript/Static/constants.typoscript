@@ -1,0 +1,55 @@
+# customcategory=oracle=Oracle category
+
+# customcategory=Named=LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.language
+# customsubcategory=special=Special things
+
+/* customcategory=ignored=Ignored */
+
+oracle {
+  # cat=oracle/special/20; type=string; label=Text of the page: Shown on the first page
+  text = Static text
+  # cat=oracle/special/10; type=color; label=Color
+  color = #336699
+  # cat=oracle/enable/a; type=boolean; label=Flag
+  flag = 1
+  # cat=oracle/enable; type=boolean[yes]; label=Flag with value
+  flagWithValue = yes
+  # cat=oracle/dims/b; type=int+; label=Positive number
+  positive = 5
+  # cat=oracle/dims/a; type=int+[2-10]; label=Positive range
+  positiveRange = 5
+  # cat=oracle/dims; type=int+[3-]; label=Positive minimum
+  positiveMinimum = 5
+  # cat=oracle/dims; type=int[-5-10]; label=Range
+  range = 0
+  # cat=oracle/dims; type=int[-10--5]; label=Negative range
+  negativeRange = -7
+  # cat=oracle/dims; type=int[5-]; label=Minimum
+  minimum = 6
+  # cat=oracle//0; type=wrap; label=Wrap
+  wrap = <b>|</b>
+  # cat=oracle//2; type=offset; label=Offset
+  offset = 1,2
+  # cat=oracle//1; type=offset[left,top,width]; label=Offset with labels
+  offsetWithLabels = 1,2,3
+  # cat=oracle; type=options[One=1, Two=2,LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.save=save, plain]; label=Options
+  options = 2
+  # cat=oracle; type=comment; label=Comment
+  comment = #
+  # cat=oracle; type=unknown; label=LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.language
+  unknown =
+  # cat=oracle; label=
+  // cat=oracle; type=string; label=Second comment is ignored
+  twice = a <b> & "c"
+  # type=string; label=Without category
+  hidden = 1
+  # cat=
+  empty = 1
+  # cat=basic//; type=string; label=Basic
+  basic\.dotted = with dot
+}
+# cat=named/color/1; type=color; label=Named
+named = red
+# cat=new category/file/1; type=string
+withoutLabel = 1
+plugin.oracle.view = EXT:rust_oracle_tstemplate/Resources

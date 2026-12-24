@@ -10,10 +10,10 @@ use indexmap::IndexMap;
 
 use crate::Error;
 use crate::modifier;
-use crate::tokenizer::{Identifier, Line, ValueToken};
+use crate::tokenizer::{Identifier, Line, SourceLine, Token, ValueToken};
 use typo3_core::php::{is_int_key, truthy};
 
-pub(crate) type NodeId = usize;
+pub type NodeId = usize;
 
 #[derive(Debug, Clone)]
 struct Node {
@@ -22,6 +22,11 @@ struct Node {
     /// Set for `ReferenceChildNode`s created by `=<`.
     reference: Option<Identifier>,
     children: IndexMap<String, NodeId>,
+    previous_value: Option<String>,
+    /// The value as it was written, if it had constants.
+    original_value: Option<Vec<ValueToken>>,
+    /// The comments of the lines before, only with the lossless tokenizer.
+    comments: Vec<Vec<Token>>,
 }
 
 impl Node {
@@ -31,6 +36,9 @@ impl Node {
             value: None,
             reference,
             children: IndexMap::new(),
+            previous_value: None,
+            original_value: None,
+            comments: Vec::new(),
         }
     }
 }
@@ -61,35 +69,50 @@ pub enum ArrayValue {
 /// The classic TypoScript array (`foo` => value, `foo.` => children) in source order.
 pub type TypoScriptArray = IndexMap<String, ArrayValue>;
 
-pub(crate) fn build(lines: &[Line], constants: &HashMap<String, String>) -> Result<Ast, Error> {
+pub(crate) fn build(
+    lines: &[SourceLine],
+    constants: &HashMap<String, String>,
+) -> Result<Ast, Error> {
     let mut ast = Ast::default();
     ast.build_into(lines, constants)?;
     Ok(ast)
 }
 
 impl Ast {
-    /// `AstBuilder::build()` on an existing tree, as the include tree builds it file by file.
+    /// `AstBuilder::build()` on an existing tree, as the include tree builds it file by file;
+    /// with lossless lines also `CommentAwareAstBuilder::build()`.
     pub(crate) fn build_into(
         &mut self,
-        lines: &[Line],
+        lines: &[SourceLine],
         constants: &HashMap<String, String>,
     ) -> Result<(), Error> {
         let ast = self;
         let mut blocks = vec![ast.root];
-        for line in lines {
+        let mut comments: Vec<Vec<Token>> = Vec::new();
+        for (index, source) in lines.iter().enumerate() {
             let current = *blocks.last().expect("the root block is never popped");
-            match line {
+            let node = match &source.line {
                 Line::Assignment { identifier, value } => {
                     let node = ast.get_or_add(current, identifier);
-                    ast.nodes[node].value = Some(render(value, constants));
+                    ast.keep_original_value(node, value);
+                    let previous = ast.nodes[node].value.replace(render(value, constants));
+                    ast.nodes[node].previous_value = previous;
+                    Some(node)
                 }
-                Line::BlockOpen(identifier) => blocks.push(ast.get_or_add(current, identifier)),
+                Line::BlockOpen(identifier) => {
+                    blocks.push(ast.get_or_add(current, identifier));
+                    blocks.last().copied()
+                }
                 Line::BlockClose => {
                     if blocks.len() > 1 {
                         blocks.pop();
                     }
+                    None
                 }
-                Line::Unset(identifier) => ast.unset(current, identifier),
+                Line::Unset(identifier) => {
+                    ast.unset(current, identifier);
+                    None
+                }
                 Line::Copy { identifier, source } => ast.copy(current, identifier, source),
                 Line::Function {
                     identifier,
@@ -100,17 +123,53 @@ impl Ast {
                     let original = ast.nodes[node].value.as_deref();
                     ast.nodes[node].value =
                         modifier::evaluate(name, &render(argument, constants), original)?;
+                    if ast.nodes[node].value.is_some() {
+                        ast.keep_original_value(node, argument);
+                    }
+                    Some(node)
                 }
                 Line::Reference { identifier, source } => {
-                    ast.reference(current, identifier, source)
+                    Some(ast.reference(current, identifier, source))
+                }
+                Line::Comment => {
+                    match lines.get(index + 1).map(|next| &next.line) {
+                        None | Some(Line::Empty) if current == ast.root => {
+                            comments.push(source.tokens.clone());
+                            ast.nodes[current].comments.append(&mut comments);
+                        }
+                        Some(
+                            Line::Comment
+                            | Line::Assignment { .. }
+                            | Line::BlockOpen(_)
+                            | Line::Copy { .. }
+                            | Line::Function { .. }
+                            | Line::Reference { .. },
+                        ) => comments.push(source.tokens.clone()),
+                        _ => {}
+                    }
+                    None
                 }
                 Line::Condition(_)
                 | Line::ConditionElse
                 | Line::ConditionStop
-                | Line::Import(_) => {}
+                | Line::Import(_)
+                | Line::Empty
+                | Line::Invalid => None,
+            };
+            if let Some(node) = node {
+                ast.nodes[node].comments.append(&mut comments);
             }
         }
         Ok(())
+    }
+
+    fn keep_original_value(&mut self, node: NodeId, value: &[ValueToken]) {
+        if value
+            .iter()
+            .any(|token| matches!(token, ValueToken::Constant(_)))
+        {
+            self.nodes[node].original_value = Some(value.to_vec());
+        }
     }
 }
 
@@ -176,15 +235,62 @@ impl Ast {
         }
     }
 
-    pub(crate) fn root(&self) -> NodeId {
+    pub fn root(&self) -> NodeId {
         self.root
     }
 
-    pub(crate) fn value(&self, id: NodeId) -> Option<&str> {
+    pub fn name(&self, id: NodeId) -> &str {
+        &self.nodes[id].name
+    }
+
+    pub fn value(&self, id: NodeId) -> Option<&str> {
         self.nodes[id].value.as_deref()
     }
 
-    pub(crate) fn children(&self, id: NodeId) -> Vec<NodeId> {
+    /// The value before the last assignment.
+    pub fn previous_value(&self, id: NodeId) -> Option<&str> {
+        self.nodes[id].previous_value.as_deref()
+    }
+
+    /// The value with the names of its constants, `None` if it has none.
+    pub fn original_value(&self, id: NodeId) -> Option<String> {
+        let tokens = self.nodes[id].original_value.as_ref()?;
+        Some(render(tokens, &HashMap::new()))
+    }
+
+    /// The source of `=<`.
+    pub fn reference_source(&self, id: NodeId) -> Option<String> {
+        self.nodes[id].reference.as_ref().map(Identifier::to_path)
+    }
+
+    pub fn comments(&self, id: NodeId) -> &[Vec<Token>] {
+        &self.nodes[id].comments
+    }
+
+    /// `setIdentifier()`: the identifiers of the tree by node.
+    pub fn identifiers(&self, identifier: &str) -> HashMap<NodeId, String> {
+        let mut identifiers = HashMap::new();
+        self.add_identifiers(self.root, identifier, &mut identifiers);
+        identifiers
+    }
+
+    fn add_identifiers(&self, id: NodeId, name: &str, identifiers: &mut HashMap<NodeId, String>) {
+        let identifier = crate::xxh3(name);
+        for (index, &child) in self.nodes[id].children.values().enumerate() {
+            self.add_identifiers(child, &format!("{identifier}{index}"), identifiers);
+        }
+        identifiers.insert(id, identifier);
+    }
+
+    /// `AstSortChildrenVisitor`: `ksort()` with `SORT_FLAG_CASE | SORT_STRING` in all nodes.
+    pub fn sort_children(&mut self) {
+        for node in &mut self.nodes {
+            node.children
+                .sort_by(|a, _, b, _| a.to_ascii_lowercase().cmp(&b.to_ascii_lowercase()));
+        }
+    }
+
+    pub fn children(&self, id: NodeId) -> Vec<NodeId> {
         self.nodes[id].children.values().copied().collect()
     }
 
@@ -318,13 +424,15 @@ impl Ast {
         }
     }
 
-    fn copy(&mut self, current: NodeId, target: &Identifier, source: &Identifier) {
+    fn copy(
+        &mut self,
+        current: NodeId,
+        target: &Identifier,
+        source: &Identifier,
+    ) -> Option<NodeId> {
         let mut source_node = if source.relative { current } else { self.root };
         for part in &source.parts {
-            match self.child(source_node, part) {
-                Some(found) => source_node = found,
-                None => return,
-            }
+            source_node = self.child(source_node, part)?;
         }
         let is_source_value_null = self.nodes[source_node].value.is_none();
 
@@ -366,9 +474,10 @@ impl Ast {
         if is_source_value_null && truthy(existing_value.as_deref()) {
             self.nodes[target_node].value = existing_value;
         }
+        Some(target_node)
     }
 
-    fn reference(&mut self, current: NodeId, target: &Identifier, source: &Identifier) {
+    fn reference(&mut self, current: NodeId, target: &Identifier, source: &Identifier) -> NodeId {
         let mut node = current;
         for (index, part) in target.parts.iter().enumerate() {
             let is_last = index + 1 == target.parts.len();
@@ -385,5 +494,6 @@ impl Ast {
                 }
             };
         }
+        node
     }
 }

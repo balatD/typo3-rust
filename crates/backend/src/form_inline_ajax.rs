@@ -69,7 +69,7 @@ impl Children {
     }
 }
 
-fn argument(arguments: &Array, key: impl Into<Key>) -> String {
+pub(crate) fn argument(arguments: &Array, key: impl Into<Key>) -> String {
     arguments
         .get(&key.into())
         .map(to_string)
@@ -86,6 +86,16 @@ fn signed_parent_config(
         Children::Records => ("InlineContext", [1489751361, 1489751362, 1489751363]),
         Children::Files => ("FilesContext", [1664486783, 1664486790, 1664486791]),
     };
+    signed_config(shell, arguments, scope, codes)
+}
+
+/// The configuration in the `context` argument, whose signature has to be valid.
+pub(crate) fn signed_config(
+    shell: &Shell<'_, '_>,
+    arguments: &Array,
+    scope: &str,
+    codes: [i64; 3],
+) -> Result<Array, Error> {
     let exception = |code: i64, message: &str| Error::exception("RuntimeException", code, message);
     let context = argument(arguments, "context");
     if context.is_empty() {
@@ -114,7 +124,7 @@ fn signed_parent_config(
 }
 
 /// `mergeChildResultIntoJsonResult()` and `mergeFileReferenceResultIntoJsonResult()`.
-fn merge_into_json(
+pub(crate) fn merge_into_json(
     engine: &FormEngine<'_, '_, '_>,
     json: &mut Array,
     items: &mut Vec<Value>,
@@ -163,7 +173,7 @@ pub(crate) fn add_assets(
 }
 
 /// The JSON of a response with its `scriptItems` (`JavaScriptItems`).
-fn json_with_items(mut json: Array, items: Vec<Value>) -> Value {
+pub(crate) fn json_with_items(mut json: Array, items: Vec<Value>) -> Value {
     json.insert("scriptItems", items.into_iter().collect::<Array>());
     // keep the key order of upstream: data, stylesheetFiles, scriptItems, the rest
     let mut ordered = Array::new();
@@ -181,19 +191,19 @@ fn json_with_items(mut json: Array, items: Vec<Value>) -> Value {
 }
 
 /// The top-most and the parent level of a structure.
-fn levels(structure: &Array) -> (Array, Array) {
+pub(crate) fn levels(structure: &Array) -> (Array, Array) {
     (
         structure_level(structure, 0).unwrap_or_default(),
         structure_level(structure, -1).unwrap_or_default(),
     )
 }
 
-fn level_value(level: &Array, key: &str) -> Value {
+pub(crate) fn level_value(level: &Array, key: &str) -> Value {
     level.get(&Key::from(key)).cloned().unwrap_or(Value::Null)
 }
 
 /// The input of the `FormDataCompiler` all children have in common.
-fn child_input(parent_config: &Array, structure: &Array, first_pid: &Value) -> Array {
+pub(crate) fn child_input(parent_config: &Array, structure: &Array, first_pid: &Value) -> Array {
     let (top, parent) = levels(structure);
     let mut extra = Array::new();
     extra.insert("isInlineChild", true);
@@ -310,7 +320,7 @@ pub(crate) fn create_action(
     Ok(children.json_response(&json_with_items(json, items)))
 }
 
-fn empty_json() -> Array {
+pub(crate) fn empty_json() -> Array {
     let mut json = Array::new();
     json.insert("data", "");
     json.insert("stylesheetFiles", Array::new());
