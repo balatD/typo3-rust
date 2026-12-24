@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
-  <img src="https://img.shields.io/badge/progress-~60%25-ffb066" alt="Progress: about 60 percent">
+  <img src="https://img.shields.io/badge/progress-~62%25-ffb066" alt="Progress: about 62 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
   <img src="https://img.shields.io/badge/database-SQLite-003b57?logo=sqlite" alt="Database: SQLite">
@@ -39,9 +39,9 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 
 ## Progress
 
-**Overall: about 60%**
+**Overall: about 62%**
 
-`████████████████████████░░░░░░░░░░░░░░░░`
+`█████████████████████████░░░░░░░░░░░░░░░`
 
 | Area | Progress | Works | Open |
 |---|---|---|---|
@@ -50,6 +50,7 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions | workspaces, hooks of extensions |
 | **Backend** | `█████████░` 87% | login, page tree, page wizard, Layout, Records and Media modules, users, groups, permissions, user settings, log, page info, preview, sites, TypoScript and Page TSconfig, edit forms with nested records and flex forms, link browser, clipboard | status report, password reset by mail, multi-factor login, Content Security Policy module |
 | **Extbase and plugins** | `██████░░░░` 60% | plugins and modules written in Rust: controllers, models, database access, forms, validation, uploads, events; the login plugin with password recovery | sending mails |
+| **Setup and configuration** | `█████████░` 90% | new sites, updates of the database and the configuration of all system extensions, without PHP and Docker; converting the configuration of other extensions | backend routes of extensions, Composer installations, an installer in the browser |
 | **System extensions** | `░░░░░░░░░░` 5% | filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate | form, install, workspaces, scheduler, redirects, search and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
@@ -68,8 +69,9 @@ The percentages are estimates. [Status](docs/Status.md) lists what is missing, a
 
 TYPO3 relies on many habits of PHP. To give the same answers, the port rebuilds them in Rust: loose
 comparison, ordered arrays, `serialize()`, `preg_match()`, date formats and more. No PHP runs in the
-server, so **existing TYPO3 extensions do not work**. Their templates, TypoScript and
-configuration do, but their PHP classes have to be [written in Rust](docs/Extensions.md). See [PHP emulation](docs/PhpEmulation.md).
+server, so **existing TYPO3 extensions do not work**. Their templates and
+TypoScript do, their PHP configuration can be [converted to YAML](docs/Extensions.md#converting-an-extension), and their
+PHP classes have to be [written in Rust](docs/Extensions.md). See [PHP emulation](docs/PhpEmulation.md).
 
 This is a stage, not the goal. First the port has to reach 100% and behave like the original. After
 that, the plan is to replace the emulated PHP parts with native Rust components, one at a time, to
@@ -105,6 +107,7 @@ These logins are for the local demos only. Keep the server on `127.0.0.1`.
 ## Documentation
 
 - [Status](docs/Status.md): what is open and what is limited
+- [Configuration](docs/Configuration.md): the YAML files that replace PHP configuration
 - [PHP emulation](docs/PhpEmulation.md): which parts of PHP are rebuilt, and where
 - [Building and testing](docs/Building.md): crates, builds, tests and recordings
 - [Contributing](CONTRIBUTING-RUST.md): how to port something, with a complete example
