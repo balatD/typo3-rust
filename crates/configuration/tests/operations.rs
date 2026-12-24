@@ -81,6 +81,14 @@ fn operations_change_the_value_at_a_path() {
             "- set: {path: [a], value: {b: {c: 1, d: [1, 2]}, e: 1}}\n- merge: {path: [a], value: {b: {d: [3], f: 2}, e: [5]}}",
             "a: {b: {c: 1, d: [3, 2], f: 2}, e: [5]}",
         ),
+        (
+            "- set: {path: [a], value: x}\n- concat: {path: [a], value: ',y'}\n- concat: {path: [b, c], value: z}",
+            "a: x,y\nb: {c: z}",
+        ),
+        (
+            "- set: {path: [a], value: ~}\n- concat: {path: [a], value: '1'}",
+            "a: '1'",
+        ),
         ("- unset: {path: [a, b, c]}", "{}"),
         (
             "- set: {path: [a, b], value: 1}\n- unset: {path: [a, b]}",
@@ -179,6 +187,22 @@ fn errors_name_the_entry() {
         (
             "- set: {path: [], value: 1}",
             "entry 1: set: the path is empty",
+        ),
+        (
+            "- set: {path: [a, b], value: 5}\n- concat: {path: [a, b], value: x}",
+            "entry 2: concat: [a, b] is of type integer",
+        ),
+        (
+            "- concat: {path: [pages], value: x}",
+            "entry 1: concat: [pages] is of type array",
+        ),
+        (
+            "- concat: {path: [pages, 7, x], value: x}",
+            "entry 1: concat: cannot write into a value of type string",
+        ),
+        (
+            "- concat: {path: [a], value: 1}",
+            "entry 1: concat: parameter \"value\" must be a string",
         ),
         ("- unset: {path: []}", "entry 1: unset: the path is empty"),
         (

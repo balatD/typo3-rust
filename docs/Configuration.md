@@ -87,6 +87,7 @@ because keys contain dots and slashes. In `Overrides/` they start in the TCA, in
 | `set`, `unset` | writes or removes the value at `path` |
 | `setIfEmpty` | `set` when the value is missing or empty as in PHP |
 | `append` | adds `value` to the list at `path` |
+| `concat` | appends the string `value` to the string at `path`, as `.=` does; a missing string starts empty, any other type is an error |
 | `merge` | `array_replace_recursive()` with `value` at `path`, which has to exist |
 | `operations` | a list of operations, to give them one `when`, which is checked once |
 | `addTCAcolumns`, `addToAllTCAtypes`, `addFieldsToPalette`, `addTcaSelectItem`, `addTcaSelectItemGroup`, `addRecordType`, `addUserSetting`, `addStaticFile`, `registerPlugin` | the method of this name in `ExtensionManagementUtility` or `ExtensionUtility`, with its parameters by name |

@@ -210,6 +210,19 @@ fn apply(context: &mut Context, name: &str, argument: &Value) -> Result<(), Erro
             let list = entry(tca, &path(arguments.required("path")?)?)?;
             writable(list)?.push(arguments.required("value")?.clone());
         }
+        "concat" => {
+            let arguments = arguments(&["path", "value"])?;
+            let value = arguments.string("value")?;
+            let path = path(arguments.required("path")?)?;
+            match entry(tca, &path)? {
+                Value::String(text) => text.push_str(&value),
+                text @ Value::Null => *text = value.into(),
+                other => {
+                    let message = format!("{} is of type {}", show(&path), other.gettype());
+                    return Err(Error::new(message));
+                }
+            }
+        }
         "merge" => {
             let arguments = arguments(&["path", "value"])?;
             let path = path(arguments.required("path")?)?;
