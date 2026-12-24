@@ -4,7 +4,6 @@
 use typo3_authentication::LoginRequest;
 pub(crate) use typo3_authentication::{BackendUser, Context};
 
-use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::session::CookieScope;
 
