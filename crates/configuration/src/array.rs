@@ -23,9 +23,10 @@ pub fn string_at(array: &Array, path: &[&str]) -> String {
     at(array, path).map_or(String::new(), Value::to_php_string)
 }
 
-/// `$value` as an array for writing: null becomes an empty array, a scalar is an error.
+/// `$value` as an array for writing: null and false become an empty array, any other scalar is an
+/// error.
 pub fn writable(value: &mut Value) -> Result<&mut Array, Error> {
-    if value.is_null() {
+    if matches!(value, Value::Null | Value::Bool(false)) {
         *value = Value::Array(Array::new());
     }
     match value {

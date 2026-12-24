@@ -44,7 +44,7 @@ fn conf_vars_of_system_extensions_equal_the_original() {
     let recording: Json =
         serde_json::from_str(include_str!("fixtures/localconf.json")).expect("valid JSON");
     let instances = recording["instances"].as_object().unwrap();
-    assert_eq!(instances.len(), 57);
+    assert_eq!(instances.len(), 59);
     let env: HashMap<String, String> = serde_json::from_value(recording["env"].clone()).unwrap();
     let part = |hash: &Json| recording["parts"][hash.as_str().unwrap()].clone();
     let mut failures = Vec::new();

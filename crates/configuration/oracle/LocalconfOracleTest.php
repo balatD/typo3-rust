@@ -50,6 +50,17 @@ final class LocalconfOracleTest extends AbstractExtensionSetsTestCase
         $synchronized = ['extensionmanager' => ['offlineMode' => 0, 'automaticInstallation' => true]];
         return [
             'settings' => ['settings' => $settings],
+            // Every value ext_localconf.php only sets when there is none
+            'own values' => ['settings' => [
+                'DB' => ['Connections' => ['Default' => ['driverMiddlewares' => ['own' => ['target' => 'x']]]]],
+                'RTE' => ['Presets' => array_fill_keys(['sys_news', 'form-label', 'form-content', 'default', 'minimal', 'full'], 'EXT:my/Own.yaml')],
+                'SYS' => ['caching' => ['cacheConfigurations' => ['dashboard_rss' => ['backend' => 'own'], 'extensionmanager_ter_api' => ['backend' => 'own']]]],
+            ]],
+            'other types' => ['settings' => [
+                'DB' => ['Connections' => ['Default' => ['driverMiddlewares' => false]]],
+                'RTE' => ['Presets' => array_fill_keys(['sys_news', 'form-label', 'form-content', 'default', 'minimal', 'full'], '0')],
+                'SYS' => ['caching' => ['cacheConfigurations' => ['dashboard_rss' => 'own', 'extensionmanager_ter_api' => 1]]],
+            ]],
             'additional' => [
                 'settings' => ['SYS' => ['sitename' => 'Settings', 'trustedHostsPattern' => '.*']],
                 'php' => <<<'PHP'
