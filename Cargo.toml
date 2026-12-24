@@ -8,6 +8,9 @@ license = "GPL-2.0-or-later"
 version = "0.1.0"
 
 # Password hashing is unusably slow unoptimized; the backend login tests hash a lot.
+[profile.dev]
+debug = "line-tables-only"
+
 [profile.dev.package.argon2]
 opt-level = 3
 
