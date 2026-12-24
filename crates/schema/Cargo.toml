@@ -1,0 +1,20 @@
+[package]
+name = "typo3-schema"
+description = "Database schema of an instance from ext_tables.sql and TCA, ported from typo3/cms-core: parser, default fields of the TCA, creation and update of SQLite databases"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+crc32fast = "1"
+indexmap = "2"
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-datahandler = { path = "../datahandler" }
+typo3-php = { path = "../php" }
+
+[dev-dependencies]
+tempfile = "3"
+typo3-configuration = { path = "../configuration" }
+typo3-site = { path = "../site" }
