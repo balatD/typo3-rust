@@ -71,6 +71,21 @@ impl Context<'_> {
                 .as_str()
                 .map(|key| self.instance.packages.is_active(key))
                 .ok_or_else(|| Error::new("\"extension\" needs an extension key")),
+            "context" => argument
+                .as_str()
+                .filter(|context| {
+                    let root = context.split('/').next().unwrap_or_default();
+                    ["Development", "Production", "Testing"].contains(&root)
+                })
+                .map(|context| {
+                    let rest = self.instance.context.strip_prefix(context);
+                    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+                })
+                .ok_or_else(|| {
+                    Error::new(
+                        "\"context\" needs Development, Production or Testing, or a sub-context",
+                    )
+                }),
             "isset" => Ok(self.reference(argument)?.is_some()),
             "isArray" => Ok(matches!(self.reference(argument)?, Some(Value::Array(_)))),
             "enabled" => Ok(self

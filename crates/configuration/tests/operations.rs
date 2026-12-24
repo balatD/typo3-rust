@@ -30,6 +30,7 @@ fn with_instance<T>(function: impl FnOnce(Instance) -> T) -> T {
         timezone: TimeZone::Utc,
         locales: &[],
         env: &Default::default(),
+        context: "Development/Local",
     })
 }
 
@@ -107,6 +108,11 @@ fn conditions_decide_about_the_operation() {
     for (condition, expected) in [
         ("{extension: seo}", true),
         ("{extension: form}", false),
+        ("{context: Development}", true),
+        ("{context: Development/Local}", true),
+        ("{context: Development/Local/Mine}", false),
+        ("{context: Development/Loc}", false),
+        ("{context: Production}", false),
         ("{isset: {tca: [pages, columns, title]}}", true),
         ("{isset: {tca: [pages, columns, title, label, x]}}", false),
         ("{isset: {conf: [FE, disabled]}}", true),
@@ -243,6 +249,10 @@ fn errors_name_the_entry() {
             "entry 1: when: unknown condition \"if\"",
         ),
         (
+            "- when: {context: development}\n  rust: x",
+            "entry 1: when: \"context\" needs Development, Production or Testing, or a sub-context",
+        ),
+        (
             "- when: {isset: {foo: [a]}}\n  rust: x",
             "entry 1: when: unknown reference \"foo\"",
         ),
@@ -304,6 +314,7 @@ fn an_extension_adds_tables_overrides_and_commands() {
             timezone: TimeZone::Utc,
             locales: &[],
             env: &Default::default(),
+            context: "Development/Local",
         })
     };
     let tca = create().unwrap();

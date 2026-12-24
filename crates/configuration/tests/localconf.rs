@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use common::{difference, json, package};
 use serde_json::Value as Json;
-use typo3_configuration::localconf::{Localconf, create};
+use typo3_configuration::localconf::{Localconf, Site, create};
 use typo3_configuration::{Error, Value};
 use typo3_core::PackageManager;
 
@@ -33,7 +33,14 @@ fn with_files(
         std::fs::write(directory.path().join("system").join(name), content).unwrap();
     }
     let path = directory.path().to_str().unwrap();
-    create(packages, path, env, 0).map_err(|error| Error {
+    create(Site {
+        packages,
+        config_path: path,
+        context: "Development/Local/Mine",
+        env,
+        now: 0,
+    })
+    .map_err(|error| Error {
         message: error.message.replace(path, "/config"),
         ..error
     })
@@ -103,6 +110,7 @@ fn settings_and_operations_of_the_instance() {
             "additional.yaml",
             "- when: {isArray: {conf: [SYS, features]}}\n  set: {path: [SYS, a], value: 1}\n\
              - when: {isArray: {conf: [SYS, sitename]}}\n  set: {path: [SYS, b], value: 1}\n\
+             - when: {context: Development}\n  set: {path: [SYS, d], value: 1}\n\
              - set: {path: [SYS, c], value: {$get: {conf: [SYS, sitename]}}}\n",
         ),
     ])
@@ -110,6 +118,7 @@ fn settings_and_operations_of_the_instance() {
     assert_eq!(get(&result, "sitename"), Some("from env".into()));
     assert_eq!(get(&result, "a"), Some(Value::Int(1)));
     assert_eq!(get(&result, "b"), None);
+    assert_eq!(get(&result, "d"), Some(Value::Int(1)));
     assert_eq!(get(&result, "c"), Some("from env".into()));
 
     for (files, expected) in [
@@ -162,4 +171,48 @@ fn settings_and_operations_of_the_instance() {
         let message = conf(&files).unwrap_err().message;
         assert!(message.starts_with(expected), "{message}");
     }
+}
+
+#[test]
+fn only_the_authentication_service_of_the_core_is_supported() {
+    let check = |additional: &str| {
+        let result = with_files(
+            &packages(&["core"]),
+            &HashMap::new(),
+            &[("additional.yaml", additional)],
+        );
+        result
+            .unwrap()
+            .check_authentication_services()
+            .map_err(|error| error.message)
+    };
+    let service = |service_type: &str, available: bool| {
+        format!(
+            "- addService:\n    extKey: my_sso\n    serviceType: {service_type}\n    serviceKey: sso\n    \
+             info: {{subtype: authUserBE, available: {available}, priority: 80, className: Vendor\\Sso}}\n"
+        )
+    };
+    assert_eq!(check(""), Ok(()));
+    assert_eq!(check(&service("other", true)), Ok(()));
+    assert_eq!(check(&service("auth", false)), Ok(()));
+    assert_eq!(
+        check(&service("auth", true)).unwrap_err(),
+        "unsupported: the extension my_sso registers the authentication service sso (Vendor\\Sso)"
+    );
+    let core = "T3_SERVICES, auth, TYPO3\\CMS\\Core\\Authentication\\AuthenticationService";
+    assert_eq!(
+        check(&format!(
+            "- set: {{path: [{core}, className], value: Vendor\\Own}}"
+        ))
+        .unwrap_err(),
+        "unsupported: the extension core registers the authentication service \
+         TYPO3\\CMS\\Core\\Authentication\\AuthenticationService (Vendor\\Own)"
+    );
+    assert_eq!(
+        check(&format!(
+            "- set: {{path: [{core}, available], value: false}}"
+        ))
+        .unwrap_err(),
+        "unsupported: the authentication service of the core is not available"
+    );
 }

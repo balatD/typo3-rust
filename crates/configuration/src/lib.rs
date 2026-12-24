@@ -37,6 +37,8 @@ pub struct Instance<'a> {
     pub locales: &'a [String],
     /// The environment as `getenv()` reports it.
     pub env: &'a HashMap<String, String>,
+    /// `Environment::getContext()`, e.g. "Production" or "Development/Local".
+    pub context: &'a str,
 }
 
 /// A configuration that is invalid or not supported; the message names the file and the entry.

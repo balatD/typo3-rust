@@ -30,6 +30,7 @@ fn call(call: &Json) -> Result<Value, Error> {
         timezone: TimeZone::Utc,
         locales: &[],
         env: &Default::default(),
+        context: "Production",
     };
     match method {
         "enrich" => {

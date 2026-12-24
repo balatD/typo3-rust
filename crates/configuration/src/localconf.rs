@@ -21,15 +21,72 @@ pub struct Localconf {
     pub services: Array,
 }
 
+const AUTHENTICATION_SERVICE: &str = "TYPO3\\CMS\\Core\\Authentication\\AuthenticationService";
+
+impl Localconf {
+    /// The Rust code has only the authentication service of the core and always uses it: an error
+    /// for any other one, and when the one of the core is not available.
+    pub fn check_authentication_services(&self) -> Result<(), Error> {
+        let mut is_available = false;
+        if let Some(Value::Array(services)) = self.services.get("auth") {
+            for (key, service) in services.iter() {
+                if !service.get("available").is_some_and(Value::truthy) {
+                    continue;
+                }
+                let get = |name: &str| {
+                    service
+                        .get(name)
+                        .map_or(String::new(), Value::to_php_string)
+                };
+                if get("className") != AUTHENTICATION_SERVICE {
+                    return Err(Error::new(format!(
+                        "unsupported: the extension {} registers the authentication service {} ({})",
+                        get("extKey"),
+                        key.to_php_string(),
+                        get("className")
+                    )));
+                }
+                is_available = true;
+            }
+        }
+        if is_available {
+            return Ok(());
+        }
+        Err(Error::new(
+            "unsupported: the authentication service of the core is not available",
+        ))
+    }
+}
+
+/// What the configuration of an instance is computed from, besides the settings.
+#[derive(Debug, Clone, Copy)]
+pub struct Site<'a> {
+    pub packages: &'a PackageManager,
+    /// The directory with `system/`, `Environment::getConfigPath()`.
+    pub config_path: &'a str,
+    /// `Environment::getContext()`.
+    pub context: &'a str,
+    pub env: &'a HashMap<String, String>,
+    /// `time()`.
+    pub now: i64,
+}
+
 /// The final `TYPO3_CONF_VARS`: the default configuration, `system/settings.yaml` and
 /// `system/additional.yaml` in the configuration directory of the instance, the settings of
 /// `ext_conf_template.txt`, and `ext_localconf` of the active packages.
-pub fn create(
-    packages: &PackageManager,
-    config_path: &str,
-    env: &HashMap<String, String>,
-    now: i64,
-) -> Result<Localconf, Error> {
+pub fn create(site: Site) -> Result<Localconf, Error> {
+    let path = format!("{}/system/settings", site.config_path);
+    let settings = load_path(&path)?.unwrap_or(Value::Array(Array::new()));
+    create_with(site, &settings)
+}
+
+/// `create()` with other settings than those of `settings.yaml`.
+pub(crate) fn create_with(site: Site, settings: &Value) -> Result<Localconf, Error> {
+    let Site {
+        packages,
+        config_path,
+        ..
+    } = site;
     let core = packages
         .get("core")
         .ok_or_else(|| Error::new("The extension core is not active."))?;
@@ -38,23 +95,23 @@ pub fn create(
         instance: Instance {
             packages,
             conf: &conf,
-            now,
+            now: site.now,
             timezone: TimeZone::Utc,
             locales: &[],
-            env,
+            env: site.env,
+            context: site.context,
         },
         tca: Array::new(),
         localconf: Some(Localconf::default()),
     };
 
-    let path = format!("{config_path}/system/settings");
-    let settings = load_path(&path)?.unwrap_or(Value::Array(Array::new()));
-    let settings = evaluate(&context, &settings).and_then(|settings| match settings {
+    let settings = evaluate(&context, settings).and_then(|settings| match settings {
         Value::Array(settings) => Ok(settings),
         Value::Null => Ok(Array::new()),
         _ => Err(Error::new("expected a mapping")),
     });
-    let settings = settings.map_err(|error| error.at(format!("{path}.yaml")))?;
+    let settings =
+        settings.map_err(|error| error.at(format!("{config_path}/system/settings.yaml")))?;
     context.localconf = Some(Localconf {
         conf: system::configuration(core, &settings)?,
         services: Array::new(),

@@ -275,6 +275,7 @@ fn site_configuration_tables() {
             timezone: TimeZone::Utc,
             locales: &locales,
             env: &Default::default(),
+            context: "Production",
         })
         .unwrap();
         assert_same(
