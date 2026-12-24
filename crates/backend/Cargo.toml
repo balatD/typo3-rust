@@ -36,3 +36,4 @@ zip = { version = "9.10.0", default-features = false, features = ["deflate-flate
 [dev-dependencies]
 regex = "1"
 tempfile = "3"
+typo3-configuration = { path = "../configuration" }

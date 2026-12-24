@@ -6,9 +6,15 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+indexmap = "2"
+md-5 = "0.10"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 typo3-core = { path = "../core" }
+typo3-page-renderer = { path = "../page-renderer" }
+typo3-php = { path = "../php" }
 typo3-site = { path = "../site" }
+typo3-typoscript = { path = "../typoscript" }
 
 [dev-dependencies]
-serde_json = { version = "1", features = ["preserve_order"] }
 tempfile = "3"
