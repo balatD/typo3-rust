@@ -210,6 +210,24 @@ class BackendModulesOracleTest extends FunctionalTestCase
         }
     }
 
+    /**
+     * Update signals are only stored for web requests.
+     */
+    protected static function switchCli(bool $cli): void
+    {
+        Environment::initialize(
+            Environment::getContext(),
+            $cli,
+            Environment::isComposerMode(),
+            Environment::getProjectPath(),
+            Environment::getPublicPath(),
+            Environment::getVarPath(),
+            Environment::getConfigPath(),
+            Environment::getCurrentScript(),
+            Environment::isWindows() ? 'WINDOWS' : 'UNIX',
+        );
+    }
+
     #[DataProvider('scenarios')]
     #[Test]
     public function record(array $steps, array $tsConfig = []): void

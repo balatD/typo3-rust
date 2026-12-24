@@ -34,6 +34,7 @@ final class BelogOracleTest extends BackendModulesOracleTest
     protected function setUp(): void
     {
         parent::setUp();
+        self::switchCli(false);
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_log');
         $connection->executeStatement("UPDATE be_groups SET groupMods = groupMods || ',system_log'");
         $connection->insert('be_groups', ['uid' => 2, 'pid' => 0, 'title' => 'Group <b>without</b> members']);
@@ -62,9 +63,16 @@ final class BelogOracleTest extends BackendModulesOracleTest
         $connection->update('pages', ['perms_groupid' => 0], ['uid' => 18]);
     }
 
+    protected function tearDown(): void
+    {
+        self::switchCli(true);
+        parent::tearDown();
+    }
+
     protected function environment(): array
     {
         $environment = parent::environment();
+        $environment['cli'] = false;
         $environment['confVars']['EXTCONF']['extbase'] = $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['extbase'] ?? [];
         $environment['persistenceClasses'] = self::persistenceClasses($this->get(PackageManager::class));
         return $environment;

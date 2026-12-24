@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Backend;
 
 use PHPUnit\Framework\Attributes\Test;
-use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Localization\DateFormatter;
 use TYPO3\CMS\Core\Localization\Locales;
@@ -72,24 +71,6 @@ final class UserSettingsOracleTest extends BackendModulesOracleTest
     {
         self::switchCli(true);
         parent::tearDown();
-    }
-
-    /**
-     * Update signals are only stored for web requests.
-     */
-    private static function switchCli(bool $cli): void
-    {
-        Environment::initialize(
-            Environment::getContext(),
-            $cli,
-            Environment::isComposerMode(),
-            Environment::getProjectPath(),
-            Environment::getPublicPath(),
-            Environment::getVarPath(),
-            Environment::getConfigPath(),
-            Environment::getCurrentScript(),
-            Environment::isWindows() ? 'WINDOWS' : 'UNIX',
-        );
     }
 
     /**
