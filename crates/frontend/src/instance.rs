@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
+use typo3_core::cache::PageCaches;
 use typo3_core::path::{DEFAULT_FILE_DENY_PATTERN, FileNameValidator};
 use typo3_core::{Environment, Package, PackageManager, Tca};
 use typo3_database::Connection;
@@ -240,23 +241,46 @@ impl Instance {
 
     /// Reads the site configurations again (`SiteConfigurationChangedEvent`).
     pub fn reload_sites(&self, time: i64) -> Result<(), Error> {
-        let sites = resolve_sites(
-            &site_context(&self.environment, &self.packages, &self.env),
-            &self.set_registry,
-            &conditions::environment(
-                &self.application_context,
-                &self.system,
-                &self.env,
-                &self.packages,
-                conditions::boot_context(time, &self.system),
-            ),
-        )?;
+        let sites = self
+            .with_site_configuration(time, |configuration, evaluate| {
+                configuration.resolve(evaluate)
+            })
+            .map_err(site_error)?;
+        if format!("{sites:?}") == format!("{:?}", self.sites()) {
+            return Ok(());
+        }
+        // the pages have addresses, titles and settings of the sites
+        self.page_cache.flush();
         let version = SitesVersion {
             sites: Rc::new(sites),
             next: std::cell::OnceCell::new(),
         };
         let _ = self.sites.latest().next.set(Box::new(version));
         Ok(())
+    }
+
+    /// Runs `f` with the `SiteConfiguration` of the instance and the evaluator of base variant
+    /// conditions.
+    pub fn with_site_configuration<R>(
+        &self,
+        time: i64,
+        f: impl FnOnce(&SiteConfiguration<'_>, typo3_site::site::ConditionEvaluator<'_>) -> R,
+    ) -> R {
+        let context = site_context(&self.environment, &self.packages, &self.env);
+        let environment = conditions::environment(
+            &self.application_context,
+            &self.system,
+            &self.env,
+            &self.packages,
+            conditions::boot_context(time, &self.system),
+        );
+        f(
+            &SiteConfiguration {
+                context: &context,
+                registry: &self.set_registry,
+            },
+            &mut typo3_condition::site_evaluator(&environment),
+        )
     }
 
     /// The FAL settings (see [`Instance::set_fal`]).

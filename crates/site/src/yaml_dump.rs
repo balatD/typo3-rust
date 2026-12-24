@@ -82,7 +82,8 @@ fn dump_float(float: f64) -> String {
 }
 
 static NEEDS_QUOTES: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"[\s\x{180E}'":{}\[\],&*#?]|\A[-?|<>=!%@`\p{Zs}\x{FEFF}]"#).expect("quoting pattern")
+    Regex::new(r#"[\s\x{180E}'":{}\[\],&*#?]|\A[-?|<>=!%@`\p{Zs}\x{FEFF}]"#)
+        .expect("quoting pattern")
 });
 
 /// Integers, octal and hexadecimal numbers with separators, and timestamps.

@@ -47,7 +47,8 @@ pub fn generate_token(
     ))
 }
 
-/// `validateToken($tokenId, $formName, $action)`.
+/// `validateToken($tokenId, $formName, $action)`; the caller shows the message of a token that is
+/// not valid.
 pub fn validate_token(
     ctx: &Context<'_>,
     user: Option<&mut BackendUser>,
@@ -64,12 +65,7 @@ pub fn validate_token(
         HMAC_SECRET,
         HashAlgo::Sha3_256,
     );
-    if valid != token_id {
-        return Err(Error::unsupported(
-            "flash message of an invalid form protection token",
-        ));
-    }
-    Ok(true)
+    Ok(valid == token_id)
 }
 
 /// `clean()`: an empty token in the session.

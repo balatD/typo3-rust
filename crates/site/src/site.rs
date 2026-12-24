@@ -883,7 +883,7 @@ pub fn validate_bases(
     configuration: &Array,
     evaluate: ConditionEvaluator<'_>,
 ) -> Result<Vec<BaseError>, Error> {
-    fn entries<'a>(value: Option<&'a Value>) -> Vec<(&'a Key, &'a Value)> {
+    fn entries(value: Option<&Value>) -> Vec<(&Key, &Value)> {
         value
             .and_then(Value::as_array)
             .map(|array| array.iter().collect())
