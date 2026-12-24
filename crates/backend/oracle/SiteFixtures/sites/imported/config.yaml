@@ -1,0 +1,10 @@
+imports:
+  - { resource: '../_shared/languages.yaml' }
+rootPageId: 20
+base: 'https://%env(RUST_ORACLE_HOST)%/imported/'
+dependencies: [rust-oracle/not-installed, rust-oracle/invalid-category]
+errorHandling: []
+settings:
+  inline:
+    setting: 1
+  oracle.string: inline

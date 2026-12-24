@@ -83,6 +83,22 @@ const CORE_PROCESSORS: &[(&str, CoreProcessor)] = &[
         "TYPO3\\CMS\\Backend\\UserFunctions\\UserSettingsItemsProcFunc->renderDateTimeFirstDayOfWeekSelect",
         super::super::user_settings::first_days_of_week,
     ),
+    (
+        "TYPO3\\CMS\\Backend\\Configuration\\TCA\\ItemsProcessorFunctions->populateAvailableLanguagesFromSites",
+        super::sites::available_languages,
+    ),
+    (
+        "TYPO3\\CMS\\Backend\\Configuration\\TCA\\ItemsProcessorFunctions->populateFallbackLanguages",
+        super::sites::fallback_languages,
+    ),
+    (
+        "TYPO3\\CMS\\Backend\\Configuration\\TCA\\ItemsProcessorFunctions->populateFlags",
+        super::sites::flags,
+    ),
+    (
+        "TYPO3\\CMS\\Core\\Site\\TcaSiteSetCollector->populateSiteSets",
+        super::sites::site_sets,
+    ),
 ];
 
 impl FormEngine<'_, '_, '_> {
@@ -181,7 +197,7 @@ impl FormEngine<'_, '_, '_> {
     }
 }
 
-fn item(entries: &[(&str, Value)]) -> Array {
+pub(super) fn item(entries: &[(&str, Value)]) -> Array {
     entries
         .iter()
         .map(|(name, value)| (Key::from(*name), value.clone()))

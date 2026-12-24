@@ -10,7 +10,7 @@ use regex::Regex;
 use crate::Error;
 use crate::uri::filter_validate_url;
 use crate::value::{
-    Array, Key, Value, flatten_plain, float_to_int, float_to_string, get_value_by_path,
+    Array, Key, Value, flatten_plain, float_to_int, float_to_string, get_value_by_path, identical,
     path_segments, remove_by_path, set_value_by_path,
 };
 
@@ -339,6 +339,20 @@ impl SettingsType {
             "url" => SettingsType::Url,
             _ => return None,
         })
+    }
+
+    /// `getJavaScriptModule()`.
+    pub fn java_script_module(self) -> &'static str {
+        match self {
+            SettingsType::Bool => "@typo3/backend/settings/type/bool.js",
+            SettingsType::Color => "@typo3/backend/settings/type/color.js",
+            SettingsType::Int => "@typo3/backend/settings/type/int.js",
+            SettingsType::Number => "@typo3/backend/settings/type/number.js",
+            SettingsType::Page => "@typo3/backend/settings/type/page.js",
+            SettingsType::StringList => "@typo3/backend/settings/type/stringlist.js",
+            SettingsType::String | SettingsType::Text => "@typo3/backend/settings/type/string.js",
+            SettingsType::Url => "@typo3/backend/settings/type/url.js",
+        }
     }
 
     /// `getSupportedOptions()` of types implementing `SettingsTypeOptionAwareInterface`.
@@ -934,6 +948,109 @@ pub fn resolve_settings(providers: &[SiteSettingsProvider<'_>]) -> Array {
         map.insert(key, value);
     }
     map
+}
+
+/// `SettingsFactory::createSettingsFromFormData()`: values that are not valid become the default,
+/// those of read-only settings are ignored.
+pub fn settings_from_form_data(
+    settings: &Array,
+    definitions: &IndexMap<Key, &SettingDefinition>,
+) -> Result<Array, Error> {
+    let mut result = Array::new();
+    for (key, value) in settings.iter() {
+        let Some(definition) = definitions.get(key) else {
+            return Err(Error::new(
+                "RuntimeException",
+                1724067004,
+                format!("Unexpected setting {} is not defined", key.to_php_string()),
+            ));
+        };
+        if definition.readonly {
+            continue;
+        }
+        let Some(settings_type) = SettingsType::get(&definition.r#type) else {
+            return Err(Error::new(
+                "RuntimeException",
+                1712437727,
+                format!("Setting type {} is not defined.", definition.r#type),
+            ));
+        };
+        let value = settings_type.transform_value(value, definition);
+        result.insert(key.clone(), value);
+    }
+    Ok(result)
+}
+
+/// `SettingsDiff`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SettingsDiff {
+    pub settings: Array,
+    pub changes: Vec<String>,
+    pub deletions: Vec<String>,
+}
+
+impl SettingsDiff {
+    /// `SettingsDiff::create()`: the current settings with the target ones; those with their
+    /// default value are removed when `defaults` are given.
+    pub fn create(current: &Array, target: &Array, defaults: Option<&SiteSettings>) -> Self {
+        let mut settings = current.clone();
+        let mut changes = Vec::new();
+        let mut deletions = Vec::new();
+        for (key, value) in target.iter() {
+            let path = key.to_php_string();
+            if let Some(defaults) = defaults
+                && identical(value, defaults.get(&path).unwrap_or(&Value::Null))
+            {
+                if get_value_by_path(&settings, &path, '.').is_some() {
+                    remove_with_ancestors(&mut settings, &path);
+                    deletions.push(path.clone());
+                }
+                if settings.remove(key.clone()).is_some() {
+                    deletions.push(path);
+                }
+                continue;
+            }
+            if path.contains('.') && get_value_by_path(&settings, &path, '.').is_some() {
+                remove_with_ancestors(&mut settings, &path);
+            }
+            if settings
+                .get(key.clone())
+                .is_none_or(|existing| !identical(existing, value))
+            {
+                settings.insert(key.clone(), value.clone());
+                changes.push(path);
+            }
+        }
+        Self {
+            settings,
+            changes,
+            deletions,
+        }
+    }
+
+    /// `json_encode($diff)`.
+    pub fn to_json(&self) -> String {
+        let list = |names: &[String]| {
+            Value::Array(Array::list(
+                names.iter().map(|name| Value::from(name.as_str())),
+            ))
+        };
+        let mut object = Array::new();
+        object.insert("settings", Value::Array(self.settings.clone()));
+        object.insert("changes", list(&self.changes));
+        object.insert("deletions", list(&self.deletions));
+        crate::value::json_encode(&Value::Array(object)).unwrap_or_default()
+    }
+}
+
+/// `removeByPathWithAncestors()`: arrays that are empty afterwards are removed, too.
+fn remove_with_ancestors(array: &mut Array, path: &str) {
+    remove_by_path(array, path, '.');
+    if let Some((parent, _)) = path.rsplit_once('.')
+        && matches!(get_value_by_path(array, parent, '.'), Some(Value::Array(rest)) if rest.is_empty())
+    {
+        remove_with_ancestors(array, parent);
+    }
 }
 
 /// `SiteSettings`.

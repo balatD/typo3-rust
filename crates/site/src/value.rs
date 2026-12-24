@@ -741,6 +741,37 @@ pub fn remove_by_path(array: &mut Array, path: &str, delimiter: char) {
     }
 }
 
+/// `===`: arrays are identical with the same pairs in the same order.
+pub fn identical(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Array(a), Value::Array(b)) => {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b.iter())
+                    .all(|((a_key, a), (b_key, b))| a_key == b_key && identical(a, b))
+        }
+        _ => a == b,
+    }
+}
+
+/// `ArrayUtility::mergeRecursiveWithOverrule()`: `__UNSET` removes, an array is only replaced
+/// by the entries of another one.
+pub fn merge_recursive_with_overrule(original: &mut Array, overrule: &Array) {
+    for (key, value) in overrule.iter() {
+        if value.as_str() == Some("__UNSET") {
+            original.remove(key.clone());
+            continue;
+        }
+        match (original.get_mut(key.clone()), value) {
+            (Some(Value::Array(original)), Value::Array(value)) => {
+                merge_recursive_with_overrule(original, value);
+            }
+            (Some(Value::Array(_)), _) => {}
+            _ => original.insert(key.clone(), value.clone()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

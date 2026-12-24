@@ -1,0 +1,4 @@
+lib {
+  two = TEXT
+  two.value = two
+}

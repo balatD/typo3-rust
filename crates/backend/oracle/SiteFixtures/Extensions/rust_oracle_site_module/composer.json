@@ -1,0 +1,15 @@
+{
+	"name": "typo3tests/rust-oracle-site-module",
+	"type": "typo3-cms-extension",
+	"description": "Sets and site TCA for the site module of the Rust port oracle.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_oracle_site_module"
+		}
+	}
+}

@@ -1,0 +1,3 @@
+# From one
+lib.one = {$oracle.missing}
+lib.one.x = 1

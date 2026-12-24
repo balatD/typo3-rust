@@ -12,6 +12,7 @@ mod flex;
 mod inline;
 pub(crate) mod rich_text;
 mod select;
+mod site_language;
 
 pub(crate) use containers::override_field_conf;
 pub(crate) use flex::FlexFormPosition;
@@ -208,8 +209,8 @@ impl FormEngine<'_, '_, '_> {
             "flexFormNoTabsContainer" => self.flex_form_no_tabs_container(data),
             "flexFormSectionContainer" => self.flex_form_section_container(data),
             "flexFormTabsContainer" => self.flex_form_tabs_container(data),
-            "siteLanguage"
-            | "outerWrapContainer"
+            "siteLanguage" => self.site_language_container(data),
+            "outerWrapContainer"
             | "textTable"
             | "user"
             | "userSysFileStorageIsPublic"

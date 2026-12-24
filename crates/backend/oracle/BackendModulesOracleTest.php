@@ -412,7 +412,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
      * token of the latest link to that path, also in JSON with escaped slashes, `{url:<path>}`
      * the latest link to that path, `{query:<names>:<path>}` parameters of it.
      */
-    private function resolvePlaceholders(mixed $value, array $bodies): mixed
+    protected function resolvePlaceholders(mixed $value, array $bodies): mixed
     {
         if (is_array($value)) {
             return array_map(fn(mixed $item): mixed => $this->resolvePlaceholders($item, $bodies), $value);

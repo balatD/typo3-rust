@@ -12,7 +12,9 @@ pub mod settings;
 pub mod site;
 pub mod uri;
 pub mod value;
+pub mod writer;
 pub mod yaml;
+pub mod yaml_dump;
 pub mod yaml_loader;
 
 pub use set::{SetDefinition, SetError, SetRegistry};

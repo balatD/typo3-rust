@@ -42,6 +42,23 @@ impl SetError {
     }
 }
 
+impl SetError {
+    /// `getLabel()`.
+    pub fn label(self) -> String {
+        let key = match self {
+            SetError::NotFound => "notFound",
+            SetError::MissingDependency => "missingDependency",
+            SetError::CircularDependency => "circularDependency",
+            SetError::InvalidSettingsDefinitions => "invalidSettingsDefinitions",
+            SetError::InvalidCategoryDefinitions => "invalidCategoryDefinitions",
+            SetError::InvalidSettings => "invalidSettings",
+            SetError::InvalidRouteEnhancers => "invalidRouteEnhancers",
+            SetError::InvalidSet => "invalidSet",
+        };
+        format!("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:error.siteSet.{key}")
+    }
+}
+
 /// An entry of `getInvalidSets()`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidSet {

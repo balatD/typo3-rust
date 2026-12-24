@@ -15,13 +15,7 @@ pub fn pages_ts_config(ctx: &Context<'_>, page_uid: i64) -> Result<Rc<Array>, Er
     }
     let mut root_line = typo3_authentication::user::be_root_line(&ctx.auth, page_uid, "", &[])?;
     root_line.reverse();
-    let user_ts_config = ctx.user_ts_config()?;
-    let mut overrides = String::new();
-    for (identifier, value) in flatten(&user_ts_config, "") {
-        if let Some(path) = identifier.strip_prefix("page.") {
-            overrides.push_str(&format!("{path} = {value}\n"));
-        }
-    }
+    let overrides = page_overrides(ctx)?;
     let factory = (ctx.hooks.page_ts_config.as_ref())
         .ok_or_else(|| Error::unsupported("page TSconfig without a factory"))?;
     let last = root_line
@@ -34,6 +28,17 @@ pub fn pages_ts_config(ctx: &Context<'_>, page_uid: i64) -> Result<Rc<Array>, Er
     Ok(array)
 }
 
+/// The `page.` settings of the user TSconfig as TSconfig.
+pub fn page_overrides(ctx: &Context<'_>) -> Result<String, Error> {
+    let mut overrides = String::new();
+    for (identifier, value) in flatten(&ctx.user_ts_config()?, "") {
+        if let Some(path) = identifier.strip_prefix("page.") {
+            overrides.push_str(&format!("{path} = {value}\n"));
+        }
+    }
+    Ok(overrides)
+}
+
 /// `AstBuilder::flatten()` of a TypoScript array with dots: identifier paths with their values.
 fn flatten(array: &Array, prefix: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
@@ -44,10 +49,13 @@ fn flatten(array: &Array, prefix: &str) -> Vec<(String, String)> {
         });
         match value {
             Value::Array(inner) => {
-                let name = key.trim_end_matches('.');
+                let name = key.strip_suffix('.').unwrap_or(&key).replace('.', "\\.");
                 out.extend(flatten(inner, &format!("{prefix}{name}.")));
             }
-            other => out.push((format!("{prefix}{key}"), to_string(other))),
+            other => {
+                let name = key.replace('.', "\\.");
+                out.push((format!("{prefix}{name}"), to_string(other)));
+            }
         }
     }
     out

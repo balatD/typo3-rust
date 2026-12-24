@@ -1,11 +1,11 @@
 //! `TYPO3\CMS\Core\Session`: `UserSession`, `UserSessionManager` with the database session
 //! backend, `IpLocker` and the session cookie (`SetCookieService`, Symfony's `Cookie`).
 
-use typo3_database::{Row, Value as DbValue};
+use typo3_database::{Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
-use crate::database::Database;
+use crate::database::{Database, database_error};
 use crate::php::{gmdate, rawurlencode, to_int};
 use crate::security::{HashAlgo, HashService, decode_jwt, derive_key, encode_jwt, rfc3339};
 
@@ -362,18 +362,25 @@ impl UserSessionManager<'_> {
         Ok(record)
     }
 
-    fn backend_remove(&self, session_id: &str) -> Result<(), Error> {
-        let hashed = self.hash(session_id);
-        self.database.execute(
-            &format!(
-                "DELETE FROM {} WHERE ses_id = :hashed OR ses_id = :plain",
-                self.table
-            ),
-            &[
-                ("hashed", DbValue::Text(hashed)),
-                ("plain", DbValue::Text(session_id.to_string())),
-            ],
-        )
+    /// `DatabaseSessionBackend::remove()` by the plain or the hashed identifier: whether there was
+    /// such a session.
+    pub fn remove_by_identifier(&self, session_id: &str) -> Result<bool, Error> {
+        let mut query = self.database.query_builder(Restrictions::default());
+        let hashed = query.create_named_parameter(self.hash(session_id));
+        let plain = query.create_named_parameter(session_id);
+        let expr = query.expr();
+        let condition = expr.or(vec![expr.eq("ses_id", hashed), expr.eq("ses_id", plain)]);
+        let removed = query
+            .delete(self.table)
+            .and_where(condition)
+            .execute_statement()
+            .map_err(database_error)?;
+        Ok(removed > 0)
+    }
+
+    /// The identifier of a session as the database has it.
+    pub fn persisted_identifier(&self, session: &UserSession) -> String {
+        self.hash(&session.identifier)
     }
 
     /// `createFromRequestOrAnonymous()`.
@@ -463,7 +470,7 @@ impl UserSessionManager<'_> {
         is_permanent: bool,
     ) -> Result<UserSession, Error> {
         let session_id = session.identifier.clone();
-        self.backend_remove(&session_id)?;
+        self.remove_by_identifier(&session_id)?;
         let mut record = Row::new();
         record.insert(
             "ses_iplock".into(),
@@ -492,8 +499,21 @@ impl UserSessionManager<'_> {
         let mut record = existing.clone();
         record.shift_remove("uid");
         self.backend_set(&new_id, record.clone())?;
-        self.backend_remove(session_id)?;
+        self.remove_by_identifier(session_id)?;
         Ok(UserSession::from_record(&new_id, &existing, true))
+    }
+
+    /// What `SwitchUserController` does with the session: it belongs to another user from now on
+    /// and gets a new identifier.
+    pub fn hand_over_session(
+        &self,
+        session: &UserSession,
+        user_id: i64,
+    ) -> Result<UserSession, Error> {
+        let mut record = session.to_record();
+        record.insert("ses_userid".into(), DbValue::Int(user_id));
+        self.backend_update(&session.identifier, record)?;
+        self.regenerate_session(&session.identifier)
     }
 
     /// Removes the sessions of the user of a session except for the session itself.
@@ -522,7 +542,8 @@ impl UserSessionManager<'_> {
 
     /// `removeSession()`.
     pub fn remove_session(&self, session: &UserSession) -> Result<(), Error> {
-        self.backend_remove(&session.identifier)
+        self.remove_by_identifier(&session.identifier)?;
+        Ok(())
     }
 
     /// `updateSession()`.
