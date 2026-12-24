@@ -1,0 +1,3 @@
+# Generated from typo3/sysext/seo/Configuration/Backend/DashboardWidgetGroups.php by oracle/convert.php
+seo:
+  title: 'LLL:EXT:seo/Resources/Private/Language/locallang_dashboard.xlf:widget.group.seo'

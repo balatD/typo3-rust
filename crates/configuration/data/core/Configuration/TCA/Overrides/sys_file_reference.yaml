@@ -1,0 +1,12 @@
+- unset:
+    path: [sys_file_reference, columns, sys_language_uid, exclude]
+- unset:
+    path: [sys_file_reference, columns, hidden, exclude]
+- set:
+    path: [sys_file_reference, columns, l10n_parent, config]
+    value:
+      type: group
+      allowed: sys_file_reference
+      size: 1
+      relationship: manyToOne
+      default: 0

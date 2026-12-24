@@ -1,0 +1,8 @@
+# Generated from typo3/sysext/redirects/Configuration/RequestMiddlewares.php by oracle/convert.php
+frontend:
+  typo3/cms-redirects/redirecthandler:
+    target: TYPO3\CMS\Redirects\Http\Middleware\RedirectHandler
+    before:
+      - typo3/cms-frontend/base-redirect-resolver
+    after:
+      - typo3/cms-frontend/authentication

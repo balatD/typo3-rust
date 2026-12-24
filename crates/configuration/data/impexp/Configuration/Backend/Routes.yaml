@@ -1,0 +1,7 @@
+# Generated from typo3/sysext/impexp/Configuration/Backend/Routes.php by oracle/convert.php
+tx_impexp_export:
+  path: /record/importexport/export
+  target: 'TYPO3\CMS\Impexp\Controller\ExportController::handleRequest'
+tx_impexp_import:
+  path: /record/importexport/import
+  target: 'TYPO3\CMS\Impexp\Controller\ImportController::handleRequest'

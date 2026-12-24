@@ -1,0 +1,5 @@
+'cleanup:flexforms': 'Cleans up database FlexForm fields that do not match the chosen data structure.'
+'cleanup:localprocessedfiles': 'Deletes processed files and their database records.'
+'cleanup:deletedrecords': 'Permanently deletes all records marked as "deleted" in the database.'
+'cleanup:missingrelations': 'Finds all record references pointing to a non-existing record'
+'cleanup:orphanrecords': 'Finds and deletes records that have lost their connection with the page tree'

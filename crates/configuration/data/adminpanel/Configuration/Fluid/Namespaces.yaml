@@ -1,0 +1,3 @@
+# Generated from typo3/sysext/adminpanel/Configuration/Fluid/Namespaces.php by oracle/convert.php
+f:
+  - TYPO3\CMS\Adminpanel\ViewHelpers\Fluid

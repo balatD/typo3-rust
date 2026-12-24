@@ -1,0 +1,24 @@
+- set:
+    path: [be_users, columns, disable, displayCond]
+    value: 'USER:TYPO3\CMS\Core\Hooks\TcaDisplayConditions->isRecordCurrentUser:false'
+- set:
+    path: [be_users, columns, disable, config, default]
+    value: 1
+- set:
+    path: [be_users, columns, disable, authenticationContext, group]
+    value: be.userManagement
+- set:
+    path: [be_users, columns, disable, label]
+    value: 'core.db.accounts:enabled'
+- set:
+    path: [be_users, columns, starttime, authenticationContext, group]
+    value: be.userManagement
+- set:
+    path: [be_users, columns, starttime, label]
+    value: 'core.db.accounts:starttime'
+- set:
+    path: [be_users, columns, endtime, authenticationContext, group]
+    value: be.userManagement
+- set:
+    path: [be_users, columns, endtime, label]
+    value: 'core.db.accounts:endtime'

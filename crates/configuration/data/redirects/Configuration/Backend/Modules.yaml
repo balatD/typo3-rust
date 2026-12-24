@@ -1,0 +1,36 @@
+# Generated from typo3/sysext/redirects/Configuration/Backend/Modules.php by oracle/convert.php
+redirects:
+  parent: link_management
+  access: user
+  path: /module/link-management/redirects
+  iconIdentifier: module-redirects
+  labels: redirects.modules.redirects
+  aliases:
+    - site_redirects
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Redirects\Controller\ManagementController::handleRequest'
+  moduleData:
+    redirectType: default
+qrcodes:
+  parent: link_management
+  access: user
+  path: /module/link-management/qrcodes
+  iconIdentifier: module-qrcode
+  labels: redirects.modules.qrcodes
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Redirects\Controller\QrCodeModuleController::handleRequest'
+  moduleData:
+    redirectType: qrcode
+short_urls:
+  parent: link_management
+  access: user
+  path: /module/link-management/short-urls
+  iconIdentifier: module-urls
+  labels: redirects.modules.short_urls
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Redirects\Controller\ShortUrlModuleController::handleRequest'
+  moduleData:
+    redirectType: short_url

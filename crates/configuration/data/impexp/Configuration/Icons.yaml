@@ -1,0 +1,7 @@
+# Generated from typo3/sysext/impexp/Configuration/Icons.php by oracle/convert.php
+status-reference-hard:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\BitmapIconProvider
+  source: 'EXT:impexp/Resources/Public/Icons/status-reference-hard.png'
+status-reference-soft:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\BitmapIconProvider
+  source: 'EXT:impexp/Resources/Public/Icons/status-reference-soft.png'

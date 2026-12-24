@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/sys_note/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/sys-note/': 'EXT:sys_note/Resources/Public/JavaScript/'

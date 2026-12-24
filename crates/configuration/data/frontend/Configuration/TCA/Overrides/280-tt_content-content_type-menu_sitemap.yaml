@@ -1,0 +1,15 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.menu_sitemap'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.menu_sitemap.description'
+      value: menu_sitemap
+      icon: content-menu-sitemap
+      group: menu
+    showItemList: "\
+      \n\
+      \        --palette--;;headers,\n\
+      \    --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames,\n\
+      \        --palette--;;appearanceLinks,\n\
+      \    --div--;core.form.tabs:categories,\n\
+      \        categories"

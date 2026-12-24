@@ -1,0 +1,5 @@
+# Generated from typo3/sysext/beuser/Configuration/Backend/AjaxRoutes.php by oracle/convert.php
+user_access_permissions:
+  path: /users/access/permissions
+  target: 'TYPO3\CMS\Beuser\Controller\PermissionController::handleAjaxRequest'
+  inheritAccessFromModule: permissions_pages

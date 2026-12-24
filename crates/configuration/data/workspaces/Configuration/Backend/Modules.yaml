@@ -1,0 +1,20 @@
+# Generated from typo3/sysext/workspaces/Configuration/Backend/Modules.php by oracle/convert.php
+workspaces_publish:
+  parent: content
+  position:
+    after: page_preview
+  access: user
+  workspaces: offline
+  path: /module/manage/workspaces
+  iconIdentifier: module-workspaces
+  labels: workspaces.module
+  aliases:
+    - workspaces_admin
+    - web_WorkspacesWorkspaces
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Workspaces\Controller\ReviewController::handleRequest'
+  moduleData:
+    language: all
+    depth: 1
+    stage: -99

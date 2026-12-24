@@ -1,0 +1,2 @@
+'form:cleanup:uploads': 'Removes old form file upload folders based on retention period.'
+'form:definition:transfer': 'Transfers form definitions between storage backends'

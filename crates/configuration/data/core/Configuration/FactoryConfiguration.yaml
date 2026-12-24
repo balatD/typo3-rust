@@ -1,0 +1,16 @@
+# Generated from typo3/sysext/core/Configuration/FactoryConfiguration.php by oracle/convert.php
+DB:
+  Connections:
+    Default:
+      charset: utf8
+      driver: mysqli
+FE:
+  disableNoCacheParameter: true
+  cacheHash:
+    enforceValidation: true
+SYS:
+  sitename: 'New TYPO3 site'
+  UTF8filesystem: true
+  features:
+    frontend.cache.autoTagging: true
+    security.system.enforceAllowedFileExtensions: true

@@ -1,0 +1,9 @@
+- when:
+    extension: reactions
+  addTcaSelectItem:
+    table: sys_reaction
+    field: table_name
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_tca.xlf:tt_content'
+      value: tt_content
+      icon: mimetypes-x-content-text

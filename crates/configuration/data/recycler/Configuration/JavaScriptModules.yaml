@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/recycler/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/recycler/': 'EXT:recycler/Resources/Public/JavaScript/'

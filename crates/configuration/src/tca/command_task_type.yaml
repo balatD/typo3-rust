@@ -1,0 +1,21 @@
+showitem: "\
+  \n\
+  \                    --div--;core.form.tabs:general,\n\
+  \                        tasktype,\n\
+  \                        task_group,\n\
+  \                        description,\n\
+  \                        parameters,\n\
+  \                    --div--;core.form.tabs:timing,\n\
+  \                        --palette--;;execution,\n\
+  \                    --div--;core.form.tabs:access,\n\
+  \                        disable,\n\
+  \                    --div--;core.form.tabs:extended,\n\
+  \                "
+columnsOverrides:
+  parameters:
+    label: LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.schedulableCommand.command_configuration
+    description: LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.schedulableCommand.command_configuration.description
+    config:
+      renderType: schedulableCommandConfiguration
+taskOptions:
+  className: TYPO3\CMS\Scheduler\Task\ExecuteSchedulableCommandTask

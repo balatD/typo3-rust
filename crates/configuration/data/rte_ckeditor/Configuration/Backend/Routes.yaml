@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/rte_ckeditor/Configuration/Backend/Routes.php by oracle/convert.php
+rteckeditor_wizard_browse_links:
+  path: /rte/wizard/browselinks
+  target: 'TYPO3\CMS\RteCKEditor\Controller\BrowseLinksController::mainAction'

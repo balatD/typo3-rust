@@ -1,0 +1,11 @@
+- registerPlugin:
+    extensionName: Form
+    pluginName: Formframework
+    pluginTitle: 'LLL:EXT:form/Resources/Private/Language/locallang.xlf:form_new_wizard_title'
+    pluginIcon: content-form
+    group: forms
+    pluginDescription: 'LLL:EXT:form/Resources/Private/Language/locallang.xlf:form_new_wizard_description'
+    flexForm: 'FILE:EXT:form/Configuration/FlexForms/FormFramework.xml'
+- set:
+    path: [tt_content, types, form_formframework, previewRenderer]
+    value: TYPO3\CMS\Form\Hooks\FormPagePreviewRenderer

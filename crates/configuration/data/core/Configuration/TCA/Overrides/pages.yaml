@@ -1,0 +1,28 @@
+- when:
+    not:
+      extension: seo
+  addFieldsToPalette:
+    table: pages
+    palette: metatags
+    addFields: '--linebreak--, description'
+    insertionPosition: 'after:keywords'
+- set:
+    path: [pages, columns, hidden, config, default]
+    value: 1
+- set:
+    path: [pages, columns, starttime, config, behaviour, allowLanguageSynchronization]
+    value: true
+- set:
+    path: [pages, columns, endtime, config, behaviour, allowLanguageSynchronization]
+    value: true
+- set:
+    path: [pages, columns, editlock, l10n_mode]
+    value: exclude
+- unset:
+    path: [pages, columns, sys_language_uid, exclude]
+- set:
+    path: [pages, columns, fe_group, l10n_mode]
+    value: exclude
+- set:
+    path: [pages, columns, l10n_parent, config, foreign_table_where]
+    value: 'AND {#pages}.{#uid}=###CURRENT_PID### AND {#pages}.{#sys_language_uid} = 0'

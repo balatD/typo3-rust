@@ -1663,6 +1663,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-configuration"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tempfile",
+ "typo3-core",
+ "typo3-php",
+ "typo3-site",
+]
+
+[[package]]
 name = "typo3-core"
 version = "0.1.0"
 dependencies = [

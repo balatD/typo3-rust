@@ -1,0 +1,42 @@
+# Generated from typo3/sysext/styleguide/Configuration/Backend/Modules.php by oracle/convert.php
+styleguide:
+  parent: admin
+  position:
+    after: system_reports
+  access: admin
+  workspaces: live
+  path: /module/styleguide
+  iconIdentifier: module-styleguide
+  labels: styleguide.modules.overview
+  aliases:
+    - help_styleguide
+  appearance:
+    dependsOnSubmodules: true
+  showSubmoduleOverview: true
+styleguide_components:
+  parent: styleguide
+  access: admin
+  workspaces: live
+  path: /module/styleguide/components
+  labels: styleguide.modules.components
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Styleguide\Controller\ComponentsController::handleRequest'
+styleguide_styles:
+  parent: styleguide
+  access: admin
+  workspaces: live
+  path: /module/styleguide/styles
+  labels: styleguide.modules.styles
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Styleguide\Controller\StylesController::handleRequest'
+styleguide_pagetrees:
+  parent: styleguide
+  access: admin
+  workspaces: live
+  path: /module/styleguide/manage-page-trees
+  labels: styleguide.modules.pagetrees
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Styleguide\Controller\PageTreesController::handleRequest'

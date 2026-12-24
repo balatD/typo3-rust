@@ -1,0 +1,13 @@
+# Generated from typo3/sysext/reactions/Configuration/Backend/Modules.php by oracle/convert.php
+integrations_reactions:
+  parent: integrations
+  access: admin
+  workspaces: live
+  path: /module/integrations/reactions
+  iconIdentifier: module-reactions
+  labels: reactions.module
+  aliases:
+    - system_reactions
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Reactions\Controller\ManagementController::handleRequest'

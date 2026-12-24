@@ -1,0 +1,68 @@
+# Generated from typo3/sysext/core/Configuration/TCA/sys_category.php by oracle/convert.php
+ctrl:
+  title: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_category'
+  descriptionColumn: description
+  label: title
+  tstamp: tstamp
+  crdate: crdate
+  delete: deleted
+  sortby: sorting
+  default_sortby: title
+  versioningWS: true
+  rootLevel: -1
+  groupName: content
+  languageField: sys_language_uid
+  transOrigPointerField: l10n_parent
+  transOrigDiffSourceField: l10n_diffsource
+  enablecolumns:
+    disabled: hidden
+    starttime: starttime
+    endtime: endtime
+  typeicon_classes:
+    default: mimetypes-x-sys_category
+  security:
+    ignoreRootLevelRestriction: true
+types:
+  1:
+    showitem: "\
+      \n\
+      \                --div--;core.form.tabs:general,\n\
+      \                    title, parent,\n\
+      \                --div--;core.form.tabs:items,\n\
+      \                    items,\n\
+      \                --div--;core.form.tabs:language,\n\
+      \                    --palette--;;language,\n\
+      \                --div--;core.form.tabs:access,\n\
+      \                    hidden,--palette--;;timeRestriction,\n\
+      \                --div--;core.form.tabs:notes,\n\
+      \                    description,\n\
+      \                --div--;core.form.tabs:extended,\n\
+      \            "
+palettes:
+  timeRestriction:
+    showitem: 'starttime, endtime'
+  language:
+    showitem: 'sys_language_uid, l10n_parent'
+columns:
+  title:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_category.title'
+    config:
+      type: input
+      required: true
+      eval: trim
+  parent:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_category.parent'
+    config:
+      type: category
+      relationship: oneToOne
+  items:
+    label: 'LLL:EXT:core/Resources/Private/Language/locallang_tca.xlf:sys_category.items'
+    config:
+      type: group
+      allowed: '*'
+      MM: sys_category_record_mm
+      MM_oppositeUsage: []
+      size: 10
+      fieldWizard:
+        recordsOverview:
+          disabled: true

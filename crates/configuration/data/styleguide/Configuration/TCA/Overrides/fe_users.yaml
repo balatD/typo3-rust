@@ -1,0 +1,6 @@
+- addTCAcolumns:
+    table: fe_users
+    columnArray:
+      tx_styleguide_containsdemo:
+        config:
+          type: passthrough

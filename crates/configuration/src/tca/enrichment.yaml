@@ -1,0 +1,58 @@
+enablecolumns/disabled:
+  label: core.db.general:enabled
+  exclude: true
+  config:
+    type: check
+    renderType: checkboxToggle
+    default: 0
+    items:
+      - {label: '', invertStateDisplay: true}
+enablecolumns/starttime:
+  exclude: true
+  label: core.db.general:starttime
+  config: {type: datetime, default: 0}
+enablecolumns/endtime:
+  exclude: true
+  label: core.db.general:endtime
+  config: {type: datetime, default: 0, range: {upper: 0}}
+enablecolumns/fe_group:
+  exclude: true
+  label: core.db.general:fe_group
+  config:
+    type: select
+    renderType: selectMultipleSideBySide
+    size: 5
+    maxitems: 20
+    items:
+      - {label: 'core.db.general:fe_group.hide_at_login', value: -1}
+      - {label: 'core.db.general:fe_group.any_login', value: -2}
+      - {label: 'core.db.general:fe_group.usergroups', value: '--div--'}
+    exclusiveKeys: '-1,-2'
+    foreign_table: fe_groups
+editlock:
+  displayCond: HIDE_FOR_NON_ADMINS
+  label: core.db.general:editlock
+  config: {type: check, renderType: checkboxToggle}
+descriptionColumn:
+  exclude: true
+  label: core.db.general:description
+  config: {type: text, rows: 5, cols: 30, max: 2000}
+languageField:
+  exclude: true
+  label: core.db.general:language
+  config: {type: language}
+transOrigPointerField:
+  displayCond: ''
+  label: core.db.general:l18n_parent
+  config:
+    type: select
+    renderType: selectSingle
+    items:
+      - {label: '', value: 0}
+    foreign_table: ''
+    foreign_table_where: ''
+    default: 0
+transOrigDiffSourceField:
+  config: {type: passthrough, default: ''}
+translationSource:
+  config: {type: passthrough}

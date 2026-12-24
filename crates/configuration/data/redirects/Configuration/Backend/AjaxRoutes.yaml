@@ -1,0 +1,16 @@
+# Generated from typo3/sysext/redirects/Configuration/Backend/AjaxRoutes.php by oracle/convert.php
+redirects_revert_correlation:
+  path: /redirects/revert/correlation
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Redirects\Controller\RecordHistoryRollbackController::revertCorrelation'
+short_url_generate:
+  path: /short-url/generate
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Redirects\Controller\ShortUrlGeneratorController::generate'
+short_url_validate:
+  path: /short-url/validate
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Redirects\Controller\ShortUrlGeneratorController::validate'

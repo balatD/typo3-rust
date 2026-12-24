@@ -1,0 +1,2 @@
+'redirects:checkintegrity': 'Checks integrity of redirects'
+'redirects:cleanup': 'Periodically cleans up old redirects for constraints such as days, hit count or domains.'

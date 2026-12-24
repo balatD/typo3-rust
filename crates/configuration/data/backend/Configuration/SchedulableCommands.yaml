@@ -1,0 +1,3 @@
+'backend:lock': 'Locks the TYPO3 Backend'
+'referenceindex:update': 'Updates the reference index of TYPO3'
+'backend:unlock': 'Unlocks the TYPO3 Backend'

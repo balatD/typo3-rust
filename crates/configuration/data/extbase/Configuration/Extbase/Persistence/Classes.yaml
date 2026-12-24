@@ -1,0 +1,7 @@
+# Generated from typo3/sysext/extbase/Configuration/Extbase/Persistence/Classes.php by oracle/convert.php
+TYPO3\CMS\Extbase\Domain\Model\FileReference:
+  tableName: sys_file_reference
+TYPO3\CMS\Extbase\Domain\Model\File:
+  tableName: sys_file
+TYPO3\CMS\Extbase\Domain\Model\Category:
+  tableName: sys_category

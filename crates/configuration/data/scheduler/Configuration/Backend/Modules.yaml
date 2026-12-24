@@ -1,0 +1,14 @@
+# Generated from typo3/sysext/scheduler/Configuration/Backend/Modules.php by oracle/convert.php
+scheduler:
+  parent: admin
+  position:
+    after: backend_user_management
+    before: permissions_pages
+  access: admin
+  path: /module/scheduler
+  workspaces: live
+  iconIdentifier: module-scheduler
+  labels: scheduler.module
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Scheduler\Controller\SchedulerModuleController::handleRequest'

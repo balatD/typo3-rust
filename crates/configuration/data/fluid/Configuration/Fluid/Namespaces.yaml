@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/fluid/Configuration/Fluid/Namespaces.php by oracle/convert.php
+f:
+  - TYPO3Fluid\Fluid\ViewHelpers
+  - TYPO3\CMS\Fluid\ViewHelpers

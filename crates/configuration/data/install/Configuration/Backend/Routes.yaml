@@ -1,0 +1,13 @@
+# Generated from typo3/sysext/install/Configuration/Backend/Routes.php by oracle/convert.php
+install.server-response-check.host:
+  access: public
+  path: /install/server-response-check/host
+  target: 'TYPO3\CMS\Install\Controller\ServerResponseCheckController::checkHostAction'
+install.redirect:
+  access: public
+  path: /install
+  target: 'TYPO3\CMS\Install\Controller\EntryPointRedirectController::redirectAction'
+install.php.redirect:
+  access: public
+  path: /install.php
+  target: 'TYPO3\CMS\Install\Controller\EntryPointRedirectController::redirectAction'

@@ -1,0 +1,11 @@
+# Generated from typo3/sysext/install/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+tags:
+  - backend.module
+imports:
+  '@typo3/install/': 'EXT:install/Resources/Public/JavaScript/'
+  ~labels/core.core: 'VIRTUAL:install-labels/core.core'
+  ~labels/core.mod_web_list: 'VIRTUAL:install-labels/core.mod_web_list'
+  ~labels/backend.messages: 'VIRTUAL:install-labels/backend.messages'

@@ -1,0 +1,66 @@
+# Generated from typo3/sysext/backend/Configuration/RequestMiddlewares.php by oracle/convert.php
+backend:
+  typo3/cms-core/normalized-params-attribute:
+    target: TYPO3\CMS\Core\Middleware\NormalizedParamsAttribute
+  typo3/cms-backend/locked-backend:
+    target: TYPO3\CMS\Backend\Middleware\LockedBackendGuard
+    after:
+      - typo3/cms-core/normalized-params-attribute
+  typo3/cms-backend/https-redirector:
+    target: TYPO3\CMS\Backend\Middleware\ForcedHttpsBackendRedirector
+    after:
+      - typo3/cms-core/normalized-params-attribute
+      - typo3/cms-backend/locked-backend
+  typo3/cms-backend/csp-report:
+    target: TYPO3\CMS\Backend\Middleware\ContentSecurityPolicyReporter
+    after:
+      - typo3/cms-core/normalized-params-attribute
+      - typo3/cms-backend/https-redirector
+    before:
+      - typo3/cms-backend/backend-routing
+  typo3/cms-backend/backend-routing:
+    target: TYPO3\CMS\Backend\Middleware\BackendRouteInitialization
+    after:
+      - typo3/cms-backend/https-redirector
+  typo3/cms-core/request-token-middleware:
+    target: TYPO3\CMS\Core\Middleware\RequestTokenMiddleware
+    after:
+      - typo3/cms-backend/backend-routing
+    before:
+      - typo3/cms-backend/authentication
+  typo3/cms-backend/authentication:
+    target: TYPO3\CMS\Backend\Middleware\BackendUserAuthenticator
+    after:
+      - typo3/cms-backend/backend-routing
+  typo3/cms-backend/backend-module-validator:
+    target: TYPO3\CMS\Backend\Middleware\BackendModuleValidator
+    after:
+      - typo3/cms-backend/authentication
+  typo3/cms-backend/sudo-mode-interceptor:
+    target: TYPO3\CMS\Backend\Middleware\SudoModeInterceptor
+    after:
+      - typo3/cms-backend/backend-module-validator
+  typo3/cms-backend/site-resolver:
+    target: TYPO3\CMS\Backend\Middleware\SiteResolver
+    after:
+      - typo3/cms-backend/sudo-mode-interceptor
+  typo3/cms-backend/page-context:
+    target: TYPO3\CMS\Backend\Middleware\PageContextInitialization
+    after:
+      - typo3/cms-backend/site-resolver
+  typo3/cms-backend/csp-headers:
+    target: TYPO3\CMS\Backend\Middleware\ContentSecurityPolicyHeaders
+    after:
+      - typo3/cms-backend/authentication
+  typo3/cms-backend/js-label-importmap-resolver:
+    target: TYPO3\CMS\Backend\Middleware\JavaScriptLabelImportMapEntryResolver
+    after:
+      - typo3/cms-backend/csp-headers
+  typo3/cms-backend/response-headers:
+    target: TYPO3\CMS\Backend\Middleware\AdditionalResponseHeaders
+    after:
+      - typo3/cms-backend/js-label-importmap-resolver
+  typo3/cms-core/response-propagation:
+    target: TYPO3\CMS\Core\Middleware\ResponsePropagation
+    after:
+      - typo3/cms-backend/response-headers

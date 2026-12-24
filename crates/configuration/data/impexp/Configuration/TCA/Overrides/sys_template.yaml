@@ -1,0 +1,6 @@
+- addTCAcolumns:
+    table: sys_template
+    columnArray:
+      tx_impexp_origuid:
+        config:
+          type: passthrough

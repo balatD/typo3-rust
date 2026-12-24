@@ -1,0 +1,33 @@
+# Generated from typo3/sysext/styleguide/Configuration/TCA/tx_styleguide_inline_1nnol10n_child.php by oracle/convert.php
+ctrl:
+  title: 'Form engine - inline 1:n foreign field child without l10n'
+  label: input_1
+  tstamp: tstamp
+  crdate: crdate
+  delete: deleted
+  sortby: sorting
+  iconfile: 'EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg'
+  enablecolumns:
+    disabled: disable
+  security:
+    ignorePageTypeRestriction: true
+  versioningWS: true
+columns:
+  parentid:
+    config:
+      type: passthrough
+  parenttable:
+    config:
+      type: passthrough
+  input_1:
+    l10n_mode: prefixLangTitle
+    label: input_1
+    config:
+      type: input
+      size: '30'
+types:
+  - showitem: "\
+      \n\
+      \                --div--;General, input_1,\n\
+      \                --div--;meta, disable,\n\
+      \            "

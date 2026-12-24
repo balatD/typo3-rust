@@ -1,0 +1,6 @@
+- set:
+    path: [be_groups, columns, hidden, authenticationContext, group]
+    value: be.userManagement
+- set:
+    path: [be_groups, columns, hidden, label]
+    value: 'core.db.accounts:group.enabled'

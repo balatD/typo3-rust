@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/info/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies: []
+imports:
+  '@typo3/info/': 'EXT:info/Resources/Public/JavaScript/'

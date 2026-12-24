@@ -1,0 +1,24 @@
+# Generated from typo3/sysext/indexed_search/Configuration/Backend/Modules.php by oracle/convert.php
+manage_search_index:
+  parent: content_status
+  position:
+    after: web_info_translations
+  access: user
+  iconIdentifier: module-indexed_search
+  labels: indexed_search.module
+  path: module/manage/search-index
+  aliases:
+    - web_IndexedSearchIsearch
+  extensionName: IndexedSearch
+  controllerActions:
+    TYPO3\CMS\IndexedSearch\Controller\AdministrationController:
+      - statistic
+      - index
+      - pages
+      - externalDocuments
+      - statisticDetails
+      - deleteIndexedItem
+      - saveStopwords
+      - wordDetail
+  moduleData:
+    menuAction: statistic

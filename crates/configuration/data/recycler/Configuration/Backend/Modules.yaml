@@ -1,0 +1,38 @@
+# Generated from typo3/sysext/recycler/Configuration/Backend/Modules.php by oracle/convert.php
+recycler:
+  parent: content
+  position:
+    after: content_status
+  access: user
+  workspaces: live
+  path: /module/web/recycler
+  iconIdentifier: module-recycler
+  labels: recycler.module
+  aliases:
+    - web_RecyclerRecycler
+  routes:
+    _default:
+      target: 'TYPO3\CMS\Recycler\Controller\RecyclerModuleController::handleRequest'
+    getTables:
+      target: 'TYPO3\CMS\Recycler\Controller\RecyclerAjaxController::getTablesAction'
+      methods:
+        - GET
+      ajax: true
+    getDeletedRecords:
+      target: 'TYPO3\CMS\Recycler\Controller\RecyclerAjaxController::getDeletedRecordsAction'
+      methods:
+        - GET
+      ajax: true
+    undoRecords:
+      target: 'TYPO3\CMS\Recycler\Controller\RecyclerAjaxController::undoRecordsAction'
+      methods:
+        - POST
+      ajax: true
+    deleteRecords:
+      target: 'TYPO3\CMS\Recycler\Controller\RecyclerAjaxController::deleteRecordsAction'
+      methods:
+        - POST
+      ajax: true
+  moduleData:
+    depthSelection: 0
+    tableSelection: ''

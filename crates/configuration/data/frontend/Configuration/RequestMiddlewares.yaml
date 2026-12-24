@@ -1,0 +1,121 @@
+# Generated from typo3/sysext/frontend/Configuration/RequestMiddlewares.php by oracle/convert.php
+frontend:
+  typo3/cms-frontend/timetracker:
+    target: TYPO3\CMS\Frontend\Middleware\TimeTrackerInitialization
+  typo3/cms-core/normalized-params-attribute:
+    target: TYPO3\CMS\Core\Middleware\NormalizedParamsAttribute
+    after:
+      - typo3/cms-frontend/timetracker
+  typo3/cms-core/cache-tags-attribute:
+    target: TYPO3\CMS\Core\Middleware\CacheDataCollectorAttribute
+    after:
+      - typo3/cms-core/normalized-params-attribute
+    before:
+      - typo3/cms-frontend/site
+  typo3/cms-frontend/eid:
+    target: TYPO3\CMS\Frontend\Middleware\EidHandler
+    after:
+      - typo3/cms-core/normalized-params-attribute
+  typo3/cms-frontend/maintenance-mode:
+    target: TYPO3\CMS\Frontend\Middleware\MaintenanceMode
+    after:
+      - typo3/cms-core/normalized-params-attribute
+      - typo3/cms-frontend/site
+      - typo3/cms-frontend/eid
+  typo3/cms-frontend/content-length-headers:
+    target: TYPO3\CMS\Frontend\Middleware\ContentLengthResponseHeader
+    after:
+      - typo3/cms-frontend/maintenance-mode
+  typo3/cms-frontend/preview-simulator:
+    target: TYPO3\CMS\Frontend\Middleware\PreviewSimulator
+    after:
+      - typo3/cms-frontend/backend-user-authentication
+      - typo3/cms-frontend/authentication
+    before:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+  typo3/cms-frontend/site:
+    target: TYPO3\CMS\Frontend\Middleware\SiteResolver
+    after:
+      - typo3/cms-core/normalized-params-attribute
+    before:
+      - typo3/cms-frontend/authentication
+      - typo3/cms-frontend/backend-user-authentication
+      - typo3/cms-frontend/page-resolver
+  typo3/cms-frontend/base-redirect-resolver:
+    target: TYPO3\CMS\Frontend\Middleware\SiteBaseRedirectResolver
+    after:
+      - typo3/cms-frontend/site
+    before:
+      - typo3/cms-frontend/static-route-resolver
+  typo3/cms-frontend/csp-report:
+    target: TYPO3\CMS\Frontend\Middleware\ContentSecurityPolicyReporter
+    after:
+      - typo3/cms-core/normalized-params-attribute
+      - typo3/cms-frontend/site
+      - typo3/cms-frontend/base-redirect-resolver
+    before:
+      - typo3/cms-frontend/page-resolver
+  typo3/cms-frontend/static-route-resolver:
+    target: TYPO3\CMS\Frontend\Middleware\StaticRouteResolver
+    after:
+      - typo3/cms-frontend/base-redirect-resolver
+    before:
+      - typo3/cms-frontend/page-resolver
+  typo3/cms-core/request-token-middleware:
+    target: TYPO3\CMS\Core\Middleware\RequestTokenMiddleware
+    after:
+      - typo3/cms-frontend/site
+    before:
+      - typo3/cms-frontend/backend-user-authentication
+      - typo3/cms-frontend/authentication
+  typo3/cms-frontend/backend-user-authentication:
+    target: TYPO3\CMS\Frontend\Middleware\BackendUserAuthenticator
+    before:
+      - typo3/cms-frontend/authentication
+  typo3/cms-frontend/authentication:
+    target: TYPO3\CMS\Frontend\Middleware\FrontendUserAuthenticator
+    before:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+    after:
+      - typo3/cms-frontend/maintenance-mode
+      - typo3/cms-frontend/site
+  typo3/cms-frontend/page-resolver:
+    target: TYPO3\CMS\Frontend\Middleware\PageResolver
+    after:
+      - typo3/cms-frontend/site
+      - typo3/cms-frontend/authentication
+      - typo3/cms-frontend/backend-user-authentication
+    before:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+  typo3/cms-frontend/page-argument-validator:
+    target: TYPO3\CMS\Frontend\Middleware\PageArgumentValidator
+    after:
+      - typo3/cms-frontend/page-resolver
+    before:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+  typo3/cms-core/cache-timeout:
+    target: TYPO3\CMS\Frontend\Middleware\CacheTimeout
+    after:
+      - typo3/cms-core/cache-tags-attribute
+      - typo3/cms-frontend/prepare-tsfe-rendering
+  typo3/cms-frontend/prepare-tsfe-rendering:
+    target: TYPO3\CMS\Frontend\Middleware\PrepareTypoScriptFrontendRendering
+    after:
+      - typo3/cms-frontend/eid
+      - typo3/cms-frontend/page-argument-validator
+      - typo3/cms-core/cache-tags-attribute
+  typo3/cms-frontend/shortcut-and-mountpoint-redirect:
+    target: TYPO3\CMS\Frontend\Middleware\ShortcutAndMountPointRedirect
+    after:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+    before:
+      - typo3/cms-frontend/content-length-headers
+  typo3/cms-frontend/csp-headers:
+    target: TYPO3\CMS\Frontend\Middleware\ContentSecurityPolicyHeaders
+    after:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+  typo3/cms-core/response-propagation:
+    target: TYPO3\CMS\Core\Middleware\ResponsePropagation
+    after:
+      - typo3/cms-frontend/prepare-tsfe-rendering
+      - typo3/cms-frontend/csp-headers

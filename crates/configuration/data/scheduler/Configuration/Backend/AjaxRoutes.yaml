@@ -1,0 +1,13 @@
+# Generated from typo3/sysext/scheduler/Configuration/Backend/AjaxRoutes.php by oracle/convert.php
+new_scheduler_task_wizard:
+  path: /scheduler/task/wizard/new
+  target: 'TYPO3\CMS\Scheduler\Controller\NewSchedulerTaskController::handleRequest'
+  methods:
+    - GET
+  inheritAccessFromModule: scheduler
+scheduler_setup_check:
+  path: /scheduler/setup-check
+  target: 'TYPO3\CMS\Scheduler\Controller\SchedulerModuleController::setupCheckAction'
+  methods:
+    - GET
+  inheritAccessFromModule: scheduler

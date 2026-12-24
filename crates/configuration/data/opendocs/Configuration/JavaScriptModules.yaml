@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/opendocs/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/opendocs/': 'EXT:opendocs/Resources/Public/JavaScript/'

@@ -1,0 +1,8 @@
+- registerPlugin:
+    extensionName: Felogin
+    pluginName: Login
+    pluginTitle: 'LLL:EXT:felogin/Resources/Private/Language/Database.xlf:tt_content.CType.felogin_login.title'
+    pluginIcon: mimetypes-x-content-login
+    group: forms
+    pluginDescription: 'LLL:EXT:felogin/Resources/Private/Language/Database.xlf:tt_content.CType.felogin_login.description'
+    flexForm: 'FILE:EXT:felogin/Configuration/FlexForms/Login.xml'

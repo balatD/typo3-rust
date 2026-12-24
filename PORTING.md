@@ -54,7 +54,8 @@ package manager) becomes explicit input structs in Rust (`typo3_core::Environmen
 | `TypoScript/IncludeTree`: `SysTemplateTreeBuilder`, `TreeFromLineStreamBuilder`, visitors | `typo3-typoscript` | done for the frontend, 29/29 functional scenarios |
 | `FrontendTypoScriptFactory` (settings, condition lists, setup, config, page) | `typo3-typoscript` | done without cache, 29/29 functional scenarios |
 | Path and package helpers (`getFileAbsFileName`, `resolvePackagePath`, `FileNameValidator`) | `typo3-core` | done as far as the include tree needs them |
-| TCA access and `TcaSchema` restriction capabilities | `typo3-core` (`tca`) | from a JSON snapshot; a loader for the PHP TCA files is open |
+| TCA access and `TcaSchema` restriction capabilities | `typo3-core` (`tca`) | from a JSON snapshot |
+| `Configuration/Tca`: `TcaFactory`, `TcaEnrichment`, `TcaPreparation`; the TCA methods of `ExtensionManagementUtility`, `registerPlugin()` | `typo3-configuration` | from [YAML files](docs/Configuration.md) instead of PHP; 222 converted files, the TCA of 53 sets of extensions and settings, 597 calls; no `TcaMigration`; not used by the server yet |
 | `Database`: connection (SQLite), `QueryBuilder` (SELECT, recursive CTEs, joins with restrictions in ON), `ExpressionBuilder`, restrictions (deleted, hidden, start/end time, frontend group, workspace, root level, page id list, doktype exclusion) | `typo3-database` | done for SQLite; MySQL/MariaDB/PostgreSQL open |
 | `SysTemplateRepository::getSysTemplateRowsByRootline()` | `typo3-typoscript` | done, 29/29 functional scenarios on the recorded database |
 | Symfony YAML parsing, `YamlFileLoader` (imports, globs, placeholders) | `typo3-site` | done, 452 parser + 156 loader functional cases |

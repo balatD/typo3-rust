@@ -1,0 +1,7 @@
+# Generated from typo3/sysext/reactions/Configuration/Backend/Routes.php by oracle/convert.php
+reaction:
+  path: '/reaction/{reactionIdentifier?}'
+  access: public
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Reactions\Http\ReactionHandler::handleReaction'

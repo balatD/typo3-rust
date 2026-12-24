@@ -1,0 +1,38 @@
+- addTCAcolumns:
+    table: tx_scheduler_task
+    columnArray:
+      max_file_count:
+        label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.fileStorageExtraction.fileCount'
+        config:
+          type: number
+          size: 10
+          default: 0
+          range:
+            lower: 1
+            upper: 9999
+      registered_extractors:
+        config:
+          type: none
+          renderType: registeredExtractors
+- addRecordType:
+    item:
+      label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:fileStorageExtraction.name'
+      description: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:fileStorageExtraction.description'
+      value: TYPO3\CMS\Scheduler\Task\FileStorageExtractionTask
+      icon: mimetypes-x-tx_scheduler_task_group
+      group: scheduler
+    showItemList: "\
+      \n\
+      \        --div--;core.form.tabs:general,\n\
+      \            tasktype,\n\
+      \            task_group,\n\
+      \            description,\n\
+      \            file_storage;LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.fileStorageIndexing.storage,\n\
+      \            max_file_count,\n\
+      \            registered_extractors,\n\
+      \        --div--;core.form.tabs:timing,\n\
+      \            --palette--;;execution,\n\
+      \        --div--;core.form.tabs:access,\n\
+      \            disable,\n\
+      \        --div--;core.form.tabs:extended,"
+    table: tx_scheduler_task

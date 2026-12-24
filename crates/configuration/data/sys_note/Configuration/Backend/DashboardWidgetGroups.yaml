@@ -1,0 +1,3 @@
+# Generated from typo3/sysext/sys_note/Configuration/Backend/DashboardWidgetGroups.php by oracle/convert.php
+sys_note:
+  title: 'LLL:EXT:sys_note/Resources/Private/Language/locallang.xlf:widget_group.sys_note_widget.title'

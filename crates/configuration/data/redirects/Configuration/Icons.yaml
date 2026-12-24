@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/redirects/Configuration/Icons.php by oracle/convert.php
+mimetypes-x-sys_redirect:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\SvgIconProvider
+  source: 'EXT:redirects/Resources/Public/Icons/mimetypes-x-sys_redirect.svg'

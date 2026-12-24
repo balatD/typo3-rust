@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/beuser/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/beuser/': 'EXT:beuser/Resources/Public/JavaScript/'

@@ -1,0 +1,5 @@
+# Generated from typo3/sysext/install/Configuration/ExtensionScanner/Php/PropertyExistsStaticMatcher.php by oracle/convert.php
+suppressNotices:
+  restFiles:
+    - Breaking-83889-E_NOTICEFreeUnitTesting.rst
+    - Important-84280-UnitTestSuppressNoticesRemoved.rst

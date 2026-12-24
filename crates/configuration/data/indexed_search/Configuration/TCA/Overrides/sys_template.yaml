@@ -1,0 +1,4 @@
+- addStaticFile:
+    extKey: indexed_search
+    path: Configuration/TypoScript
+    title: 'Indexed Search'

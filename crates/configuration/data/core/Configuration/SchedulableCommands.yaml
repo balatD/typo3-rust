@@ -1,0 +1,2 @@
+'messenger:consume': 'Consumes messages'
+'mailer:spool:send': 'Sends emails from the spool.'

@@ -1,0 +1,4 @@
+- addStaticFile:
+    extKey: styleguide
+    path: Configuration/TypoScript
+    title: 'Styleguide Demo Frontend'

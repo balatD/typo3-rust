@@ -1,0 +1,68 @@
+- addTCAcolumns:
+    table: tx_scheduler_task
+    columnArray:
+      all_tables:
+        label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.tableGarbageCollection.allTables'
+        description: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.tableGarbageCollection.allTables.description'
+        config:
+          type: check
+          renderType: checkboxToggle
+          default: 0
+- addRecordType:
+    item:
+      label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:tableGarbageCollection.name'
+      description: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:tableGarbageCollection.description'
+      value: TYPO3\CMS\Scheduler\Task\TableGarbageCollectionTask
+      icon: mimetypes-x-tx_scheduler_task_group
+      group: scheduler
+    showItemList: "\
+      \n\
+      \        --div--;core.form.tabs:general,\n\
+      \            tasktype,\n\
+      \            task_group,\n\
+      \            description,\n\
+      \            all_tables,\n\
+      \            selected_tables;LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.tableGarbageCollection.table,\n\
+      \            number_of_days;LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.tableGarbageCollection.numberOfDays,\n\
+      \        --div--;core.form.tabs:timing,\n\
+      \            --palette--;;execution,\n\
+      \        --div--;core.form.tabs:access,\n\
+      \            disable,\n\
+      \        --div--;core.form.tabs:extended,"
+    additionalTypeInformation:
+      columnsOverrides:
+        selected_tables:
+          displayCond: 'FIELD:all_tables:=:0'
+          label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.tableGarbageCollection.table'
+          config:
+            type: select
+            renderType: selectSingle
+            size: 1
+            minitems: 1
+            maxitems: 1
+            itemsProcFunc: TYPO3\CMS\Scheduler\Task\TableGarbageCollectionTask->getCleanableTables
+        number_of_days:
+          displayCond: 'FIELD:all_tables:=:0'
+          label: 'LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:label.tableGarbageCollection.numberOfDays'
+          config:
+            type: number
+            default: 0
+            range:
+              lower: 0
+            fieldInformation:
+              expirePeriodInformation:
+                renderType: expirePeriodInformation
+                options:
+                  refField: selected_tables
+      taskOptions:
+        tables:
+          sys_log:
+            dateField: tstamp
+            expirePeriod: 180
+          sys_http_report:
+            dateField: changed
+            expirePeriod: 30
+          sys_history:
+            dateField: tstamp
+            expirePeriod: 30
+    table: tx_scheduler_task

@@ -1,0 +1,353 @@
+# Generated from typo3/sysext/backend/Configuration/Backend/AjaxRoutes.php by oracle/convert.php
+resource_rename:
+  path: /resource/rename
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\Resource\ResourceController::renameResourceAction'
+  inheritAccessFromModule: media_management
+resource_gather:
+  path: /resource/gather
+  methods:
+    - GET
+  target: 'TYPO3\CMS\Backend\Controller\Resource\ResourceController::gatherInformationAction'
+  inheritAccessFromModule: media_management
+resource_replace:
+  path: /resource/replace
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\Resource\ResourceController::replaceResourceAction'
+  inheritAccessFromModule: media_management
+link_resource:
+  path: /link/resource
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\LinkController::resourceAction'
+file_process:
+  path: /file/process
+  target: 'TYPO3\CMS\Backend\Controller\File\FileController::processAjaxRequest'
+  inheritAccessFromModule: media_management
+file_exists:
+  path: /file/exists
+  target: 'TYPO3\CMS\Backend\Controller\File\FileController::fileExistsInFolderAction'
+  inheritAccessFromModule: media_management
+file_reference_details:
+  path: /file/reference/details
+  target: 'TYPO3\CMS\Backend\Controller\FormFilesAjaxController::detailsAction'
+file_reference_create:
+  path: /file/reference/create
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\FormFilesAjaxController::createAction'
+file_reference_synchronizelocalize:
+  path: /file/reference/synchronizelocalize
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\FormFilesAjaxController::synchronizeLocalizeAction'
+file_reference_expandcollapse:
+  path: /file/reference/expandcollapse
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\FormFilesAjaxController::expandOrCollapseAction'
+record_inline_details:
+  path: /record/inline/details
+  target: 'TYPO3\CMS\Backend\Controller\FormInlineAjaxController::detailsAction'
+record_inline_create:
+  path: /record/inline/create
+  target: 'TYPO3\CMS\Backend\Controller\FormInlineAjaxController::createAction'
+record_inline_synchronizelocalize:
+  path: /record/inline/synchronizelocalize
+  target: 'TYPO3\CMS\Backend\Controller\FormInlineAjaxController::synchronizeLocalizeAction'
+record_inline_expandcollapse:
+  path: /record/inline/expandcollapse
+  target: 'TYPO3\CMS\Backend\Controller\FormInlineAjaxController::expandOrCollapseAction'
+site_configuration_inline_create:
+  path: /siteconfiguration/inline/create
+  target: 'TYPO3\CMS\Backend\Controller\SiteInlineAjaxController::newInlineChildAction'
+  inheritAccessFromModule: site_configuration
+record_slug_suggest:
+  path: /record/slug/suggest
+  target: 'TYPO3\CMS\Backend\Controller\FormSlugAjaxController::suggestAction'
+site_configuration_inline_details:
+  path: /siteconfiguration/inline/details
+  target: 'TYPO3\CMS\Backend\Controller\SiteInlineAjaxController::openInlineChildAction'
+  inheritAccessFromModule: site_configuration
+record_flex_container_add:
+  path: /record/flex/containeradd
+  target: 'TYPO3\CMS\Backend\Controller\FormFlexAjaxController::containerAdd'
+record_suggest:
+  path: /wizard/suggest/search
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\SuggestWizardController::searchAction'
+record_tree_data:
+  path: /record/tree/fetchData
+  target: 'TYPO3\CMS\Backend\Controller\FormSelectTreeAjaxController::fetchDataAction'
+page_tree_data:
+  path: /page/tree/fetchData
+  target: 'TYPO3\CMS\Backend\Controller\Page\TreeController::fetchDataAction'
+page_tree_rootline:
+  path: /page/tree/fetchRootline
+  target: 'TYPO3\CMS\Backend\Controller\Page\TreeController::fetchRootlineAction'
+page_tree_filter:
+  path: /page/tree/filterData
+  target: 'TYPO3\CMS\Backend\Controller\Page\TreeController::filterDataAction'
+page_tree_configuration:
+  path: /page/tree/fetchConfiguration
+  target: 'TYPO3\CMS\Backend\Controller\Page\TreeController::fetchConfigurationAction'
+page_tree_browser_configuration:
+  path: /browser/page/tree/fetchConfiguration
+  target: 'TYPO3\CMS\Backend\Controller\Page\TreeController::fetchReadOnlyConfigurationAction'
+page_tree_set_temporary_mount_point:
+  path: /page/tree/setTemporaryMountPoint
+  target: 'TYPO3\CMS\Backend\Controller\Page\TreeController::setTemporaryMountPointAction'
+filestorage_tree_data:
+  path: /filestorage/tree/fetchData
+  methods:
+    - GET
+  target: 'TYPO3\CMS\Backend\Controller\FileStorage\TreeController::fetchDataAction'
+filestorage_tree_rootline:
+  path: /filestorage/tree/fetchRootline
+  target: 'TYPO3\CMS\Backend\Controller\FileStorage\TreeController::fetchRootlineAction'
+filestorage_tree_filter:
+  path: /filestorage/tree/filterData
+  methods:
+    - GET
+  target: 'TYPO3\CMS\Backend\Controller\FileStorage\TreeController::filterDataAction'
+bookmark_list:
+  path: /bookmark/list
+  methods:
+    - GET
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::listAction'
+bookmark_create:
+  path: /bookmark/create
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::createAction'
+bookmark_update:
+  path: /bookmark/update
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::updateAction'
+bookmark_delete:
+  path: /bookmark/delete
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::deleteAction'
+bookmark_reorder:
+  path: /bookmark/reorder
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::reorderAction'
+bookmark_delete_multiple:
+  path: /bookmark/delete-multiple
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::deleteMultipleAction'
+bookmark_move:
+  path: /bookmark/move
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::moveAction'
+bookmark_group_create:
+  path: /bookmark/group/create
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::createGroupAction'
+bookmark_group_update:
+  path: /bookmark/group/update
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::updateGroupAction'
+bookmark_group_delete:
+  path: /bookmark/group/delete
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::deleteGroupAction'
+bookmark_group_reorder:
+  path: /bookmark/group/reorder
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\BookmarkController::reorderGroupsAction'
+clearcache_group_pages:
+  path: /cache/group/pages/flush
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\ClearCacheController::flushCacheGroupPagesAction'
+clearcache_group_all:
+  path: /cache/group/all/flush
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\ClearCacheController::flushCacheGroupAllAction'
+clearcache_page:
+  path: /cache/page/flush
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\ClearCacheController::flushCachePageAction'
+systeminformation_render:
+  path: /system-information/render
+  target: 'TYPO3\CMS\Backend\Controller\SystemInformationController::renderMenuAction'
+  parameters:
+    skipSessionUpdate: 1
+modulemenu:
+  path: /module-menu
+  target: 'TYPO3\CMS\Backend\Controller\BackendController::getModuleMenu'
+topbar:
+  path: /topbar
+  target: 'TYPO3\CMS\Backend\Controller\BackendController::getTopbar'
+login:
+  path: /login
+  target: 'TYPO3\CMS\Backend\Controller\AjaxLoginController::loginAction'
+  access: public
+logout:
+  path: /logout
+  target: 'TYPO3\CMS\Backend\Controller\AjaxLoginController::logoutAction'
+  access: public
+login_preflight:
+  path: /login/preflight
+  target: 'TYPO3\CMS\Backend\Controller\AjaxLoginController::preflightAction'
+  access: public
+login_refresh:
+  path: /login/refresh
+  target: 'TYPO3\CMS\Backend\Controller\AjaxLoginController::refreshAction'
+login_timedout:
+  path: /login/timedout
+  target: 'TYPO3\CMS\Backend\Controller\AjaxLoginController::isTimedOutAction'
+  access: public
+  parameters:
+    skipSessionUpdate: 1
+switch_user:
+  path: /switch/user
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\SwitchUserController::switchUserAction'
+switch_user_exit:
+  path: /switch/user/exit
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\SwitchUserController::exitSwitchUserAction'
+mfa:
+  path: /mfa
+  target: 'TYPO3\CMS\Backend\Controller\MfaAjaxController::handleRequest'
+  sudoMode:
+    group: mfa
+    lifetime: medium
+contextmenu:
+  path: /context-menu
+  target: 'TYPO3\CMS\Backend\Controller\ContextMenuController::getContextMenuAction'
+contextmenu_clipboard:
+  path: /context-menu/clipboard
+  target: 'TYPO3\CMS\Backend\Controller\ContextMenuController::clipboardAction'
+record_process:
+  path: /record/process
+  target: 'TYPO3\CMS\Backend\Controller\SimpleDataHandlerController::processAjaxRequest'
+usersettings_process:
+  path: /usersettings/process
+  target: 'TYPO3\CMS\Backend\Controller\UserSettingsController::processAjaxRequest'
+wizard_image_manipulation:
+  path: /wizard/image-manipulation
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\ImageManipulationController::getWizardContent'
+livesearch:
+  path: /livesearch/search
+  target: 'TYPO3\CMS\Backend\Controller\LiveSearchController::searchAction'
+livesearch_form:
+  path: /livesearch/form
+  target: 'TYPO3\CMS\Backend\Controller\LiveSearchController::formAction'
+online_media_create:
+  path: /online-media/create
+  target: 'TYPO3\CMS\Backend\Controller\OnlineMediaController::createAction'
+icons:
+  path: /icons
+  target: 'TYPO3\CMS\Core\Controller\IconController::getIcon'
+link_browser_encodetypolink:
+  path: /link-browser/encode-typolink
+  target: 'TYPO3\CMS\Backend\Controller\LinkBrowserController::encodeTypoLink'
+wizard_localization_get_record:
+  path: /wizard/localization/record
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\LocalizationController::getRecord'
+wizard_localization_get_targets:
+  path: /wizard/localization/targets
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\LocalizationController::getTargets'
+wizard_localization_get_sources:
+  path: /wizard/localization/sources
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\LocalizationController::getSources'
+wizard_localization_get_modes:
+  path: /wizard/localization/modes
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\LocalizationController::getModes'
+wizard_localization_get_handlers:
+  path: /wizard/localization/handlers
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\LocalizationController::getHandlers'
+wizard_localization_get_content:
+  path: /wizard/localization/content
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\LocalizationController::getContent'
+wizard_localization_localize:
+  path: /wizard/localization/localize
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\LocalizationController::localize'
+show_columns:
+  path: /show/columns
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\ColumnSelectorController::updateVisibleColumnsAction'
+show_columns_selector:
+  path: /show/columns/selector
+  target: 'TYPO3\CMS\Backend\Controller\ColumnSelectorController::showColumnsSelectorAction'
+record_download_settings:
+  path: /record/download/settings
+  target: 'TYPO3\CMS\Backend\Controller\RecordListDownloadController::downloadSettingsAction'
+record_toggle_visibility:
+  path: /record/toggle-visibility
+  methods:
+    - POST
+  target: 'TYPO3\CMS\Backend\Controller\RecordListController::toggleRecordVisibilityAction'
+password_generate:
+  path: /password/generate
+  target: 'TYPO3\CMS\Core\Controller\PasswordGeneratorController::generate'
+security_csp_control:
+  access: systemMaintainer
+  path: /security/csp/control
+  target: 'TYPO3\CMS\Backend\Security\ContentSecurityPolicy\CspAjaxController::handleRequest'
+  inheritAccessFromModule: content_security_policy
+sudo_mode_control:
+  path: /sudo-mode/verify
+  target: 'TYPO3\CMS\Backend\Controller\Security\SudoModeController::verifyAction'
+codeeditor_tsref:
+  path: /code-editor/tsref
+  target: 'TYPO3\CMS\Backend\Controller\CodeEditor\TypoScriptReferenceController::loadReference'
+codeeditor_codecompletion_loadtemplates:
+  path: /code-editor/codecompletion/load-templates
+  target: 'TYPO3\CMS\Backend\Controller\CodeEditor\CodeCompletionController::loadCompletions'
+color_scheme_update:
+  path: /color-scheme/update
+  target: 'TYPO3\CMS\Backend\Controller\ColorSchemeController::updateAction'
+qrcode_generator:
+  path: /qrcode/generate
+  target: 'TYPO3\CMS\Backend\Controller\QrCodeController::getQrCodeAction'
+  methods:
+    - GET
+qrcode_download:
+  path: /qrcode/download
+  target: 'TYPO3\CMS\Backend\Controller\QrCodeController::downloadAction'
+  methods:
+    - POST
+wizard_page_get_doktypes:
+  path: /wizard/page/doktypes
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\PageWizardController::getDoktypesAction'
+  methods:
+    - GET
+wizard_page_get_page_detail:
+  path: /wizard/page/page-detail
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\PageWizardController::getPageDetailAction'
+  methods:
+    - GET
+wizard_page_get_processed_value:
+  path: /wizard/page/processed-value
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\PageWizardController::getProcessedValueAction'
+  methods:
+    - GET
+wizard_config:
+  path: /wizard/config
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\WizardController::getConfigurationAction'
+  methods:
+    - GET
+wizard_submit:
+  path: /wizard/submit
+  target: 'TYPO3\CMS\Backend\Controller\Wizard\WizardController::submitDataAction'
+  methods:
+    - POST

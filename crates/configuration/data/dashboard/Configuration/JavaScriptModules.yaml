@@ -1,0 +1,11 @@
+# Generated from typo3/sysext/dashboard/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/dashboard/':
+    path: 'EXT:dashboard/Resources/Public/JavaScript/'
+    exclude:
+      - 'EXT:dashboard/Resources/Public/JavaScript/Contrib/'
+  chart.js: 'EXT:dashboard/Resources/Public/JavaScript/Contrib/chartjs.js'
+  '@typo3/dashboard/contrib/chartjs.js': 'EXT:dashboard/Resources/Public/JavaScript/Contrib/chartjs.js'

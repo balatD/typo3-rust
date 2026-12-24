@@ -1,0 +1,6 @@
+# Generated from typo3/sysext/viewpage/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies:
+  - backend
+  - core
+imports:
+  '@typo3/viewpage/': 'EXT:viewpage/Resources/Public/JavaScript/'

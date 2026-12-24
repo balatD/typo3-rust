@@ -1,0 +1,9 @@
+- set:
+    path: [fe_users, columns, disable, label]
+    value: 'core.db.accounts:enabled'
+- set:
+    path: [fe_users, columns, starttime, label]
+    value: 'core.db.accounts:starttime'
+- set:
+    path: [fe_users, columns, endtime, label]
+    value: 'core.db.accounts:endtime'

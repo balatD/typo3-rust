@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/adminpanel/Configuration/JavaScriptModules.php by oracle/convert.php
+dependencies: []
+imports:
+  '@typo3/adminpanel/': 'EXT:adminpanel/Resources/Public/JavaScript/'

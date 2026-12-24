@@ -1,0 +1,4 @@
+# Generated from typo3/sysext/workspaces/Configuration/Backend/Routes.php by oracle/convert.php
+workspace_previewcontrols:
+  path: /workspace/preview-control
+  target: 'TYPO3\CMS\Workspaces\Controller\PreviewController::handleRequest'

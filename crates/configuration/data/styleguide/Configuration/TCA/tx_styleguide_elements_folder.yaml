@@ -1,0 +1,75 @@
+# Generated from typo3/sysext/styleguide/Configuration/TCA/tx_styleguide_elements_folder.php by oracle/convert.php
+ctrl:
+  title: 'Form engine elements - folder'
+  label: uid
+  tstamp: tstamp
+  crdate: crdate
+  delete: deleted
+  sortby: sorting
+  iconfile: 'EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg'
+  versioningWS: true
+  languageField: sys_language_uid
+  transOrigPointerField: l10n_parent
+  transOrigDiffSourceField: l10n_diffsource
+  translationSource: l10n_source
+  enablecolumns:
+    disabled: hidden
+  security:
+    ignorePageTypeRestriction: true
+columns:
+  folder_1:
+    label: 'folder_1 description'
+    description: 'field description'
+    config:
+      type: folder
+  folder_2:
+    label: 'folder_2 hideMoveIcons=true'
+    description: 'field description'
+    config:
+      type: folder
+      hideMoveIcons: true
+  folder_3:
+    label: 'folder_3 relationship=manyToOne'
+    description: 'field description'
+    config:
+      type: folder
+      relationship: manyToOne
+      size: 1
+  flex_1:
+    label: flex_1
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \n\
+        \        <sDb>\n\
+        \            <ROOT>\n\
+        \                <type>array</type>\n\
+        \                <sheetTitle>folder</sheetTitle>\n\
+        \                <el>\n\
+        \                    <folder_1>\n\
+        \                        <label>folder_1 description</label>\n\
+        \                        <description>field description</description>\n\
+        \                        <config>\n\
+        \                            <type>folder</type>\n\
+        \                        </config>\n\
+        \                    </folder_1>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sDb>\n\
+        \n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \                "
+types:
+  - showitem: "\
+      \n\
+      \                --div--;type=folder,\n\
+      \                    folder_1, folder_2, folder_3,\n\
+      \                --div--;in flex,\n\
+      \                    flex_1,\n\
+      \                --div--;meta,\n\
+      \                disable, sys_language_uid, l10n_parent, l10n_source,\n\
+      \            "

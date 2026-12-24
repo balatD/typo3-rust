@@ -1,0 +1,25 @@
+- addRecordType:
+    item:
+      label: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.html'
+      description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:CType.html.description'
+      value: html
+      icon: mimetypes-x-content-html
+      group: special
+    showItemList: "\
+      \n\
+      \        header;LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:header.ALT.html_formlabel,\n\
+      \        bodytext;LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:bodytext.ALT.html_formlabel,\n\
+      \    --div--;core.form.tabs:appearance,\n\
+      \        --palette--;;frames,\n\
+      \        --palette--;;appearanceLinks,\n\
+      \    --div--;core.form.tabs:categories,\n\
+      \        categories"
+    additionalTypeInformation:
+      columnsOverrides:
+        header:
+          description: 'LLL:EXT:frontend/Resources/Private/Language/locallang_ttc.xlf:header.description.ALT'
+        bodytext:
+          config:
+            renderType: codeEditor
+            wrap: 'off'
+            format: html

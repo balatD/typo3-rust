@@ -1,0 +1,189 @@
+# Generated from typo3/sysext/styleguide/Configuration/TCA/tx_styleguide_elements_group.php by oracle/convert.php
+ctrl:
+  title: 'Form engine elements - group'
+  label: uid
+  tstamp: tstamp
+  crdate: crdate
+  delete: deleted
+  sortby: sorting
+  iconfile: 'EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg'
+  versioningWS: true
+  languageField: sys_language_uid
+  transOrigPointerField: l10n_parent
+  transOrigDiffSourceField: l10n_diffsource
+  translationSource: l10n_source
+  enablecolumns:
+    disabled: hidden
+  security:
+    ignorePageTypeRestriction: true
+columns:
+  group_db_1:
+    label: 'group_db_1 allowed=be_users,be_groups description'
+    description: 'field description'
+    config:
+      type: group
+      allowed: 'be_users,be_groups'
+      fieldControl:
+        editPopup:
+          disabled: false
+        addRecord:
+          disabled: false
+        listModule:
+          disabled: false
+  group_db_2:
+    label: 'group_db_2 allowed=be_users,be_groups, recordsOverview disabled'
+    config:
+      type: group
+      allowed: 'be_users,be_groups'
+      fieldWizard:
+        recordsOverview:
+          disabled: true
+  group_db_9:
+    label: 'group_db_9 allowed=be_users,be_groups, disable tableList'
+    config:
+      type: group
+      allowed: 'be_users,be_groups'
+      fieldWizard:
+        tableList:
+          disabled: true
+  group_db_3:
+    label: 'group_db_3 allowed=tx_styleguide_staticdata, disabled elementBrowser'
+    config:
+      type: group
+      allowed: tx_styleguide_staticdata
+      fieldControl:
+        elementBrowser:
+          disabled: true
+  group_db_8:
+    label: 'group_db_8 allowed=tx_styleguide_staticdata, multiple'
+    config:
+      type: group
+      hideSuggest: false
+      allowed: tx_styleguide_staticdata
+      multiple: true
+  group_db_11:
+    label: 'group_db_11 hideSuggest=true allowed=tx_styleguide_staticdata, multiple, autoSizeMax=10'
+    config:
+      type: group
+      hideSuggest: true
+      allowed: tx_styleguide_staticdata
+      multiple: true
+      autoSizeMax: 10
+  group_db_4:
+    label: 'group_db_4 allowed=tx_styleguide_staticdata, size=1'
+    config:
+      type: group
+      allowed: tx_styleguide_staticdata
+      size: 1
+      relationship: manyToOne
+  group_db_5:
+    label: 'group_db_5 readOnly=1 description'
+    description: 'field description'
+    config:
+      type: group
+      allowed: be_users
+      readOnly: 1
+  group_db_7:
+    label: 'group_db_7 allowed=be_users, prepend_tname=false'
+    config:
+      type: group
+      allowed: be_users
+  group_db_10:
+    label: 'group_db_10 allowed=pages size=1'
+    config:
+      type: group
+      allowed: pages
+      relationship: manyToOne
+      minitems: 0
+      size: 1
+      suggestOptions:
+        default:
+          additionalSearchFields: 'nav_title, link'
+          addWhere: 'AND pages.doktype = 1'
+  group_db_12:
+    label: 'group_db_12 allowed=*'
+    config:
+      type: group
+      allowed: '*'
+  group_db_13:
+    label: 'group_db_13 allowed=be_users,be_groups MM simple'
+    config:
+      type: group
+      allowed: 'be_users,be_groups'
+      MM: tx_styleguide_element_group_group_13_mm
+  group_requestUpdate_1:
+    label: group_requestUpdate_1
+    onChange: reload
+    config:
+      type: group
+      allowed: 'be_users,be_groups'
+  flex_1:
+    label: flex_1
+    config:
+      type: flex
+      ds: "\
+        \n\
+        <T3DataStructure>\n\
+        \    <sheets>\n\
+        \n\
+        \        <sDb>\n\
+        \            <ROOT>\n\
+        \                <type>array</type>\n\
+        \                <sheetTitle>group</sheetTitle>\n\
+        \                <el>\n\
+        \                    <group_db_1>\n\
+        \                        <label>group_db_1 description</label>\n\
+        \                        <description>field description</description>\n\
+        \                        <config>\n\
+        \                            <type>group</type>\n\
+        \                            <allowed>tx_styleguide_staticdata</allowed>\n\
+        \                        </config>\n\
+        \                    </group_db_1>\n\
+        \                    <group_db_2>\n\
+        \                        <label>group_db_2 suggest, order by uid DESC</label>\n\
+        \                        <config>\n\
+        \                            <type>group</type>\n\
+        \                            <allowed>tx_styleguide_staticdata</allowed>\n\
+        \                            <suggestOptions>\n\
+        \                                <default>\n\
+        \                                    <orderBy>uid DESC</orderBy>\n\
+        \                                </default>\n\
+        \                            </suggestOptions>\n\
+        \                            <fieldControl>\n\
+        \                                <editPopup>\n\
+        \                                    <renderType>editPopup</renderType>\n\
+        \                                    <disabled>0</disabled>\n\
+        \                                </editPopup>\n\
+        \                                <addRecord>\n\
+        \                                    <renderType>addRecord</renderType>\n\
+        \                                    <disabled>0</disabled>\n\
+        \                                    <options>\n\
+        \                                        <setValue>prepend</setValue>\n\
+        \                                    </options>\n\
+        \                                </addRecord>\n\
+        \                                <listModule>\n\
+        \                                    <renderType>listModule</renderType>\n\
+        \                                    <disabled>0</disabled>\n\
+        \                                </listModule>\n\
+        \                            </fieldControl>\n\
+        \                        </config>\n\
+        \                    </group_db_2>\n\
+        \                </el>\n\
+        \            </ROOT>\n\
+        \        </sDb>\n\
+        \n\
+        \    </sheets>\n\
+        </T3DataStructure>\n\
+        \                "
+types:
+  - showitem: "\
+      \n\
+      \                --div--;type=group,\n\
+      \                    group_db_1, group_db_2, group_db_9, group_db_3, group_db_8, group_db_11, group_db_4, group_db_5, group_db_7, group_db_10, group_db_12, group_db_13,\n\
+      \                --div--;in flex,\n\
+      \                    flex_1,\n\
+      \                --div--;requestUpdate,\n\
+      \                    group_requestUpdate_1,\n\
+      \                --div--;meta,\n\
+      \                disable, sys_language_uid, l10n_parent, l10n_source,\n\
+      \            "
