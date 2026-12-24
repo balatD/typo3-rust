@@ -30,6 +30,6 @@ foreach ([...glob($root . '/typo3/sysext/*', GLOB_ONLYDIR), ...glob(__DIR__ . '/
         }
     }
     unset($output['files']);
-    $result[basename($directory)] = ['files' => (object)$files] + ($isTest ? $output : []);
+    $result[basename($directory)] = ['files' => (object)$files, 'listeners' => $output['listeners']] + ($isTest ? $output : []);
 }
 file_put_contents($argv[1], json_encode($result, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");

@@ -108,7 +108,7 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | PHP | In Rust |
 |---|---|
 | Controllers, models, repositories, validators, ViewHelpers | the crate of the extension, see [below](#the-rust-crate) |
-| Event listeners, also those of TCA events | `event_listener`; what a listener does with the TCA belongs in `Overrides/` |
+| Event listeners | `event_listener`, for the events marked as possible in the output of `convert`; what a listener does with the TCA belongs in `Overrides/` |
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
 | FormEngine nodes, own field evaluations | no interface yet; a form that uses one answers with status 501 |
 | Hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
@@ -122,8 +122,17 @@ take part in permissions come first:
 - my_shop: middleware (frontend): Vendor\MyShop\Middleware\Currency
 ```
 
-Read this list before you put the site online: a check that is missing is a security problem. Event listeners
-are not in the list.
+Then it lists the event listeners from `#[AsEventListener]` and `Configuration/Services.yaml`, those of events that
+decide about access first. An event is "possible in Rust now" when the server dispatches it to `event_listener`:
+
+```text
+- my_shop: TYPO3\CMS\Core\Domain\Access\RecordAccessGrantedEvent: Vendor\MyShop\Listener::__invoke: this check does not take place (the Rust code does not dispatch this event yet)
+- my_shop: TYPO3\CMS\Core\Mail\Event\BeforeMailerSentMessageEvent: Vendor\MyShop\Mails::sign, after other (possible in Rust now)
+```
+
+Read both lists before you put the site online: a check that is missing is a security problem. The server does
+not know the listeners and says nothing about them. Listeners that PHP code registers, such as `Services.php` or
+a compiler pass, are not found.
 
 A login service that an extension registers with `addService` is meant to be an error, because the server
 would ignore it.

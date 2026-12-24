@@ -170,3 +170,73 @@ fn unfinished_files_cannot_be_loaded() {
     let expected = "8 9 10 11 14 22 23 25 26 27 28 29 30 31 38 41";
     assert_eq!(lines.join(" "), expected);
 }
+
+/// The listeners the converter found, as the oracles record those of the container.
+fn found(extension: &Json) -> Vec<String> {
+    let listeners = extension["listeners"].as_array().unwrap().iter();
+    listeners
+        .map(|listener| {
+            let get = |name: &str| listener[name].as_str().unwrap();
+            format!("{} {}::{}", get("event"), get("class"), get("method"))
+        })
+        .collect()
+}
+
+#[test]
+fn event_listeners_are_those_of_the_container() {
+    let converted = converted();
+    let mut actual: Vec<String> = Vec::new();
+    for (key, extension) in converted.as_object().unwrap() {
+        if !key.starts_with("test_") {
+            actual.extend(found(extension));
+        }
+    }
+    actual.sort();
+    let recording: Json =
+        serde_json::from_str(include_str!("fixtures/localconf.json")).expect("valid JSON");
+    let expected: Vec<String> = serde_json::from_value(recording["listeners"].clone()).unwrap();
+    // PHP code registers these: the ServiceProvider of core and backend, a compiler pass of webhooks
+    let (by_code, expected): (Vec<String>, Vec<String>) =
+        expected.into_iter().partition(|listener| {
+            [
+                "Backend\\Module\\ModuleRegistry::registerRoutesForModules",
+                "Core\\Cache\\CacheManager::handleCacheFlushEvent",
+                "Core\\Imaging\\IconRegistry::warmupCaches",
+                "Core\\Package\\PackageManager::warmupCaches",
+                "Core\\Package\\PackageManager::packagesMayHaveChanged",
+                "Webhooks\\Listener\\MessageListener::__invoke",
+            ]
+            .iter()
+            .any(|name| listener.ends_with(&format!("TYPO3\\CMS\\{name}")))
+        });
+    assert_eq!((by_code.len(), expected.len()), (11, 124));
+    assert_eq!(actual, expected);
+
+    let recording: Json =
+        serde_json::from_str(include_str!("fixtures/conversion.json")).expect("valid JSON");
+    let expected: Vec<String> = serde_json::from_value(recording["listeners"].clone()).unwrap();
+    assert_eq!(expected.len(), 9);
+    let mut actual = found(&converted["test_conversion"]);
+    actual.sort();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn listeners_that_are_not_understood_are_named() {
+    let converted = converted();
+    let extension = &converted["test_conversion_unfinished"];
+    assert_eq!(
+        found(extension),
+        ["Vendor\\OwnEvent TYPO3Tests\\TestConversionUnfinished\\Broken::own"]
+    );
+    let notes = extension["notes"].to_string();
+    for note in [
+        "Classes/Broken.php:9: an event listener that is not in the list: no event for",
+        "Classes/Broken.php:12: an event listener that is not in the list: Class",
+        "Classes/Syntax.php: not checked for event listeners",
+        "Configuration/Services.yaml does not exist",
+        "Configuration/Services.php: services are Rust code, there is no YAML file for it. Event listeners",
+    ] {
+        assert!(notes.contains(note), "{note}");
+    }
+}

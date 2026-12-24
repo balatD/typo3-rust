@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use TYPO3\CMS\Core\Configuration\Tca\TcaMigration;
 use TYPO3\RustConverter\Kind;
+use TYPO3\RustConverter\Listeners;
 use TYPO3\RustConverter\Translator;
 use TYPO3\RustConverter\YamlWriter;
 
@@ -36,14 +37,17 @@ function kind(string $name): ?Kind
 
 /**
  * Loads the classes of an extension and of the packages in its vendor directory.
+ *
+ * @return string[] The directories with its own classes
  */
-function registerClasses(string $directory): void
+function registerClasses(string $directory): array
 {
     $composer = json_decode((string)@file_get_contents($directory . '/composer.json'), true);
     $prefixes = array_map(
-        static fn(array|string $paths): array => array_map(static fn(string $path): string => $directory . '/' . $path, (array)$paths),
+        static fn(array|string $paths): array => array_map(static fn(string $path): string => rtrim($directory . '/' . $path, '/'), (array)$paths),
         $composer['autoload']['psr-4'] ?? []
     );
+    $own = array_merge([$directory . '/Classes'], ...array_values($prefixes));
     $installed = $directory . '/vendor/composer/autoload_psr4.php';
     if (is_file($installed)) {
         $prefixes += require $installed;
@@ -58,11 +62,7 @@ function registerClasses(string $directory): void
             }
         }
     });
-}
-
-function contains(mixed $value, string $key): bool
-{
-    return is_array($value) && (isset($value[$key]) || array_filter($value, static fn(mixed $nested): bool => contains($nested, $key)) !== []);
+    return array_values(array_unique($own));
 }
 
 /**
@@ -124,7 +124,7 @@ function addedTca(array $operations): array
 }
 
 $directories = array_slice($argv, 1);
-array_map(registerClasses(...), $directories);
+$classDirectories = array_map(registerClasses(...), $directories);
 $directory = $directories[0];
 
 $names = [];
@@ -147,7 +147,7 @@ $unfinished = [];
 $isTranslated = [];
 foreach ($names as $name) {
     if ($name === 'Configuration/Services') {
-        $notes[] = 'Configuration/Services.php: services are Rust code, there is no YAML file for it.';
+        $notes[] = 'Configuration/Services.php: services are Rust code, there is no YAML file for it. Event listeners it registers are not in the list.';
         continue;
     }
     if (preg_match('#^Configuration/(TCA|SiteConfiguration)/(Overrides/)?[^/]+$#', $name) !== 1 && preg_match('#^Configuration/(TCA|SiteConfiguration)/#', $name) === 1) {
@@ -219,6 +219,9 @@ if (is_file($directory . '/ext_emconf.php')) {
     $notes[] = 'ext_emconf.php: not used. The composer.json needs "version" and extra.typo3/cms.Package.providesPackages.';
 }
 
+$listeners = new Listeners($directory, $classDirectories[0]);
+array_push($notes, ...$listeners->notes);
+
 $files = [];
 foreach ($values as $name => $value) {
     $kind = $isTranslated[$name] ?? Kind::Table;
@@ -235,6 +238,7 @@ $json = json_encode([
     'hasOverrides' => $hasOverrides,
     'overrideMigrations' => $overrideMigrations,
     'notes' => $notes,
+    'listeners' => $listeners->listeners,
 ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 while (ob_get_level() > 0) {
     ob_end_clean();

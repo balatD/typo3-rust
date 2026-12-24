@@ -8,6 +8,7 @@ use std::path::{Component, Path};
 use std::process::{Command, Stdio};
 
 use serde_json::Value as Json;
+use typo3_configuration::listeners::{self, Listener};
 use typo3_configuration::uncalled::registrations_of;
 use typo3_configuration::{Value, from_json};
 
@@ -75,7 +76,31 @@ pub fn run(directory: &Path, project: &Path, repository: &Path, force: bool) -> 
     }
     report(&result, unfinished);
     report_uncalled(&directory, files);
+    report_listeners(&directory, list(&result["listeners"]));
     Ok(())
+}
+
+fn report_listeners(directory: &Path, found: &[Json]) {
+    let extension = extension_key(directory);
+    let mut listeners: Vec<Listener> = found
+        .iter()
+        .map(|listener| Listener {
+            extension: extension.clone(),
+            event: text(&listener["event"]).to_string(),
+            class: text(&listener["class"]).to_string(),
+            method: text(&listener["method"]).to_string(),
+            before: text(&listener["before"]).to_string(),
+            after: text(&listener["after"]).to_string(),
+        })
+        .collect();
+    if listeners.is_empty() {
+        return;
+    }
+    listeners::sort(&mut listeners);
+    println!("\nEvent listeners, which no Rust code calls until they are written in Rust:");
+    for listener in listeners {
+        println!("- {listener}");
+    }
 }
 
 /// What the extension registers in vain.
@@ -100,7 +125,7 @@ fn report_uncalled(directory: &Path, files: &[Json]) {
         return;
     }
     println!(
-        "\nRegistered, but no Rust code calls it. Statements without a counterpart and event listeners are not checked:"
+        "\nRegistered, but no Rust code calls it. Statements without a counterpart are not checked:"
     );
     for registration in registrations {
         println!("- {registration}");

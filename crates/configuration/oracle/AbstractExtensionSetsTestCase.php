@@ -8,6 +8,7 @@ use TYPO3\CMS\Core\Cache\Frontend\PhpFrontend;
 use TYPO3\CMS\Core\Configuration\ConfigurationManager;
 use TYPO3\CMS\Core\Configuration\Extension\ExtLocalconfFactory;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\EventDispatcher\ListenerProvider;
 use TYPO3\CMS\Core\Package\PackageManager;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -158,5 +159,23 @@ abstract class AbstractExtensionSetsTestCase extends FunctionalTestCase
         $hash = substr(md5(serialize($part)), 0, 12);
         $this->parts[$hash] = $part;
         return $hash;
+    }
+
+    /**
+     * The event listeners of the container: event, class and method, sorted.
+     */
+    protected function listeners(string $namespace): array
+    {
+        $result = [];
+        foreach ($this->get(ListenerProvider::class)->getAllListenerDefinitions() as $event => $listeners) {
+            foreach ($listeners as $listener) {
+                $class = class_exists($listener['service']) ? $listener['service'] : $this->get($listener['service'])::class;
+                if (str_starts_with($class, $namespace)) {
+                    $result[] = $event . ' ' . $class . '::' . ($listener['method'] ?? '__invoke');
+                }
+            }
+        }
+        sort($result);
+        return $result;
     }
 }

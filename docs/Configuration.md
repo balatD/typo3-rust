@@ -191,7 +191,8 @@ available. Services of other types are not used.
 hooks in `SC_OPTIONS`, middlewares, FormEngine nodes, evaluations, scheduler tasks, replaced classes (XCLASS),
 file filters, services and other classes in `TYPO3_CONF_VARS`. Each entry has the extension, which is recorded
 while its `ext_localconf.yaml` runs, the kind, the class, and whether the kind takes part in permissions.
-When a class becomes Rust code, add it to `IMPLEMENTED` in `uncalled.rs`.
+When a class becomes Rust code, add it to `IMPLEMENTED` in `uncalled.rs`. Event listeners are only found by
+`typo3-rust convert`; which events decide about access and which ones Rust dispatches is in `listeners.rs`.
 
 Left out, because the Rust code has these fixed and reads no registration:
 
@@ -233,6 +234,7 @@ order.
 | `localconf.rs` | `TYPO3_CONF_VARS` and `T3_SERVICES` for the same sets, and for settings of an instance |
 | `settings.rs` | the configuration from a written `settings.yaml` with that of the demo instances |
 | `uncalled.rs` | the registrations of extensions that are never called |
+| `listeners.rs` | the lists of events with the original and the Rust code; `converted.rs` compares the listeners found with those of the container |
 | `upstream_tests.rs` | the calls the upstream unit tests make, and more, with their results |
 | `converted.rs` | the TCA and `TYPO3_CONF_VARS` from the output of `typo3-rust convert`: for the system extensions, where it translates 81 of 85 overrides and 20 of 23 `ext_localconf.php` completely, and for an extension with PHP in many forms |
 | `operations.rs` | the format described here, and its errors |
