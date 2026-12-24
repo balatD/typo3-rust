@@ -180,7 +180,12 @@ fn mails(mbox: &str) -> String {
         text = text.replace(&boundary, "boundary");
     }
     let breaks: Vec<usize> = text.match_indices("=\r\n").map(|(at, _)| at).collect();
-    format!("{}{breaks:?}", text.replace("=\r\n", ""))
+    // The version of the logos in the checkout is its modification time.
+    let text = Regex::new(r"(/Images/typo3_[a-z]+\.svg\?)[0-9]+")
+        .unwrap()
+        .replace_all(&text.replace("=\r\n", ""), "${1}<mtime>")
+        .into_owned();
+    format!("{text}{breaks:?}")
 }
 
 /// `mailPart()` of EXT:felogin's oracle: the link of the latest mail or its hash.
