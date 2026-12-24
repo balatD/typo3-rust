@@ -114,6 +114,17 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | Hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
 | Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
 
+`typo3-rust convert` ends with the list of what the extension registers and no Rust code calls. Hooks that
+take part in permissions come first:
+
+```text
+- my_shop: hook processDatamapClass (t3lib/class.t3lib_tcemain.php): Vendor\MyShop\Hooks\Guard: this check does not take place
+- my_shop: middleware (frontend): Vendor\MyShop\Middleware\Currency
+```
+
+Read this list before you put the site online: a check that is missing is a security problem. Event listeners
+are not in the list.
+
 A login service that an extension registers with `addService` is meant to be an error, because the server
 would ignore it.
 

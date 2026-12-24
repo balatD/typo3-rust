@@ -10,6 +10,7 @@ use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::file::load_path;
 use crate::operation::{Context, evaluate, run};
+use crate::uncalled::Origins;
 use crate::{Array, Error, Instance, Key, Value, load, system};
 
 /// What `ext_localconf` changes.
@@ -19,6 +20,8 @@ pub struct Localconf {
     pub conf: Array,
     /// `$GLOBALS['T3_SERVICES']`.
     pub services: Array,
+    /// Which extension registered which class, for [`crate::uncalled::registrations()`].
+    pub origins: Origins,
 }
 
 const AUTHENTICATION_SERVICE: &str = "TYPO3\\CMS\\Core\\Authentication\\AuthenticationService";
@@ -112,14 +115,20 @@ pub(crate) fn create_with(site: Site, settings: &Value) -> Result<Localconf, Err
     });
     let settings =
         settings.map_err(|error| error.at(format!("{config_path}/system/settings.yaml")))?;
+    let mut origins = Origins::default();
+    origins.update(&system::configuration(core, &Array::new())?, None);
+    let conf = system::configuration(core, &settings)?;
+    origins.update(&conf, Some("system/settings.yaml"));
     context.localconf = Some(Localconf {
-        conf: system::configuration(core, &settings)?,
+        conf,
         services: Array::new(),
+        origins,
     });
 
     let path = format!("{config_path}/system/additional");
     if let Some(operations) = load_path(&path)? {
         run(&mut context, &operations).map_err(|error| error.at(format!("{path}.yaml")))?;
+        context.note_origins("system/additional.yaml");
     }
 
     if let Some(localconf) = &mut context.localconf {
@@ -130,9 +139,18 @@ pub(crate) fn create_with(site: Site, settings: &Value) -> Result<Localconf, Err
         if let Some(operations) = load(package, "ext_localconf")? {
             run(&mut context, &operations)
                 .map_err(|error| error.at(format!("EXT:{}/ext_localconf.yaml", package.key)))?;
+            context.note_origins(&package.key);
         }
     }
     Ok(context.localconf.unwrap_or_default())
+}
+
+impl Context<'_> {
+    fn note_origins(&mut self, source: &str) {
+        if let Some(localconf) = &mut self.localconf {
+            localconf.origins.update(&localconf.conf, Some(source));
+        }
+    }
 }
 
 /// `ExtensionConfiguration::synchronizeExtConfTemplateWithLocalConfigurationOfAllExtensions()`:

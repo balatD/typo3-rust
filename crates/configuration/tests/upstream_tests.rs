@@ -65,6 +65,7 @@ fn call(call: &Json) -> Result<Value, Error> {
                 localconf: localconf.then(|| Localconf {
                     conf: array(&before["conf"]),
                     services: array(&before["services"]),
+                    ..Localconf::default()
                 }),
             };
             let operation: Array = [(Key::from(operation), json(arguments))]
