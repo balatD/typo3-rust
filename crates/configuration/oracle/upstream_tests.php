@@ -107,12 +107,14 @@ $tca = [
             'b' => ['showitem' => 'CType,--palette--;;names,--palette--;;1,headers'],
             'header' => ['showitem' => 'header,--palette--;;headers, bodytext'],
             2 => ['showitem' => ''],
+            'zero' => ['showitem' => 'CType, --palette--;;0'],
             'none' => ['columnsOverrides' => []],
         ],
         'palettes' => [
             'names' => ['showitem' => 'first;First, --linebreak--, last'],
             'headers' => ['showitem' => 'header, subheader'],
             1 => ['showitem' => 'body, a.b'],
+            0 => ['showitem' => 'only'],
             'empty' => ['label' => 'Empty'],
         ],
     ],
@@ -142,7 +144,7 @@ $calls[] = ['addTcaSelectItemGroup', 'tt_content', 'CType', 'x', 'Again', 'top']
 $positions = [
     '', 'after:header', 'before:header', 'replace:header', 'after:last', 'before:last', 'replace:last', 'replace:first', 'after:body', 'replace:body',
     'after:a.b', 'after:palette:names', 'before:palette:1', 'after:--palette--;;names', 'after:--palette--;Names;names', 'replace:--palette--;;names',
-    'before:--div--;general', 'after:missing', 'replace:missing', 'other:header', 'after:', 'after: header ', 'after:general',
+    'before:--div--;general', 'after:missing', 'replace:missing', 'other:header', 'after:', 'after: header ', 'after:general', 'after:only',
 ];
 foreach ($positions as $position) {
     foreach (['new', 'last, header, --linebreak--, new;Label, --linebreak--, new', '--palette--;;new', 'cost $1 \\2 ${3}', 'header', ' '] as $fields) {
@@ -192,7 +194,7 @@ $showitems = [
     '--div--;core.form.tabs:general, --palette--;;general, header, --div--;Own, body, --div--;core.form.tabs:extended, extra, more',
     '--div--;Own, --palette--;Label;general, CType;Label, lang;x, body, off, --div--;core.form.tabs:extended, extra, --div--;Last, last, --div--;core.form.tabs:extended, late',
     '--div--;LLL:EXT:core/Resources/Private/Language/Form/locallang_tabs.xlf:extended, body, --palette--;Label, --palette--;Label;own',
-    '', 'text', 'body;Label;x, body',
+    '', 'text', 'body;Label;x, body', '--div--;core.form.tabs:general, --div--;Own, body',
 ];
 $palettes = [
     ['general' => 'CType, colPos;x', 'language' => 'lang, parent', 'hidden' => 'off;Label', 'access' => 'from, to, groups, lock', 'own' => 'lang, body, --linebreak--, text;Label', 'empty' => ''],

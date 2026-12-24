@@ -2,7 +2,9 @@
 
 [Back to the README](../README.md)
 
-**State: in progress.** Until it is finished, `typo3-rust snapshot` still evaluates the PHP files.
+**State: in progress.** The TCA of all system extensions is computed from YAML and equal to that of
+the original. The server does not use it yet: `typo3-rust snapshot` still evaluates the PHP files.
+`ext_localconf.yaml` is not implemented.
 
 TYPO3 keeps its configuration in PHP files, which have to be executed. The port replaces them with
 YAML files that the server combines itself, for the active extensions and in their loading order.
@@ -16,6 +18,7 @@ Logic belongs in Rust.
 | `Configuration/TCA/Overrides/<name>.php` | `Configuration/TCA/Overrides/<name>.yaml`, a list of [operations](#operations) |
 | `ext_localconf.php` | `ext_localconf.yaml`, a list of operations |
 | other files below `Configuration/` that return an array | the same path with `.yaml` |
+| commands the scheduler offers (`#[AsCommand]`, `console.command`) | `Configuration/SchedulableCommands.yaml`, descriptions by command name |
 
 An extension has them in its own directory. Those of the system extensions are in
 `crates/configuration/data/<extension key>/`, because `typo3/sysext/` stays the unchanged original,
@@ -43,8 +46,26 @@ passwordPolicy:
   $get: {conf: [BE, passwordPolicy], default: ''}
 ```
 
-`conf` reads `TYPO3_CONF_VARS`, `tca` the TCA as it is at this point, and `rust` calls a function
-registered in Rust, for values only code can provide.
+| Reference | Value |
+|---|---|
+| `conf: [...]` | `TYPO3_CONF_VARS` |
+| `tca: [...]` | the TCA as it is at this point; empty in `Configuration/TCA/<table>.yaml` |
+| `extensionConfiguration: [<key>, <name>]` | a setting of `ext_conf_template.txt` |
+| `rust: <name>` | a function in Rust, for values only code can provide: `time` |
+
+A value that is null counts as missing. Without `default` a missing value is an error.
+
+`$if` chooses between two values by a [condition](#operations):
+
+```yaml
+label:
+  $if: {when: {enabled: {conf: [FE, hidePagesIfNotTranslatedByDefault]}}, then: Hide, else: Show}
+```
+
+YAML anchors (`&name`, `*name`) avoid repeating a value within a file.
+
+Strings with line breaks are written in double quotes, one line each, with `\` at the end of a line
+and before leading spaces. Block scalars (`|`) lose spaces at the end.
 
 ## Operations
 
@@ -56,30 +77,59 @@ because keys contain dots and slashes. In `Overrides/` they start in the TCA, in
 - set: {path: [pages, columns, hidden, config, default], value: 1}
 - unset: {path: [pages, columns, sys_language_uid, exclude]}
 - when: {not: {extension: seo}}
-  addFieldsToPalette: {table: pages, palette: metatags, fields: '--linebreak--, description', position: 'after:keywords'}
+  addFieldsToPalette: {table: pages, palette: metatags, addFields: '--linebreak--, description', insertionPosition: 'after:keywords'}
 ```
 
 | Operation | Effect |
 |---|---|
 | `set`, `unset` | writes or removes the value at `path` |
-| `setIfEmpty` | `set` when the value is empty as in PHP |
+| `setIfEmpty` | `set` when the value is missing or empty as in PHP |
 | `append` | adds `value` to the list at `path` |
-| `merge` | `array_replace_recursive()` with `value` at `path` |
-| `addTCAcolumns`, `addToAllTCAtypes`, `addFieldsToPalette`, `addTcaSelectItem`, `addTcaSelectItemGroup`, `addRecordType`, `addUserSetting`, `addStaticFile`, `registerPlugin` | the method of this name, with its parameters by name |
-| `addTypoScriptSetup`, `addTypoScriptConstants`, `addService`, `configurePlugin` | the same in `ext_localconf.yaml` |
-| `rust` | a function registered in Rust |
+| `merge` | `array_replace_recursive()` with `value` at `path`, which has to exist |
+| `operations` | a list of operations, to give them one `when`, which is checked once |
+| `addTCAcolumns`, `addToAllTCAtypes`, `addFieldsToPalette`, `addTcaSelectItem`, `addTcaSelectItemGroup`, `addRecordType`, `addUserSetting`, `addStaticFile`, `registerPlugin` | the method of this name in `ExtensionManagementUtility` or `ExtensionUtility`, with its parameters by name |
+| `addTypoScriptSetup`, `addTypoScriptConstants`, `addService`, `configurePlugin` | the same in `ext_localconf.yaml`, not implemented |
+| `rust` | a function in Rust: `addFileStorageDrivers` |
 
 | Condition | True when |
 |---|---|
 | `extension: <key>` | the extension is active |
-| `isset: {tca: [...]}` or `{conf: [...]}` | the value exists and is not null |
-| `true: {conf: [...]}` or `{extensionConfiguration: [<key>, <name>]}` | the value is true as in PHP |
+| `isset: <reference>` | the value exists and is not null |
+| `enabled: <reference>` | the value is true as in PHP |
 | `not: <condition>`, `all: [...]`, `any: [...]` | combinations |
 
-An unknown operation, condition or function is an error that names the file and the entry.
+An unknown operation, parameter, condition or function is an error that names the file and the entry.
+
+## How the TCA is computed
+
+`typo3_configuration::tca::create()` does what `TcaFactory` does:
+
+1. The files in `Configuration/TCA`, by loading order of the extensions and file name.
+2. The commands of `SchedulableCommands.yaml` become task types when the scheduler is active, as its
+   listener of `BeforeTcaOverridesEvent` does it. The system extensions have no other listener of the
+   TCA events. What an extension does in such a listener belongs into its `Overrides/`.
+3. `TcaEnrichment` adds the columns that `ctrl` names.
+4. The files in `Configuration/TCA/Overrides`, in the same order.
+5. `TcaPreparation` adds what the core needs internally.
+
+`TcaMigration` is not ported, apart from its check that every column has a `type`: the recording
+asserts that it changes nothing in the system extensions. TCA of other extensions has to be in the
+form of TYPO3 v14, outdated options are not migrated and not reported.
 
 ## How it is tested
 
 The result has to be equal to what the original computes for the same extensions, including types and
-order. The recordings cover each system extension alone with its requirements, all together, and the
-demo instances.
+order.
+
+| Test | Compares |
+|---|---|
+| `files.rs` | the generated files with the values of the PHP files |
+| `tca.rs` | the TCA of each system extension alone with its requirements, of all together, of the demo instances, and with other settings |
+| `upstream_tests.rs` | the calls the upstream unit tests make, and more, with their results |
+| `operations.rs` | the format described here, and its errors |
+
+```bash
+Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/TcaOracleTest.php
+Build/Scripts/rustOracle.sh configuration upstream_tests
+cargo test -p typo3-configuration
+```
