@@ -118,9 +118,13 @@ fn get_value(context: &Context, argument: &Value) -> Result<Value, Error> {
     }
     match default {
         Some(default) => evaluate(context, &default),
-        None => Err(Error::new(format!(
-            "{reference:?} is missing and has no default"
-        ))),
+        None => {
+            let (kind, argument) = single(&reference, "a reference")?;
+            Err(Error::new(format!(
+                "{kind} {} is missing and has no default",
+                show(&path(argument)?)
+            )))
+        }
     }
 }
 
