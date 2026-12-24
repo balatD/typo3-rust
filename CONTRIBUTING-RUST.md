@@ -34,6 +34,7 @@ The [development server](docs/Development.md) rebuilds and restarts when you cha
 |---|---|
 | PHP values, arrays, comparison, regular expressions, `serialize()` | `php` |
 | Database connection, queries, restrictions | `database` |
+| Tables and fields of `ext_tables.sql` and the TCA | `schema` |
 | Paths, packages, TCA access | `core` |
 | TypoScript, conditions | `typoscript`, `condition`, `expression-language` |
 | Sites, settings, URLs | `site`, `routing` |
