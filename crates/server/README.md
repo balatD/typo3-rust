@@ -62,6 +62,10 @@ cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127
   site configuration in `typo3conf/sites/`, which the running server uses at once.
 - Element information of records, files and folders, and the record history with differences
   and rollback.
+- TypoScript and page TSconfig modules (Sites > TypoScript, Page TSconfig, administrators only):
+  the records of all pages, the active configuration with the conditions switched on for the
+  preview, the includes with their sources, the constant editor and creating records. A change
+  shows in the frontend at once.
 - Not ported yet: the record download and the other modules. These links and requests answer
   with "Not supported by the Rust port yet" (status 501).
 - Media module (Media, `media_management`): the folder tree of the storages with filter, the file

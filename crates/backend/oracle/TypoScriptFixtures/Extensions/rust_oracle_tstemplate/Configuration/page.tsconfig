@@ -1,0 +1,16 @@
+# From the extension
+mod.oracle {
+  extension = 1
+  # A constant
+  constant = {$site.text}
+  fallback = {$site.missing ?? $site.number}
+}
+@import 'EXT:rust_oracle_tstemplate/Configuration/PageTs/imported.tsconfig'
+@import 'EXT:rust_oracle_tstemplate/Configuration/PageTs/missing.tsconfig'
+[{$site.number} == 3 && page["uid"] == 1]
+  mod.oracle.condition = site
+[ELSE]
+  mod.oracle.condition = other
+[page["uid"] == 4]
+  @import './PageTs/imported.tsconfig'
+[global]

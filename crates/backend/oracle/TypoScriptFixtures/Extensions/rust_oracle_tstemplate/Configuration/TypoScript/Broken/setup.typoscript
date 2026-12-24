@@ -1,0 +1,9 @@
+}
+broken {
+  line
+  a < 
+  b = 1
+  c {
+[backend.user.isLoggedIn]
+  }
+}

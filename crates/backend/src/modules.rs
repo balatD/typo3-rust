@@ -3,6 +3,7 @@
 //! `RecordBreadcrumbProvider` for pages), and a placeholder inside the module layout for the
 //! modules whose content is not ported yet.
 
+use typo3_backend_utility::record::{crop_to_title_length, get_record_title};
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
 
@@ -130,9 +131,7 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
             .access_granted(&module.identifier, &shell.module_user(user)?)
     };
     if !granted {
-        return Err(Error::unsupported(
-            "the redirect away from an inaccessible module",
-        ));
+        return redirect_to_accessible_module(&shell, &module.identifier).map(Validation::Respond);
     }
     let id = request
         .query
@@ -148,6 +147,7 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
     if crate::php::can_be_interpreted_as_integer(&id)
         && to_int(&Value::from(id.as_str())) > 0
         && read_page_access(scope, to_int(&Value::from(id.as_str())))?.is_none()
+        && !is_deleted_page(&shell, &id)?
     {
         return Err(Error::exception(
             "RuntimeException",
@@ -222,6 +222,60 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
         module_data,
         persist,
     })
+}
+
+/// Whether the page is deleted, but the user could see it before: the module decides then.
+fn is_deleted_page(shell: &Shell<'_, '_>, id: &str) -> Result<bool, Error> {
+    let utility = shell.utility();
+    let clause = utility.page_perms_clause(typo3_authentication::Permission::PAGE_SHOW);
+    let page = typo3_backend_utility::record::get_record(
+        &utility,
+        "pages",
+        &Value::from(id),
+        "deleted",
+        &clause,
+        false,
+    )?;
+    Ok(page.is_some_and(|page| page.get(&Key::from("deleted")).is_some_and(Value::to_bool)))
+}
+
+/// The answer to a module the user may not open: the first accessible one with a notification.
+fn redirect_to_accessible_module(
+    shell: &Shell<'_, '_>,
+    requested: &str,
+) -> Result<Response, Error> {
+    let first = {
+        let user = shell.scope.user.borrow();
+        let user = user.as_ref().expect("backend user");
+        let module = shell
+            .modules()
+            .first_accessible_module(&shell.module_user(user)?);
+        module.map(|module| module.identifier.clone())
+    };
+    let Some(first) = first else {
+        return Err(Error::exception(
+            "TYPO3\\CMS\\Backend\\Exception\\NoAccessibleModuleException",
+            1702480600,
+            "You don't have access to any module.",
+        ));
+    };
+    let title = |identifier: &str| {
+        let module = shell.scope.backend.modules.module(identifier);
+        shell.sl(&module.expect("registered module").title)
+    };
+    let labels = "LLL:EXT:backend/Resources/Private/Language/locallang.xlf:module.noAccess";
+    let message = typo3_fluid_typo3::messaging::FlashMessage {
+        message: typo3_backend_utility::php::sprintf(
+            &shell.sl(&format!("{labels}.message"))?,
+            &[&title(&first)?, &title(requested)?],
+        ),
+        title: shell.sl(&format!("{labels}.title"))?,
+        severity: typo3_fluid_typo3::messaging::Severity::Info,
+        store_in_session: true,
+    };
+    crate::data_handler::enqueue_in_session(shell, crate::template::NOTIFICATION_QUEUE, message)?;
+    let uri = shell.uri(&first, &Array::new())?;
+    Ok(Response::redirect(&uri, 302, &[]))
 }
 
 /// `BackendUtility::readPageAccess($id, $permsClause)` for a page id: the page record when the
@@ -300,6 +354,20 @@ pub(crate) fn breadcrumb(
     let page_tree = without_module
         || registry.navigation_component(module) == "@typo3/backend/tree/page-tree-element";
     let module = if without_module { "web_layout" } else { module };
+    // extractRouteIdentifier(): a route of the module that needs no further parameters is kept
+    let request = shell.request;
+    let route = match &request.route {
+        Some(result)
+            if page.is_some()
+                && request.module.as_deref() == Some(module)
+                && request.query.keys().all(|name| {
+                    *name == Key::from("token") || (page_tree && *name == Key::from("id"))
+                }) =>
+        {
+            result.route.identifier.as_str()
+        }
+        _ => module,
+    };
     let mut nodes = Array::new();
     if without_module && page.is_some() {
         let parameters: Array = [("id", "0")].into_iter().collect();
@@ -339,7 +407,14 @@ pub(crate) fn breadcrumb(
             &shell.sl(&definition.title)?,
             &registry.icon_identifier(identifier),
             None,
-            Some(shell.uri(identifier, &parameters)?),
+            Some(shell.uri(
+                if identifier == module {
+                    route
+                } else {
+                    identifier
+                },
+                &parameters,
+            )?),
             true,
         ));
     }
@@ -409,24 +484,20 @@ pub(crate) fn breadcrumb(
                 .map(to_string)
                 .unwrap_or_default();
             entries.push((page.clone(), Value::from(uid)));
-            for (record, id) in entries {
+            let last = entries.len() - 1;
+            for (index, (record, id)) in entries.into_iter().enumerate() {
                 let icon = scope
                     .backend
                     .icon_factory
                     .get_icon_for_record("pages", &record, typo3_fluid_typo3::icon::IconSize::Small)
                     .map_err(fluid_error)?;
-                let title = record
-                    .get(&Key::from("title"))
-                    .map(to_string)
-                    .unwrap_or_default();
-                let length = shell
-                    .uc()
-                    .get(&Key::from("titleLen"))
-                    .map(to_int)
-                    .unwrap_or(50);
-                if typo3_php::string::mb_strlen(title.as_bytes()) as i64 > length {
-                    return Err(Error::unsupported("cropped page titles in breadcrumbs"));
-                }
+                let utility = shell.utility();
+                let title = if index == last {
+                    get_record_title(&utility, "pages", &record, false, true)?
+                } else {
+                    typo3_backend_utility::php::get_string(&record, "title")
+                };
+                let title = crop_to_title_length(&utility, &title, 0);
                 let parameters: Array = [("id", id.clone())].into_iter().collect();
                 nodes.push(node(
                     &to_string(&id),
@@ -434,7 +505,7 @@ pub(crate) fn breadcrumb(
                     icon.identifier(),
                     icon.overlay_icon()
                         .map(|overlay| overlay.identifier().to_string()),
-                    Some(shell.uri(module, &parameters)?),
+                    Some(shell.uri(route, &parameters)?),
                     false,
                 ));
             }

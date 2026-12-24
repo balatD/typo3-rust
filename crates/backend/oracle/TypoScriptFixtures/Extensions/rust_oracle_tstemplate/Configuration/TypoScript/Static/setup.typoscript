@@ -1,0 +1,12 @@
+@import './Parts/*.typoscript'
+@import 'EXT:rust_oracle_tstemplate/Configuration/TypoScript/Static/Parts/one.typoscript'
+@import 'EXT:rust_oracle_tstemplate/Configuration/TypoScript/Static/missing.typoscript'
+
+# Text of all pages
+lib.text = TEXT
+lib.text.value = {$oracle.text}
+lib.text.wrap = <p class="{$oracle.color}">|</p>
+[traverse(page, "uid") == 2]
+  @import './Parts/two.typoscript'
+  @import './missing'
+[end]

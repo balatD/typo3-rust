@@ -345,6 +345,26 @@ pub(crate) fn dispatch(
         {
             crate::extbase::handle_request(scope, request)
         }
+        target
+            if let Some(target) = target.strip_prefix("TYPO3\\CMS\\Tstemplate\\Controller\\") =>
+        {
+            crate::typoscript::dispatch(scope, request, target)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigRecordsOverviewController::handleRequest" => {
+            crate::typoscript::page_ts_config::records_overview(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigActiveController::handleRequest" => {
+            crate::typoscript::page_ts_config::active(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigIncludesController::indexAction" => {
+            crate::typoscript::page_ts_config::includes(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigIncludesController::sourceAction" => {
+            crate::typoscript::page_ts_config::source(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigIncludesController::sourceWithIncludesAction" => {
+            crate::typoscript::page_ts_config::source_with_includes(scope, request)
+        }
         _ if request.module.is_some() => {
             let module = request.module.clone().unwrap_or_default();
             let data = crate::modules::module_data_of(request);

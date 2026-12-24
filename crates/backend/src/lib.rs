@@ -61,6 +61,7 @@ pub mod snapshot;
 mod template;
 mod thumbnails;
 mod tree;
+mod typoscript;
 mod uri_builder;
 mod view;
 mod view_helpers;

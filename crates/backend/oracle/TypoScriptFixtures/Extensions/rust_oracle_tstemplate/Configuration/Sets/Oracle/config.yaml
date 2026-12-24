@@ -1,0 +1,5 @@
+name: rust-oracle/tstemplate
+label: Rust oracle set
+settings:
+  set:
+    text: From the set

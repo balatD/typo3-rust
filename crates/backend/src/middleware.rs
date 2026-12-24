@@ -515,6 +515,16 @@ fn backend_module_validator<'a>(
             module_data,
             persist,
         } => {
+            // the last used sub module of a parent module brings its own controller
+            if let Some(result) = &mut request.route
+                && result.route.module.as_ref() != Some(&module)
+                && let Some(route) = scope.backend.router.route(&module)
+            {
+                result.route.module = route.module.clone();
+                result.route.target = route.target.clone();
+                result.route.action = route.action.clone();
+                result.route.package_name = route.package_name.clone();
+            }
             request.module = Some(module);
             request.module_data = Some(module_data);
             let response = next(request)?;
@@ -604,6 +614,25 @@ fn response_headers<'a>(
     Ok(response)
 }
 
+/// The message `FormProtectionFactory` makes for an invalid token.
+fn enqueue_invalid_token_message(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    is_ajax: bool,
+) -> Result<(), Error> {
+    if is_ajax {
+        return Ok(());
+    }
+    let shell = crate::shell::Shell::new(scope, request)?;
+    let message = typo3_fluid_typo3::messaging::FlashMessage {
+        message: shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:error.formProtection.tokenInvalid")?,
+        title: String::new(),
+        severity: typo3_fluid_typo3::messaging::Severity::Error,
+        store_in_session: true,
+    };
+    crate::data_handler::enqueue_in_session(&shell, crate::data_handler::FLASH_MESSAGES, message)
+}
+
 /// `RequestHandler::handle()` with `RouteDispatcher::dispatch()`.
 fn request_handler<'a>(scope: &'a Scope<'a>, request: BackendRequest) -> Result<Response, Error> {
     let route = request
@@ -659,6 +688,7 @@ fn request_handler<'a>(scope: &'a Scope<'a>, request: BackendRequest) -> Result<
             &route.identifier,
         )?;
         if !valid {
+            enqueue_invalid_token_message(scope, &request, route.ajax)?;
             if route.ajax {
                 return Ok(Response::new(401));
             }

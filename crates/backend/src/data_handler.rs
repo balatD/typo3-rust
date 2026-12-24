@@ -416,6 +416,27 @@ fn sites(shell: &Shell<'_, '_>) -> Vec<Site> {
         .collect()
 }
 
+/// The page caches of the instance with `DataHandlerClearCachePostProcHook` of EXT:tstemplate: a
+/// changed TypoScript record flushes all pages.
+struct PageCaches<'a> {
+    pages: &'a typo3_frontend::PageCache,
+    has_template_hook: bool,
+}
+
+impl typo3_core::PageCaches for PageCaches<'_> {
+    fn flush(&self) {
+        self.pages.flush();
+    }
+
+    fn flush_by_tags(&self, tags: &[String]) {
+        if self.has_template_hook && tags.iter().any(|tag| tag == "sys_template") {
+            self.pages.flush();
+        } else {
+            self.pages.flush_by_tags(tags);
+        }
+    }
+}
+
 /// Runs `f` with a `DataHandler` acting for the backend user of the request
 /// (`GeneralUtility::makeInstance(DataHandler::class)`).
 pub(crate) fn with_data_handler<R>(
@@ -472,6 +493,10 @@ pub(crate) fn with_environment<R>(
         Some(Value::Array(permissions)) => permissions.clone(),
         _ => Array::new(),
     };
+    let page_caches = PageCaches {
+        pages: &scope.instance.page_cache,
+        has_template_hook: scope.instance.packages.is_active("tstemplate"),
+    };
     let environment = Environment {
         connection: &scope.instance.connection,
         tca: &scope.instance.tca,
@@ -497,7 +522,7 @@ pub(crate) fn with_environment<R>(
             .system_information
             .timezone
             .clone(),
-        page_caches: Some(&scope.instance.page_cache),
+        page_caches: Some(&page_caches),
     };
     f(&environment, &user)
 }

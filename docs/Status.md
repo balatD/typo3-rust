@@ -23,7 +23,7 @@ status 501 ("Not supported by the Rust port yet").
 - Multi-factor login of website users, and the login form on error pages
 
 ### Backend
-- Modules for users, permissions, the log, sites, TypoScript and the reports
+- Modules for users, permissions, the log, sites and the reports
 - Multi-factor login and login notification mails
 - Workspaces
 - Some form fields, such as the country select, and form functions of extensions

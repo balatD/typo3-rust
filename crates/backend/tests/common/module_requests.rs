@@ -121,6 +121,7 @@ impl Normalizer {
             ),
             ("bcrypt", r"\$2[abxy]\$\d\d\$[./A-Za-z0-9]{53}"),
             ("hex", r"[0-9a-f]{64}"),
+            ("correlation", r"\d{4}\$[A-Za-z0-9_-]{32}:"),
             ("request-hash", r"requestHash=[0-9a-f]{40}"),
             ("request-time", r"requestTime=\d+"),
             ("hint", r#"live-search-hint hint="[^"]*""#),
@@ -309,7 +310,8 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
         .collect()
 }
 
-fn observed_tables(instance: &Instance) -> Json {
+/// The tables every recording has and the further ones of this one.
+fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
     let connection = &instance.connection;
     let mut tables = serde_json::json!({
         "be_sessions": table_rows(connection, "be_sessions", "*", "ses_id"),
@@ -320,6 +322,16 @@ fn observed_tables(instance: &Instance) -> Json {
     if instance.packages.is_active("extbase_upload") {
         for (name, rows) in uploads::observed(connection, &instance.environment) {
             tables[name] = rows;
+        }
+    }
+    for table in recorded.as_object().expect("tables").keys() {
+        if tables.get(table).is_none() {
+            let order = if table == "sys_refindex" {
+                "hash"
+            } else {
+                "uid"
+            };
+            tables[table] = table_rows(connection, table, "*", order).into();
         }
     }
     tables
@@ -492,7 +504,8 @@ fn run_scenario(
             continue;
         }
         let expected_tables = expected_normalizer.normalize(&step["database"].to_string());
-        let actual_tables = actual_normalizer.normalize(&observed_tables(&instance).to_string());
+        let actual_tables =
+            actual_normalizer.normalize(&observed_tables(&instance, &step["database"]).to_string());
         if expected_tables != actual_tables {
             let start = expected_tables
                 .chars()

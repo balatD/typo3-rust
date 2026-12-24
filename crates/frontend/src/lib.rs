@@ -76,7 +76,7 @@ pub use http::{Headers, Response, ServerRequest};
 pub use instance::{Instance, InstanceConfiguration, config_path};
 pub use normalized_params::{ProxyConfiguration, cmp_ip, valid_ip};
 pub use page_cache::{CacheDataCollector, CacheInstruction, PageCache, PageCacheEntry};
-pub use page_ts_config::backend_page_ts_config;
+pub use page_ts_config::{backend_page_ts_config, backend_page_ts_config_tree};
 pub use renderer::{ContentObjectRenderer, UserObjectType};
 pub use request::{
     Context, Locale, NormalizedParams, NotCachedElement, PageInformation, PageParts, Register,

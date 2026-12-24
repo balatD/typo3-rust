@@ -1,0 +1,2 @@
+# cat=set/enable/1; type=string; label=Constant of the set
+set.constant = constant

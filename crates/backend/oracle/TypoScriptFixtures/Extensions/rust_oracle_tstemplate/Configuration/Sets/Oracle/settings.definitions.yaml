@@ -1,0 +1,9 @@
+settings:
+  set.text:
+    type: string
+    default: Default of the set
+    label: Text
+  set.number:
+    type: int
+    default: 5
+    label: Number
