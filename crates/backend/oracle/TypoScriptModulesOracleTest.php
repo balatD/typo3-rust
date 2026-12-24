@@ -115,6 +115,7 @@ final class TypoScriptModulesOracleTest extends BackendModulesOracleTest
             $module(self::INFO, 'id=5&selectedTemplate=6'),
             $module(self::INFO, 'id=5&selectedTemplate=7'),
             $module(self::INFO, 'id=6'),
+            $module(self::INFO, 'id=9'),
             $module(self::INFO, 'id=10'),
             $module(self::INFO, 'id=20'),
             $module(self::INFO, 'id=21'),
@@ -192,6 +193,13 @@ final class TypoScriptModulesOracleTest extends BackendModulesOracleTest
             $source('source', 20, 'setup', self::identifier($setup, 0, 0, 0)),
             $source('sourceWithIncludes', 20, 'constants', self::identifier($constants, 0)),
             $module(self::ANALYZER, 'id=21'),
+            // scheduled and expired records
+            $module(self::ANALYZER, 'id=5', ['selectedTemplate' => '6']),
+            $module(self::ANALYZER, 'id=5', ['selectedTemplate' => '7']),
+            // the root page of a site below another one: only the sources go beyond it
+            $module(self::ANALYZER, 'id=22'),
+            $source('source', 22, 'setup', self::identifier($setup, 1)),
+            $source('sourceWithIncludes', 22, 'setup', self::identifier($setup, 1)),
             $source('sourceWithIncludes', 21, 'setup', self::identifier($setup, 1)),
         ]];
 
@@ -286,6 +294,20 @@ final class TypoScriptModulesOracleTest extends BackendModulesOracleTest
             $sub,
         ]];
 
+        yield 'cached pages' => [[
+            $home,
+            $sub,
+            $home,
+            $sub,
+            ...$typoScript,
+            $module(self::ACTIVE, 'id=1'),
+            $edit(1, 'setup', self::identifier('TypoScript setup', 1)),
+            $update(['pageUid' => '1', 'type' => 'setup', 'currentObjectPath' => 'page.20.wrap', 'value' => '<i>|</i>', 'updateValue' => 'Update']),
+            ['GET', $https . '/typo3/logout?token={token:/typo3/logout}', ['headers' => ['Referer' => $https . '/typo3/main']]],
+            $home,
+            $sub,
+        ]];
+
         $save = static fn(int $page, array $data, ?array $check = null): array => $module(self::EDITOR, 'id=' . $page, [
             '_savedok' => '1',
             'data' => $data,
@@ -355,6 +377,7 @@ final class TypoScriptModulesOracleTest extends BackendModulesOracleTest
             $module(self::EDITOR, 'id=3', ['action' => 'createExtensionTemplate']),
             $module(self::EDITOR, 'id=3'),
             $module(self::EDITOR, 'id=6'),
+            $module(self::EDITOR, 'id=9'),
             $module(self::EDITOR, 'id=10'),
             $module(self::EDITOR, 'id=20'),
             $save(20, ['set.constant' => 'x']),
@@ -465,6 +488,8 @@ final class TypoScriptModulesOracleTest extends BackendModulesOracleTest
                 // deleted pages, the second one never was visible to these users
                 $module('/web/layout', 'id=6'),
                 $module('/web/layout', 'id=9'),
+                // outside of the page mounts
+                $module('/web/layout', 'id=10'),
             ]];
         }
     }
