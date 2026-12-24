@@ -16,14 +16,14 @@ macro_rules! template {
 const FILES: [(&str, &str); 11] = [
     template!("composer.json", "composer.json"),
     template!("Cargo.toml", "Cargo.toml"),
-    template!("ext_localconf.php", "ext_localconf.php"),
+    template!("ext_localconf.yaml", "ext_localconf.yaml"),
     template!(
-        "Configuration/TCA/Overrides/tt_content.php",
-        "tt_content.php"
+        "Configuration/TCA/Overrides/tt_content.yaml",
+        "tt_content.yaml"
     ),
     template!(
-        "Configuration/TCA/tx___name___domain_model_item.php",
-        "item.php"
+        "Configuration/TCA/tx___name___domain_model_item.yaml",
+        "item.yaml"
     ),
     template!("Resources/Private/Language/locallang.xlf", "locallang.xlf"),
     template!("Resources/Private/Templates/Item/List.html", "List.html"),

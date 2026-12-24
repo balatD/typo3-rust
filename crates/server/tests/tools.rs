@@ -236,7 +236,7 @@ fn development_server_follows_the_files() {
 
     // Files of the server and of PHP do not boot the site
     project.write("instance/typo3temp/assets/a.css", "a{}");
-    project.append("packages/book_list/ext_localconf.php", "// changed\n");
+    project.write("packages/book_list/ext_localconf.php", "<?php\n");
     dev.wait("message", |dev| {
         dev.state().1.contains("run `typo3-rust snapshot`")
     });
@@ -496,7 +496,7 @@ fn package_has_all_the_server_needs_and_nothing_else() {
     for file in &of_extension {
         let path = file.strip_prefix("site/extensions/book_list/").unwrap();
         assert!(
-            ["composer.json", "ext_localconf.php"].contains(&path)
+            ["composer.json", "ext_localconf.yaml"].contains(&path)
                 || path.starts_with("Configuration/")
                 || path.starts_with("Resources/"),
             "{file}"
@@ -549,7 +549,7 @@ fn package_has_all_the_server_needs_and_nothing_else() {
     assert_eq!(license.unwrap(), "untouched");
 
     // The snapshot is older than a file for PHP
-    project.append("packages/book_list/ext_localconf.php", "// changed\n");
+    project.write("packages/book_list/ext_localconf.php", "<?php\n");
     let output = project.run(&["package", "--debug", "--output", "out/stale"]);
     let warning = "ext_localconf.php is newer than the snapshot";
     assert!(errors(&output).contains(warning), "{output:?}");

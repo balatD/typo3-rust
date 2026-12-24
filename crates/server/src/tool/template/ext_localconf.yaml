@@ -1,0 +1,6 @@
+# The controller is written in Rust, see src/lib.rs
+- configurePlugin:
+    extensionName: __Name__
+    pluginName: Items
+    controllerActions:
+      Vendor\__Name__\Controller\ItemController: [list, show]
