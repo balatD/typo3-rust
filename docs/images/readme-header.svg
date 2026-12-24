@@ -33,5 +33,5 @@
   <text x="276" y="194" font-size="25" fill="#e9dfd8">Porting TYPO3 CMS to Rust, compared with the PHP original byte for byte</text>
   <text x="276" y="232" font-size="16" font-weight="600" letter-spacing="2" fill="#ffb066">EXPERIMENT · LEARNING PROJECT · BASED ON TYPO3 14.3.13</text>
   <rect y="312" width="1280" height="8" fill="#3a2a22"/>
-  <rect y="312" width="704" height="8" fill="url(#rust)"/>
+  <rect y="312" width="742" height="8" fill="url(#rust)"/>
 </svg>
