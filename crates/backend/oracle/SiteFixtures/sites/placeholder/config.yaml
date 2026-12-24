@@ -1,0 +1,14 @@
+rootPageId: '%env(RUST_ORACLE_ROOT)%'
+base: 'https://%env(RUST_ORACLE_HOST)%/%env("RUST_ORACLE_PATH")%/'
+languages:
+  -
+    title: '%env(RUST_ORACLE_UNSET)%'
+    languageId: 0
+    base: /
+    locale: '%env(RUST_ORACLE_LOCALE)%'
+    flag: multiple
+routes:
+  -
+    route: a
+    type: staticText
+    content: '%env(RUST_ORACLE_PATH)%'

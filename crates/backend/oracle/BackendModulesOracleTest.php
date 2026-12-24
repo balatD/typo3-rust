@@ -400,7 +400,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
      * `{requestToken}` is the request token of the latest login form, `{token:<path>}` the route
      * token of the latest link to that path, also in JSON with escaped slashes.
      */
-    private function resolvePlaceholders(mixed $value, array $bodies): mixed
+    protected function resolvePlaceholders(mixed $value, array $bodies): mixed
     {
         if (is_array($value)) {
             return array_map(fn(mixed $item): mixed => $this->resolvePlaceholders($item, $bodies), $value);

@@ -1,0 +1,9 @@
+routeEnhancers:
+  News:
+    type: Plugin
+    routePath: '/news/{news}'
+    namespace: tx_news
+    aspects:
+      news:
+        type: StaticValueMapper
+        map: { one: 1 }

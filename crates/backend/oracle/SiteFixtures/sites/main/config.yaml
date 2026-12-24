@@ -1,0 +1,98 @@
+# The main site, written by hand
+rootPageId: 1
+base: /
+websiteTitle: "Main: \"the\" site"
+custom:
+  zeta: 1.0
+  alpha: '%notAPlaceholder'
+  list: [a, 'b c', "d\te", null, ~, 1.5e3, 0x1F, '0x1F', 2024-05-01, '2024-05-01', "it's", yes, 'yes']
+  empty: {  }
+  none: []
+  text: |
+    First line
+    Second: line
+dependencies:
+  - rust-oracle/child
+  - rust-oracle/labels
+  - rust-oracle/route
+baseVariants:
+  -
+    base: 'https://dev.example.com/'
+    condition: 'applicationContext == "Development"'
+  -
+    base: /testing/
+    condition: 'getenv("RUST_ORACLE_CONTEXT") == "testing-only"'
+languages:
+  -
+    title: English
+    enabled: true
+    languageId: 0
+    base: /
+    locale: en_US.UTF-8
+    navigationTitle: English
+    flag: us
+    websiteTitle: ''
+    extra: kept?
+  -
+    languageId: 1
+    title: Deutsch
+    navigationTitle: ''
+    base: /de/
+    locale: de_DE.UTF-8
+    hreflang: de-DE
+    flag: de
+    fallbackType: fallback
+    fallbacks: '0'
+    typo3Language: de
+    direction: ltr
+    iso-639-1: de
+    baseVariants:
+      - { base: 'https://de.example.com/', condition: 'applicationContext == "Development"' }
+  -
+    languageId: 2
+    title: 'Français'
+    enabled: false
+    base: /fr/
+    locale: fr_FR.UTF-8
+    flag: ''
+    fallbackType: strict
+errorHandling:
+  -
+    errorCode: '404'
+    errorHandler: Fluid
+    errorFluidTemplate: 'EXT:core/Resources/Private/Templates/ErrorPage/Error.html'
+    errorFluidTemplatesRootPath: ''
+  -
+    errorCode: 403
+    errorHandler: Page
+    errorContentSource: 't3://page?uid=5'
+  -
+    errorCode: 500
+    errorHandler: PHP
+    errorPhpClassFQCN: Vendor\Errors\Handler
+  -
+    errorCode: 0
+    errorHandler: LoginRedirect
+    loginRedirectTarget: 't3://page?uid=2'
+    loginRedirectParameter: return_url
+routes:
+  -
+    route: robots.txt
+    type: staticText
+    content: "User-agent: *\r\nDisallow: /typo3/\r\n"
+  -
+    route: sitemap
+    type: uri
+    source: 't3://page?uid=2'
+  -
+    route: favicon.ico
+    type: asset
+    asset: 'EXT:backend/Resources/Public/Icons/favicon.ico'
+routeEnhancers:
+  PageTypeSuffix:
+    type: PageType
+    default: /
+    index: ''
+    map:
+      feed.xml: 100
+      '200': 200
