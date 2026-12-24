@@ -9,7 +9,9 @@ version.workspace = true
 indexmap = "2"
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [dev-dependencies]
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
 typo3-condition = { path = "../condition" }

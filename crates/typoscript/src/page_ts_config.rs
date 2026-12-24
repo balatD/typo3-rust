@@ -18,7 +18,7 @@ pub fn create(
         .map(|(identifier, value)| format!("{identifier} = {value}\n"))
         .collect();
     let flat_settings = crate::parse(&constants, &Default::default())?.flatten();
-    let mut tree = ts_config_tree(context, sources)?;
+    let mut tree = ts_config_tree(context, sources, crate::tokenizer::tokenize)?;
     let mut visitors = Visitors {
         substitute_constants: Some(&flat_settings),
         evaluate: Some(evaluate),
