@@ -26,6 +26,7 @@ status 501 ("Not supported by the Rust port yet").
 - Password resets of backend users by mail
 - Multi-factor login and its setup, and login notification mails
 - The [status report](#the-status-report)
+- The Content Security Policy module
 - Workspaces
 - Some form fields, such as the country select, and form functions of extensions
 
