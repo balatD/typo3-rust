@@ -19,7 +19,7 @@ description: Creates or changes a module in the backend of a TYPO3 Rust project 
    | What | File |
    |---|---|
    | Registration, access, address | `Configuration/Backend/Modules.yaml` |
-   | Controller | `src/statistics.rs` |
+   | Code of the page | `src/statistics.rs` |
    | Template | `Resources/Private/Templates/Statistics/Index.fluid.html` |
    | Title and labels | `Resources/Private/Language/module_statistics.xlf` |
    | Icon | `Resources/Public/Icons/ModuleStatistics.svg` |
