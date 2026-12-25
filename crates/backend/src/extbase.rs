@@ -386,7 +386,11 @@ fn run(
         now: scope.globals.now,
         propagated: propagated.clone(),
         sites: instance.sites().clone(),
-        user: scope.user.borrow().clone().filter(BackendUser::is_logged_in),
+        user: scope
+            .user
+            .borrow()
+            .clone()
+            .filter(BackendUser::is_logged_in),
     };
     let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
     let result = code(&extbase, &Module::new(&shell));

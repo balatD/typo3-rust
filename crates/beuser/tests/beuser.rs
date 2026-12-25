@@ -34,7 +34,9 @@ fn replays_requests_with_debug_information() {
 #[test]
 fn replays_password_resets_of_other_users() {
     module_requests::replay("initiate-password-reset.json", &|environment, instance| {
-        let log = instance.environment.real_path("/instance/typo3temp/var/log");
+        let log = instance
+            .environment
+            .real_path("/instance/typo3temp/var/log");
         std::fs::create_dir_all(log).unwrap();
         prepare(environment, instance);
     });
