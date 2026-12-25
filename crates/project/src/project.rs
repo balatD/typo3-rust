@@ -2,8 +2,9 @@
 //! for both.
 
 use std::ffi::OsStr;
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use md5::{Digest, Md5};
 use serde_json::Value as Json;
@@ -11,6 +12,7 @@ use serde_json::Value as Json;
 use typo3_server::Config;
 use typo3_server::environment::{EXTENSIONS_FILE, extension_keys};
 
+use crate::event::Event;
 use crate::files::{canonical, failed};
 use crate::{Error, Notes};
 
@@ -295,8 +297,18 @@ typo3-dev-server = {{ workspace = true, optional = true }}
         cargo
     }
 
-    /// Generates the crate and builds one of its binaries.
-    pub fn build(&self, binary: Binary, release: bool) -> Result<PathBuf, String> {
+    /// Whether an extension has Rust code. Without any the server of the tool is enough.
+    pub fn has_code(&self) -> bool {
+        self.crates().next().is_some()
+    }
+
+    /// Generates the crate and builds one of its binaries. An error of the compiler is its output.
+    pub fn build(
+        &self,
+        binary: Binary,
+        release: bool,
+        progress: &dyn Fn(Event),
+    ) -> Result<PathBuf, String> {
         self.generate()?;
         let mut cargo = self.cargo("build");
         let mut name = self.name();
@@ -308,7 +320,7 @@ typo3-dev-server = {{ workspace = true, optional = true }}
             cargo.arg("--release");
         }
         cargo.args(["--bin", &name]);
-        run(&mut cargo)?;
+        compile(&mut cargo, progress)?;
         let target = cargo
             .get_args()
             .skip_while(|argument| *argument != "--target-dir")
@@ -359,6 +371,7 @@ pub fn is_instance(directory: &Path) -> bool {
     [EXTENSIONS_FILE, "instance.json"]
         .iter()
         .any(|file| directory.join(file).is_file())
+        || crate::snapshots::is_interrupted(directory)
 }
 
 impl Package {
@@ -421,6 +434,88 @@ pub fn extension_paths(directory: &Path) -> Result<Vec<String>, String> {
         })
 }
 
+/// Runs Cargo and reports what it compiles. The rest of its output is the error, or a note if it
+/// succeeds.
+fn compile(cargo: &mut Command, progress: &dyn Fn(Event)) -> Result<(), String> {
+    let program = cargo.get_program().to_string_lossy().into_owned();
+    let failed = |error: std::io::Error| match error.kind() {
+        std::io::ErrorKind::NotFound => format!(
+            "{program} is missing. The Rust code of the extensions needs Rust, see https://rustup.rs"
+        ),
+        _ => format!("{program}: {error}"),
+    };
+    let mut process = cargo
+        .env("CARGO_TERM_COLOR", "never")
+        .env("CARGO_TERM_PROGRESS_WHEN", "always")
+        .env("CARGO_TERM_PROGRESS_WIDTH", "100")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(failed)?;
+    let mut output = String::new();
+    let mut part = Vec::new();
+    let bytes = process
+        .stderr
+        .take()
+        .map(|stderr| BufReader::new(stderr).bytes());
+    for byte in bytes
+        .into_iter()
+        .flatten()
+        .map_while(Result::ok)
+        .chain([b'\n'])
+    {
+        // The bar of the progress ends with a carriage return
+        if byte != b'\n' && byte != b'\r' {
+            part.push(byte);
+            continue;
+        }
+        let line = String::from_utf8_lossy(&std::mem::take(&mut part)).into_owned();
+        let line = line.replace("\x1b[K", "");
+        if let Some(event) = compiling(&line) {
+            progress(event);
+        } else if byte == b'\n' && !is_cargo_status(&line) {
+            output += line.trim_end();
+            output.push('\n');
+        }
+    }
+    let status = process.wait().map_err(failed)?;
+    let output = output.trim().to_string();
+    match status.success() {
+        true if output.is_empty() => Ok(()),
+        true => {
+            progress(Event::Note { text: output });
+            Ok(())
+        }
+        false if output.is_empty() => Err(format!("{program} failed ({status})")),
+        false => Err(output),
+    }
+}
+
+/// The progress in a line such as "    Building [====>   ] 12/340: typo3-frontend, typo3-page".
+fn compiling(line: &str) -> Option<Event> {
+    let (_, rest) = line
+        .trim_start()
+        .strip_prefix("Building [")?
+        .split_once("] ")?;
+    let (numbers, names) = rest.split_once(':').unwrap_or((rest, ""));
+    let (done, total) = numbers.split_once('/')?;
+    Some(Event::Compiling {
+        name: names.split(',').next().unwrap_or_default().trim().into(),
+        done: done.trim().parse().ok()?,
+        total: total.trim().parse().ok()?,
+    })
+}
+
+/// Cargo aligns what it does at the right of twelve columns.
+fn is_cargo_status(line: &str) -> bool {
+    let verb = line.get(..12).unwrap_or_default().trim_start();
+    line.starts_with(' ')
+        && line.as_bytes().get(12) == Some(&b' ')
+        && verb.starts_with(|c: char| c.is_ascii_uppercase())
+        && verb.bytes().all(|byte| byte.is_ascii_alphabetic())
+}
+
 pub fn run(command: &mut Command) -> Result<(), String> {
     let program = command.get_program().to_string_lossy().into_owned();
     let status = command
@@ -449,4 +544,31 @@ pub fn hash(path: &Path) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_of_cargo() {
+        let event = compiling("    Building [====>     ] 12/340: typo3-page, typo3-html(build)");
+        let expected = Event::Compiling {
+            name: "typo3-page".into(),
+            done: 12,
+            total: 340,
+        };
+        assert_eq!(event, Some(expected));
+        assert_eq!(compiling("   Compiling typo3-page v0.1.0"), None);
+        for (line, is_status) in [
+            ("   Compiling typo3-page v0.1.0 (/a)", true),
+            ("    Finished `dev` profile in 1s", true),
+            ("error[E0425]: cannot find value", false),
+            ("  --> src/lib.rs:12:1", false),
+            ("12 |     Something", false),
+            ("", false),
+        ] {
+            assert_eq!(is_cargo_status(line), is_status, "{line}");
+        }
+    }
 }

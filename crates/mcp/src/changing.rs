@@ -232,7 +232,9 @@ impl<'p> Editor<'p> {
         };
         let answer: Json = serde_json::from_str(&body).map_err(|_| {
             let title = redact::cut(&redact::line(&body), 500);
-            Error::new(format!("The backend answered with status {status}: {title}"))
+            Error::new(format!(
+                "The backend answered with status {status}: {title}"
+            ))
         })?;
         let messages: Vec<String> = answer["messages"]
             .as_array()
@@ -250,6 +252,30 @@ impl<'p> Editor<'p> {
             true => Err(Error::new(messages.join(" "))),
             false => Ok(messages),
         }
+    }
+
+    /// The fields of a record that do not have the given values.
+    fn stored_otherwise(
+        &self,
+        table: &str,
+        uid: i64,
+        fields: &Map<String, Json>,
+    ) -> Result<Map<String, Json>, Error> {
+        let connection = &self.site.instance.connection;
+        let table = connection.quote_identifier(table);
+        let sql = format!("SELECT * FROM {table} WHERE uid = {uid}");
+        let rows = connection
+            .fetch_all(&sql, &[])
+            .map_err(|error| Error::new(error.message))?;
+        let row = rows.first().ok_or("The record is gone.")?;
+        Ok(fields
+            .iter()
+            .filter_map(|(field, value)| {
+                let stored = row.get(field)?.as_string();
+                let is_same = stored == text(value);
+                (!is_same).then(|| (field.clone(), redact::cut(&stored, 300).into()))
+            })
+            .collect())
     }
 
     fn last_history(&self) -> i64 {
@@ -324,7 +350,14 @@ pub fn save_record(project: &Project, user: &str, arguments: &Arguments) -> Resu
                 .next("Check the rights of the user on this page.")
         })?,
     };
-    Ok(json!({"table": table, "uid": uid, "messages": messages}))
+    let mut answer = json!({"table": table, "uid": uid, "messages": messages});
+    let other = editor.stored_otherwise(table, uid, &fields)?;
+    if !other.is_empty() {
+        let note = "These fields have another value than the given one: the user has no right for the field, or the backend adapted the value.";
+        answer["storedOtherwise"] = other.into();
+        answer["note"] = note.into();
+    }
+    Ok(answer)
 }
 
 pub fn record_command(project: &Project, user: &str, arguments: &Arguments) -> Result<Json, Error> {

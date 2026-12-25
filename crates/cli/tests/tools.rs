@@ -469,7 +469,7 @@ fn new_extension_and_generated_crate() {
     for (arguments, message) in [
         (
             ["make", "extension", "packages/book_list", "--sample"],
-            "exists",
+            "has an extension book_list",
         ),
         (
             ["make", "extension", "packages/BookList", "--sample"],

@@ -16,11 +16,13 @@ use typo3_server::environment::{
     write_extension_keys,
 };
 
+use crate::control::lock_instance;
 use crate::files::failed;
 use crate::project::{Project, read};
+use crate::snapshots::recover;
 use crate::{Error, Notes};
 
-const DATABASE: &str = "database.sqlite";
+pub const DATABASE: &str = "database.sqlite";
 
 /// The system extensions of a new instance besides those every instance has.
 const EXTENSIONS: [&str; 8] = [
@@ -58,6 +60,8 @@ pub fn database_error(error: typo3_database::Error) -> String {
 /// Updates the instance of the project and keeps its content, or creates it with a generated
 /// password.
 pub fn update(project: &Project, notes: Notes<'_>) -> Result<Option<Admin>, Error> {
+    let _lock = lock_instance(&project.instance)?;
+    recover(&project.instance)?;
     project.link_extensions()?;
     if !project.has_instance() {
         let password = generated_password();
@@ -65,7 +69,7 @@ pub fn update(project: &Project, notes: Notes<'_>) -> Result<Option<Admin>, Erro
             site_name: "TYPO3 Rust project",
             password: &password,
         };
-        return create(project, &new).map(Some);
+        return create_unlocked(project, &new).map(Some);
     }
     let config = project.config();
     let known = extension_keys_of(project);
@@ -316,6 +320,11 @@ pub fn insert(connection: &Connection, table: &str, values: &Json) -> Result<i64
 /// The instance of a project: the page "Home", a page with each plugin of the extensions and the
 /// administrator "admin". The site uses the site sets of the extensions.
 pub fn create(project: &Project, new: &NewInstance<'_>) -> Result<Admin, Error> {
+    let _lock = lock_instance(&project.instance)?;
+    create_unlocked(project, new)
+}
+
+fn create_unlocked(project: &Project, new: &NewInstance<'_>) -> Result<Admin, Error> {
     project.link_extensions()?;
     let mut keys: Vec<String> = EXTENSIONS.map(str::to_string).to_vec();
     keys.extend(extension_keys_of(project));

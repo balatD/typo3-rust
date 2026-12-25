@@ -43,9 +43,20 @@ pub struct IconRegistry {
 }
 
 /// The registrations of a package in `Configuration/Icons`.
-fn icon_definitions(package: &Package) -> Result<Vec<(String, IconConfiguration)>> {
+fn icon_definitions(
+    environment: &Environment,
+    package: &Package,
+) -> Result<Vec<(String, IconConfiguration)>> {
     let file = format!("EXT:{}/Configuration/Icons.yaml", package.key);
-    let icons = typo3_configuration::load(package, "Configuration/Icons")
+    let real = Package {
+        path: environment
+            .real_path(&package.path)
+            .join("")
+            .to_string_lossy()
+            .into_owned(),
+        ..package.clone()
+    };
+    let icons = typo3_configuration::load(&real, "Configuration/Icons")
         .map_err(|error| Exception::new("RuntimeException", error.message, 0))?;
     let Some(Value::Array(icons)) = icons else {
         return Ok(Vec::new());
@@ -205,7 +216,7 @@ impl IconRegistry {
         registry.register_tca_icons(tca, tca_tables);
         registry.register_flags(environment, packages);
         for package in &packages.active {
-            for (identifier, icon) in icon_definitions(package)? {
+            for (identifier, icon) in icon_definitions(environment, package)? {
                 registry.register_icon(&identifier, icon.provider, icon.options);
             }
         }

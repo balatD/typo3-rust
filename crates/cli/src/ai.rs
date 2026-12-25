@@ -1,18 +1,17 @@
 //! `typo3-rust mcp` and `typo3-rust ai install`: the access of AI assistants.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand, ValueEnum, ValueHint};
 use typo3_mcp::install::{self, Access, Client};
-use typo3_project::{Error, Project};
+use typo3_project::{Error, Project, projects};
 
 use crate::command::Context;
-use crate::{make, ui};
+use crate::{ask, make, ui};
 
 #[derive(Args)]
 pub struct Mcp {
-    /// A project the server may use, more than once possible (default: the one of the directory)
+    /// The projects the server may use, by name or directory (default: the one of this directory)
     #[arg(value_hint = ValueHint::DirPath)]
     projects: Vec<PathBuf>,
     #[command(flatten)]
@@ -20,7 +19,7 @@ pub struct Mcp {
 }
 
 #[derive(Args)]
-struct AccessOptions {
+pub struct AccessOptions {
     /// Offer tools that change the project: skeletons, updates, tests, and records with --user
     #[arg(long)]
     allow_write: bool,
@@ -72,9 +71,11 @@ pub fn mcp(options: Mcp, context: &Context) -> Result<(), Error> {
             .projects
             .iter()
             .map(|directory| {
-                let root = typo3_project::project::root(directory).ok_or_else(|| {
-                    Error::new(format!("There is no project in {}.", directory.display()))
-                })?;
+                let root = match directory.is_dir() {
+                    true => typo3_project::project::root(directory),
+                    false => Some(projects::find(&directory.to_string_lossy())?.directory),
+                };
+                let root = root.ok_or("There is no project in one of the directories.")?;
                 Ok(Project::open(&root, repository.clone())?)
             })
             .collect::<Result<_, Error>>()?,
@@ -138,12 +139,8 @@ fn confirm(question: &str) -> Result<(), Error> {
             Error::new("This writes files and needs an answer.").next("`--yes` answers it.")
         );
     }
-    eprint!("  {} [y/N] ", ui.err.text(question));
-    let _ = std::io::stderr().flush();
-    let mut answer = String::new();
-    let _ = std::io::stdin().read_line(&mut answer);
-    match ["y", "yes"].contains(&answer.trim().to_lowercase().as_str()) {
+    match ask::confirm(question, true)? {
         true => Ok(()),
-        false => Err(Error::new("Nothing was changed.")),
+        false => Err(Error::new(ask::CANCELLED)),
     }
 }

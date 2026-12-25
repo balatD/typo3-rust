@@ -294,6 +294,18 @@ pub fn duration(duration: Duration) -> String {
     }
 }
 
+/// A bar such as "━━━━──── 12/340".
+pub fn bar(done: u32, total: u32) -> String {
+    const WIDTH: u32 = 16;
+    let filled = (done * WIDTH).checked_div(total).unwrap_or(0).min(WIDTH);
+    let part = |symbol: &str, length: u32| symbol.repeat(length as usize);
+    format!(
+        "{}{} {done}/{total}",
+        part("━", filled),
+        part("─", WIDTH - filled)
+    )
+}
+
 /// Something that takes a while, with a spinner on a terminal.
 pub struct Step {
     start: Instant,

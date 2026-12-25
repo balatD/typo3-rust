@@ -44,7 +44,10 @@ pub fn describe(project: &Project) -> Json {
 }
 
 fn name(project: &Project) -> Result<String, Error> {
-    let never = || Error::new("The project has never been started.").next("Ask the user to run `typo3-rust start`.");
+    let never = || {
+        Error::new("The project has never been started.")
+            .next("Ask the user to run `typo3-rust start`.")
+    };
     Ok(entry(project)?.ok_or_else(never)?.name)
 }
 
@@ -64,14 +67,21 @@ pub fn log(project: &Project, arguments: &Arguments) -> Result<Json, Error> {
 /// The requests the server remembers, the last one first.
 pub fn requests(project: &Project, arguments: &Arguments) -> Result<Json, Error> {
     let events = control::events(&name(project)?)?.ok_or_else(|| {
-        Error::new("The project does not run.").next("Ask the user to run `typo3-rust start`, or see log.")
+        Error::new("The project does not run.")
+            .next("Ask the user to run `typo3-rust start`, or see log.")
     })?;
     let only_problems = arguments.text("only") == Some("problems");
     let mut requests: Vec<Json> = Vec::new();
     // `None` means that the past events have ended
     for record in events.map_while(|record| record) {
         let Record { event, .. } = &record;
-        if let Event::Request { method, path, status, millis, problem } = event
+        if let Event::Request {
+            method,
+            path,
+            status,
+            millis,
+            problem,
+        } = event
             && (!only_problems || *status >= 400 || problem.is_some())
         {
             requests.push(json!({
@@ -97,7 +107,8 @@ pub struct Answer {
 
 /// Sends a request to the running server, and does not follow redirects.
 pub fn send(port: u16, request: &IncomingRequest) -> Result<Answer, Error> {
-    let failed = |error: ureq::Error| Error::new(format!("The running project does not answer: {error}"));
+    let failed =
+        |error: ureq::Error| Error::new(format!("The running project does not answer: {error}"));
     let path = request.url.splitn(4, '/').nth(3).unwrap_or_default();
     let url = format!("http://127.0.0.1:{port}/{path}");
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -108,29 +119,45 @@ pub fn send(port: u16, request: &IncomingRequest) -> Result<Answer, Error> {
         .build()
         .into();
     let mut headers = request.headers.clone();
-    let cookies: Vec<String> = request.cookies.iter().map(|(name, value)| format!("{name}={value}")).collect();
+    let cookies: Vec<String> = request
+        .cookies
+        .iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
     if !cookies.is_empty() {
         headers.push(("Cookie".into(), cookies.join("; ")));
     }
     let response = match &request.body {
         Some(form) => {
-            let post = agent.post(&url).header("Content-Type", "application/x-www-form-urlencoded");
-            headers.iter().fold(post, |post, (name, value)| post.header(name, value)).send(form)
+            let post = agent
+                .post(&url)
+                .header("Content-Type", "application/x-www-form-urlencoded");
+            headers
+                .iter()
+                .fold(post, |post, (name, value)| post.header(name, value))
+                .send(form)
         }
         None => {
             let get = agent.get(&url);
-            headers.iter().fold(get, |get, (name, value)| get.header(name, value)).call()
+            headers
+                .iter()
+                .fold(get, |get, (name, value)| get.header(name, value))
+                .call()
         }
     };
     let mut response = response.map_err(failed)?;
     let header = |name: &str| {
         let value = response.headers().get(name);
-        value.and_then(|value| value.to_str().ok()).unwrap_or_default().to_string()
+        value
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_string()
     };
     Ok(Answer {
         status: response.status().as_u16(),
         content_type: header("content-type"),
         location: Some(header("location")).filter(|location| !location.is_empty()),
-        body: String::from_utf8_lossy(&response.body_mut().read_to_vec().map_err(failed)?).into_owned(),
+        body: String::from_utf8_lossy(&response.body_mut().read_to_vec().map_err(failed)?)
+            .into_owned(),
     })
 }

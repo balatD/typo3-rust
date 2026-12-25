@@ -106,8 +106,16 @@ impl std::error::Error for Error {}
 struct Job {
     request: IncomingRequest,
     uploads: Vec<Upload>,
-    reply: oneshot::Sender<Response>,
+    reply: oneshot::Sender<(Response, Option<Problem>)>,
 }
+
+/// Why a request failed, without the values it sent. It is an extension of the HTTP response.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Problem(pub String);
+
+/// Marks the HTTP response with a public file, which TYPO3 does not see.
+#[derive(Debug, Clone)]
+pub struct PublicFile;
 
 /// A file of a `multipart/form-data` body: form field, client file name and type, content.
 struct Upload {
@@ -354,8 +362,9 @@ fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathB
 /// Runs TYPO3 requests on the current thread until the channel closes.
 fn work(instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
     for job in jobs {
-        let response = handle(instance, backend, &job.request, job.uploads);
-        let _ = job.reply.send(response);
+        let (response, problem) = handle(instance, backend, &job.request, job.uploads);
+        let problem = problem.map(|text| Problem(without_values(&text, &job.request)));
+        let _ = job.reply.send((response, problem));
     }
 }
 
@@ -377,22 +386,45 @@ fn error_response(status: u16, title: &str, message: &str) -> Response {
     )
 }
 
-/// One request through `index.php`: the backend for backend routes, else the frontend.
+/// A message without cookies, form fields and query values, which may be secret.
+fn without_values(message: &str, request: &IncomingRequest) -> String {
+    let query = request.url.split_once('?').map_or("", |(_, query)| query);
+    let form = request.body.as_deref().unwrap_or_default();
+    let fields = query.split('&').chain(form.split('&'));
+    let mut values: Vec<String> = fields
+        .filter_map(|field| Some(field.split_once('=')?.1))
+        .map(|value| typo3_routing::php::urldecode(value.as_bytes()))
+        .map(|value| String::from_utf8_lossy(&value).into_owned())
+        .chain(request.cookies.values().cloned())
+        // Shorter ones are parts of ordinary words
+        .filter(|value| value.chars().count() > 3)
+        .collect();
+    values.sort_by_key(|value| std::cmp::Reverse(value.len()));
+    values
+        .iter()
+        .fold(message.to_string(), |text, value| text.replace(value, "…"))
+}
+
+/// One request through `index.php`: the backend for backend routes, else the frontend. A failure
+/// comes with its message.
 fn handle(
     instance: &Instance,
     backend: &Backend,
     incoming: &IncomingRequest,
     uploads: Vec<Upload>,
-) -> Response {
+) -> (Response, Option<String>) {
+    let failure = |status: u16, title: &str, message: String| {
+        (error_response(status, title, &message), Some(message))
+    };
     let request = match server_request(incoming, &instance.environment.public_path) {
         Ok(request) => request,
-        Err(error) => return error_response(400, "Bad Request", &error.to_string()),
+        Err(error) => return failure(400, "Bad Request", error.to_string()),
     };
     let mut globals = RequestGlobals::now();
     for upload in uploads {
         match uploaded_file(instance, &globals, upload) {
             Ok(file) => globals.uploaded_files.push(file),
-            Err(error) => return error_response(500, "Upload failed", &error.to_string()),
+            Err(error) => return failure(500, "Upload failed", error.to_string()),
         }
     }
     let uploaded_files = globals.uploaded_files.clone();
@@ -427,17 +459,17 @@ fn handle(
             })
     });
     match result {
-        Ok(response) => response,
+        Ok(response) => (response, None),
         Err(typo3_backend::Error::Unsupported(what)) => {
-            error_response(501, "Not supported by the Rust port yet", &what)
+            failure(501, "Not supported by the Rust port yet", what)
         }
         Err(typo3_backend::Error::Status {
             status,
             title,
             message,
             ..
-        }) => error_response(status, &title, &message),
-        Err(error) => error_response(500, "Oops, an error occurred!", &error.to_string()),
+        }) => failure(status, &title, message),
+        Err(error) => failure(500, "Oops, an error occurred!", error.to_string()),
     }
 }
 
@@ -567,6 +599,7 @@ async fn dispatch(
         return match tokio::fs::read(&file).await {
             Ok(contents) => HttpResponse::builder()
                 .header("Content-Type", content_type(&file))
+                .extension(PublicFile)
                 .body(Body::from(contents))
                 .unwrap_or_default(),
             Err(_) => status(StatusCode::NOT_FOUND),
@@ -589,11 +622,15 @@ async fn dispatch(
         return status(StatusCode::SERVICE_UNAVAILABLE);
     }
     match response.await {
-        Ok(response) => {
+        Ok((response, problem)) => {
             if response.delay > 0 {
                 tokio::time::sleep(Duration::from_millis(response.delay.into())).await;
             }
-            http_response(response)
+            let mut response = http_response(response);
+            if let Some(problem) = problem {
+                response.extensions_mut().insert(problem);
+            }
+            response
         }
         Err(_) => status(StatusCode::INTERNAL_SERVER_ERROR),
     }
@@ -837,6 +874,21 @@ mod tests {
             response.headers.set(header, vec!["/x".into()]);
             assert_eq!(http_response(response).status(), sent, "{status} {header}");
         }
+    }
+
+    #[test]
+    fn problems_do_not_repeat_what_a_request_sent() {
+        let request = IncomingRequest {
+            method: "POST".into(),
+            url: "http://localhost/typo3/module?token=a1b2c3&id=12".into(),
+            headers: Vec::new(),
+            cookies: [("be_typo_user".to_string(), "eyJhbGciOi".to_string())].into(),
+            body: Some("p_field=s%C3%BCper+secret&x=no".into()),
+            remote_address: "127.0.0.1".into(),
+            server: IndexMap::new(),
+        };
+        let message = "no a1b2c3, eyJhbGciOi, \"süper secret\" for 12";
+        assert_eq!(without_values(message, &request), "no …, …, \"…\" for 12");
     }
 
     #[test]

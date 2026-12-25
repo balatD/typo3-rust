@@ -3,6 +3,7 @@
 
 use serde_json::{Map, Value as Json, json};
 use typo3_database::{Row, Value as DbValue};
+pub use typo3_project::secrets::{HIDDEN, is_secret};
 
 /// Tables without TCA are never shown; of these only the columns here.
 const USER_TABLES: [(&str, &[&str]); 5] = [
@@ -30,32 +31,6 @@ const SETTINGS: [&str; 14] = [
     "BE.passwordPolicy",
     "FE.passwordPolicy",
 ];
-
-pub const HIDDEN: &str = "(not shown)";
-
-/// Whether a key names a secret, such as "apiKey" or "smtp_password".
-pub fn is_secret(name: &str) -> bool {
-    let name = name.to_ascii_lowercase().replace(['_', '-', '.', ' '], "");
-    let parts = [
-        "password",
-        "passwd",
-        "passphrase",
-        "secret",
-        "token",
-        "credential",
-        "apikey",
-        "privatekey",
-        "accesskey",
-        "encryptionkey",
-        "licensekey",
-        "authkey",
-        "dsn",
-        "salt",
-        "smtpuser",
-        "bearer",
-    ];
-    parts.iter().any(|part| name.contains(part)) || ["pw", "pass", "pwd", "pin"].contains(&&*name)
-}
 
 /// Whether records of a table can be shown at all.
 pub fn is_readable(tca: &typo3_core::Tca, table: &str) -> bool {
@@ -224,31 +199,6 @@ fn masked(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn names_of_secrets() {
-        for name in [
-            "encryptionKey",
-            "password",
-            "transport_smtp_password",
-            "transport_smtp_username_token",
-            "apiKey",
-            "API_KEY",
-            "client_secret",
-            "accessToken",
-            "dsn",
-            "pin",
-            "transport_dsn",
-            "smtp_user",
-        ] {
-            assert!(is_secret(name), "{name}");
-        }
-        for name in [
-            "title", "sorting", "passage", "keywords", "monkey", "spinner",
-        ] {
-            assert!(!is_secret(name), "{name}");
-        }
-    }
 
     #[test]
     fn only_harmless_settings_are_shown() {

@@ -21,7 +21,7 @@ impl LocalInstance {
     }
 
     pub fn request(&self, request: &IncomingRequest) -> Response {
-        handle(&self.instance, &self.backend, request, Vec::new())
+        handle(&self.instance, &self.backend, request, Vec::new()).0
     }
 
     /// The GET request of a visitor; `host` is a name with an optional port.
