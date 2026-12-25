@@ -8,7 +8,7 @@ use crate::command::{Cli, VERSION};
 use crate::ui::{Color, Depth};
 
 /// The commands of the overview in their order.
-const GROUPS: [(&str, &[&str]); 4] = [
+const GROUPS: [(&str, &[&str]); 5] = [
     (
         "Projects",
         &[
@@ -22,6 +22,7 @@ const GROUPS: [(&str, &[&str]); 4] = [
             "snapshot", "user", "routes", "config", "update", "package", "serve",
         ],
     ),
+    ("AI assistants", &["ai", "mcp"]),
     ("This tool", &["doctor", "self", "completions", "help"]),
 ];
 

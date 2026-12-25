@@ -12,6 +12,7 @@
 
 pub mod environment;
 mod http_client;
+pub mod local;
 mod run;
 pub mod session;
 pub mod testing;

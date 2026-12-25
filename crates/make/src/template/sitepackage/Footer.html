@@ -1,10 +1,17 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
 <footer class="site-footer">
-    <div class="wrap flow">
-        <f:if condition="{content.footer}">
-            <f:render.contentArea contentArea="{content.footer}" />
+    <div class="wrap">
+        <f:if condition="{content.footerLeft}">
+            <div class="footer-columns">
+                <div><f:render.contentArea contentArea="{content.footerLeft}" /></div>
+                <div><f:render.contentArea contentArea="{content.footerCenter}" /></div>
+                <div><f:render.contentArea contentArea="{content.footerRight}" /></div>
+            </div>
         </f:if>
-        <p>{settings.__camel__.name}<f:if condition="{settings.__camel__.footerText}"> · {settings.__camel__.footerText}</f:if></p>
+        <p class="footer-line">
+            <span>{settings.__camel__.name}</span>
+            <f:if condition="{settings.__camel__.footerText}"><span>{settings.__camel__.footerText}</span></f:if>
+        </p>
     </div>
 </footer>
 </html>

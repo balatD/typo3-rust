@@ -1,10 +1,10 @@
 //! `typo3-rust make`: adds files to a project. The arguments are the questions of `typo3-make`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgMatches, Command, FromArgMatches, Subcommand};
 use serde_json::json;
-use typo3_make::{Answers, Kind, Question, Skeleton, questions};
+use typo3_make::{Answers, Kind, Made, Question, Skeleton, questions};
 use typo3_project::Error;
 
 use crate::ask;
@@ -163,41 +163,44 @@ pub fn run(make: Option<Make>, context: &Context) -> Result<(), Error> {
         &context.repository()?,
         &make.answers,
     )?;
-    let is_extension = matches!(make.skeleton, Skeleton::Extension | Skeleton::Sitepackage);
     let root = project.canonicalize().unwrap_or(project);
-    let list = |files: &[std::path::PathBuf]| -> Vec<String> {
-        files
-            .iter()
-            .map(|file| file.strip_prefix(&root).unwrap_or(file))
-            .map(|file| file.display().to_string())
-            .collect()
+    // The files of a new extension lie together
+    let directory = match make.skeleton {
+        Skeleton::Extension | Skeleton::Sitepackage => made.created[0].parent(),
+        _ => None,
     };
-    let (created, changed, removed) = (
-        list(&made.created),
-        list(&made.changed),
-        list(&made.removed),
-    );
-    for (what, files) in [
-        ("Created", &created),
-        ("Changed", &changed),
-        ("Removed", &removed),
-    ] {
-        // The files of a new extension lie together
-        match files.len() {
-            0 => {}
-            count @ 8.. if is_extension => {
-                let directory = made.created[0].parent().unwrap_or(&root);
-                let directory = directory.strip_prefix(&root).unwrap_or(directory);
-                let directory = directory.display();
-                ui::done(&format!("{what} `{directory}` with {count} files"));
-            }
-            _ => ui::done(&format!("{what} `{}`", files.join("`\n`"))),
+    report(&made, &root, directory.unwrap_or(Path::new("")));
+    Ok(())
+}
+
+/// Says what was written below `root`; the files of a new `directory` are only counted.
+pub fn report(made: &Made, root: &Path, directory: &Path) {
+    let relative = |file: &Path| {
+        file.strip_prefix(root)
+            .unwrap_or(file)
+            .display()
+            .to_string()
+    };
+    let list =
+        |files: &[PathBuf]| -> Vec<String> { files.iter().map(|file| relative(file)).collect() };
+    let created = list(&made.created);
+    let changed = list(&made.changed);
+    let removed = list(&made.removed);
+    if !directory.as_os_str().is_empty() {
+        let (name, count) = (relative(directory), created.len());
+        ui::done(&format!("Created `{name}` with {count} files"));
+    } else if !created.is_empty() {
+        ui::done(&format!("Created `{}`", created.join("`\n`")));
+    }
+    for (what, files) in [("Changed", &changed), ("Removed", &removed)] {
+        if !files.is_empty() {
+            ui::done(&format!("{what} `{}`", files.join("`\n`")));
         }
     }
     for addition in &made.by_hand {
         ui::warning(&format!(
             "`{}` stays as it is, because {}. Add this yourself:\n{}",
-            addition.file.display(),
+            relative(&addition.file),
             addition.reason,
             addition.text.trim_end()
         ));
@@ -208,11 +211,10 @@ pub fn run(make: Option<Make>, context: &Context) -> Result<(), Error> {
     let by_hand: Vec<_> = made
         .by_hand
         .iter()
-        .map(|addition| json!({"file": addition.file, "reason": addition.reason, "text": addition.text}))
+        .map(|addition| json!({"file": relative(&addition.file), "reason": addition.reason, "text": addition.text}))
         .collect();
     ui::result(
         json!({"created": created, "changed": changed, "removed": removed, "byHand": by_hand, "next": made.next}),
         "",
     );
-    Ok(())
 }

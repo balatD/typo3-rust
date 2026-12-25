@@ -13,3 +13,4 @@ typo3-site = { path = "../site" }
 
 [dev-dependencies]
 tempfile = "3"
+typo3-database = { path = "../database" }

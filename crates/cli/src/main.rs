@@ -1,5 +1,6 @@
 //! `typo3-rust`: the console for all projects on this machine, and the server.
 
+mod ai;
 mod ask;
 mod command;
 mod convert;

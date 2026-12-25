@@ -39,6 +39,47 @@ The project now has this structure:
 | `instance/` | database, sites, files, and in `typo3conf/system/` the [settings and the list of extensions](Configuration.md#an-instance) |
 | `build/` | the generated crate; do not edit it, do not commit it |
 
+## Skeletons
+
+`typo3-rust make` adds files with a working test to a project. `typo3-rust help make plugin` explains the
+options of each; without an answer it takes the default or names the question.
+
+| Command | Creates |
+|---|---|
+| `make extension packages/book_list` | a small extension: composer.json, YAML configuration, Rust crate, icon, labels. With `--sample` also a plugin with list and detail view |
+| `make sitepackage --title "Our Club"` | the theme of a site, see below |
+| `make plugin Books` | controller, model and repository in `src/books.rs`, table, templates |
+| `make module Statistics` | a backend module: registration, controller in `src/statistics.rs`, template, icon, labels |
+| `make content Teaser` | a content element: fields, template, preview, icon, labels |
+
+- The last three extend an extension of the project; with several name it with `--extension book_list`.
+  An extension without Rust code gets a crate for a plugin or module. Sitepackage and content elements
+  need no Rust code, and no Cargo to run.
+- **Nothing is overwritten.** Files such as `ext_localconf.yaml`, `Overrides/tt_content.yaml`, `src/lib.rs`
+  and `locallang.xlf` get additions, comments and order stay. If a file is written in a way that
+  allows no safe addition, the command prints what belongs where.
+- Run `typo3-rust update` afterwards, or `typo3-rust dev`, which does it by itself.
+
+### The sitepackage
+
+It has a site set, page templates (`PAGEVIEW`) with layout and partials, main menu, language menu, breadcrumb and
+section menu, three page layouts, CSS for light and dark, and a preset for the text editor. It works
+without JavaScript.
+
+- **A new project starts with content:** a start page with introduction, cards and footer, a page with
+  the usual elements and one with a sidebar. All of it are records in the backend. They come from
+  `Initialisation/content.yaml`, which is read once, when the instance is created. A project that has an
+  instance gets no records.
+- **Any accent color is readable.** The setting colors pictures as it is; buttons, links and text get a
+  darker or lighter tone of it.
+
+- A new instance uses it by itself. A project with one site gets the site set added to it; with several
+  answer `--site <name>`.
+- Choose the page layouts in the page properties below Appearance: "Start page" for the first page and
+  "Page" or "Page with sidebar" for its subpages. The footer of the start page appears on all pages
+  below it, unless they have an own one.
+- Name, accent color, color scheme and footer text are settings of the site, in the module Setup.
+
 ## The project file
 
 ```json
@@ -236,9 +277,30 @@ own model methods.
 
 ## Tests
 
-`typo3-rust test` runs the tests of all extensions of the project. `TestInstance` boots a copy of the
-instance with records of the test and answers requests without a network; see
-`tests/plugin.rs` of the new extension. The instance itself is not touched.
+`typo3-rust test` runs the tests of all extensions of the project, on copies of the instance. The
+instance itself is not touched.
+
+**Without Rust code:** `tests/requests.yaml` is a list of requests. A table under `records` has exactly
+these records during the test. The status is 200 if there is none.
+
+```yaml
+- name: the content element Teaser is rendered
+  records:
+    pages:
+      - {uid: 1, pid: 0, title: Home, slug: /, doktype: 1, is_siteroot: 1}
+    tt_content:
+      - {uid: 1, pid: 1, CType: mysite_teaser, header: 'A & B'}
+  get: /
+  status: 200
+  contains: ['A &amp; B']
+  excludes: [Not visible]
+```
+
+Plugins with Rust code answer with status 501 in these requests.
+
+**In Rust:** `TestInstance` boots the copy with the code of the extension. `get("/path")` requests a page,
+`get_backend("editor", "my_module", "&id=1")` a backend module with the rights of a user. See the tests
+of a new plugin or module.
 
 ## Limits
 

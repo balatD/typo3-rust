@@ -101,7 +101,7 @@ impl Plan {
             false => start.to_string(),
         };
         match add(&content, addition) {
-            Ok(new) if new == content => {}
+            Ok(new) if exists && new == content => {}
             Ok(new) if exists => self.change.push((path, new)),
             Ok(new) => self.create.push((path, new)),
             Err(reason) => self.by_hand(path, &reason, addition),

@@ -1,23 +1,21 @@
 //! The instance of a project for the tests of its extensions, which `typo3-rust test` runs.
 
+use std::fs::DirBuilder;
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use indexmap::IndexMap;
-use typo3_backend::Backend;
-use typo3_backend::http::IncomingRequest;
 use typo3_database::Connection;
-use typo3_frontend::{Instance, Response};
+use typo3_frontend::Response;
 
-use crate::environment::load_environment;
-use crate::session::BackendSession;
-use crate::{Config, Error, Registration, boot, handle};
+use crate::local::LocalInstance;
+use crate::{Config, Error, Registration};
 
 /// A copy of the instance, removed when it is dropped.
 pub struct TestInstance {
+    // Closed before its directory is removed
+    site: LocalInstance,
     directory: Copy,
-    instance: Instance,
-    backend: Backend,
 }
 
 struct Copy(PathBuf);
@@ -67,6 +65,11 @@ impl TestInstance {
             ..project.clone()
         };
         let io = |error: std::io::Error| Error(error.to_string());
+        // It has the encryption key and the password hashes
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&directory.0)
+            .map_err(io)?;
         std::fs::create_dir_all(directory.0.join("typo3temp")).map_err(io)?;
         // The recording of PHP, for an instance that has no files of its own yet
         if source.join("instance.json").is_file() {
@@ -102,11 +105,9 @@ impl TestInstance {
             ))
             .map_err(database)?;
         prepare(&Connection::open(&copy.to_string_lossy()).map_err(database)?).map_err(database)?;
-        let (instance, backend) = boot(&config, &load_environment(&config)?)?;
         Ok(Self {
+            site: LocalInstance::boot(&config)?,
             directory,
-            instance,
-            backend,
         })
     }
 
@@ -117,25 +118,21 @@ impl TestInstance {
 
     /// The response to a GET request, e.g. for "/my-page?a=b".
     pub fn get(&self, path: &str) -> Response {
-        let request = IncomingRequest {
-            method: "GET".into(),
-            url: format!("http://localhost{path}"),
-            headers: vec![("Host".into(), "localhost".into())],
-            cookies: IndexMap::new(),
-            body: None,
-            remote_address: "127.0.0.1".into(),
-            server: IndexMap::new(),
-        };
-        handle(&self.instance, &self.backend, &request, Vec::new()).0
+        self.site.get("http", "localhost", path)
+    }
+
+    /// The booted copy.
+    pub fn site(&self) -> &LocalInstance {
+        &self.site
     }
 
     /// The response to a GET request for a backend module or route, by its identifier, with the
     /// rights of a backend user. `query` is empty or starts with "&", e.g. "&id=1".
     pub fn get_backend(&self, user: &str, route: &str, query: &str) -> Result<Response, Error> {
-        let session = BackendSession::open(&self.instance, &self.backend, user, "localhost")?;
-        let request = session.request(&session.url(route, query)?, None);
-        let (response, _) = handle(&self.instance, &self.backend, &request, Vec::new());
-        Ok(response)
+        let session = self.site.log_in(user, "localhost")?;
+        Ok(self
+            .site
+            .request(&session.request(&session.url(route, query)?, None)))
     }
 }
 

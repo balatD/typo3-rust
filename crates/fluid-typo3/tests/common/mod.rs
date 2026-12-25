@@ -15,10 +15,7 @@ use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_fluid::Exception;
 use typo3_fluid_typo3::context::{FrontendTypoScript, ROUTE_NOT_FOUND_EXCEPTION};
 use typo3_fluid_typo3::date::PhpDateTime;
-use typo3_fluid_typo3::icon::{
-    IconConfiguration, IconFactory, IconFactoryConfiguration, IconOptions, IconProvider,
-    IconRegistry,
-};
+use typo3_fluid_typo3::icon::{IconFactory, IconFactoryConfiguration, IconRegistry};
 use typo3_fluid_typo3::link::{RoutingEnvironment, RoutingLinkFactory};
 use typo3_fluid_typo3::messaging::FlashMessageService;
 use typo3_fluid_typo3::{
@@ -323,8 +320,7 @@ impl Instance {
             .map(string)
             .collect();
         let registry =
-            IconRegistry::new(&environment, &packages, &tca, &tca_tables, &fixture_icons())
-                .expect("icon registry");
+            IconRegistry::new(&environment, &packages, &tca, &tca_tables).expect("icon registry");
         let confvars = environment_json["confVars"].clone();
         let lang = &confvars["LANG"];
         let localization_configuration = typo3_localization::Configuration {
@@ -624,81 +620,6 @@ impl Instance {
         });
         (services, routes)
     }
-}
-
-/// `Configuration/Icons.php` of the fixture extension `rust_oracle_fluid`.
-pub fn fixture_icons() -> Vec<(String, IconConfiguration)> {
-    let source = |file: &str| {
-        Some(format!(
-            "EXT:rust_oracle_fluid/Resources/Public/Icons/{file}"
-        ))
-    };
-    let icon = |provider, source: Option<String>, sprite: Option<String>| IconConfiguration {
-        provider,
-        options: IconOptions {
-            source,
-            sprite,
-            ..IconOptions::default()
-        },
-    };
-    let mut spinning = icon(IconProvider::SvgSprite, None, source("sprite.svg#spinner"));
-    spinning.options.spinning = true;
-    spinning.options.bidi = true;
-    vec![
-        (
-            "rust-oracle-svg".into(),
-            icon(IconProvider::Svg, source("item.svg"), None),
-        ),
-        (
-            "rust-oracle-bitmap".into(),
-            icon(IconProvider::Bitmap, source("item.png"), None),
-        ),
-        (
-            "rust-oracle-bitmap-missing".into(),
-            icon(IconProvider::Bitmap, source("missing.png"), None),
-        ),
-        (
-            "rust-oracle-sprite".into(),
-            icon(IconProvider::SvgSprite, None, source("sprite.svg#item")),
-        ),
-        ("rust-oracle-spinning".into(), spinning),
-        (
-            "rust-oracle-detected-svg".into(),
-            icon(
-                IconRegistry::detect_icon_provider("item.svg"),
-                source("item.svg"),
-                None,
-            ),
-        ),
-        (
-            "rust-oracle-detected-png".into(),
-            icon(
-                IconRegistry::detect_icon_provider("item.png"),
-                source("item.png"),
-                None,
-            ),
-        ),
-        (
-            "rust-oracle-item-a".into(),
-            icon(IconProvider::SvgSprite, None, source("sprite.svg#a")),
-        ),
-        (
-            "rust-oracle-item-b-hidden".into(),
-            icon(IconProvider::SvgSprite, None, source("sprite.svg#b")),
-        ),
-        (
-            "rust-oracle-masked-special".into(),
-            icon(IconProvider::SvgSprite, None, source("sprite.svg#special")),
-        ),
-        (
-            "rust-oracle-quote\"&<".into(),
-            icon(
-                IconProvider::SvgSprite,
-                None,
-                source("sprite.svg#quote&\"x\""),
-            ),
-        ),
-    ]
 }
 
 /// Answers `buildUriFromRoute()` with the calls the oracle recorded for the case.

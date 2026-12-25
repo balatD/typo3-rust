@@ -8,7 +8,7 @@
 //! ```
 
 mod files;
-mod plan;
+pub mod plan;
 
 use std::collections::BTreeMap;
 use std::path::Path;

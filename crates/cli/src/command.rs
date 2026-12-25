@@ -13,6 +13,7 @@ use typo3_project::projects::{self, Entry};
 use typo3_project::update::{self, Admin};
 use typo3_project::{Error, Project, control, port};
 
+use crate::ai::{self, Ai, Mcp};
 use crate::help::{self, overview};
 use crate::itself::{self, Itself};
 use crate::make::{self, Make};
@@ -205,6 +206,13 @@ enum Command {
         /// Start it at once
         #[arg(long)]
         start: bool,
+    },
+    /// The server for AI assistants, on standard input and output
+    Mcp(Mcp),
+    /// Set up AI assistants for this project
+    Ai {
+        #[command(subcommand)]
+        ai: Ai,
     },
     /// Run the plain server for one instance
     Serve {
@@ -473,6 +481,8 @@ pub fn run(cli: Cli) -> Result<(), Error> {
             port,
             start,
         } => demo::create(name, directory, context.repository()?, port, start),
+        Command::Mcp(options) => ai::mcp(options, &context),
+        Command::Ai { ai } => ai::run(ai, &context),
         Command::Serve {
             instance,
             listen,

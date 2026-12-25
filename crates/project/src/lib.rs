@@ -9,6 +9,7 @@ pub mod port;
 pub mod project;
 pub mod projects;
 pub mod requests;
+pub mod secrets;
 pub mod snapshots;
 pub mod update;
 pub mod users;

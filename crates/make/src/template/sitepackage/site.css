@@ -1,14 +1,24 @@
 /* The accent color and the color scheme come from the settings of the site, see setup.typoscript. */
 :root {
-    --background: light-dark(#ffffff, #14181a);
-    --surface: light-dark(#f3f5f4, #1d2326);
-    --text: light-dark(#1b2124, #e6eaeb);
-    --muted: light-dark(#5a6569, #a3aeb3);
-    --line: light-dark(#d9dfe0, #333c40);
-    --link: light-dark(var(--accent), color-mix(in oklab, var(--accent), white 55%));
-    --radius: 0.5rem;
-    --space: clamp(1rem, 0.8rem + 1vw, 1.5rem);
+    --background: light-dark(#ffffff, #171312);
+    --surface: light-dark(#f7f4f2, #211c1a);
+    --text: light-dark(#231b18, #f1ebe8);
+    --muted: light-dark(#665b56, #b3a8a3);
+    --line: light-dark(#e6dfdb, #3b332f);
+    /* Dark in both schemes: the footer and parts of the picture */
+    --ink: light-dark(#231b18, #3a2f2b);
+    /* The accent as background of white text, and as text: always with enough contrast */
+    --strong: oklch(from var(--accent) min(l, 0.51) c h);
+    --link: light-dark(var(--strong), oklch(from var(--accent) max(l, 0.76) c h));
+    --tint: color-mix(in oklab, var(--accent), var(--background) 82%);
+    --tint-2: color-mix(in oklab, var(--accent), var(--background) 58%);
+    --radius: 0.625rem;
+    --space: clamp(1.25rem, 1rem + 1vw, 1.75rem);
     --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@view-transition {
+    navigation: auto;
 }
 
 *,
@@ -32,13 +42,14 @@ body {
     overflow-wrap: break-word;
 }
 
-main {
+main,
+.columns {
     flex: 1;
 }
 
 .wrap {
     width: 100%;
-    max-width: 72rem;
+    max-width: 76rem;
     margin-inline: auto;
     padding-inline: var(--space);
 }
@@ -56,14 +67,15 @@ h2,
 h3,
 h4 {
     margin: 0;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.015em;
+    font-weight: 750;
+    line-height: 1.15;
+    letter-spacing: -0.022em;
     text-wrap: balance;
 }
 
 h1 {
-    font-size: clamp(2rem, 1.5rem + 2.2vw, 3.25rem);
+    font-size: clamp(2.25rem, 1.6rem + 3vw, 3.5rem);
+    letter-spacing: -0.03em;
 }
 
 h2 {
@@ -139,7 +151,7 @@ small {
 
 blockquote {
     padding-left: 1.25rem;
-    border-left: 3px solid var(--accent);
+    border-left: 0.3rem solid var(--accent);
     font-size: 1.125rem;
 }
 
@@ -179,8 +191,17 @@ hr {
 }
 
 .lead {
-    font-size: 1.25rem;
+    color: var(--muted);
+    font-size: clamp(1.125rem, 1rem + 0.6vw, 1.375rem);
     line-height: 1.5;
+}
+
+code {
+    padding: 0.15em 0.4em;
+}
+
+pre code {
+    padding: 0;
 }
 
 .button,
@@ -190,7 +211,7 @@ input[type="submit"] {
     padding: 0.6rem 1.1rem;
     border: 0;
     border-radius: var(--radius);
-    background: var(--accent);
+    background: var(--strong);
     color: #fff;
     font: 600 1rem/1.4 var(--font);
     text-decoration: none;
@@ -200,7 +221,7 @@ input[type="submit"] {
 .button:hover,
 button:hover,
 input[type="submit"]:hover {
-    background: color-mix(in oklab, var(--accent), black 15%);
+    background: color-mix(in oklab, var(--strong), black 18%);
 }
 
 input:not([type="submit"], [type="checkbox"], [type="radio"]),
@@ -224,7 +245,7 @@ textarea {
     top: -4rem;
     z-index: 10;
     padding: 0.6rem 1.1rem;
-    background: var(--accent);
+    background: var(--strong);
     color: #fff;
 }
 
@@ -241,14 +262,27 @@ textarea {
     align-items: center;
     justify-content: space-between;
     gap: 1rem 2.5rem;
-    min-height: 4.5rem;
+    min-height: 5rem;
 }
 
 .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
     color: var(--text);
-    font-size: 1.125rem;
-    font-weight: 700;
+    font-size: 1.1875rem;
+    font-weight: 750;
+    letter-spacing: -0.015em;
     text-decoration: none;
+}
+
+.brand svg {
+    width: 1.625rem;
+    fill: var(--accent);
+}
+
+.brand path + path {
+    fill: var(--strong);
 }
 
 .menu ul,
@@ -289,9 +323,9 @@ textarea {
 @media (width < 60rem) {
     .menu {
         position: fixed;
-        inset: 4.5rem 0 auto;
+        inset: 5rem 0 auto;
         width: auto;
-        max-height: calc(100vh - 4.5rem);
+        max-height: calc(100vh - 5rem);
         margin: 0;
         padding: 1rem var(--space) 2rem;
         overflow-y: auto;
@@ -412,26 +446,165 @@ textarea {
 }
 
 .stage {
-    padding-block: clamp(2.5rem, 1rem + 6vw, 6rem);
     background: var(--surface);
+}
+
+.stage > .wrap {
+    display: grid;
+    gap: 3rem;
+    align-items: center;
+    padding-block: clamp(3rem, 1.5rem + 6vw, 6.5rem);
+}
+
+.stage h1 {
+    font-size: clamp(2.5rem, 1.5rem + 4.4vw, 4.75rem);
+    line-height: 1.02;
+    letter-spacing: -0.045em;
+}
+
+.stage .button {
+    margin-right: 1.25rem;
+    padding: 0.8rem 1.5rem;
+}
+
+.frame p + p:has(> .button) {
+    margin-top: 1.75rem;
+}
+
+.picture {
+    width: 100%;
+    max-width: 30rem;
+    justify-self: end;
+}
+
+.accent {
+    fill: var(--accent);
+}
+
+.strong {
+    fill: var(--strong);
+}
+
+.tint {
+    fill: var(--tint);
+}
+
+.tint-2 {
+    fill: var(--tint-2);
+}
+
+.ink {
+    fill: var(--ink);
+}
+
+.ring {
+    fill: none;
+    stroke: var(--background);
+    stroke-width: 14;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
+    gap: var(--space);
+}
+
+.cards .frame {
+    display: flow-root;
+    padding: 1.75rem;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+}
+
+main > .cards + .wrap {
+    padding-top: var(--space);
+}
+
+/* The shapes of the picture again */
+.cards .frame::before {
+    content: "";
+    display: block;
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-bottom: 1.5rem;
+    border-radius: 0.6rem;
+    background: var(--accent);
+}
+
+.cards .frame:nth-child(3n + 2)::before {
+    border-radius: 0.6rem 2.75rem 0.6rem 0.6rem;
+    background: var(--strong);
+}
+
+.cards .frame:nth-child(3n + 3)::before {
+    border-radius: 50%;
+    background: var(--tint-2);
+}
+
+.cards h2 {
+    font-size: 1.5rem;
+}
+
+.cards code {
+    display: block;
+    padding: 0.6rem 0.8rem;
+    overflow-x: auto;
+    white-space: nowrap;
+}
+
+@media (width >= 60rem) {
+    .stage > .wrap {
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    }
+
+    .split .frame {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+        column-gap: 4rem;
+    }
+
+    .split .frame > * {
+        grid-column: 2;
+    }
+
+    .split .frame > header {
+        grid-column: 1;
+        grid-row: 1 / span 30;
+    }
+
+    .split .frame > header + * {
+        margin-top: 0;
+    }
+}
+
+.split > .frame + .frame {
+    padding-top: calc(var(--space) * 2);
+    border-top: 1px solid var(--line);
 }
 
 .columns {
     display: grid;
+    align-content: start;
     gap: calc(var(--space) * 2);
 }
 
 @media (width >= 60rem) {
     .columns {
-        grid-template-columns: minmax(0, 1fr) 18rem;
-        gap: 4rem;
+        grid-template-columns: minmax(0, 1fr) 19rem;
+        gap: 4.5rem;
     }
+}
+
+aside .frame {
+    padding: 1.5rem;
+    border-radius: 1rem;
+    background: var(--surface);
 }
 
 .section-menu {
     margin-bottom: calc(var(--space) * 1.5);
-    padding: 0.75rem 1.25rem;
-    border-radius: var(--radius);
+    padding: 0.75rem 1.5rem;
+    border-radius: 1rem;
     background: var(--surface);
 }
 
@@ -441,14 +614,70 @@ textarea {
 }
 
 .site-footer {
-    padding-block: calc(var(--space) * 1.5);
-    background: var(--surface);
+    --text: #f1ebe8;
+    --muted: #b9aea9;
+    --line: #ffffff26;
+    --link: oklch(from var(--accent) max(l, 0.8) calc(c * 0.7) h);
+    background: light-dark(#231b18, #100d0c);
+    color: var(--text);
     font-size: 0.9375rem;
 }
 
-.site-footer .frame ~ p {
-    margin-top: var(--space);
+.footer-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: 2.5rem 4rem;
+    padding-block: 3.5rem 2.5rem;
+}
+
+.site-footer h3 {
+    font-size: 1.0625rem;
+    letter-spacing: 0;
+}
+
+.site-footer a {
+    text-decoration-color: transparent;
+}
+
+.site-footer a:hover {
+    text-decoration-color: currentcolor;
+}
+
+.footer-line {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 2rem;
+    max-width: none;
+    padding-block: 1.5rem;
     color: var(--muted);
+}
+
+.footer-columns + .footer-line {
+    border-top: 1px solid var(--line);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .picture g {
+        animation: arrive 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+        transform-origin: center;
+        transform-box: fill-box;
+    }
+
+    .picture g:nth-child(2n) {
+        animation-delay: 0.08s;
+    }
+
+    .picture g:nth-child(3n) {
+        animation-delay: 0.16s;
+    }
+
+    @keyframes arrive {
+        from {
+            opacity: 0;
+            transform: scale(0.8);
+        }
+    }
 }
 
 /* Content elements of EXT:fluid_styled_content */

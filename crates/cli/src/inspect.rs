@@ -2,6 +2,7 @@
 
 use serde_json::{Map, Value as Json, json};
 use typo3_project::files::failed;
+use typo3_project::secrets::{HIDDEN, is_secret};
 use typo3_project::{Error, Project};
 use typo3_server::environment::{load_environment, to_json};
 
@@ -156,30 +157,6 @@ fn at(conf: &Json, path: &str) -> Result<Json, Error> {
         })?;
     }
     Ok(value.clone())
-}
-
-/// What is shown instead of a secret.
-const HIDDEN: &str = "(hidden)";
-
-/// Whether a setting with this name is secret.
-fn is_secret(name: &str) -> bool {
-    let name = name.to_lowercase().replace(['_', '-'], "");
-    let words = [
-        "password",
-        "passwd",
-        "secret",
-        "token",
-        "apikey",
-        "encryptionkey",
-        "privatekey",
-        "accesskey",
-        "credential",
-        "dsn",
-        "salt",
-        "passphrase",
-    ];
-    // The name of a policy
-    name != "passwordpolicy" && words.iter().any(|word| name.contains(word))
 }
 
 fn without_secrets(name: &str, value: &Json) -> Json {

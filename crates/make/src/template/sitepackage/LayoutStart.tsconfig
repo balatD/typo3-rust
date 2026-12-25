@@ -1,24 +1,52 @@
 mod.web_layout.BackendLayouts.__Name__Start {
     title = Start page
     config.backend_layout {
-        colCount = 1
-        rowCount = 3
+        colCount = 3
+        rowCount = 4
         rows {
-            1.columns.1 {
-                name = Introduction
-                colPos = 1
-                identifier = stage
+            1.columns {
+                1 {
+                    name = Introduction, next to the picture
+                    colPos = 1
+                    colspan = 3
+                    identifier = stage
+                }
             }
-            2.columns.1 {
-                name = Content
-                colPos = 0
-                identifier = main
+            2.columns {
+                1 {
+                    name = Cards, side by side
+                    colPos = 3
+                    colspan = 3
+                    identifier = cards
+                }
             }
-            3.columns.1 {
-                name = Footer, on all pages
-                colPos = 10
-                identifier = footer
-                slideMode = slide
+            3.columns {
+                1 {
+                    name = Content
+                    colPos = 0
+                    colspan = 3
+                    identifier = main
+                }
+            }
+            4.columns {
+                1 {
+                    name = Footer left, empty for that of the page above
+                    colPos = 10
+                    identifier = footerLeft
+                    slideMode = slide
+                }
+                2 {
+                    name = Footer center
+                    colPos = 11
+                    identifier = footerCenter
+                    slideMode = slide
+                }
+                3 {
+                    name = Footer right
+                    colPos = 12
+                    identifier = footerRight
+                    slideMode = slide
+                }
             }
         }
     }

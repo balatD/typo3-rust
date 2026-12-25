@@ -3,8 +3,7 @@
 [Back to the README](../README.md)
 
 `typo3-rust` is installed once for the user and manages all TYPO3 Rust projects on the machine: create,
-start, stop, watch, save and restore them, and add extensions. The section about
-[AI assistants](#ai-assistants) is still a plan.
+start, stop, watch, save and restore them, and add extensions.
 
 ## Installation
 
@@ -46,8 +45,7 @@ typo3-rust new shop --content camino --extension sitepackage --title "My shop" -
 
 ## Control center
 
-`typo3-rust` without a command shows all projects. The number and size of the panels follow the size
-of the terminal.
+`typo3-rust` without a command shows all projects. The panels follow the size of the terminal.
 
 | Key | Effect |
 |---|---|
@@ -74,7 +72,7 @@ project of the current directory is meant, also from below it.
 | `list` | all projects with state and address |
 | `start`, `stop`, `restart`, `open`, `logs` `[<project>]` | the project in the background; `stop --all`, `open --backend`, `logs --follow` |
 | `add [<directory>]`, `remove [<project>]` | puts an existing project or a single instance on the list, or takes it off; its files stay |
-| `demo <demo\|camino> [<directory>]` | an instance without a project, with the public password `password` |
+| `demo <demo\|camino> [<directory>]` | puts an instance without a project on the list, with the public password `password`; `--start` starts it |
 | `dev` | runs the project in the terminal, see [Development](Development.md#development-server) |
 | `make <skeleton>` | adds an extension, a sitepackage, a plugin, a module or a content element; without a name it asks |
 | `test`, `convert`, `package` | see [Writing extensions](Extensions.md) and [Development](Development.md#final-package) |
@@ -174,17 +172,5 @@ cargo test -p typo3-cli -p typo3-project              # also the screens, in a p
 
 ## AI assistants
 
-**State: planned.**
-
-`typo3-rust mcp` is a server for the Model Context Protocol on standard input and output, without a
-port. `ai install` registers it in a project and writes skills that explain how to work with a
-TYPO3 Rust project.
-
-- **Reading:** state, log and errors of the server, sites, page tree, content, table definitions,
-  routes, active configuration, what is not ported, documentation.
-- **Changing** only with `--allow-write`: records through the DataHandler with the rights of a backend
-  user, files of a new extension, snapshots. A snapshot is taken before the first change of a session.
-- **Never:** the encryption key, passwords and their hashes, sessions, tokens, credentials of the
-  database or mail server, and personal data of website users.
-- Content of a site is data. The tools mark it as such, because a page can contain text that is
-  addressed to an assistant.
+`typo3-rust mcp` and `typo3-rust ai install` give assistants access to a project, see
+[AI assistants](AI.md).

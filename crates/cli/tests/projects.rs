@@ -505,7 +505,7 @@ fn what_the_server_works_with() {
     ] {
         let output = home.run("shop", arguments);
         let text = String::from_utf8(output.stdout).unwrap();
-        assert!(text.contains("encryptionKey: \"(hidden)\""), "{text}");
+        assert!(text.contains("encryptionKey: \"(not shown)\""), "{text}");
         assert!(!text.contains(key));
     }
     assert_eq!(

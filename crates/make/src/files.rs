@@ -7,7 +7,7 @@ use serde_json::Value as Json;
 use typo3_project::files::failed;
 use typo3_project::project::{Package, read};
 use typo3_project::requests;
-use typo3_project::update::{SIMPLE_PAGE, defines_page};
+use typo3_project::update::{self, SIMPLE_PAGE, defines_page};
 
 use crate::plan::{self, Made, Plan};
 use crate::{
@@ -68,7 +68,7 @@ const EXTENSION: [(&str, &str); 8] = [
     ("tests/boot.rs", template!("extension/boot.rs")),
 ];
 
-const SITEPACKAGE: [(&str, &str); 26] = [
+const SITEPACKAGE: [(&str, &str); 28] = [
     ("composer.json", template!("sitepackage/composer.json")),
     (
         "ext_localconf.yaml",
@@ -161,6 +161,11 @@ const SITEPACKAGE: [(&str, &str); 26] = [
         template!("extension/Icons.yaml"),
     ),
     (requests::FILE, template!("sitepackage/requests.yaml")),
+    (update::CONTENT, template!("sitepackage/content.yaml")),
+    (
+        "Resources/Private/Templates/Partials/Picture.fluid.html",
+        template!("sitepackage/Picture.html"),
+    ),
 ];
 
 const DEV: &str = "`typo3-rust dev` starts the project.";
@@ -283,11 +288,13 @@ pub fn sitepackage(project: &Path, repository: &Path, answers: &Answers) -> Resu
     made.changed = used.changed;
     made.removed = used.removed;
     made.by_hand = used.by_hand;
-    made.next = vec![
-        DEV.into(),
-        "Choose \"Start page\" as backend layout of the start page and \"Page\" for its subpages, in the page properties below Appearance.".into(),
-        "Change name and colors of the site in the module Setup, below Settings.".into(),
-    ];
+    made.next = vec![DEV.into()];
+    // A new project starts with pages that have their layout
+    if project.join("instance").exists() {
+        made.next.push("Choose \"Start page\" as backend layout of the start page and \"Page\" for its subpages, in the page properties below Appearance.".into());
+    }
+    made.next
+        .push("Change name and colors of the site in the module Setup, below Settings.".into());
     Ok(made)
 }
 
