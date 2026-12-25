@@ -131,7 +131,7 @@ fn list(project: &Project) -> Result<(), Error> {
 fn restore(project: &Project, entry: Option<&Entry>, name: &str) -> Result<(), Error> {
     let snapshot = snapshots::find(project, name)?;
     let question = format!(
-        "Replace the site by the snapshot \"{name}\" of {}? The present state is saved before.",
+        "Replace the site by the snapshot \"{name}\" of {}?\nThe present state is saved before.",
         local(snapshot.created, "%Y-%m-%d %H:%M")
     );
     if !ask::confirm(&question, true)? {

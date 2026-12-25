@@ -778,12 +778,18 @@ impl Contents {
             1 => format!("1 {one}"),
             number => format!("{number} {many}"),
         };
-        let parts = [
+        let mut parts = vec![
             count(self.pages, "page", "pages"),
             count(self.elements, "content element", "content elements"),
-            count(self.extensions as i64, "own extension", "own extensions"),
             crate::snapshot::size(self.database),
         ];
+        if self.extensions > 0 {
+            parts.push(count(
+                self.extensions as i64,
+                "own extension",
+                "own extensions",
+            ));
+        }
         let snapshot = match &self.snapshot {
             Some(snapshot) => vec![
                 Span::raw(snapshot.label().to_string()),
