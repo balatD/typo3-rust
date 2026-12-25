@@ -685,6 +685,8 @@ final class RecordPagesOracleTest extends FunctionalTestCase
             'tables_modify' => 'pages,tt_content,sys_category,sys_file_reference,sys_file_metadata',
             'file_mountpoints' => '1',
             'file_permissions' => 'readFolder,writeFolder,readFile,writeFile',
+            // the last one is gone
+            'mfa_providers' => 'totp,recovery-codes,gone',
         ], ['uid' => 1]);
         $previousSheets = ['sDEF' => ['settings.showForgotPassword' => '0']];
         $change = static fn(array $old, array $new): string => json_encode(['oldRecord' => $old, 'newRecord' => $new]);
