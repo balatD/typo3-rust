@@ -1,19 +1,36 @@
 mod.web_layout.BackendLayouts.__Name__Page {
     title = Page
     config.backend_layout {
-        colCount = 1
+        colCount = 3
         rowCount = 2
         rows {
-            1.columns.1 {
-                name = Content
-                colPos = 0
-                identifier = main
+            1.columns {
+                1 {
+                    name = Content
+                    colPos = 0
+                    colspan = 3
+                    identifier = main
+                }
             }
-            2.columns.1 {
-                name = Footer, empty for that of the page above
-                colPos = 10
-                identifier = footer
-                slideMode = slide
+            2.columns {
+                1 {
+                    name = Footer left, empty for that of the page above
+                    colPos = 10
+                    identifier = footerLeft
+                    slideMode = slide
+                }
+                2 {
+                    name = Footer center
+                    colPos = 11
+                    identifier = footerCenter
+                    slideMode = slide
+                }
+                3 {
+                    name = Footer right
+                    colPos = 12
+                    identifier = footerRight
+                    slideMode = slide
+                }
             }
         }
     }

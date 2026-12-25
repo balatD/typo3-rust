@@ -197,3 +197,43 @@ fn a_site_uses_the_new_theme() {
     );
     assert_eq!(made.by_hand.len(), 1);
 }
+
+#[test]
+fn only_a_new_project_gets_the_pages_of_the_theme() {
+    // Instances are locked in the directory of the tool
+    let home = TempDir::new().unwrap();
+    // SAFETY: no other test of this file reads it
+    unsafe { std::env::set_var("TYPO3_RUST_HOME", home.path()) };
+    let update = |project: &TempDir| {
+        let project = Project::load(project.path(), None, repository()).unwrap();
+        typo3_project::update::update(&project, &|_| {}).unwrap();
+    };
+    let count = |project: &TempDir| -> [i64; 2] {
+        let database = project.path().join("instance/database.sqlite");
+        let database = typo3_database::Connection::open(&database.to_string_lossy()).unwrap();
+        ["pages", "tt_content"].map(|table| {
+            let sql = format!("SELECT COUNT(*) AS n FROM {table}");
+            database.fetch_all(&sql, &[]).unwrap()[0]["n"].as_int()
+        })
+    };
+    let answers = [("title", "Our Club")];
+
+    let new = TempDir::new().unwrap();
+    let made = make(&new, Skeleton::Sitepackage, &answers).unwrap();
+    assert!(made.created[0].ends_with("our_club/composer.json"));
+    assert!(!made.next.iter().any(|next| next.contains("backend layout")));
+    update(&new);
+    assert_eq!(count(&new), [3, 12]);
+    // Later they are not added again
+    update(&new);
+    assert_eq!(count(&new), [3, 12]);
+
+    let old = TempDir::new().unwrap();
+    std::fs::write(old.path().join("typo3-rust.json"), r#"{"extensions": []}"#).unwrap();
+    update(&old);
+    let before = count(&old);
+    let made = make(&old, Skeleton::Sitepackage, &answers).unwrap();
+    assert!(made.next.iter().any(|next| next.contains("backend layout")));
+    update(&old);
+    assert_eq!(count(&old), before);
+}

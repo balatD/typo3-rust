@@ -3080,6 +3080,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "typo3-configuration",
+ "typo3-database",
  "typo3-project",
  "typo3-site",
 ]

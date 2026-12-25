@@ -12,7 +12,7 @@ use typo3_database::{Connection, Row};
 use typo3_schema::reader::{create_table_statements, tables_definition};
 use typo3_schema::{Plan, Table, expected_tables, plan};
 use typo3_server::environment::{
-    assemble_with, environment_packages, extension_directory, extension_keys, migrate,
+    assemble_with, environment_packages, extension_directory, extension_keys, migrate, to_json,
     write_extension_keys,
 };
 
@@ -347,17 +347,37 @@ fn create_unlocked(project: &Project, new: &NewInstance<'_>) -> Result<Admin, Er
                 "is_online": 1,
             }),
         )?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map_or(0, |time| time.as_secs());
         let page = |values: Json| {
-            let mut page = json!({"doktype": 1, "perms_userid": 1, "perms_user": 31});
+            let mut page = json!({"doktype": 1, "perms_userid": 1, "perms_user": 31, "tstamp": now, "crdate": now});
             for (key, value) in values.as_object().into_iter().flatten() {
                 page[key] = value.clone();
             }
             insert(connection, "pages", &page)
         };
-        let home = page(json!({"pid": 0, "title": "Home", "slug": "/", "is_siteroot": 1}))?;
-        let hello = json!({"pid": home, "CType": "text", "header": "Hello from TYPO3 Rust"});
-        insert(connection, "tt_content", &hello)?;
-        let mut sorting = 0;
+        let home = match content(project)? {
+            Some(tables) => {
+                for (table, records) in &tables {
+                    for record in records.as_array().into_iter().flatten() {
+                        match table.as_str() {
+                            "pages" => page(record.clone())?,
+                            _ => insert(connection, table, record)?,
+                        };
+                    }
+                }
+                tables["pages"][0]["uid"].as_i64().unwrap_or(1)
+            }
+            None => {
+                let home = page(json!({"title": "Home", "slug": "/", "is_siteroot": 1}))?;
+                let hello =
+                    json!({"pid": home, "CType": "text", "header": "Hello from TYPO3 Rust"});
+                insert(connection, "tt_content", &hello)?;
+                home
+            }
+        };
+        // After the pages of a theme
+        let mut sorting = 100;
         for (extension, plugin) in plugins(environment) {
             sorting += 1;
             let content_type = format!("{extension}_{plugin}").to_lowercase();
@@ -376,6 +396,35 @@ fn create_unlocked(project: &Project, new: &NewInstance<'_>) -> Result<Admin, Er
         user: "admin".into(),
         password: new.password.into(),
     })
+}
+
+/// The first records of a new instance, which a theme may bring: a list for each table.
+pub const CONTENT: &str = "Initialisation/content.yaml";
+
+/// The records of the first extension that has some.
+fn content(project: &Project) -> Result<Option<serde_json::Map<String, Json>>, String> {
+    let mut files = project
+        .packages
+        .iter()
+        .map(|package| package.directory.join(CONTENT));
+    let Some(file) = files.find(|file| file.is_file()) else {
+        return Ok(None);
+    };
+    let content = typo3_site::yaml::parse(&read(&file)?, false)
+        .map_err(|error| format!("{}: {}", file.display(), error.message))?;
+    match to_json(&content) {
+        Json::Object(tables)
+            if tables
+                .get("pages")
+                .is_some_and(|pages| pages[0]["uid"].is_i64()) =>
+        {
+            Ok(Some(tables))
+        }
+        _ => Err(format!(
+            "{}: the first record of pages has to be the start page, with a uid",
+            file.display()
+        )),
+    }
 }
 
 const STORAGE: &str = "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><T3FlexForms><data><sheet index=\"sDEF\"><language index=\"lDEF\">\

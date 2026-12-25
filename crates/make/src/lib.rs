@@ -519,7 +519,7 @@ fn check_new_key(key: &str, project: &Path, repository: &Path) -> Result<(), Str
     }
     match packages(project)?.iter().find(|package| package.key == key) {
         Some(package) => Err(format!(
-            "An extension {key} exists in this project, in {}.",
+            "The project has an extension {key} in {}.",
             package.directory.display()
         )),
         None => Ok(()),

@@ -4,14 +4,24 @@
     <main id="main">
         <f:if condition="{content.stage -> f:count()}">
             <div class="stage">
-                <div class="wrap flow">
-                    <f:render.contentArea contentArea="{content.stage}" />
+                <div class="wrap">
+                    <div class="flow">
+                        <f:render.contentArea contentArea="{content.stage}" />
+                    </div>
+                    <f:render partial="Picture" />
                 </div>
             </div>
         </f:if>
-        <div class="wrap flow">
-            <f:render.contentArea contentArea="{content.main}" />
-        </div>
+        <f:if condition="{content.cards -> f:count()}">
+            <div class="wrap cards">
+                <f:render.contentArea contentArea="{content.cards}" />
+            </div>
+        </f:if>
+        <f:if condition="{content.main -> f:count()}">
+            <div class="wrap flow split">
+                <f:render.contentArea contentArea="{content.main}" />
+            </div>
+        </f:if>
     </main>
 </f:section>
 </html>

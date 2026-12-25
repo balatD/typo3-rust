@@ -73,6 +73,13 @@ It has a site set, page templates (`PAGEVIEW`) with layout and partials, main me
 section menu, three page layouts, CSS for light and dark, and a preset for the text editor. It works
 without JavaScript.
 
+- **A new project starts with content:** a start page with introduction, cards and footer, a page with
+  the usual elements and one with a sidebar. All of it are records in the backend. They come from
+  `Initialisation/content.yaml`, which is read once, when the instance is created. A project that has an
+  instance gets no records.
+- **Any accent color is readable.** The setting colors pictures as it is; buttons, links and text get a
+  darker or lighter tone of it.
+
 - A new instance uses it by itself. A project with one site gets the site set added to it; with several
   answer `--site <name>`.
 - Choose the page layouts in the page properties below Appearance: "Start page" for the first page and

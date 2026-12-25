@@ -1,14 +1,14 @@
 mod.web_layout.BackendLayouts.__Name__Sidebar {
     title = Page with sidebar
     config.backend_layout {
-        colCount = 4
+        colCount = 3
         rowCount = 2
         rows {
             1.columns {
                 1 {
                     name = Content
                     colPos = 0
-                    colspan = 3
+                    colspan = 2
                     identifier = main
                 }
                 2 {
@@ -17,12 +17,25 @@ mod.web_layout.BackendLayouts.__Name__Sidebar {
                     identifier = sidebar
                 }
             }
-            2.columns.1 {
-                name = Footer, empty for that of the page above
-                colPos = 10
-                colspan = 4
-                identifier = footer
-                slideMode = slide
+            2.columns {
+                1 {
+                    name = Footer left, empty for that of the page above
+                    colPos = 10
+                    identifier = footerLeft
+                    slideMode = slide
+                }
+                2 {
+                    name = Footer center
+                    colPos = 11
+                    identifier = footerCenter
+                    slideMode = slide
+                }
+                3 {
+                    name = Footer right
+                    colPos = 12
+                    identifier = footerRight
+                    slideMode = slide
+                }
             }
         }
     }

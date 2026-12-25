@@ -1,0 +1,64 @@
+# The first pages of a new project. Nothing reads this file afterwards, change the pages in the backend.
+pages:
+  - {uid: 1, pid: 0, title: Home, slug: /, is_siteroot: 1, backend_layout: pagets____Name__Start, backend_layout_next_level: pagets____Name__Page}
+  - {uid: 2, pid: 1, sorting: 1, title: Elements, slug: /elements}
+  - {uid: 3, pid: 1, sorting: 2, title: About, slug: /about, backend_layout: pagets____Name__Sidebar}
+tt_content:
+  - pid: 1
+    colPos: 1
+    CType: text
+    header: Your new site is ready to be made yours
+    header_layout: 1
+    bodytext: '<p class="lead">This headline, the cards below and the footer are content elements. Open the backend, change a word and see it here.</p><p><a href="/typo3/" class="button">Open the backend</a> <a href="t3://page?uid=2">See all elements</a></p>'
+  - pid: 1
+    colPos: 3
+    sorting: 1
+    CType: text
+    header: Write
+    header_layout: 2
+    bodytext: '<p>Each column of this page is an area in the module Layout. Add a fourth card, move them, or hide one.</p><p><a href="t3://page?uid=2">What there is to add</a></p>'
+  - pid: 1
+    colPos: 3
+    sorting: 2
+    CType: text
+    header: Design
+    header_layout: 2
+    bodytext: '<p>Name, accent color, light and dark are settings of the site. Find them in the module Setup and watch the picture above change.</p>'
+  - pid: 1
+    colPos: 3
+    sorting: 3
+    CType: text
+    header: Build
+    header_layout: 2
+    bodytext: '<p>Add an element with its own fields and template. This command creates one that works:</p><p><code>typo3-rust make content Teaser</code></p>'
+  - pid: 1
+    colPos: 0
+    CType: text
+    header: How the parts fit together
+    header_layout: 2
+    bodytext: '<p>The theme lies in <code>packages/__key__</code>. A page chooses one of its three layouts below Appearance in the page properties: this start page, a plain page, or <a href="t3://page?uid=3">a page with sidebar</a>.</p><p>Pages below use the footer of this page until they get an own one. Replace the picture in <code>Partials/Picture.fluid.html</code>, the colors at the start of <code>site.css</code>.</p>'
+  - {pid: 1, colPos: 10, CType: text, header: __title__, header_layout: 3, bodytext: '<p>A sentence about who you are and what you do.</p>'}
+  - {pid: 1, colPos: 11, CType: text, header: Pages, header_layout: 3, bodytext: '<p><a href="t3://page?uid=1">Home</a><br><a href="t3://page?uid=2">Elements</a><br><a href="t3://page?uid=3">About</a></p>'}
+  - {pid: 1, colPos: 12, CType: text, header: Contact, header_layout: 3, bodytext: '<p>Street 1<br>12345 City</p>'}
+  - pid: 2
+    colPos: 0
+    sorting: 1
+    CType: text
+    header: Elements
+    header_layout: 1
+    bodytext: '<p class="lead">What editors can put on a page without any code, in the look of this theme.</p><h2>Text</h2><p>Paragraphs have a comfortable width. They can have <strong>bold</strong> and <em>italic</em> words, <a href="t3://page?uid=1">links</a> and <code>code</code>.</p><ul><li>Lists keep short points together</li><li>They can be numbered as well</li></ul><blockquote><p>A quote stands out from the text around it.</p></blockquote>'
+  - pid: 2
+    colPos: 0
+    sorting: 2
+    CType: table
+    header: Table
+    header_layout: 2
+    table_header_position: 1
+    bodytext: "Layout|Areas\nStart page|Introduction, cards, content\nPage|Content\nPage with sidebar|Content and sidebar"
+  - pid: 3
+    colPos: 0
+    CType: text
+    header: About
+    header_layout: 1
+    bodytext: '<p class="lead">This page uses the layout with sidebar.</p><p>Tell here who is behind the site. Subpages of this page appear in a menu in the sidebar as soon as there are some.</p>'
+  - {pid: 3, colPos: 2, CType: text, header: In the sidebar, header_layout: 3, bodytext: '<p>Opening hours, a contact person or the next date have their place here.</p>'}

@@ -11,10 +11,10 @@ settings:
     default: '__title__'
   __camel__.accentColor:
     label: Accent color
-    description: Links, buttons and markers. It needs enough contrast to white.
+    description: Pictures, buttons and links. Text gets a darker or lighter tone of it, so that it stays readable.
     category: __camel__
     type: color
-    default: '#0b6652'
+    default: '#e4572e'
   __camel__.colorScheme:
     label: Light or dark
     category: __camel__

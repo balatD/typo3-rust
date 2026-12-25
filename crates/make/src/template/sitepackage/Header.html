@@ -1,7 +1,7 @@
 <html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
 <header class="site-header">
     <div class="wrap">
-        <a class="brand" href="{breadcrumb.0.link}">{settings.__camel__.name}</a>
+        <a class="brand" href="{breadcrumb.0.link}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 4a4 4 0 0 1 4-4h9v13H0z" /><path d="M15 0h5a4 4 0 0 1 4 4v9h-9zM0 15h13v9H4a4 4 0 0 1-4-4zM24 15a9 9 0 0 1-9 9v-9z" /></svg>{settings.__camel__.name}</a>
         <button class="menu-button" type="button" popovertarget="menu">{f:translate(key: 'menu', domain: '__key__.messages')}</button>
         <div id="menu" class="menu" popover="auto">
             <f:if condition="{mainMenu}">
