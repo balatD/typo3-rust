@@ -1,0 +1,7 @@
+# A choice for "Contains Plugin" of a page, see deny_closed_pages() in src/backend.rs
+- addTcaSelectItem:
+    table: pages
+    field: module
+    item:
+      label: LLL:EXT:__key__/Resources/Private/Language/locallang.xlf:closed
+      value: __name___closed

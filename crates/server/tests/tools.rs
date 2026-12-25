@@ -459,7 +459,7 @@ fn new_extension_and_generated_crate() {
             }
         }
     }
-    assert_eq!(files, 11);
+    assert_eq!(files, 17);
 
     for (arguments, message) in [
         (["new-extension", "packages/book_list"], "exists"),

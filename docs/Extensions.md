@@ -10,7 +10,7 @@ lie anywhere on disk, and adding one changes nothing in this repository.
 | Templates, labels, TypoScript, site sets, FlexForms, CSS, JavaScript | the files, read by the Rust server |
 | TCA, `ext_localconf` and other configuration | [YAML files](Configuration.md) instead of PHP; `typo3-rust convert` translates existing ones |
 | `ext_tables.sql`, `ext_conf_template.txt`, `composer.json` | the files |
-| Controllers, models, repositories, validators, ViewHelpers, event listeners, `userFunc`, `itemsProcFunc` | the Rust crate, compiled into the server |
+| Controllers, models, repositories, validators, ViewHelpers, targets of backend routes, event listeners, `userFunc`, `itemsProcFunc` | the Rust crate, compiled into the server |
 
 There are no plugins at runtime: Rust has no stable binary interface. The tool generates a small
 crate that depends on the server and your extensions, and builds one binary from it.
@@ -35,7 +35,8 @@ typo3-rust dev
 
 Open <http://127.0.0.1:8080/booklist-items>. The list is empty. Log in at
 <http://127.0.0.1:8080/typo3/> as `admin` with the password `password`, open the page
-"BookList Items" in the module Records, create an item, and it appears on the page.
+"BookList Items" in the module Records, create an item, and it appears on the page. The module "BookList" lists
+all items, also the hidden ones.
 
 The project now has this structure:
 
@@ -107,10 +108,12 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | PHP | In Rust |
 |---|---|
 | Controllers, models, repositories, validators, ViewHelpers | the crate of the extension, see [below](#the-rust-crate) |
-| Event listeners | `event_listener`, for the events marked as possible in the output of `convert`; what a listener does with the TCA belongs in `Overrides/` |
+| Targets of backend routes and modules | `backend_route`, see [below](#backend-pages) |
+| Event listeners | `core_event_listener` or `event_listener`, see [below](#events), for the events marked as possible in the output of `convert`; what a listener does with the TCA belongs in `Overrides/` |
+| Hooks of the DataHandler (`processDatamapClass`, `processCmdmapClass`, `checkModifyAccessList`) | `data_handler_hook`, see [below](#hooks-of-the-datahandler) |
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
 | FormEngine nodes, own field evaluations | no interface yet; a form that uses one answers with status 501 |
-| Hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
+| Other hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
 | Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
 
 `typo3-rust convert` ends with the list of what the extension registers and no Rust code calls. Hooks that
@@ -122,15 +125,15 @@ take part in permissions come first:
 ```
 
 Then it lists the event listeners from `#[AsEventListener]` and `Configuration/Services.yaml`, those of events that
-decide about access first. An event is "possible in Rust now" when the server dispatches it to `event_listener`:
+decide about access first. An event is "possible in Rust now" when the server dispatches it:
 
 ```text
-- my_shop: TYPO3\CMS\Core\Domain\Access\RecordAccessGrantedEvent: Vendor\MyShop\Listener::__invoke: this check does not take place (the Rust code does not dispatch this event yet)
+- my_shop: TYPO3\CMS\Backend\Search\Event\ModifyQueryForLiveSearchEvent: Vendor\MyShop\Listener::__invoke: this check does not take place (the Rust code does not dispatch this event yet)
 - my_shop: TYPO3\CMS\Core\Mail\Event\BeforeMailerSentMessageEvent: Vendor\MyShop\Mails::sign, after other (possible in Rust now)
 ```
 
 Read both lists before you put the site online: a check that is missing is a security problem. The server
-prints the first list when it starts. It does not know the listeners and says nothing about them. Listeners that PHP code registers, such as `Services.php` or
+prints the first list when it starts, without the hooks that have Rust code. It does not know the listeners and says nothing about them. Listeners that PHP code registers, such as `Services.php` or
 a compiler pass, are not found.
 
 With a login service that an extension registers with `addService` the server does not start, because it
@@ -199,6 +202,151 @@ typo3-extbase.workspace = true
 So Cargo builds the crate only inside of `build/`, which has a link to it. Open `build/` in the
 editor to get completion for your code.
 
+### Backend pages
+
+`new-extension` creates a module and its target, `src/backend.rs`. The module is registered as usual in
+`Configuration/Backend/Modules.yaml`. Pages without an entry in the menu belong in `Routes.yaml`, AJAX requests
+in `AjaxRoutes.yaml`:
+
+```yaml
+booklist_overview:
+  parent: content
+  access: user
+  path: /module/booklist/overview
+  iconIdentifier: mimetypes-x-content-text
+  labels: LLL:EXT:book_list/Resources/Private/Language/locallang_overview.xlf
+  routes:
+    _default:
+      target: Vendor\BookList\Controller\OverviewController::index
+```
+
+The Rust code of the target has the same name:
+
+```rust
+Extension::new("book_list").backend_route(
+    "Vendor\\BookList\\Controller\\OverviewController::index",
+    backend::overview,
+)
+```
+
+```rust
+pub fn overview(context: &RouteContext) -> Result<Response> {
+    if !context.user()?.check("tables_select", TABLE) {
+        return Ok(Response::new("text/plain", "No access to the items").with_status(403));
+    }
+    let connection = context.extbase.services().connection();
+    let sql = format!("SELECT uid, title FROM {TABLE} WHERE deleted = 0 ORDER BY sorting, uid");
+    let mut items = Vec::new();
+    for row in connection.fetch_all(&sql, &[])? {
+        let edit = Array::from_iter([(row["uid"].as_string(), "edit")]);
+        let edit = Array::from_iter([(TABLE, edit)]);
+        let link = context.uri("record_edit", &Array::from_iter([("edit", edit)]))?;
+        items.push(Value::from(Array::from_iter([
+            ("title", row["title"].as_string()),
+            ("link", link),
+        ])));
+    }
+    let mut view = context.module_view("Overview/Index");
+    view.title = "BookList".into();
+    view.variables.insert("items", Array::from_iter(items));
+    Ok(context.module_response(view))
+}
+```
+
+- **The server checks access before it calls the target**: the login, the token, `access` of the module,
+  `inheritAccessFromModule`, `methods`, `referrer` and `sudoMode`. Only `access: public` on one of the few paths of
+  the login lets visitors in without a login.
+- **Which records the user may see is up to the target**, as in PHP.
+- `context.uri()` creates links with the token the route needs, `context.argument()` returns a placeholder of the
+  path, `context.request` has the parameters.
+- `context.module_view()` renders `Resources/Private/Templates/Overview/Index.html` with the document header,
+  `Response::new()` returns anything else.
+- A target without Rust code answers with status 501 and its name.
+
+### Events
+
+A listener takes the event by its Rust type. An extension registers it in one of two ways:
+
+| Method | Events | What the listener gets besides the event |
+|---|---|---|
+| `core_event_listener` | those in `typo3_server::event`: access to records and pages, logins, files, trees, modules, TSconfig, page cache | database, TCA, `TYPO3_CONF_VARS` |
+| `event_listener` | those of Extbase, mails, beuser and felogin | Extbase |
+
+The wrong method for an event does not compile. This listener of the new extension answers with 403 for pages
+with "Closed for visitors" as their "Contains Plugin", and for the pages below them:
+
+```rust
+Extension::new("book_list")
+    .core_event_listener(AfterPageWithRootLineIsResolvedEvent::CLASS, backend::deny_closed_pages)?
+```
+
+```rust
+pub fn deny_closed_pages(
+    event: &mut AfterPageWithRootLineIsResolvedEvent,
+    _: &CoreServices,
+) -> Result<()> {
+    let is_closed = |page: &Record| {
+        let module = page.get("module");
+        module.is_some_and(|module| module.as_string() == "booklist_closed")
+    };
+    if event.page_information.root_line.iter().any(is_closed) {
+        event.response = Some(event::Response::html("This page is closed.", 403, &[]));
+    }
+    Ok(())
+}
+```
+
+- Listeners run in the order the extensions load and register them. The first one that decides ends the search
+  where TYPO3 does so too. `before` and `after` of PHP do not exist.
+- **An error never grants access**: the request ends with status 500.
+- **As in TYPO3, an event covers only its own place**, so test the page you want to protect.
+  `RecordAccessGrantedEvent` is asked for the pages above the requested one, not for the page itself. The example
+  above does not hide the page in menus, for which there is `FilterMenuItemsEvent`.
+
+### Hooks of the DataHandler
+
+A hook takes part when records are written, moved, copied or deleted. `ext_localconf.yaml` registers the class
+in the same lists as in PHP:
+
+```yaml
+- set:
+    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass, book_list]
+    value: Vendor\BookList\Hooks\Guard
+```
+
+The Rust code has the same name. All methods of the trait `DataHandlerHook` are optional:
+
+```rust
+use typo3_server::event::{DataHandlerHook, HookContext, HookError};
+
+struct Guard;
+
+impl DataHandlerHook for Guard {
+    /// `Some(false)` refuses the change, `access` is what the hooks before have decided.
+    fn check_record_update_access(
+        &self,
+        table: &str,
+        _uid: i64,
+        _fields: &Array,
+        access: Option<bool>,
+        context: &mut HookContext,
+    ) -> Result<Option<bool>, HookError> {
+        if table == TABLE && !context.user.is_admin() {
+            return Ok(Some(false));
+        }
+        Ok(access)
+    }
+}
+
+Extension::new("book_list").data_handler_hook("Vendor\\BookList\\Hooks\\Guard", Guard)
+```
+
+- The hooks of extensions run after those of TYPO3.
+- `check_record_update_access` is only asked for changes. New records, deletions and moves need
+  `check_modify_access_list` or the methods for commands.
+- An error ends the run. What was written before stays, as in PHP.
+- The server does not start if a hook has Rust code but no entry in one of the three lists.
+
 ### System extensions
 
 The login plugin `felogin` is part of the server. Require it in the `composer.json` of your extension, and
@@ -208,7 +356,7 @@ it is active from the next start:
 "require": { "typo3/cms-felogin": "^14.3" }
 ```
 
-A listener takes the event by its Rust type:
+Its events work like all others:
 
 ```rust
 use typo3_extbase::event::Event;

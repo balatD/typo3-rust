@@ -102,16 +102,101 @@ impl TestInstance {
 
     /// The response to a GET request, e.g. for "/my-page?a=b".
     pub fn get(&self, path: &str) -> Response {
+        self.request(path, &IndexMap::new(), None)
+    }
+
+    /// Logs in to the backend with the form, as a browser does it.
+    pub fn login(&self, username: &str, password: &str) -> Result<BackendSession<'_>, Error> {
+        let form = self.get("/typo3/login");
+        let mut cookies = IndexMap::new();
+        store_cookies(&form, &mut cookies);
+        let token = form.body.split("name=\"__RequestToken\" value=\"").nth(1);
+        let token = token.and_then(|rest| rest.split('"').next());
+        let token = token.ok_or_else(|| Error(format!("no login form: {}", form.body)))?;
+        let encode = |value: &str| {
+            let encoded = typo3_php::string::rawurlencode(value.as_bytes());
+            String::from_utf8_lossy(&encoded).into_owned()
+        };
+        let body = format!(
+            "login_status=login&username={}&userident={}&__RequestToken={}",
+            encode(username),
+            encode(password),
+            encode(token)
+        );
+        let answer = self.request("/typo3/login", &cookies, Some(body));
+        store_cookies(&answer, &mut cookies);
+        if !cookies.contains_key("be_typo_user") {
+            return Err(Error(format!("{username} cannot log in")));
+        }
+        Ok(BackendSession {
+            instance: self,
+            cookies,
+            main: answer.headers.line("Location"),
+        })
+    }
+
+    fn request(
+        &self,
+        path: &str,
+        cookies: &IndexMap<String, String>,
+        body: Option<String>,
+    ) -> Response {
         let request = IncomingRequest {
-            method: "GET".into(),
+            method: if body.is_some() { "POST" } else { "GET" }.into(),
             url: format!("http://localhost{path}"),
-            headers: vec![("Host".into(), "localhost".into())],
-            cookies: IndexMap::new(),
-            body: None,
+            headers: vec![
+                ("Host".into(), "localhost".into()),
+                ("Referer".into(), "http://localhost/typo3/main".into()),
+            ],
+            cookies: cookies.clone(),
+            body,
             remote_address: "127.0.0.1".into(),
             server: IndexMap::new(),
         };
         handle(&self.instance, &self.backend, &request, Vec::new())
+    }
+}
+
+/// A user who is logged in to the backend.
+pub struct BackendSession<'t> {
+    instance: &'t TestInstance,
+    cookies: IndexMap<String, String>,
+    /// The path the login leads to, with its token.
+    main: String,
+}
+
+impl BackendSession<'_> {
+    /// The response to a GET request. A path without `token`, such as that of a module, gets the one
+    /// of its link in the menu, if the user has it. Links on a page have their tokens.
+    pub fn get(&self, path: &str) -> Response {
+        let request = |path: &str| self.instance.request(path, &self.cookies, None);
+        if path.contains("token=") {
+            return request(path);
+        }
+        let menu = request(&self.main).body;
+        let (route, query) = path.split_once('?').unwrap_or((path, ""));
+        let link = format!("{route}?token=");
+        let token = menu.split_once(&link).map(|(_, rest)| {
+            let end = rest.find(|character: char| !character.is_ascii_hexdigit());
+            &rest[..end.unwrap_or(rest.len())]
+        });
+        match token {
+            Some(token) if query.is_empty() => request(&format!("{link}{token}")),
+            Some(token) => request(&format!("{link}{token}&{query}")),
+            None => request(path),
+        }
+    }
+}
+
+fn store_cookies(response: &Response, cookies: &mut IndexMap<String, String>) {
+    for cookie in response.headers.get("set-cookie") {
+        if let Some((name, value)) = cookie
+            .split(';')
+            .next()
+            .and_then(|pair| pair.split_once('='))
+        {
+            cookies.insert(name.to_owned(), value.to_owned());
+        }
     }
 }
 

@@ -1,4 +1,5 @@
-//! `typo3-rust new-extension`: an extension with a plugin that lists and shows records.
+//! `typo3-rust new-extension`: an extension with a plugin that lists and shows records, a
+//! backend module and a listener that denies access.
 
 use std::path::Path;
 
@@ -13,10 +14,12 @@ macro_rules! template {
     };
 }
 
-const FILES: [(&str, &str); 11] = [
+const FILES: [(&str, &str); 17] = [
     template!("composer.json", "composer.json"),
     template!("Cargo.toml", "Cargo.toml"),
     template!("ext_localconf.yaml", "ext_localconf.yaml"),
+    template!("Configuration/Backend/Modules.yaml", "Modules.yaml"),
+    template!("Configuration/TCA/Overrides/pages.yaml", "pages.yaml"),
     template!(
         "Configuration/TCA/Overrides/tt_content.yaml",
         "tt_content.yaml"
@@ -26,10 +29,20 @@ const FILES: [(&str, &str); 11] = [
         "item.yaml"
     ),
     template!("Resources/Private/Language/locallang.xlf", "locallang.xlf"),
+    template!(
+        "Resources/Private/Language/locallang_overview.xlf",
+        "locallang_overview.xlf"
+    ),
     template!("Resources/Private/Templates/Item/List.html", "List.html"),
     template!("Resources/Private/Templates/Item/Show.html", "Show.html"),
+    template!(
+        "Resources/Private/Templates/Overview/Index.html",
+        "Index.html"
+    ),
     template!("Resources/Public/Icons/Extension.svg", "Extension.svg"),
+    template!("src/backend.rs", "backend.rs"),
     template!("src/lib.rs", "lib.rs"),
+    template!("tests/backend.rs", "backend_test.rs"),
     template!("tests/plugin.rs", "plugin.rs"),
 ];
 
