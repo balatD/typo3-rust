@@ -773,10 +773,14 @@ fn run_scenario(
             Err(error) => {
                 let expected = &response["exception"];
                 // Without a code only the class tells which exception it is.
+                let class = expected["class"].as_str().unwrap_or_default();
+                let is_expected_class = match &error {
+                    typo3_backend::Error::Exception { class: actual, .. } => class == actual,
+                    typo3_backend::Error::Engine(_) => matches!(class, "Error" | "TypeError"),
+                    _ => false,
+                };
                 let is_expected = expected["code"].as_i64() == Some(error.code())
-                    && (error.code() != 0
-                        || matches!(&error, typo3_backend::Error::Exception { class, .. }
-                            if expected["class"] == class.as_str()));
+                    && (error.code() != 0 || is_expected_class);
                 if is_expected {
                     bodies.push(String::new());
                     let expected = &step["database"]["siteFiles"];

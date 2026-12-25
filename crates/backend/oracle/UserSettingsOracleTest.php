@@ -372,7 +372,7 @@ final class UserSettingsOracleTest extends BackendModulesOracleTest
             $admin(['be_users__email' => 'new@example.com']),
             $follow('/typo3/mfa'),
             ...$confirm,
-            $with($follow('/typo3/mfa'), ['ported' => false]),
+            $follow('/typo3/mfa'),
         ]];
         yield 'invalid values' => [[
             ...$login('admin'),
