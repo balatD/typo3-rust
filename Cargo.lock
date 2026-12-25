@@ -1584,6 +1584,7 @@ dependencies = [
  "typo3-php",
  "typo3-resource",
  "typo3-routing",
+ "typo3-schema",
  "typo3-site",
  "typo3-typoscript",
  "zip",

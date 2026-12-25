@@ -166,10 +166,17 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
     })
     .map_err(failed)?;
     localconf.check_authentication_services().map_err(failed)?;
-    let uncalled: Vec<String> = uncalled::registrations(packages, &localconf)
+    let uncalled: Vec<Json> = uncalled::registrations(packages, &localconf)
         .map_err(failed)?
         .iter()
-        .map(ToString::to_string)
+        .map(|registration| {
+            json!({
+                "extension": registration.extension,
+                "kind": registration.kind,
+                "class": registration.class,
+                "isCheck": registration.is_check,
+            })
+        })
         .collect();
     let conf = localconf.conf;
     require_encryption_key(&conf, &config_path)?;

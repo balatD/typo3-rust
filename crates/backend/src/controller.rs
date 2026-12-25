@@ -423,9 +423,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Reports\\Controller\\ContentStatisticsController::handleRequest" => {
             crate::reports::content_statistics_action(scope, request)
         }
-        "TYPO3\\CMS\\Reports\\Controller\\StatusReportController::handleRequest" => Err(
-            Error::unsupported("the status report of the PHP installation"),
-        ),
+        "TYPO3\\CMS\\Reports\\Controller\\StatusReportController::handleRequest" => {
+            crate::status_report::status_report_action(scope, request)
+        }
         "TYPO3\\CMS\\Viewpage\\Controller\\ViewModuleController::handleRequest" => {
             crate::page_preview::handle_request(scope, request)
         }

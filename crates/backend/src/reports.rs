@@ -1,7 +1,6 @@
 //! The statistics of EXT:reports: `RecordStatisticsController` (`system_reports_statistics`) with
 //! `DatabaseIntegrityCheck`, and `ContentStatisticsController`
-//! (`system_reports_contentstatistics`). The status report describes the PHP installation and is
-//! not ported.
+//! (`system_reports_contentstatistics`). The status report is in `status_report.rs`.
 
 use std::collections::BTreeMap;
 

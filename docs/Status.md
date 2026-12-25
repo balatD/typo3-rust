@@ -28,7 +28,6 @@ status 501 ("Not supported by the Rust port yet").
 ### Backend
 - Password resets of backend users by mail
 - Multi-factor login and its setup, and login notification mails
-- The [status report](#the-status-report)
 - The Content Security Policy module
 - Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work
 - Workspaces
@@ -44,14 +43,29 @@ status 501 ("Not supported by the Rust port yet").
 
 ## The status report
 
-`system_reports_status` answers 501, because most of its checks are about PHP. The other reports work.
+`System > Reports > Status Report` (EXT:reports) checks the instance as the Rust server sees it.
+Checks of extensions written in PHP are not called.
 
-- **Useful as they are:** the reference index, encrypted connection and `lockSSL`, trusted hosts,
-  `fileDenyPattern`, exported files, missing files and folders of storages, conflicting redirects
-- **Need a new meaning:** version and environment of the Rust server instead of those of PHP, the
-  image library of the port instead of ImageMagick, writable folders
-- **To leave out:** XCLASSes, PHP modules, Memcached, the MySQL character set, `.htaccess`, exception
-  handlers, install tool and Composer checks
+Unchanged from TYPO3: trusted hosts pattern, file deny pattern, XML/T3D export files, HTTPS and `lockSSL`,
+reference index, permissions of created files and folders, missing and inconsistent files of the storages,
+WebP and AVIF support, conflicting redirects (with EXT:redirects).
+
+| Check | What it means here |
+|---|---|
+| TYPO3 | The version this port is based on, and the version of the port. Nobody asks typo3.org for releases. |
+| File System | The server can write `typo3temp/`, the database file and its folder; `fileadmin/` and `typo3conf/sites/` should be writable. Missing folders are created. |
+| Registrations of extensions | What extensions register and no Rust code calls, see [Configuration](Configuration.md#how-typo3_conf_vars-is-computed). A warning. |
+| Checks of extensions | The part of these that takes part in permissions. An error: what such a check forbids is allowed. |
+| Server | The version of the server and of SQLite, the operating system and the application context. |
+| Image library | GraphicsMagick or ImageMagick as `GFX/processor` says, and whether the server found it and can run it. |
+| Database schema | An error when tables, fields or indexes are missing, which `typo3-rust snapshot` adds. A notice for what is unused or different. |
+| Well-known password | Backend users that can log in with the password of the demo. At most 10 users are checked at a time, because each takes a moment; the others follow when the report is opened again. |
+
+Left out, because they are only about PHP: replaced classes (part of the registrations), PHP modules,
+Memcached, the MySQL character set, `.htaccess`, exception handlers, the install tool, upgrade wizards,
+the response of the web server and Composer. The mail with the report is a task of EXT:scheduler, which is
+not ported. In TYPO3 v14 the system information in the toolbar has no messages from this report; "About
+TYPO3 CMS" shows its highest severity.
 
 ## After the port
 

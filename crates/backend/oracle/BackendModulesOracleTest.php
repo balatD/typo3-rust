@@ -20,6 +20,7 @@ use TYPO3\CMS\Core\Error\Http\StatusException;
 use TYPO3\CMS\Core\Http\Application;
 use TYPO3\CMS\Core\Http\MiddlewareStackResolver;
 use TYPO3\CMS\Core\Http\ServerRequest;
+use TYPO3\CMS\Core\Http\StreamFactory;
 use TYPO3\CMS\Core\Imaging\IconRegistry;
 use TYPO3\CMS\Core\Package\Cache\PackageDependentCacheIdentifier;
 use TYPO3\CMS\Core\Package\PackageManager;
@@ -230,8 +231,15 @@ class BackendModulesOracleTest extends FunctionalTestCase
 
     #[DataProvider('scenarios')]
     #[Test]
-    public function record(array $steps, array $tsConfig = []): void
+    public function record(array $steps, array $tsConfig = [], array $confVars = []): void
     {
+        $additional = $this->instancePath . '/typo3conf/system/additional.php';
+        if ($confVars !== []) {
+            file_put_contents(
+                $additional,
+                '<?php $GLOBALS[\'TYPO3_CONF_VARS\'] = array_replace_recursive($GLOBALS[\'TYPO3_CONF_VARS\'], ' . var_export($confVars, true) . ");\n",
+            );
+        }
         self::$languageDomainCacheBust = $this->get(PackageDependentCacheIdentifier::class)
             ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString();
         $this->get(CacheManager::class)->getCache('ratelimiter')->flush();
@@ -273,10 +281,11 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 'template' => $template,
                 'uploadedFiles' => $options['uploadedFiles'] ?? [],
                 'compare' => $options['compare'] ?? true,
-            ] + array_intersect_key($options, ['session' => 0, 'links' => 0, 'sql' => 0, 'time' => 0, 'ported' => 0]);
+            ] + array_intersect_key($options, ['session' => 0, 'links' => 0, 'sql' => 0, 'time' => 0, 'ported' => 0, 'rawBody' => 0]);
             $response = $this->executeRequest($request);
             $jars[$session] = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
-            $bodies[$session][] = $response['body'] . "\n" . implode("\n", $response['headers']['location'] ?? []);
+            $bodies[$session][] = $response['body'] . "\n" . implode("\n", $response['headers']['location'] ?? [])
+                . "\n" . implode("\n", $response['headers']['Content-Security-Policy'] ?? $response['headers']['Content-Security-Policy-Report-Only'] ?? []);
             $recorded[] = [
                 'request' => $request,
                 'response' => $request['compare'] ? $response : ['body' => ''] + $response,
@@ -288,7 +297,10 @@ class BackendModulesOracleTest extends FunctionalTestCase
             'tsConfig' => $tsConfig,
             'database' => $database,
             'steps' => $recorded,
-        ];
+        ] + ($confVars !== [] ? ['confVars' => $confVars] : []);
+        if ($confVars !== []) {
+            unlink($additional);
+        }
         self::$environment = $this->environment();
         self::assertTrue(true);
     }
@@ -341,6 +353,9 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 ->withQueryParams($query)
                 ->withUploadedFiles($this->uploadedFiles($request['uploadedFiles']))
                 ->withAttribute('typo3.testing.context', new InternalRequestContext());
+            if (isset($request['rawBody'])) {
+                $serverRequest = $serverRequest->withBody((new StreamFactory())->createStream($request['rawBody']));
+            }
             if ($request['body'] !== null) {
                 $serverRequest = $serverRequest->withParsedBody($request['body']);
             }
@@ -428,7 +443,9 @@ class BackendModulesOracleTest extends FunctionalTestCase
     /**
      * `{requestToken}` is the request token of the latest login form, `{token:<path>}` the route
      * token of the latest link to that path, also in JSON with escaped slashes, `{url:<path>}`
-     * the latest link to that path, `{query:<names>:<path>}` parameters of it.
+     * the latest link to that path, `{query:<names>:<path>}` parameters of it, `{json:<path>}` a
+     * value of the latest response, also an array, `{reportUri}` the reporting address of the
+     * latest policy.
      */
     protected function resolvePlaceholders(mixed $value, array $bodies): mixed
     {
@@ -438,6 +455,21 @@ class BackendModulesOracleTest extends FunctionalTestCase
         if (!is_string($value)) {
             return $value;
         }
+        if (preg_match('/^\\{json:([^}]+)\\}$/', $value, $matches)) {
+            $json = json_decode(strtok((string)end($bodies), "\n"), true);
+            foreach (explode('.', $matches[1]) as $key) {
+                $json = $json[$key] ?? null;
+            }
+            return is_array($json) ? $json : (string)$json;
+        }
+        $value = preg_replace_callback('/\\{reportUri\\}/', static function () use ($bodies): string {
+            foreach (array_reverse($bodies) as $body) {
+                if (preg_match('/ report-uri ([^ ;]+)/', $body, $matches)) {
+                    return $matches[1];
+                }
+            }
+            return '';
+        }, $value);
         $value = str_replace('{languageDomainCacheBust}', self::$languageDomainCacheBust, $value);
         return preg_replace_callback('/\\{(requestToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+)\\}/', static function (array $placeholder) use ($bodies): string {
             if (str_starts_with($placeholder[1], 'field:')) {

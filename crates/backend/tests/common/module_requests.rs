@@ -13,7 +13,7 @@ use regex::Regex;
 use serde_json::Value as Json;
 use tempfile::TempDir;
 use typo3_backend::http::{IncomingRequest, server_request};
-use typo3_backend::snapshot::configurations;
+use typo3_backend::snapshot::{configurations, replace_recursive};
 use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
 use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_frontend::{Instance, Response};
@@ -103,7 +103,10 @@ fn boot(
             file.set_modified(time).unwrap();
         }
     }
-    let environment = environment.clone();
+    let mut environment = environment.clone();
+    if let Some(settings) = scenario.get("confVars") {
+        replace_recursive(&mut environment["confVars"], settings);
+    }
     let (mut instance, mut backend) = configurations(
         &environment,
         &repository_root(),
@@ -228,7 +231,10 @@ impl Normalizer {
                 r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
             ),
             ("uniqid", r"(?:NEW|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
-            ("md5", r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}"),
+            (
+                "md5",
+                r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}",
+            ),
             // the name of the popup window of "new"
             ("popup", r"true,&amp;quot;[0-9a-f]{32}"),
         ];
@@ -540,6 +546,7 @@ fn run_scenario(
     scenario: &Json,
     limit: usize,
     prepare: Prepare<'_>,
+    observe: &mut dyn FnMut(&Response),
 ) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
         .ok()
@@ -687,6 +694,7 @@ fn run_scenario(
                 continue;
             }
         };
+        observe(&actual);
         let actual_header_list = actual_headers(&actual);
         update_jar(jar, &actual_header_list);
         let location = actual.headers.line("location");
@@ -721,8 +729,13 @@ fn run_scenario(
                     incoming.url
                 ));
             }
-            let expected_body = expected_normalizer.normalize(response["body"].as_str().unwrap());
-            let actual_body = actual_normalizer.normalize(&actual.body);
+            let comparable = |body: &str| match incoming.url.contains("/system/reports/status") {
+                true => kept_checks(body),
+                false => body.to_string(),
+            };
+            let expected_body = comparable(response["body"].as_str().unwrap());
+            let expected_body = expected_normalizer.normalize(&expected_body);
+            let actual_body = actual_normalizer.normalize(&comparable(&actual.body));
             if expected_body != actual_body {
                 if let Ok(directory) = std::env::var("DUMP") {
                     let base = format!("{directory}/{}-{index}", name.replace(' ', "-"));
@@ -764,6 +777,54 @@ fn run_scenario(
     failures
 }
 
+/// Checks of the status report that only PHP has.
+const PHP_CHECKS: [&str; 8] = [
+    "Server Response",
+    "XCLASS used",
+    "PHP Modules",
+    ".htaccess Upload Protection",
+    "Exception Handler / Error Reporting",
+    "Remaining updates",
+    "Environment check",
+    "Install Tool",
+];
+
+/// Checks of the status report that only the Rust server has, or that mean something else there.
+const OWN_CHECKS: [&str; 7] = [
+    "TYPO3",
+    "File System",
+    "Registrations of extensions",
+    "Server",
+    "Image library",
+    "Database schema",
+    "Checks of extensions",
+];
+
+/// The status report without the checks that differ on purpose. The image formats depend on the
+/// binary of the host as long as images are processed.
+fn kept_checks(body: &str) -> String {
+    let check = Regex::new(
+        r#"(?s)\n {16}<div class="statusreport" .*?<div class="statusreport-title">\s*(.*?)\s*</div>.*?\n {16}</div>\n {12}"#,
+    )
+    .unwrap();
+    check
+        .replace_all(body, |captures: &regex::Captures| {
+            let title = &captures[1];
+            let is_format = title.ends_with("support and availability")
+                && !captures[0].contains("GraphicsMagick is disabled");
+            if PHP_CHECKS.contains(&title)
+                || OWN_CHECKS.contains(&title)
+                || title == "Well-known password"
+                || is_format
+            {
+                String::new()
+            } else {
+                captures[0].to_string()
+            }
+        })
+        .into_owned()
+}
+
 /// The first line where two bodies differ, for the failure report.
 fn first_difference(expected: &str, actual: &str) -> String {
     for (number, (e, a)) in expected.lines().zip(actual.lines()).enumerate() {
@@ -791,6 +852,23 @@ pub fn replay(name: &str, prepare: Prepare<'_>) {
     replay_recording(&fixture(name), prepare);
 }
 
+/// The last response of a scenario a test has changed.
+#[allow(dead_code)]
+pub fn last_response(fixture: &Json, name: &str) -> Response {
+    let mut last = None;
+    let scenario = &fixture["scenarios"][name];
+    let observe = &mut |response: &Response| last = Some(response.clone());
+    run_scenario(
+        &fixture["environment"],
+        name,
+        scenario,
+        usize::MAX,
+        &|_, _| {},
+        observe,
+    );
+    last.expect("a response")
+}
+
 /// Replays the scenarios of a recording a test may have changed.
 pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
     let environment = &fixture["environment"];
@@ -807,7 +885,14 @@ pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
             continue;
         }
         steps += scenario["steps"].as_array().unwrap().len().min(limit);
-        failures.extend(run_scenario(environment, name, scenario, limit, prepare));
+        failures.extend(run_scenario(
+            environment,
+            name,
+            scenario,
+            limit,
+            prepare,
+            &mut |_| {},
+        ));
     }
     assert!(
         failures.is_empty(),

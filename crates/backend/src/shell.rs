@@ -1716,7 +1716,12 @@ fn after_backend_page_render(shell: &Shell<'_, '_>) -> Result<(), Error> {
         .collect();
         renderer.add_inline_language_label_array(&labels);
     }
-    for package in ["opendocs", "redirects", "workspaces"] {
+    if shell.scope.instance.packages.is_active("redirects") {
+        renderer
+            .load_java_script_module("@typo3/redirects/event-handler.js")
+            .map_err(page_renderer_error)?;
+    }
+    for package in ["opendocs", "workspaces"] {
         if shell.scope.instance.packages.is_active(package) {
             return Err(Error::unsupported(format!(
                 "the backend page render listener of EXT:{package}"
