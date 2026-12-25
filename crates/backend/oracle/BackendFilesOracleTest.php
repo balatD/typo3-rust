@@ -488,6 +488,23 @@ final class BackendFilesOracleTest extends FunctionalTestCase
             $fileEdit('1:/user_upload/'),
             $exists('notes.txt', '1:/user_upload/data.csv'),
         ]), 'files' => ['fileadmin/user_upload/server.log' => "Started\n", 'fileadmin/numbers/2025' => "Number\n"]];
+        // `ResourceController::replaceResourceAction()`
+        $replace = static fn(string|int $uid, array $files, bool $keepFilename = false): array => $ajax('/resource/replace', '', 'POST', ['uid' => (string)$uid] + ($keepFilename ? ['keepFilename' => '1'] : []), $files);
+        foreach (['admin', 'editor'] as $user) {
+            yield $user . ' replacing files' => [array_merge($start($user), [
+                $list($uploads),
+                $replace('1:/user_upload/notes.txt', ['replace_1' => $upload('new.txt', "Replaced\n")]),
+                $replace('1:/user_upload/new.txt', ['replace_1' => $upload('other.txt', "Kept\n")], true),
+                $replace('1:/user_upload/new.txt', ['replace_1' => $upload('table.csv', "a,b\n", 'text/csv')], true),
+                $replace('1:/user_upload/new.csv', ['replace_1' => $upload('evil.php', "<?php\n")]),
+                $replace('1:/user_upload/new.csv', ['other' => $upload('new.txt', "Other\n")]),
+                $replace('1:/user_upload/new.csv', []),
+                $replace('1:/user_upload/missing.txt', ['replace_1' => $upload('new.txt', "Missing\n")]),
+                $replace('text', ['replace_1' => $upload('new.txt', "Nothing\n")]),
+                $replace('1:/archive/old.txt', ['replace_1' => $upload('old.txt', "Archive\n")]),
+                $list($uploads),
+            ])];
+        }
         yield 'admin with filtered downloads' => [array_merge($start('admin'), [
             $list($uploads),
             $download(['1:/user_upload/', '1:/documents/']),

@@ -250,6 +250,14 @@ impl Normalizer {
             ("module-session", r#"(?:s:40:\\|":)"[0-9a-f]{40}\\?""#),
             ("claim", r"claim=[0-9a-f]{40}"),
             ("claim-id", r#"[0-9a-f]{40}\\""#),
+            (
+                "uuid",
+                r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+            ),
+            (
+                "password",
+                r#"^\{"success":true,"password":"(?:[^"\\]|\\.)*""#,
+            ),
             // the ctime of a file, which nobody can set
             ("created", r#""createdAt":\d+"#),
         ];

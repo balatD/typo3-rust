@@ -3,6 +3,7 @@
 //! [`list::DatabaseRecordList`]. Also the column selector (`ColumnSelectorController`) and the
 //! preview links of records (`PreviewUriBuilder::createForRecordPreview()`).
 
+pub(crate) mod download;
 pub(crate) mod list;
 pub(crate) mod translation;
 

@@ -1,4 +1,4 @@
-//! `fgetcsv()` (`php_fgetcsv()` of `ext/standard/file.c`) on a string read like a stream.
+//! `fgetcsv()` and `fputcsv()` of `ext/standard/file.c`, on strings read like a stream.
 
 /// `php_fgetcsv_lookup_trailing_spaces()`: the length without one trailing line ending.
 fn without_line_end(s: &[u8]) -> usize {
@@ -164,6 +164,45 @@ fn parse_row(
             return (values, consumed);
         }
     }
+}
+
+/// A field for [`fputcsv()`].
+pub enum Cell {
+    /// Enclosed only if it has to be.
+    Plain(Vec<u8>),
+    Enclosed(Vec<u8>),
+}
+
+/// `fputcsv()` without the line ending.
+pub fn fputcsv(cells: &[Cell], delimiter: u8, enclosure: u8, escape: u8) -> Vec<u8> {
+    let mut line = Vec::new();
+    for (index, cell) in cells.iter().enumerate() {
+        if index > 0 {
+            line.push(delimiter);
+        }
+        let special = [delimiter, enclosure, escape, b'\n', b'\r', b'\t', b' '];
+        let text = match cell {
+            Cell::Plain(text) if !text.iter().any(|byte| special.contains(byte)) => {
+                line.extend_from_slice(text);
+                continue;
+            }
+            Cell::Plain(text) | Cell::Enclosed(text) => text,
+        };
+        line.push(enclosure);
+        let mut escaped = false;
+        for byte in text {
+            if *byte == escape {
+                escaped = true;
+            } else if !escaped && *byte == enclosure {
+                line.push(enclosure);
+            } else {
+                escaped = false;
+            }
+            line.push(*byte);
+        }
+        line.push(enclosure);
+    }
+    line
 }
 
 #[cfg(test)]

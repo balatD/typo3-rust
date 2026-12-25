@@ -55,3 +55,27 @@ fn limits_of_the_reporting_endpoint() {
         }
     }
 }
+
+/// The status for an administrator who is no system maintainer, at a step of the scenario.
+fn status_of_admin(step: usize, change: impl Fn(&mut Json)) -> u16 {
+    let mut fixture = module_requests::fixture("csp.json");
+    let steps = &mut fixture["scenarios"]["admin2"]["steps"];
+    steps.as_array_mut().unwrap().truncate(step + 1);
+    change(&mut fixture["environment"]["routes"]["ajax_security_csp_control"]["options"]);
+    module_requests::last_response(&fixture, "admin2").status
+}
+
+#[test]
+fn route_and_action_both_need_a_system_maintainer() {
+    const POST: usize = 4;
+    const GET: usize = 6;
+    let without_access = |options: &mut Json| {
+        let options = options.as_object_mut().unwrap();
+        assert!(options.remove("access").is_some());
+        assert!(options.remove("inheritAccessFromModule").is_some());
+    };
+    // the action refuses GET with 400 before it looks at the user
+    assert_eq!(status_of_admin(GET, |_| {}), 403);
+    assert_eq!(status_of_admin(GET, without_access), 400);
+    assert_eq!(status_of_admin(POST, without_access), 403);
+}

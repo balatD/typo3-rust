@@ -2263,7 +2263,7 @@ fn order_sql(field: &str, order: &str) -> String {
 }
 
 /// `QueryHelper::quoteDatabaseIdentifiers()`: `{#name}` as quoted identifier.
-fn quote_database_identifiers(connection: &typo3_database::Connection, sql: &str) -> String {
+pub(crate) fn quote_database_identifiers(connection: &typo3_database::Connection, sql: &str) -> String {
     let mut out = String::new();
     let mut rest = sql;
     while let Some(start) = rest.find("{#") {

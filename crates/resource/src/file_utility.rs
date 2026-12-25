@@ -1769,7 +1769,6 @@ impl<'u> ExtendedFileUtility<'u> {
             return Err(Error::unsupported("replacing a folder"));
         };
         let name = upload.client_filename.clone();
-        let destination = original.identifier();
         let outcome = (|| -> Result<AnyFile, Error> {
             let folder = original.parent_folder(self.fal)?;
             let storage = original.storage();
@@ -1801,6 +1800,8 @@ impl<'u> ExtendedFileUtility<'u> {
                 )
             }
         })();
+        // renaming changed it
+        let destination = original.identifier();
         match outcome {
             Ok(file) => {
                 self.internal_upload_map

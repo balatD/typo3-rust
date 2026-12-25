@@ -292,7 +292,7 @@ pub fn receive(
 }
 
 /// `new UuidV4()`.
-fn uuid_v4() -> Result<String, Error> {
+pub fn uuid_v4() -> Result<String, Error> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| Error::value(error.to_string()))?;
     bytes[6] = bytes[6] & 0x0f | 0x40;

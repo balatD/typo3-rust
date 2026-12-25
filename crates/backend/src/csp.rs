@@ -20,7 +20,7 @@ use crate::template::{Button, LinkButton, ModuleTemplate};
 
 const BACKEND: &str = "backend";
 
-fn error(error: typo3_csp::Error) -> Error {
+pub(crate) fn error(error: typo3_csp::Error) -> Error {
     match error {
         typo3_csp::Error::Unsupported(what) => Error::unsupported(what),
         typo3_csp::Error::Database(error) => typo3_authentication::database::database_error(error),

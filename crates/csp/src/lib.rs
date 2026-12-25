@@ -21,7 +21,7 @@ pub use policy::{
 };
 pub use reporting::{
     MAX_REPORT_SIZE, Report, Reports, Resolution, Resolutions, Status, Submission, hash_equals,
-    is_uuid_v4, receive, reporting_uri,
+    is_uuid_v4, receive, reporting_uri, uuid_v4,
 };
 pub use source::{NONCE_PROXY, Source, UriValue};
 pub use suggestions::suggestions;
