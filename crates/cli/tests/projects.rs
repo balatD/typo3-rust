@@ -170,6 +170,11 @@ fn a_project_from_the_beginning_to_the_end() {
     // From below the directory, and a second start changes nothing
     let again = home.json("shop/instance", &["start"]);
     assert_eq!(again["wasRunning"], true);
+    let (error, next) = home.error("shop", &["start", "--port", &free_port().to_string()]);
+    assert!(
+        error.contains("runs on port") && next.contains("stop shop"),
+        "{error}"
+    );
     assert_eq!(home.json("shop", &["stop"])["stopped"][0], "shop");
     assert_eq!(home.state("shop"), "stopped");
     assert!(try_get(port, "/").is_err());
@@ -271,8 +276,15 @@ fn a_taken_port_is_an_error_at_once() {
         assert!(next.contains("--port "), "{next}");
     }
     assert_eq!(home.state("shop"), "stopped");
-    // Nobody gets the port of another project
+    // It keeps its own one. Nobody gets the port of another project
     let used = home.json("", &["list"])["projects"][0]["port"].clone();
+    assert_ne!(used.to_string(), port);
+    let (error, _) = home.error(
+        "",
+        &["new", "third", "--no-start", "--port", &used.to_string()],
+    );
+    assert!(error.contains("belongs to the project `shop`"), "{error}");
+    assert!(!home.path("third").exists());
     let other = home.json("", &["new", "other", "--no-start"]);
     assert_ne!(other["url"], format!("http://127.0.0.1:{used}/"));
 }
@@ -299,7 +311,10 @@ fn a_project_that_was_moved_or_deleted() {
         (found["name"].as_str(), found["port"].as_u64()),
         (Some("shop"), Some(port.into()))
     );
+    // A server whose files are gone ends by itself
+    home.json("", &["start", "shop"]);
     std::fs::remove_dir_all(home.path("b/shop")).unwrap();
+    wait("end of the server", || try_get(port, "/").is_err());
     home.json("", &["remove", "shop"]);
     assert_eq!(home.state("shop"), "");
 }
@@ -395,8 +410,14 @@ fn snapshots_of_a_running_site() {
         .fetch_all("SELECT header FROM tt_content", &[])
         .unwrap();
     assert_eq!(rows[0]["header"].as_string(), "Changed");
+    let titled = home.json("shop", &["snapshot", "before design"]);
+    assert_eq!(
+        (titled["name"].as_str(), titled["title"].as_str()),
+        (Some("before-design"), Some("before design"))
+    );
     let list = home.json("shop", &["snapshot", "list"]);
-    assert_eq!(list["snapshots"].as_array().unwrap().len(), 3);
+    assert_eq!(list["snapshots"].as_array().unwrap().len(), 4);
+    home.json("shop", &["snapshot", "delete", "before design", "--yes"]);
     home.json("shop", &["snapshot", "delete", "first", "--yes"]);
     let (_, next) = home.error("shop", &["snapshot", "restore", "first", "--yes"]);
     assert!(next.contains("snapshot list"), "{next}");
@@ -487,7 +508,7 @@ fn what_the_server_works_with() {
     ] {
         let output = home.run("shop", arguments);
         let text = String::from_utf8(output.stdout).unwrap();
-        assert!(text.contains("encryptionKey: \"(hidden)\""), "{text}");
+        assert!(text.contains("encryptionKey: \"(not shown)\""), "{text}");
         assert!(!text.contains(key));
     }
     assert_eq!(

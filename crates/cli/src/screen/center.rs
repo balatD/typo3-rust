@@ -1,6 +1,7 @@
 //! The control center: all projects with their state, and for the chosen one requests, log,
 //! snapshots and checks.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -65,6 +66,7 @@ enum Message {
     Event(u64, Record),
     Snapshots(u64, Result<Vec<Snapshot>, Error>),
     Checks(u64, Vec<Check>),
+    Contents(u64, Contents),
     /// What an action does at the moment.
     Progress(String),
     Finished(Notice),
@@ -85,6 +87,8 @@ enum Question {
 enum Command {
     Quit,
     New,
+    /// Opens the site, or starts the project.
+    Enter,
     StartOrStop,
     Restart,
     Open(String),
@@ -108,6 +112,11 @@ struct Center {
     snapshots: Vec<Snapshot>,
     snapshot: usize,
     checks: Option<Vec<Check>>,
+    contents: Option<Contents>,
+    /// The project they belong to.
+    contents_of: String,
+    /// The number of requests of each running project over time.
+    counts: HashMap<String, Vec<(i64, u64)>>,
     progress: Option<String>,
     notice: Option<Notice>,
     created: Option<Admin>,
@@ -128,6 +137,9 @@ impl Center {
             snapshots: Vec::new(),
             snapshot: 0,
             checks: None,
+            contents: None,
+            contents_of: String::new(),
+            counts: HashMap::new(),
             progress: None,
             notice: None,
             created: None,
@@ -151,6 +163,30 @@ impl Center {
     /// Takes the list. True if another project is chosen, because the last one is gone.
     fn set_projects(&mut self, projects: Vec<(Entry, Option<Status>)>) -> bool {
         let position = self.position();
+        let now = now();
+        self.counts
+            .retain(|name, _| projects.iter().any(|(entry, _)| entry.name == *name));
+        for (entry, status) in &projects {
+            let Some(status) = status else {
+                self.counts.remove(&entry.name);
+                continue;
+            };
+            let counts = self.counts.entry(entry.name.clone()).or_default();
+            // A restart begins with 0
+            if counts
+                .last()
+                .is_some_and(|(_, count)| *count > status.requests)
+            {
+                counts.clear();
+            }
+            counts.retain(|(time, _)| *time >= now - 70);
+            if counts
+                .last()
+                .is_none_or(|(_, count)| *count != status.requests)
+            {
+                counts.push((now, status.requests));
+            }
+        }
         self.projects = projects;
         self.is_loaded = true;
         if self
@@ -229,8 +265,7 @@ impl Center {
         let in_snapshots = self.view == View::Snapshots && self.in_panel;
         match key.code {
             KeyCode::Char('q') => return Some(Command::Quit),
-            KeyCode::Esc if self.in_panel => self.in_panel = false,
-            KeyCode::Esc => return Some(Command::Quit),
+            KeyCode::Esc => self.in_panel = false,
             KeyCode::Char('?') | KeyCode::Char('h') => self.has_help = true,
             KeyCode::Char('n') if is_idle => return Some(Command::New),
             KeyCode::Tab => return self.show_view(self.view.next()),
@@ -268,7 +303,8 @@ impl Center {
             KeyCode::Char('d') | KeyCode::Delete if in_snapshots => {
                 self.question = snapshot.map(Question::Delete);
             }
-            KeyCode::Enter => return Some(Command::StartOrStop),
+            KeyCode::Enter => return Some(Command::Enter),
+            KeyCode::Char(' ') => return Some(Command::StartOrStop),
             KeyCode::Char('r') => return Some(Command::Restart),
             KeyCode::Char('s') => return Some(Command::Snapshot),
             KeyCode::Char('x') => self.question = Some(Question::Remove),
@@ -295,6 +331,9 @@ impl Center {
                 self.snapshots = snapshots;
             }
             Message::Checks(number, checks) if number == selection => self.checks = Some(checks),
+            Message::Contents(number, contents) if number == selection => {
+                self.contents = Some(contents);
+            }
             Message::Progress(text) => self.progress = Some(text),
             Message::Finished(notice) => {
                 self.progress = None;
@@ -379,7 +418,7 @@ impl Center {
                 .iter()
                 .map(|(entry, _)| entry.name.chars().count())
                 .max();
-            let width = (widest.unwrap_or(0) as u16 + 20).clamp(26, area.width / 3 + 4);
+            let width = (widest.unwrap_or(0) as u16 + 28).clamp(26, (area.width / 3 + 4).max(26));
             let [list, details] =
                 Layout::horizontal([Constraint::Length(width), Constraint::Min(1)]).areas(area);
             return (list, details);
@@ -439,16 +478,24 @@ impl Center {
                 "running" => format!(":{}", entry.port),
                 word => word.to_string(),
             };
-            let room = width.saturating_sub(right.chars().count() + 4).max(1);
+            let bars = match self.counts.get(&entry.name) {
+                Some(counts) if width >= 30 => super::bars::<8>(counts, now()),
+                _ => Vec::new(),
+            };
+            let taken = right.chars().count() + bars.len() + 4;
+            let room = width.saturating_sub(taken).max(1);
             let name = ui::clipped(&entry.name, room);
             let look = match index == position {
                 true => bold(Color::Highlight),
                 false => Style::new(),
             };
-            Line::from(vec![
+            let left = vec![
                 colored(Color::Orange, if index == position { "▌" } else { " " }),
                 colored(color, format!("{symbol} ")),
-                Span::styled(format!("{name:<room$} "), look),
+                Span::styled(format!("{name:<room$}"), look),
+            ];
+            let right = vec![
+                Span::raw(" "),
                 colored(
                     if word == "running" {
                         Color::Good
@@ -457,7 +504,8 @@ impl Center {
                     },
                     right,
                 ),
-            ])
+            ];
+            Line::from([left, bars, right].concat())
         });
         frame.render_widget(Paragraph::new(lines.collect::<Vec<_>>()), inner);
     }
@@ -469,7 +517,14 @@ impl Center {
         let block = panel(&entry.name, self.in_panel);
         let inner = block.inner(area);
         frame.render_widget(block, area);
-        let facts = facts(&entry, status.as_ref());
+        let mut facts = facts(&entry, status.as_ref(), inner.width);
+        if let (Some(requests), Some(counts)) = (facts.last_mut(), self.counts.get(&entry.name)) {
+            requests.push_span(Span::raw("  "));
+            requests.spans.extend(super::bars::<20>(counts, now()));
+        }
+        if let Some(contents) = self.contents.as_ref().filter(|_| inner.height >= 16) {
+            facts.extend(contents.lines());
+        }
         // The addresses matter most on a small screen
         let height = match inner.height {
             0..6 => 1,
@@ -519,7 +574,7 @@ impl Center {
         let names = self
             .snapshots
             .iter()
-            .map(|snapshot| snapshot.name.len())
+            .map(|snapshot| snapshot.label().chars().count())
             .max();
         let names = names
             .unwrap_or(0)
@@ -535,7 +590,7 @@ impl Center {
             Line::from(vec![
                 colored(Color::Orange, if is_chosen { "▌" } else { " " }),
                 Span::styled(
-                    format!("{:<names$}", ui::clipped(&snapshot.name, names)),
+                    format!("{:<names$}", ui::clipped(snapshot.label(), names)),
                     look,
                 ),
                 Span::raw(local(snapshot.created, "  %Y-%m-%d %H:%M")),
@@ -560,49 +615,47 @@ impl Center {
         let mut lines = Vec::new();
         for check in checks {
             let (symbol, color) = doctor::look(check.verdict);
-            let mut line = vec![
+            let start = vec![
                 colored(color, format!("{symbol} ")),
                 Span::raw(format!("{:<12}", check.name)),
             ];
-            line.extend(marked(&check.text));
-            lines.push(Line::from(line));
+            lines.extend(super::paragraph(start, &check.text, area.width));
             if let Some(next) = &check.next {
-                let mut line = vec![
+                let start = vec![
                     Span::raw(" ".repeat(14)),
                     colored(Color::Orange, format!("{} ", ui::NEXT)),
                 ];
-                line.extend(marked(next));
-                lines.push(Line::from(line));
+                lines.extend(super::paragraph(start, next, area.width));
             }
         }
-        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), area);
+        frame.render_widget(Paragraph::new(lines), area);
     }
 
     fn draw_keys(&self, frame: &mut Frame, area: Rect) {
         let is_running = self.current().is_some_and(|(_, status)| status.is_some());
         let all: &[(&str, &str)] = if self.projects.is_empty() {
-            &[("n", "new project"), ("q", "quit"), ("?", "help")]
+            &[("n", "new project"), ("?", "help"), ("q", "quit")]
         } else if self.in_panel && self.view == View::Snapshots {
             &[
                 ("⏎", "restore"),
                 ("d", "delete"),
                 ("s", "new snapshot"),
                 ("←", "projects"),
-                ("q", "quit"),
                 ("?", "help"),
+                ("q", "quit"),
             ]
         } else {
             &[
-                ("⏎", if is_running { "stop" } else { "start" }),
-                ("o", "site"),
+                ("⏎", if is_running { "open" } else { "start" }),
+                ("space", if is_running { "stop" } else { "start" }),
                 ("b", "backend"),
                 ("s", "snapshot"),
                 ("⇥", "view"),
                 ("n", "new"),
-                ("q", "quit"),
-                ("?", "help"),
                 ("r", "restart"),
                 ("x", "remove"),
+                ("?", "help"),
+                ("q", "quit"),
             ]
         };
         keys(frame, area, all);
@@ -663,9 +716,13 @@ impl Center {
         if self.has_help {
             let lines = vec![
                 help_line("↑ ↓", "choose a project"),
-                help_line("⏎", "start or stop it"),
+                help_line("⏎", "open its site, or start it"),
+                help_line("space", "start or stop it"),
                 help_line("r", "restart it"),
-                help_line("o  b", "open the site or the backend"),
+                help_line(
+                    "o  b",
+                    "start it if needed, then open the site or the backend",
+                ),
                 help_line("s", "save a snapshot of database, settings and files"),
                 help_line("⇥  1-4", "requests, log, snapshots, doctor"),
                 help_line("→  ←", "into the view at the right and back"),
@@ -679,12 +736,84 @@ impl Center {
     }
 }
 
+fn now() -> i64 {
+    let state = State::Running;
+    Record::now(Event::State { state }).time
+}
+
+/// What a site has.
+struct Contents {
+    pages: i64,
+    elements: i64,
+    /// Own extensions.
+    extensions: usize,
+    /// The size of the database in bytes.
+    database: u64,
+    snapshot: Option<Snapshot>,
+}
+
+impl Contents {
+    fn read(entry: &Entry) -> Result<Self, Error> {
+        let project = entry.open()?;
+        project.check_exists()?;
+        let connection = update::open(&project.instance)?;
+        let count = |table: &str| {
+            let sql = format!("SELECT COUNT(*) AS number FROM {table} WHERE deleted = 0");
+            let rows = connection.fetch_all(&sql, &[]);
+            let rows = rows.map_err(update::database_error)?;
+            Ok::<_, Error>(rows.first().map_or(0, |row| row["number"].as_int()))
+        };
+        let database = project.instance.join(update::DATABASE);
+        Ok(Self {
+            pages: count("pages")?,
+            elements: count("tt_content")?,
+            extensions: project.packages.len(),
+            database: database.metadata().map_or(0, |data| data.len()),
+            snapshot: snapshots::list(&project)?.into_iter().next(),
+        })
+    }
+
+    fn lines(&self) -> [Line<'static>; 2] {
+        let count = |number: i64, one: &str, many: &str| match number {
+            1 => format!("1 {one}"),
+            number => format!("{number} {many}"),
+        };
+        let mut parts = vec![
+            count(self.pages, "page", "pages"),
+            count(self.elements, "content element", "content elements"),
+            crate::snapshot::size(self.database),
+        ];
+        if self.extensions > 0 {
+            parts.push(count(
+                self.extensions as i64,
+                "own extension",
+                "own extensions",
+            ));
+        }
+        let snapshot = match &self.snapshot {
+            Some(snapshot) => vec![
+                Span::raw(snapshot.label().to_string()),
+                colored(
+                    Color::Muted,
+                    format!(", {} ago", ago(now() - snapshot.created)),
+                ),
+            ],
+            None => vec![colored(Color::Muted, "none yet, s saves one")],
+        };
+        [
+            fact("Content", vec![Span::raw(parts.join(" · "))]),
+            fact("Snapshot", snapshot),
+        ]
+    }
+}
+
+fn fact(name: &str, value: Vec<Span<'static>>) -> Line<'static> {
+    let name = colored(Color::Muted, format!("{name:<11}"));
+    Line::from([vec![name], value].concat())
+}
+
 /// What is known about a project, the most important first.
-fn facts(entry: &Entry, status: Option<&Status>) -> Vec<Line<'static>> {
-    let fact = |name: &str, value: Vec<Span<'static>>| {
-        let name = colored(Color::Muted, format!("{name:<11}"));
-        Line::from([vec![name], value].concat())
-    };
+fn facts(entry: &Entry, status: Option<&Status>, width: u16) -> Vec<Line<'static>> {
     let url = |url: String| match status {
         Some(_) => colored(Color::Highlight, url),
         None => colored(Color::Muted, url),
@@ -704,7 +833,13 @@ fn facts(entry: &Entry, status: Option<&Status>) -> Vec<Line<'static>> {
         fact("State", now),
         fact("Site", vec![url(entry.url())]),
         fact("Backend", vec![url(entry.backend())]),
-        fact("Directory", vec![Span::raw(short_path(&entry.directory))]),
+        fact(
+            "Directory",
+            vec![Span::raw(ui::shortened(
+                &short_path(&entry.directory),
+                usize::from(width).saturating_sub(11),
+            ))],
+        ),
     ];
     let requests = match status {
         Some(status) if status.errors > 0 => vec![
@@ -760,10 +895,20 @@ impl Work {
         let number = self.selection.fetch_add(1, Ordering::SeqCst) + 1;
         center.feed.records.clear();
         center.checks = None;
+        if center.contents_of != center.chosen {
+            center.contents = None;
+            center.contents_of = center.chosen.clone();
+        }
         let Some((entry, status)) = center.current().cloned() else {
             return;
         };
         let (messages, selection) = (self.messages.clone(), self.selection.clone());
+        let (of, sender) = (entry.clone(), self.messages.clone());
+        std::thread::spawn(move || {
+            if let Ok(contents) = Contents::read(&of) {
+                let _ = sender.send(Message::Contents(number, contents));
+            }
+        });
         match center.view {
             View::Requests | View::Log if status.is_some() => std::thread::spawn(move || {
                 let Ok(Some(events)) = control::events(&entry.name) else {
@@ -833,6 +978,8 @@ impl Work {
                     Ok(format!("Opened `{url}`"))
                 });
             }
+            Command::Enter if status.is_some() => self.run(Command::Open(entry.url()), center),
+            Command::Enter => self.run(Command::StartOrStop, center),
             Command::StartOrStop if status.is_some() => {
                 self.act(format!("Stopping `{name}`"), move |_| {
                     control::stop(&name)?;
@@ -851,7 +998,7 @@ impl Work {
             }),
             Command::Snapshot => self.act(format!("Saving a snapshot of `{name}`"), move |_| {
                 let snapshot = snapshots::create(&entry.open()?, None, None)?;
-                Ok(format!("Saved the snapshot `{}`", snapshot.name))
+                Ok(format!("Saved the snapshot `{}`", snapshot.label()))
             }),
             Command::Restore(snapshot) => {
                 self.act(format!("Restoring `{snapshot}`"), move |messages| {
@@ -1011,7 +1158,8 @@ mod tests {
             "1 Requests",
             "4 Doctor",
             "POST  /typo3/login",
-            "⏎ stop",
+            "⏎ open",
+            "space stop",
         ] {
             assert!(text.contains(part), "{part}:\n{text}");
         }
@@ -1060,6 +1208,7 @@ mod tests {
         let mut center = example();
         center.snapshots = vec![Snapshot {
             name: "first".into(),
+            title: None,
             created: 0,
             size: 1,
             reason: None,
@@ -1089,10 +1238,7 @@ mod tests {
         center.receive(Message::Progress("Working".into()), 0);
         assert_eq!(press(&mut center, KeyCode::Enter), None);
         center.receive(Message::Finished(Notice::done("done")), 0);
-        assert_eq!(
-            press(&mut center, KeyCode::Enter),
-            Some(Command::StartOrStop)
-        );
+        assert_eq!(press(&mut center, KeyCode::Enter), Some(Command::Enter));
         let admin = Admin {
             user: "admin".into(),
             password: "only-now".into(),

@@ -221,8 +221,12 @@ fn message(color: Color, symbol: &str, text: &str) {
     if ui.err == Depth::None {
         return line(text);
     }
-    let indented = ui.err.text(text).replace('\n', "\n    ");
-    line(&format!("  {} {indented}", ui.err.paint(color, symbol)));
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        lines.extend(wrapped(line, terminal_width().saturating_sub(5)));
+    }
+    let text = ui.err.text(&lines.join("\n    "));
+    line(&format!("  {} {text}", ui.err.paint(color, symbol)));
 }
 
 /// Something is finished.
@@ -397,6 +401,60 @@ fn terminal_width() -> usize {
     crossterm::terminal::size().map_or(80, |(columns, _)| columns.into())
 }
 
+/// A line broken at words where it is too long, or within a word that is longer than a line.
+pub fn wrapped(line: &str, width: usize) -> Vec<String> {
+    let mut rest: Vec<char> = line.replace('\t', "    ").chars().collect();
+    let mut lines = Vec::new();
+    // Colors take no room
+    let length = |text: &[char]| visible(&text.iter().collect::<String>());
+    while length(&rest) > width.max(1) {
+        let mut end = (0..=rest.len())
+            .take_while(|end| length(&rest[..*end]) <= width.max(1))
+            .last()
+            .unwrap_or(1);
+        let next_is_space = rest.get(end) == Some(&' ');
+        let space = rest[..end].iter().rposition(|c| *c == ' ');
+        if let Some(space) = space.filter(|space| !next_is_space && *space > end / 3) {
+            end = space;
+        }
+        let next = rest.split_off(end.max(1));
+        lines.push(rest.iter().collect::<String>().trim_end().to_string());
+        rest = next.into_iter().skip_while(|c| *c == ' ').collect();
+    }
+    lines.push(rest.into_iter().collect());
+    lines
+}
+
+/// The number of characters a terminal shows of a text with colors and backticks.
+fn visible(text: &str) -> usize {
+    let mut is_code = false;
+    let shown = text.chars().filter(|c| match c {
+        '\x1b' => {
+            is_code = true;
+            false
+        }
+        _ if is_code => {
+            is_code = !c.is_ascii_alphabetic();
+            false
+        }
+        c => *c != '`',
+    });
+    shown.count()
+}
+
+/// A path that is too long loses its middle: its beginning and its end say more.
+pub fn shortened(path: &str, width: usize) -> String {
+    let length = path.chars().count();
+    if length <= width {
+        return path.to_string();
+    }
+    let end = (width * 2 / 3).min(width.saturating_sub(1));
+    let start = width.saturating_sub(end + 1);
+    let characters: Vec<char> = path.chars().collect();
+    let (start, end) = (&characters[..start], &characters[length - end..]);
+    format!("{}…{}", String::from_iter(start), String::from_iter(end))
+}
+
 /// The first characters of a text, with "…" if there are more.
 pub fn clipped(text: &str, width: usize) -> String {
     if text.chars().count() <= width {
@@ -439,6 +497,26 @@ mod tests {
         ] {
             assert_eq!(duration(Duration::from_millis(millis)), text);
         }
+    }
+
+    #[test]
+    fn long_lines_break_at_words() {
+        assert_eq!(wrapped("one two three", 9), ["one two", "three"]);
+        assert_eq!(wrapped("one two", 3), ["one", "two"]);
+        assert_eq!(wrapped("abcdefghij", 4), ["abcd", "efgh", "ij"]);
+        assert_eq!(wrapped("    indented", 20), ["    indented"]);
+        assert_eq!(wrapped("a `typo3-rust` b", 14), ["a `typo3-rust` b"]);
+        assert_eq!(
+            wrapped("\x1b[1mone\x1b[0m two", 7),
+            ["\x1b[1mone\x1b[0m two"]
+        );
+        assert_eq!(wrapped("", 20), [""]);
+    }
+
+    #[test]
+    fn paths_lose_their_middle() {
+        assert_eq!(shortened("/a/b", 4), "/a/b");
+        assert_eq!(shortened("/users/me/projects/shop", 13), "/use…cts/shop");
     }
 
     #[test]

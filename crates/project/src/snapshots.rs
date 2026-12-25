@@ -18,7 +18,11 @@ use crate::{Error, Project, event::Event};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Snapshot {
+    /// The name of the directory.
     pub name: String,
+    /// The name somebody gave it, if it is another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// Seconds since 1970.
     pub created: i64,
     /// The size of all files in bytes.
@@ -26,6 +30,13 @@ pub struct Snapshot {
     /// Why the tool took it by itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+impl Snapshot {
+    /// The name for people.
+    pub fn label(&self) -> &str {
+        self.title.as_deref().unwrap_or(&self.name)
+    }
 }
 
 /// What a snapshot has besides the database.
@@ -58,48 +69,56 @@ pub fn list(project: &Project) -> Result<Vec<Snapshot>, Error> {
 
 pub fn find(project: &Project, name: &str) -> Result<Snapshot, Error> {
     let snapshots = list(project)?;
-    let found = snapshots.iter().find(|snapshot| snapshot.name == name);
+    let found = snapshots
+        .iter()
+        .find(|snapshot| snapshot.name == name || snapshot.title.as_deref() == Some(name));
     found.cloned().ok_or_else(|| {
         Error::new(format!("There is no snapshot `{name}`."))
             .next("`typo3-rust snapshot list` shows all of them.")
     })
 }
 
-/// Saves the present state, also while the server runs. Without a name it gets the time as name.
+/// Saves the present state, also while the server runs. Any text can be the name; without one it is
+/// the time.
 pub fn create(
     project: &Project,
-    name: Option<&str>,
+    title: Option<&str>,
     reason: Option<&str>,
 ) -> Result<Snapshot, Error> {
     let _lock = lock_instance(&project.instance)?;
     recover(&project.instance)?;
-    save(project, name, reason)
+    save(project, title, reason)
 }
 
-fn save(project: &Project, name: Option<&str>, reason: Option<&str>) -> Result<Snapshot, Error> {
+fn save(project: &Project, title: Option<&str>, reason: Option<&str>) -> Result<Snapshot, Error> {
     project.check_exists()?;
     let all = directory(project);
     let created = Record::now(Event::Note {
         text: String::new(),
     })
     .time;
-    let name = match name {
-        Some(name) => {
-            check_name(name)?;
-            if all.join(name).exists() {
-                return Err(Error::new(format!("There is a snapshot `{name}` already."))
-                    .next("Choose another name."));
-            }
-            name.to_string()
+    let title = title.map(str::trim);
+    if let Some(title) = title {
+        if title.is_empty() || title.len() > 200 || title.contains(char::is_control) {
+            return Err("The name of a snapshot has 1 to 200 characters in one line.".into());
         }
-        None => {
-            let base = local(created, "%Y%m%d-%H%M%S");
-            std::iter::once(base.clone())
-                .chain((2..).map(|number| format!("{base}-{number}")))
-                .find(|name| !all.join(name).exists())
-                .unwrap_or(base)
+        if find(project, title).is_ok() {
+            return Err(
+                Error::new(format!("There is a snapshot `{title}` already."))
+                    .next("Choose another name."),
+            );
         }
+    }
+    let time = local(created, "%Y%m%d-%H%M%S");
+    let base = match title.map(file_name) {
+        Some(name) if !name.is_empty() => name,
+        _ => time,
     };
+    let name = std::iter::once(base.clone())
+        .chain((2..).map(|number| format!("{base}-{number}")))
+        .find(|name| !all.join(name).exists())
+        .unwrap_or(base);
+    let title = title.filter(|title| *title != name);
     private_directory(&all)?;
     let ignored = all.join(".gitignore");
     if !ignored.exists() {
@@ -109,7 +128,7 @@ fn save(project: &Project, name: Option<&str>, reason: Option<&str>) -> Result<S
     let new = all.join(format!(".new-{name}"));
     let _ = std::fs::remove_dir_all(&new);
     private_directory(&new)?;
-    let result = fill(project, &new, &name, created, reason).and_then(|snapshot| {
+    let result = fill(project, &new, (&name, title), created, reason).and_then(|snapshot| {
         let target = all.join(&name);
         std::fs::rename(&new, &target).map_err(failed(&target))?;
         Ok(snapshot)
@@ -123,7 +142,7 @@ fn save(project: &Project, name: Option<&str>, reason: Option<&str>) -> Result<S
 fn fill(
     project: &Project,
     target: &Path,
-    name: &str,
+    (name, title): (&str, Option<&str>),
     created: i64,
     reason: Option<&str>,
 ) -> Result<Snapshot, Error> {
@@ -145,6 +164,7 @@ fn fill(
     }
     let snapshot = Snapshot {
         name: name.into(),
+        title: title.map(str::to_string),
         created,
         size,
         reason: reason.map(str::to_string),
@@ -206,38 +226,38 @@ fn copy_tree(from: &Path, to: &Path, mode: &dyn Fn(&Path) -> u32) -> Result<u64,
     Ok(size)
 }
 
-fn check_name(name: &str) -> Result<(), Error> {
-    let is_valid = name.len() <= 80
-        && name.starts_with(|c: char| c.is_ascii_alphanumeric())
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte));
-    is_valid.then_some(()).ok_or_else(|| {
-        Error::new(format!("`{name}` cannot be the name of a snapshot."))
-            .next("Use letters without accents, digits, dashes, dots and underscores.")
-    })
+/// The name of the directory for a title: "Before: the design" becomes "Before-the-design".
+fn file_name(title: &str) -> String {
+    let words = title.split(|c: char| !c.is_ascii_alphanumeric() && !"._".contains(c));
+    let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    let name: String = words.join("-").chars().take(60).collect();
+    name.trim_matches(['.', '-']).to_string()
 }
 
 /// Brings back a snapshot and returns the one it takes of the present state before. A running
 /// project ends its server meanwhile.
 pub fn restore(project: &Project, entry: Option<&Entry>, name: &str) -> Result<Snapshot, Error> {
-    find(project, name)?;
+    let snapshot = find(project, name)?;
     let paused = match entry {
         Some(entry) => control::pause(&entry.name)?,
         None => None,
     };
     let lock = lock_instance(&project.instance)?;
     recover(&project.instance)?;
-    let before = save(project, None, Some(&format!("before restoring {name}")))?;
-    replace(&project.instance, &directory(project).join(name))?;
+    let before = save(
+        project,
+        None,
+        Some(&format!("before restoring {}", snapshot.label())),
+    )?;
+    replace(&project.instance, &directory(project).join(&snapshot.name))?;
     drop(lock);
     drop(paused);
     Ok(before)
 }
 
 pub fn delete(project: &Project, name: &str) -> Result<(), Error> {
-    find(project, name)?;
-    let path = directory(project).join(name);
+    let name = find(project, name)?.name;
+    let path = directory(project).join(&name);
     // Not half of it, if it is interrupted
     let gone = directory(project).join(format!(".new-{name}"));
     let _ = std::fs::remove_dir_all(&gone);
@@ -459,7 +479,7 @@ mod tests {
     #[test]
     fn an_interrupted_restoration_is_undone() {
         // After each step of the exchange the process may be gone
-        for steps in 0..=8 {
+        for steps in 0..=10 {
             let root = instance("one");
             let project = project(&root);
             save(&project, Some("first"), None).unwrap();
@@ -510,7 +530,7 @@ mod tests {
         save(&project, Some("first"), None).unwrap();
         change(root.path(), "two");
         let file = root.path().join("snapshots/first/fileadmin/a.txt");
-        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0)).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
         let error = replace(root.path(), &root.path().join("snapshots/first")).unwrap_err();
         assert!(
             error.message.starts_with("Nothing was restored."),
@@ -524,8 +544,34 @@ mod tests {
     fn names_and_order() {
         let root = instance("one");
         let project = project(&root);
-        for name in ["", ".hidden", "../up", "a/b", "ä"] {
+        for name in ["", " ", "two\nlines"] {
             assert!(save(&project, Some(name), None).is_err(), "{name}");
+        }
+        for (title, name) in [
+            ("before design", "before-design"),
+            ("After: design", "After-design"),
+            ("../../up", "up"),
+            (".hidden", "hidden"),
+            ("before  design", "before-design-2"),
+        ] {
+            let snapshot = save(&project, Some(title), None).unwrap();
+            assert_eq!((snapshot.name.as_str(), snapshot.label()), (name, title));
+            assert_eq!(find(&project, title).unwrap(), snapshot);
+            assert!(save(&project, Some(title), None).is_err());
+            delete(&project, title).unwrap_or_else(|error| panic!("{error}"));
+            if title == "before design" {
+                save(&project, Some(title), None).unwrap();
+            }
+        }
+        // Without letters for a name it is the time
+        assert!(
+            save(&project, Some("äöü"), None)
+                .unwrap()
+                .name
+                .starts_with("20")
+        );
+        for snapshot in list(&project).unwrap() {
+            delete(&project, &snapshot.name).unwrap();
         }
         save(&project, Some("a"), None).unwrap();
         assert!(save(&project, Some("a"), None).is_err());

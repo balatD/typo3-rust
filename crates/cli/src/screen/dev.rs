@@ -45,6 +45,8 @@ struct Screen {
     state: State,
     compiling: Option<(String, u32, u32)>,
     requests: u64,
+    /// Their number at each time.
+    counts: Vec<(i64, u64)>,
     errors: u64,
     notice: Option<Notice>,
     is_busy: bool,
@@ -76,6 +78,9 @@ impl Screen {
             Event::Built { .. } | Event::BuildFailed { .. } => self.compiling = None,
             Event::Request { status, .. } => {
                 self.requests += 1;
+                self.counts.push((record.time, self.requests));
+                let start = record.time - 70;
+                self.counts.retain(|(time, _)| *time >= start);
                 self.errors += u64::from(*status >= 500);
             }
             _ => {}
@@ -92,7 +97,7 @@ impl Screen {
             return None;
         }
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => return Some(Command::Quit),
+            KeyCode::Char('q') => return Some(Command::Quit),
             KeyCode::Char('o') => return Some(Command::Open(self.site())),
             KeyCode::Char('b') => return Some(Command::Open(format!("{}typo3/", self.site()))),
             KeyCode::Char('r') => return Some(Command::Act(Action::Reload)),
@@ -156,7 +161,10 @@ impl Screen {
             0 => format!("{} requests", self.requests),
             errors => format!("{} requests, {errors} failed", self.requests),
         };
-        let counts = Line::from(colored(Color::Muted, counts));
+        let now = Record::now(Event::State { state: self.state }).time;
+        let bars = super::bars::<20>(&self.counts, now);
+        let mut counts = Line::from(colored(Color::Muted, format!("  {counts}")));
+        counts.spans.splice(0..0, bars);
         header(frame, top, self.start, vec![self.state_line(), counts]);
         let address = |name: &str, url: String| {
             Line::from(vec![
@@ -195,8 +203,8 @@ impl Screen {
                 ("r", "reload"),
                 ("l", "filter"),
                 ("s", "snapshot"),
-                ("q", quit),
                 ("?", "help"),
+                ("q", quit),
             ],
         );
         if self.has_help {
@@ -265,6 +273,7 @@ pub fn run(dev: Dev) -> Result<bool, Error> {
         state: State::Starting,
         compiling: None,
         requests: 0,
+        counts: Vec::new(),
         errors: 0,
         notice: None,
         is_busy: false,
@@ -327,7 +336,7 @@ fn save(project: &Project) -> Notice {
     match snapshots::create(project, None, None) {
         Ok(snapshot) => Notice::done(format!(
             "Saved the snapshot `{}`, {}",
-            snapshot.name,
+            snapshot.label(),
             crate::snapshot::size(snapshot.size)
         )),
         Err(error) => Notice::error(&error),
@@ -349,6 +358,7 @@ mod tests {
             state: State::Starting,
             compiling: None,
             requests: 0,
+            counts: Vec::new(),
             errors: 0,
             notice: None,
             is_busy: false,

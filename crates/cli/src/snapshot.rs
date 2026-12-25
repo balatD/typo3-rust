@@ -17,7 +17,7 @@ use crate::ui::{self, Color, Step, ui};
 #[derive(Args)]
 #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
 pub struct Arguments {
-    /// The name (default: date and time)
+    /// Any text as name (default: date and time)
     name: Option<String>,
     /// An instance without a project
     #[arg(long, global = true, value_hint = ValueHint::DirPath)]
@@ -49,7 +49,10 @@ fn names() -> Vec<CompletionCandidate> {
     let snapshots = project.and_then(|project| snapshots::list(&project).ok());
     let snapshots = snapshots.into_iter().flatten();
     snapshots
-        .map(|snapshot| CompletionCandidate::new(snapshot.name))
+        .map(|snapshot| {
+            let help = snapshot.title.map(Into::into);
+            CompletionCandidate::new(snapshot.name).help(help)
+        })
         .collect()
 }
 
@@ -85,7 +88,7 @@ fn create(project: &Project, name: Option<&str>) -> Result<(), Error> {
     let snapshot = snapshots::create(project, name, None)?;
     step.done(&format!(
         "Saved the snapshot `{}`, {}",
-        snapshot.name,
+        snapshot.label(),
         size(snapshot.size)
     ));
     ui::next(&format!(
@@ -108,13 +111,13 @@ fn list(project: &Project) -> Result<(), Error> {
     let lines: Vec<String> = snapshots
         .iter()
         .map(|snapshot| {
-            let Snapshot { name, reason, .. } = snapshot;
+            let Snapshot { name, .. } = snapshot;
             format!(
                 "  {}  {}  {:>8}  {}",
                 out.paint(Color::Highlight, &format!("{name:<names$}")),
                 local(snapshot.created, "%Y-%m-%d %H:%M"),
                 size(snapshot.size),
-                out.paint(Color::Muted, reason.as_deref().unwrap_or_default()),
+                out.paint(Color::Muted, about(snapshot)),
             )
             .trim_end()
             .to_string()
@@ -128,7 +131,7 @@ fn list(project: &Project) -> Result<(), Error> {
 fn restore(project: &Project, entry: Option<&Entry>, name: &str) -> Result<(), Error> {
     let snapshot = snapshots::find(project, name)?;
     let question = format!(
-        "Replace the site by the snapshot \"{name}\" of {}? The present state is saved before.",
+        "Replace the site by the snapshot \"{name}\" of {}?\nThe present state is saved before.",
         local(snapshot.created, "%Y-%m-%d %H:%M")
     );
     if !ask::confirm(&question, true)? {
@@ -159,4 +162,10 @@ pub fn size(bytes: u64) -> String {
         1_000..1_000_000 => format!("{} kB", bytes / 1_000),
         _ => format!("{:.1} MB", bytes as f64 / 1_000_000.0),
     }
+}
+
+/// The title of a snapshot, or why the tool took it.
+pub fn about(snapshot: &Snapshot) -> &str {
+    let text = snapshot.title.as_ref().or(snapshot.reason.as_ref());
+    text.map(String::as_str).unwrap_or_default()
 }

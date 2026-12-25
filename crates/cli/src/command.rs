@@ -15,6 +15,7 @@ use typo3_project::{Error, Project, control, port};
 
 use crate::ai::{self, Ai, Mcp};
 use crate::help::{self, overview};
+use crate::itself::{self, Itself};
 use crate::make::{self, Make};
 use crate::new::{self, New};
 use crate::screen::center::{self, End};
@@ -199,6 +200,12 @@ enum Command {
         /// The new directory (default: var/<name>-instance of the checkout)
         #[arg(value_hint = ValueHint::DirPath)]
         directory: Option<PathBuf>,
+        /// The port on 127.0.0.1 (default: the next free one)
+        #[arg(long)]
+        port: Option<u16>,
+        /// Start it at once
+        #[arg(long)]
+        start: bool,
     },
     /// The server for AI assistants, on standard input and output
     Mcp(Mcp),
@@ -217,6 +224,12 @@ enum Command {
         /// The directory with the extensions of a project
         #[arg(long, value_hint = ValueHint::DirPath)]
         extensions: Option<PathBuf>,
+    },
+    /// Update this tool
+    #[command(name = "self")]
+    Itself {
+        #[command(subcommand)]
+        itself: Itself,
     },
     /// Print the script for tab completion
     #[command(after_help = "\
@@ -238,6 +251,24 @@ enum Config {
         #[arg(long, value_hint = ValueHint::DirPath)]
         instance: Option<PathBuf>,
     },
+}
+
+/// Whether the project can have this port from now on.
+fn check_port(directory: &Path, port: u16) -> Result<(), Error> {
+    let entry = projects::at(directory)?;
+    let status = match &entry {
+        Some(entry) => control::status(&entry.name)?,
+        None => None,
+    };
+    match (entry, status) {
+        (Some(entry), Some(status)) if status.port != port => {
+            let message = format!("`{}` runs on port {}.", entry.name, status.port);
+            Err(Error::new(message)
+                .next(format!("Stop it first: `typo3-rust stop {}`", entry.name)))
+        }
+        (_, Some(_)) => Ok(()),
+        _ => port::require_free(port, "typo3-rust start"),
+    }
 }
 
 /// The names of all projects for the completion.
@@ -293,6 +324,9 @@ impl Context {
             })?,
         };
         if directory.exists() {
+            if let Some(port) = port {
+                check_port(&directory, port)?;
+            }
             return projects::add(&directory, None, port);
         }
         projects::find(project.unwrap_or_default())
@@ -441,9 +475,12 @@ pub fn run(cli: Cli) -> Result<(), Error> {
             step.done("Built the server");
             Ok(package::write(&project, &binary, &output)?)
         }
-        Command::Demo { name, directory } => {
-            Ok(demo::create(name, directory, context.repository()?)?)
-        }
+        Command::Demo {
+            name,
+            directory,
+            port,
+            start,
+        } => demo::create(name, directory, context.repository()?, port, start),
         Command::Mcp(options) => ai::mcp(options, &context),
         Command::Ai { ai } => ai::run(ai, &context),
         Command::Serve {
@@ -451,6 +488,7 @@ pub fn run(cli: Cli) -> Result<(), Error> {
             listen,
             extensions,
         } => serve(&context, &instance, listen, extensions),
+        Command::Itself { itself } => itself::run(itself),
         Command::Completions { shell } => completions(shell),
     }
 }

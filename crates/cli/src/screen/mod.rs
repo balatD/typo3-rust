@@ -135,20 +135,50 @@ fn header_height(area: Rect) -> u16 {
     if area.height < 16 { 1 } else { 2 }
 }
 
-/// The keys at the bottom, as many as fit.
+/// The keys at the bottom, as many as fit; the last two are always there.
 fn keys(frame: &mut Frame, area: Rect, keys: &[(&str, &str)]) {
+    let length = |(key, meaning): &(&str, &str)| key.chars().count() + meaning.chars().count() + 4;
+    let (others, last) = keys.split_at(keys.len().saturating_sub(2));
+    let mut room = usize::from(area.width).saturating_sub(last.iter().map(length).sum());
+    let others = others.iter().take_while(|entry| {
+        let fits = length(entry) <= room;
+        room = room.saturating_sub(length(entry));
+        fits
+    });
     let mut spans = vec![Span::raw("  ")];
-    let mut width = 2;
-    for (key, meaning) in keys {
-        let length = (key.chars().count() + meaning.chars().count() + 4) as u16;
-        if width + length > area.width {
-            break;
-        }
-        width += length;
+    for (key, meaning) in others.chain(last) {
         spans.push(Span::styled(key.to_string(), bold(Color::Orange)));
         spans.push(colored(Color::Muted, format!(" {meaning}   ")));
     }
     frame.render_widget(Line::from(spans), area);
+}
+
+/// The requests of the last minute as small bars, the present at the right. `counts` has the
+/// number of all requests at a time.
+fn bars<const N: usize>(counts: &[(i64, u64)], now: i64) -> Vec<Span<'static>> {
+    const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+    let mut slots = [0_u64; N];
+    for pair in counts.windows(2) {
+        let (time, more) = (pair[1].0, pair[1].1.saturating_sub(pair[0].1));
+        let age = (now - time).max(0) as usize * N / 60;
+        if age < N {
+            slots[N - 1 - age] += more;
+        }
+    }
+    let most = slots
+        .iter()
+        .copied()
+        .max()
+        .unwrap_or(0)
+        .max(BARS.len() as u64);
+    let bars = slots.iter().map(|count| match count {
+        0 => colored(Color::Muted, "▁"),
+        count => {
+            let bar = BARS[(count * BARS.len() as u64).div_ceil(most) as usize - 1];
+            colored(Color::Orange, bar.to_string())
+        }
+    });
+    bars.collect()
 }
 
 /// The color of a status of HTTP.
@@ -174,7 +204,7 @@ fn event_lines(record: &Record, width: u16) -> Option<Vec<Line<'static>>> {
     // Below the text, not below the time
     let more = |text: &str, look: fn(&str) -> Style| {
         let room = usize::from(width).saturating_sub(12).max(10);
-        let lines = text.lines().flat_map(move |line| wrapped(line, room));
+        let lines = text.lines().flat_map(move |line| ui::wrapped(line, room));
         let lines = lines.map(move |line| {
             let style = look(&line);
             Line::from(vec![Span::raw(" ".repeat(12)), Span::styled(line, style)])
@@ -243,7 +273,7 @@ fn event_lines(record: &Record, width: u16) -> Option<Vec<Line<'static>>> {
             let mut parts = message.lines();
             let first = parts.next().unwrap_or_default();
             let room = usize::from(width).saturating_sub(12).max(10);
-            let mut texts = wrapped(first, room).into_iter();
+            let mut texts = ui::wrapped(first, room).into_iter();
             let mut lines = line(ui::FAILED, Color::Bad, texts.next().unwrap_or_default());
             for text in texts.chain(parts.map(str::to_string)) {
                 lines.extend(more(&text, |_| Style::new()));
@@ -278,21 +308,6 @@ fn compiler_style(line: &str) -> Style {
     } else {
         Style::new()
     }
-}
-
-/// A line broken where it is too long. Indentation counts in the output of a compiler.
-fn wrapped(line: &str, width: usize) -> Vec<String> {
-    let mut rest: Vec<char> = line.replace('\t', "    ").chars().collect();
-    let mut lines = Vec::new();
-    while rest.len() > width {
-        let space = rest[..width].iter().rposition(|c| *c == ' ');
-        let end = space.filter(|space| *space > width / 2).unwrap_or(width);
-        let next: Vec<char> = rest.split_off(end);
-        lines.push(rest.into_iter().collect());
-        rest = next.into_iter().skip_while(|c| *c == ' ').collect();
-    }
-    lines.push(rest.into_iter().collect());
-    lines
 }
 
 /// Which events a list shows.
@@ -424,6 +439,28 @@ fn dialog(frame: &mut Frame, title: &str, lines: Vec<Line<'static>>) {
     frame.render_widget(text.block(panel(title, true)), area);
 }
 
+/// Lines of a text with commands in backticks, all with the same indentation but the first.
+fn paragraph(first: Vec<Span<'static>>, text: &str, width: u16) -> Vec<Line<'static>> {
+    let indent: usize = first.iter().map(Span::width).sum();
+    let room = usize::from(width).saturating_sub(indent).max(12);
+    let mut start = Some(first);
+    // A command that is broken keeps its color
+    let mut is_marked = false;
+    let texts = ui::wrapped(text, room).into_iter().map(|line| {
+        let open = is_marked;
+        is_marked ^= line.matches('`').count() % 2 == 1;
+        if open { format!("`{line}") } else { line }
+    });
+    texts
+        .map(|text| {
+            let start = start
+                .take()
+                .unwrap_or_else(|| vec![Span::raw(" ".repeat(indent))]);
+            Line::from([start, marked(&text)].concat())
+        })
+        .collect()
+}
+
 /// A key and its meaning, as a line of the help.
 fn help_line(key: &str, meaning: &str) -> Line<'static> {
     Line::from(vec![
@@ -491,11 +528,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn long_lines_break_at_words() {
-        assert_eq!(wrapped("one two three", 9), ["one two", "three"]);
-        assert_eq!(wrapped("abcdefghij", 4), ["abcd", "efgh", "ij"]);
-        assert_eq!(wrapped("    indented", 20), ["    indented"]);
-        assert_eq!(wrapped("", 20), [""]);
+    fn requests_of_the_last_minute() {
+        let counts = [(900, 5), (990, 7), (1000, 7 + 16)];
+        let bars = Line::from(bars::<20>(&counts, 1000)).to_string();
+        assert_eq!(bars, format!("{}▁▁█", "▁".repeat(17)));
+    }
+
+    #[test]
+    fn a_broken_paragraph_keeps_its_indentation_and_colors() {
+        let lines = paragraph(
+            vec![Span::raw("- ")],
+            "Run `typo3-rust snapshot list` now",
+            18,
+        );
+        let texts: Vec<String> = lines.iter().map(ToString::to_string).collect();
+        assert_eq!(texts, ["- Run typo3-rust", "  snapshot list", "  now"]);
+        assert_eq!(lines[1].spans[2].style, style(Color::Highlight));
     }
 
     #[test]

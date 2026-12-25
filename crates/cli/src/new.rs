@@ -79,7 +79,7 @@ struct Plan {
 
 pub fn run(new: New, context: &Context) -> Result<(), Error> {
     let repository = context.repository()?;
-    let is_asked = ui().interactive && !ui().yes && new.directory.is_none();
+    let is_asked = ui().interactive && !ui().yes && !new.password_stdin;
     let plan = match is_asked {
         true => wizard(new, &repository)?,
         false => options(new, &repository)?,
@@ -242,13 +242,21 @@ fn wizard(new: New, repository: &Path) -> Result<Plan, Error> {
     let depth = ui().err;
     eprintln!("\n{}\n", depth.logotype());
     ask::intro("A new project")?;
-    let is_here = check_directory(Path::new(".")).is_ok();
-    let directory = ask::text(
-        "In which directory? Its name becomes the name of the project.",
-        if is_here { "." } else { "my-site" },
-        |text| check_directory(&expand(text)),
-    )?;
-    let directory = expand(&directory);
+    let directory = match new.directory {
+        Some(directory) => {
+            check_directory(&directory)?;
+            directory
+        }
+        None => {
+            let is_here = check_directory(Path::new(".")).is_ok();
+            let directory = ask::text(
+                "In which directory? Its name becomes the name of the project.",
+                if is_here { "." } else { "my-site" },
+                |text| check_directory(&expand(text)),
+            )?;
+            expand(&directory)
+        }
+    };
     let title = match new.title {
         Some(title) => title,
         None => ask::text(
@@ -275,21 +283,22 @@ fn wizard(new: New, repository: &Path) -> Result<Plan, Error> {
             Some((kind, key))
         }
     };
-    let reserved: Vec<u16> = projects::list()?.iter().map(|entry| entry.port).collect();
-    let free = new.port.or_else(|| port::next_free(port::FIRST, &reserved));
-    let port = ask::text(
-        "On which port?",
-        &free.map(|port| port.to_string()).unwrap_or_default(),
-        |text| {
-            let port = text
-                .parse()
-                .map_err(|_| Error::new("A port is a number up to 65535."))?;
-            match port::is_free(port) {
-                true => Ok(()),
-                false => Err(Error::new(format!("Port {port} is taken."))),
-            }
-        },
-    )?;
+    let port = match new.port {
+        Some(port) => {
+            port::require_free(port, "typo3-rust new")?;
+            port
+        }
+        None => {
+            let reserved: Vec<u16> = projects::list()?.iter().map(|entry| entry.port).collect();
+            let free = port::next_free(port::FIRST, &reserved);
+            let port = ask::text(
+                "On which port?",
+                &free.map(|port| port.to_string()).unwrap_or_default(),
+                |text| check_port(text).map(|_| ()),
+            )?;
+            check_port(&port)?
+        }
+    };
     let password = match ask::choice("The password of the administrator \"admin\"?")? {
         PasswordChoice::Generate => None,
         PasswordChoice::Type => {
@@ -298,15 +307,25 @@ fn wizard(new: New, repository: &Path) -> Result<Plan, Error> {
         }
     };
     ask::outro("Here we go")?;
+    eprintln!();
     Ok(Plan {
         directory,
         title,
         content,
         extension,
-        port: port.parse().ok(),
+        port: Some(port),
         password,
         start: !new.no_start,
     })
+}
+
+fn check_port(text: &str) -> Result<u16, Error> {
+    let port = text.parse().ok().filter(|port| *port > 0);
+    let port = port.ok_or_else(|| Error::new("A port is a number from 1 to 65535."))?;
+    match port::is_free(port) {
+        true => Ok(port),
+        false => Err(Error::new(format!("Port {port} is taken."))),
+    }
 }
 
 /// "~/" as the shell reads it.
@@ -381,6 +400,7 @@ fn fill(plan: &Plan, directory: &Path, repository: &Path) -> Result<(Entry, Admi
     let project = Project::load(directory, None, repository.into())?;
     std::fs::create_dir_all(&project.instance).map_err(failed(&project.instance))?;
     let password = plan.password.clone().unwrap_or_else(generated_password);
+    let title = Some(plan.title.as_str());
     let step = Step::start("Creating the site");
     let admin = match plan.content {
         Content::Empty => {
@@ -390,8 +410,8 @@ fn fill(plan: &Plan, directory: &Path, repository: &Path) -> Result<(Entry, Admi
             };
             create(&project, &new)?
         }
-        Content::Demo => demo::fill(demo::Name::Demo, &project, &password)?.0,
-        Content::Camino => demo::fill(demo::Name::Camino, &project, &password)?.0,
+        Content::Demo => demo::fill(demo::Name::Demo, &project, &password, title)?.0,
+        Content::Camino => demo::fill(demo::Name::Camino, &project, &password, title)?.0,
     };
     step.done("Created the site with its database");
     Ok((projects::add(directory, None, plan.port)?, admin))

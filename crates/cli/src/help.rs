@@ -23,7 +23,7 @@ const GROUPS: [(&str, &[&str]); 5] = [
         ],
     ),
     ("AI assistants", &["ai", "mcp"]),
-    ("This tool", &["doctor", "completions", "help"]),
+    ("This tool", &["doctor", "self", "completions", "help"]),
 ];
 
 /// The overview.

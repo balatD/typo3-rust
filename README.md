@@ -13,6 +13,7 @@
 
 <p align="center">
   <a href="#progress">Progress</a> ·
+  <a href="#the-console">Console</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="docs/Status.md">What is open</a> ·
   <a href="docs/PhpEmulation.md">PHP emulation</a> ·
@@ -78,14 +79,40 @@ that, the plan is to replace the emulated PHP parts with native Rust components,
 handle more requests and answer them faster. The recorded tests stay and show that the results do not
 change.
 
+## The console
+
+One tool manages all TYPO3 Rust projects on your machine: create, start, stop and watch them, save and restore snapshots,
+and add extensions, sitepackages and content elements.
+
+<p align="center">
+  <img src="docs/images/console.gif" alt="The console creates a project with the theme Camino, shows it in the control center with live requests, and saves and restores a snapshot" width="100%">
+</p>
+
+You need Git, a C compiler and [Rust](https://rustup.rs) (built with 1.100), no PHP and no Docker. This installs the tool in
+`~/.typo3-rust`, without administrator rights:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/balatD/typo3-rust/main/install.sh | sh
+```
+
+| Command | What it does |
+|---|---|
+| `typo3-rust` | opens the control center; in an empty directory it offers to create a project |
+| `typo3-rust new` | creates a project: empty, demo or Camino, with an extension or a sitepackage |
+| `typo3-rust dev` | shows requests live, reloads on changes and rebuilds Rust code |
+| `typo3-rust make` | adds an extension, sitepackage, plugin, backend module or content element |
+| `typo3-rust snapshot` | saves database, settings and files; `snapshot restore` brings them back |
+
+[All commands](docs/Console.md)
+
 ## Try it
 
-You need Rust (edition 2024, built with 1.100) and Git, no PHP and no Docker.
+Without installing anything:
 
 ```bash
 git clone https://github.com/balatD/typo3-rust.git
 cd typo3-rust
-cargo build --release -p typo3-server
+cargo build --release -p typo3-cli
 target/release/typo3-rust demo demo           # creates var/demo-instance
 target/release/typo3-rust --instance var/demo-instance --listen 127.0.0.1:8080
 ```
@@ -106,6 +133,7 @@ These logins are for the local demos only. Keep the server on `127.0.0.1`.
 
 ## Documentation
 
+- [Console](docs/Console.md): all commands, snapshots, installation
 - [Status](docs/Status.md): what is open and what is limited
 - [Configuration](docs/Configuration.md): the YAML files that replace PHP configuration
 - [PHP emulation](docs/PhpEmulation.md): which parts of PHP are rebuilt, and where

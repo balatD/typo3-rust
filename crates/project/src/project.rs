@@ -436,7 +436,7 @@ pub fn extension_paths(directory: &Path) -> Result<Vec<String>, String> {
 
 /// Runs Cargo and reports what it compiles. The rest of its output is the error, or a note if it
 /// succeeds.
-fn compile(cargo: &mut Command, progress: &dyn Fn(Event)) -> Result<(), String> {
+pub fn compile(cargo: &mut Command, progress: &dyn Fn(Event)) -> Result<(), String> {
     let program = cargo.get_program().to_string_lossy().into_owned();
     let failed = |error: std::io::Error| match error.kind() {
         std::io::ErrorKind::NotFound => format!(
@@ -463,7 +463,7 @@ fn compile(cargo: &mut Command, progress: &dyn Fn(Event)) -> Result<(), String> 
         .into_iter()
         .flatten()
         .map_while(Result::ok)
-        .chain([b'\n'])
+        .chain(*b"\n")
     {
         // The bar of the progress ends with a carriage return
         if byte != b'\n' && byte != b'\r' {
