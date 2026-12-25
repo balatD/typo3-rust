@@ -73,6 +73,23 @@ impl Address {
         })
     }
 
+    /// `Address::create()`: "Name <address>" or an address.
+    pub fn parse(text: &str) -> Result<Self> {
+        let Some((name, rest)) = text.split_once('<') else {
+            return Self::new(text, "");
+        };
+        let Some((address, _)) = rest.rsplit_once('>') else {
+            return Err(Exception::new(
+                "Symfony\\Component\\Mime\\Exception\\InvalidArgumentException",
+                format!(
+                    "Could not parse \"{text}\" to a \"Symfony\\Component\\Mime\\Address\" instance."
+                ),
+                0,
+            ));
+        };
+        Self::new(address, name.trim_matches([' ', '\'', '"']))
+    }
+
     pub fn address(&self) -> &str {
         &self.address
     }

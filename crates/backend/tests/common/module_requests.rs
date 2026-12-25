@@ -103,7 +103,13 @@ fn boot(
             file.set_modified(time).unwrap();
         }
     }
-    let environment = environment.clone();
+    let mut environment = environment.clone();
+    if scenario["configuration"].is_object() {
+        typo3_backend::snapshot::replace_recursive(
+            &mut environment["confVars"],
+            &scenario["configuration"],
+        );
+    }
     let (mut instance, mut backend) = configurations(
         &environment,
         &repository_root(),
@@ -126,6 +132,50 @@ fn boot(
 }
 
 const SITES: &str = "typo3conf/sites";
+
+/// The mails since the last request, as the transport "mbox" writes them.
+fn received_mails(environment: &Json, directory: &Path) -> String {
+    let file = environment["confVars"]["MAIL"]["transport_mbox_file"].as_str();
+    let Some(file) = file.and_then(|file| file.strip_prefix("/instance/")) else {
+        return String::new();
+    };
+    let file = directory.join(file);
+    let mails = std::fs::read_to_string(&file).unwrap_or_default();
+    let _ = std::fs::remove_file(file);
+    mails
+}
+
+/// `quoted_printable_decode()`.
+fn decode_mails(mails: &str) -> String {
+    let text = mails.replace("=\r\n", "");
+    let escape = regex::bytes::Regex::new("=([0-9A-F]{2})").unwrap();
+    let decoded = escape.replace_all(text.as_bytes(), |found: &regex::bytes::Captures| {
+        let digits = std::str::from_utf8(&found[1]).unwrap();
+        vec![u8::from_str_radix(digits, 16).unwrap()]
+    });
+    // The boundary of a mail may look like an escape
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+/// Mails without their random parts and the time, but with the positions of the soft line breaks.
+fn comparable_mails(mails: &str) -> String {
+    let boundaries = Regex::new(r"boundary=([A-Za-z0-9_-]{8})\r\n").unwrap();
+    let boundaries: Vec<String> = boundaries
+        .captures_iter(mails)
+        .map(|found| found[1].to_string())
+        .collect();
+    let mut text = mails.to_string();
+    for boundary in boundaries {
+        text = text.replace(&boundary, "boundary");
+    }
+    let breaks: Vec<usize> = text.match_indices("=\r\n").map(|(at, _)| at).collect();
+    let text = decode_mails(&text);
+    let random = Regex::new(r"(?m)^(Message-ID: <)[0-9a-f]{32}|^(Date: ).*").unwrap();
+    let text = random.replace_all(&text, "$1$2…");
+    // The version of the logos in the checkout is its modification time.
+    let logo = Regex::new(r"(/Images/typo3_[a-z]+\.svg\?)[0-9]+").unwrap();
+    format!("{}{breaks:?}", logo.replace_all(&text, "$1…"))
+}
 
 /// The files below `typo3conf/sites` a recording with `siteFiles` starts with: those after its
 /// first request, the login form.
@@ -177,6 +227,7 @@ struct Normalizer {
 impl Normalizer {
     fn normalize(&mut self, text: &str) -> String {
         let patterns = [
+            ("reset-token", r"\bt=[0-9a-f]{96}"),
             ("jwt", r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"),
             ("nonce", r"(?:__Secure-)?typo3nonce_[A-Za-z0-9_-]{22}"),
             (
@@ -521,7 +572,7 @@ fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
         return tables;
     }
     for table in recorded.as_object().expect("tables").keys() {
-        if table != "siteFiles" && tables.get(table).is_none() {
+        if !["siteFiles", "delay"].contains(&table.as_str()) && tables.get(table).is_none() {
             // An empty table has no columns in the recording
             let (columns, order) = columns(table).map_or_else(
                 || ("*".into(), "1".into()),
@@ -662,11 +713,29 @@ fn run_scenario(
             bodies.push(String::new());
             continue;
         }
+        let mails = received_mails(environment, directory.path());
+        let expected_mails = step["mails"].as_str().unwrap_or_default();
+        if selected {
+            let expected = expected_normalizer.normalize(&comparable_mails(expected_mails));
+            let actual = actual_normalizer.normalize(&comparable_mails(&mails));
+            if expected != actual {
+                failures.push(format!(
+                    "{name} #{index} {}: mails differ at {}",
+                    incoming.url,
+                    first_difference(&expected, &actual)
+                ));
+            }
+        }
         let actual = match result {
             Ok(actual) => actual,
             Err(error) => {
-                let expected_code = response["exception"]["code"].as_i64();
-                if expected_code.is_some() && expected_code == Some(error.code()) {
+                let expected = &response["exception"];
+                // Without a code only the class tells which exception it is.
+                let is_expected = expected["code"].as_i64() == Some(error.code())
+                    && (error.code() != 0
+                        || matches!(&error, typo3_backend::Error::Exception { class, .. }
+                            if expected["class"] == class.as_str()));
+                if is_expected {
                     bodies.push(String::new());
                     let expected = &step["database"]["siteFiles"];
                     let actual = site_files(&directory.path().join(SITES));
@@ -691,6 +760,9 @@ fn run_scenario(
         update_jar(jar, &actual_header_list);
         let location = actual.headers.line("location");
         bodies.push(format!("{}\n{location}", actual.body));
+        if !mails.is_empty() {
+            bodies.push(decode_mails(&mails));
+        }
         let compare = request["compare"].as_bool().unwrap_or(true);
         let expected_headers = recorded_headers(response);
         let normalize_headers =
@@ -744,6 +816,10 @@ fn run_scenario(
         if step["database"]["siteFiles"].is_object() {
             actual_tables["siteFiles"] = site_files(&directory.path().join(SITES));
         }
+        if step["database"]["delay"].is_array() {
+            let delayed = i64::from((200..=3000).contains(&actual.delay));
+            actual_tables["delay"] = serde_json::json!([{ "delayed": delayed }]);
+        }
         let actual_tables = actual_normalizer.normalize(&actual_tables.to_string());
         if expected_tables != actual_tables {
             let start = expected_tables
@@ -787,8 +863,22 @@ fn first_difference(expected: &str, actual: &str) -> String {
 }
 
 /// Replays the scenarios of a recording; `prepare` completes the instance.
+#[allow(dead_code)]
 pub fn replay(name: &str, prepare: Prepare<'_>) {
     replay_recording(&fixture(name), prepare);
+}
+
+/// Replays every n-th scenario of a recording, for tests that share a long one.
+#[allow(dead_code)]
+pub fn replay_part(name: &str, part: usize, parts: usize, prepare: Prepare<'_>) {
+    let mut fixture = fixture(name);
+    let scenarios = fixture["scenarios"].as_object_mut().unwrap();
+    let mut index = 0;
+    scenarios.retain(|_, _| {
+        index += 1;
+        index % parts == part
+    });
+    replay_recording(&fixture, prepare);
 }
 
 /// Replays the scenarios of a recording a test may have changed.

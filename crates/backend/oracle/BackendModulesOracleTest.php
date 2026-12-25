@@ -73,6 +73,9 @@ class BackendModulesOracleTest extends FunctionalTestCase
 
     private int $started = 0;
 
+    /** The time of the request that runs or is prepared. */
+    protected int $requestTime = 0;
+
     public static function scenarios(): \Generator
     {
         $https = 'https://localhost';
@@ -230,8 +233,14 @@ class BackendModulesOracleTest extends FunctionalTestCase
 
     #[DataProvider('scenarios')]
     #[Test]
-    public function record(array $steps, array $tsConfig = []): void
+    public function record(array $steps, array $tsConfig = [], array $configuration = []): void
     {
+        if ($configuration !== []) {
+            file_put_contents(
+                $this->additionalConfigurationFile(),
+                "<?php\n\$GLOBALS['TYPO3_CONF_VARS'] = array_replace_recursive(\$GLOBALS['TYPO3_CONF_VARS'], " . var_export($configuration, true) . ");\n"
+            );
+        }
         self::$languageDomainCacheBust = $this->get(PackageDependentCacheIdentifier::class)
             ->withAdditionalHashedIdentifier('JavaScriptLanguageDomain')->toString();
         $this->get(CacheManager::class)->getCache('ratelimiter')->flush();
@@ -261,6 +270,8 @@ class BackendModulesOracleTest extends FunctionalTestCase
             foreach ($options['sql'] ?? [] as $statement) {
                 $connection->executeStatement($statement);
             }
+            // The seconds since the scenario started
+            $this->requestTime = isset($options['time']) ? $this->started + $options['time'] : time();
             $body = $this->resolvePlaceholders($options['body'] ?? null, $links);
             $url = $this->resolvePlaceholders($url, $links);
             $request = [
@@ -277,20 +288,49 @@ class BackendModulesOracleTest extends FunctionalTestCase
             $response = $this->executeRequest($request);
             $jars[$session] = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
             $bodies[$session][] = $response['body'] . "\n" . implode("\n", $response['headers']['location'] ?? []);
+            $observed = [];
+            if (($mails = $this->receivedMails()) !== '') {
+                $bodies[$session][] = quoted_printable_decode($mails);
+                $observed['mails'] = $mails;
+            }
             $recorded[] = [
                 'request' => $request,
                 'response' => $request['compare'] ? $response : ['body' => ''] + $response,
                 'database' => $this->observedTables(),
-            ];
+            ] + $observed;
         }
 
         self::$scenarios[$this->dataName()] = [
             'tsConfig' => $tsConfig,
             'database' => $database,
             'steps' => $recorded,
-        ];
+        ] + ($configuration !== [] ? ['configuration' => $configuration] : []);
         self::$environment = $this->environment();
         self::assertTrue(true);
+    }
+
+    private function additionalConfigurationFile(): string
+    {
+        return $this->instancePath . '/typo3conf/system/additional.php';
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->additionalConfigurationFile());
+        parent::tearDown();
+    }
+
+    /**
+     * The mails since the last request as the transport "mbox" writes them.
+     */
+    protected function receivedMails(): string
+    {
+        $file = $GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport_mbox_file'] ?? '';
+        $mails = $file !== '' && is_file($file) ? file_get_contents($file) : '';
+        if ($mails !== '') {
+            unlink($file);
+        }
+        return $mails;
     }
 
     public static function tearDownAfterClass(): void
@@ -320,8 +360,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
         $GLOBALS['_SERVER'] = $server + $GLOBALS['_SERVER'];
         try {
             $container = Bootstrap::init(ClassLoadingInformation::getClassLoader());
-            // The seconds since the scenario started
-            $time = isset($request['time']) ? $this->started + $request['time'] : time();
+            $time = $this->requestTime;
             $GLOBALS['EXEC_TIME'] = $time;
             $GLOBALS['SIM_EXEC_TIME'] = $time;
             $GLOBALS['ACCESS_TIME'] = $time - $time % 60;

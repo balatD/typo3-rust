@@ -363,6 +363,10 @@ fn authentication<'a>(
             &crate::authentication::login_request(scope, &request),
         )?;
     }
+    let login_failed = |user: &BackendUser| user.login_failed;
+    if scope.user.borrow().as_ref().is_some_and(login_failed) {
+        crate::login_notification::login_failed(scope, &request)?;
+    }
     let login_required = !PUBLIC_ROUTES.contains(&route.path.as_str());
     let logged_in = scope
         .user
@@ -405,9 +409,20 @@ fn authentication<'a>(
         }
     }
     if logged_in {
+        let is_new = {
+            let mut user = scope.user.borrow_mut();
+            let user = user.as_mut().expect("user set above");
+            let is_new = user.initialize_backend_login(&scope.auth())?;
+            if is_new {
+                user.handle_user_logged_in(&scope.auth())?;
+            }
+            is_new
+        };
+        if is_new {
+            crate::login_notification::user_logged_in(scope, &request)?;
+        }
         let mut user = scope.user.borrow_mut();
         let user = user.as_mut().expect("user set above");
-        user.initialize_backend_login(&scope.auth())?;
         if let Some(id) = rate_limiter {
             scope.backend.rate_limits.borrow_mut().remove(&id);
         }

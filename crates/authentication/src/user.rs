@@ -96,6 +96,8 @@ pub struct BackendUser {
     pub session: UserSession,
     pub set_cookie: SetCookieBehavior,
     pub login_session_started: bool,
+    /// Whether a login was tried in vain (`LoginAttemptFailedEvent`).
+    pub login_failed: bool,
     /// `-99` until the workspace is initialized.
     pub workspace: i64,
     pub user_groups_uid: Vec<i64>,
@@ -148,6 +150,7 @@ impl BackendUser {
             session: ctx.session_manager().create_anonymous_session(),
             set_cookie: SetCookieBehavior::None,
             login_session_started: false,
+            login_failed: false,
             workspace: -99,
             user_groups_uid: Vec::new(),
             user_groups: IndexMap::new(),
@@ -178,6 +181,7 @@ impl BackendUser {
             session: UserSession::non_fixated(String::new(), 0),
             set_cookie: SetCookieBehavior::None,
             login_session_started: false,
+            login_failed: false,
             workspace,
             user_groups_uid,
             user_groups: IndexMap::new(),
@@ -442,6 +446,8 @@ impl BackendUser {
                 )?;
             }
             self.evaluate_mfa_requirements()?;
+        } else {
+            self.login_failed = active_login;
         }
         Ok(())
     }
@@ -733,33 +739,26 @@ impl BackendUser {
         ctx.be_int(&["adminOnly"]) == 0 || self.is_admin()
     }
 
-    /// `initializeBackendLogin()`: groups, user configuration and the login handling.
-    pub fn initialize_backend_login(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
+    /// `initializeBackendLogin()`: groups and user configuration; whether the user logged in with
+    /// this request, which calls for [`BackendUser::handle_user_logged_in`].
+    pub fn initialize_backend_login(&mut self, ctx: &Context<'_>) -> Result<bool, Error> {
         self.fetch_group_data(ctx)?;
         self.backend_set_uc(ctx)?;
-        if self.login_session_started && !self.session.get("mfa").is_some_and(Value::to_bool) {
-            if self
-                .user_field("password_reset_token")
-                .is_some_and(|token| !to_string(token).is_empty())
-            {
-                let mut values = Row::new();
-                values.insert("password_reset_token".into(), DbValue::Text(String::new()));
-                ctx.database.update(
-                    "be_users",
-                    &values,
-                    &[("uid", DbValue::Int(self.user_id().unwrap_or(0)))],
-                )?;
-            }
-            if self
-                .uc
-                .get(&Key::from("emailMeAtLogin"))
-                .is_some_and(Value::to_bool)
-                || ctx.be_int(&["warning_mode"]) != 0
-            {
-                return Err(Error::unsupported("login notification emails"));
-            }
+        let has_mfa = self.session.get("mfa").is_some_and(Value::to_bool);
+        Ok(self.login_session_started && !has_mfa)
+    }
+
+    /// `handleUserLoggedIn()`: a login ends the link to reset the password. The caller sends the
+    /// mails of the listeners of `AfterUserLoggedInEvent`.
+    pub fn handle_user_logged_in(&self, ctx: &Context<'_>) -> Result<(), Error> {
+        let token = self.user_field("password_reset_token");
+        if !token.is_some_and(Value::to_bool) {
+            return Ok(());
         }
-        Ok(())
+        let mut values = Row::new();
+        values.insert("password_reset_token".into(), DbValue::Text(String::new()));
+        let user = [("uid", DbValue::Int(self.user_id().unwrap_or(0)))];
+        ctx.database.update("be_users", &values, &user)
     }
 
     /// `fetchGroupData()`: the groups (with subgroups) and the accumulated permission lists,
@@ -1449,7 +1448,7 @@ fn user_settings_schema(ctx: &Context<'_>) -> Vec<(String, Value)> {
 }
 
 /// `Type::toChannel()`.
-fn log_channel(log_type: i64) -> &'static str {
+pub fn log_channel(log_type: i64) -> &'static str {
     match log_type {
         1 => "content",
         2 => "file",
@@ -1461,7 +1460,7 @@ fn log_channel(log_type: i64) -> &'static str {
 }
 
 /// `Type::toLevel()`.
-fn log_level(log_type: i64, error: i64) -> &'static str {
+pub fn log_level(log_type: i64, error: i64) -> &'static str {
     const LEVELS: [&str; 8] = [
         "emergency",
         "alert",

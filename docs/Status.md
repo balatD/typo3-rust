@@ -26,8 +26,7 @@ status 501 ("Not supported by the Rust port yet").
 - Multi-factor login of website users, and the login form on error pages
 
 ### Backend
-- Password resets of backend users by mail
-- Multi-factor login and its setup, and login notification mails
+- Multi-factor login and its setup
 - The [status report](#the-status-report)
 - The Content Security Policy module
 - Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work

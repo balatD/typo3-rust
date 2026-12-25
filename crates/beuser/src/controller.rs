@@ -575,20 +575,24 @@ impl BackendUserController {
     fn initiate_password_reset(&self, context: &mut ActionContext, uid: i64) -> Result<Response> {
         let user = repository(&context.extbase, USERS)?.find_by_uid(uid)?;
         let current = context.extbase.services().backend_user()?;
-        let allowed = match &user {
-            Some(user) => model::is_password_reset_enabled(user)? && current.is_admin(),
-            None => false,
+        let user = match user {
+            Some(user) if model::is_password_reset_enabled(&user)? && current.is_admin() => user,
+            _ => {
+                let text = label(context, "flashMessage.resetPassword.error.text")?;
+                let title = label(context, "flashMessage.resetPassword.error.title")?;
+                context.add_flash_message(&text, &title, FLASH_ERROR)?;
+                return redirect(context, "list");
+            }
         };
-        if allowed {
-            return Err(Error::unsupported(
-                "password resets of backend users by mail",
-            ));
-        }
-        let (text, title) = (
-            label(context, "flashMessage.resetPassword.error.text")?,
-            label(context, "flashMessage.resetPassword.error.title")?,
-        );
-        context.add_flash_message(&text, &title, FLASH_ERROR)?;
+        let email = value_to_string(&user.read("email")?)?;
+        context.module_host()?.initiate_password_reset(&email)?;
+        let text = context.translate(
+            "LLL:EXT:beuser/Resources/Private/Language/locallang.xlf:flashMessage.resetPassword.success.text",
+            "beuser",
+            Some(&[Value::from(email)].into_iter().collect()),
+        )?;
+        let title = label(context, "flashMessage.resetPassword.success.title")?;
+        context.add_flash_message(&text.unwrap_or_default(), &title, FLASH_OK)?;
         redirect(context, "list")
     }
 

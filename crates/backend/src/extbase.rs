@@ -496,6 +496,11 @@ impl ModuleHost for Module<'_, '_, '_> {
             .map_err(to_extbase_error)
     }
 
+    fn initiate_password_reset(&self, email: &str) -> typo3_extbase::Result<()> {
+        crate::password_reset::initiate(self.shell.scope, self.shell.request, email)
+            .map_err(to_extbase_error)
+    }
+
     fn utility(&self) -> typo3_backend_utility::Context<'_> {
         self.shell.utility()
     }
