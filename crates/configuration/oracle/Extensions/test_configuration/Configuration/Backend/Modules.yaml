@@ -43,10 +43,17 @@ test_second:
   parent: test_main
   position:
     - top
-  path: module/second/
+  path: 'module/second/{id<\d+>?0}/'
   routes:
     _default:
       target: 'Vendor\Test\Second::run'
+      requirements:
+        id: '\d{1,3}'
+    detail:
+      path: '/detail/{key<[a-z]+>?x}'
+      requirements:
+        key: '\d+'
+      target: 'Vendor\Test\Second::detail'
 test_main:
   position:
     after: content

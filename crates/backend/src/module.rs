@@ -6,6 +6,7 @@
 use indexmap::IndexMap;
 use typo3_php::standard::array_replace_recursive;
 use typo3_php::{Array, Key, Value};
+use typo3_routing::PathPattern;
 
 use crate::php::{key_string, to_string};
 
@@ -454,25 +455,37 @@ impl ModuleRegistry {
                     continue;
                 };
                 let identifier = key_string(identifier);
-                let (identifier, path) = if identifier == "_default" {
+                let is_default = identifier == "_default";
+                let (identifier, path) = if is_default {
                     (module.identifier.clone(), module.path.clone())
                 } else {
                     let path = match options.get(&Key::from("path")).filter(|v| v.to_bool()) {
                         Some(path) => to_string(path),
                         None => format!("/{identifier}"),
                     };
-                    let prefix = module.path.trim_matches('/');
-                    (
-                        format!("{}.{identifier}", module.identifier),
-                        format!("/{prefix}/{}", path.trim().trim_start_matches('/')),
-                    )
+                    (format!("{}.{identifier}", module.identifier), path)
                 };
-                // Symfony takes defaults and requirements out of placeholders
-                if path.contains('{') {
-                    return Err(crate::Error::unsupported(format!(
-                        "placeholders in the path of the route \"{identifier}\""
-                    )));
-                }
+                // Upstream does not pass the requirements of the other routes to Symfony
+                let requirements = match options.get(&Key::from("requirements")) {
+                    Some(Value::Array(requirements)) if is_default => requirements
+                        .iter()
+                        .map(|(name, regex)| (key_string(name), to_string(regex)))
+                        .collect(),
+                    _ => Default::default(),
+                };
+                let utf8 = options.get(&Key::from("utf8")).is_some_and(Value::to_bool);
+                let pattern = PathPattern::new(&path, Default::default(), &requirements, utf8)
+                    .and_then(|pattern| match is_default {
+                        true => Ok(pattern),
+                        false => pattern.prefixed(&module.path),
+                    })
+                    .map_err(|error| {
+                        crate::Error::exception(
+                            error.class,
+                            error.code,
+                            format!("the route \"{identifier}\": {}", error.message),
+                        )
+                    })?;
                 let methods: Array = match options.get(&Key::from("methods")) {
                     Some(Value::Array(methods)) => methods
                         .values()
@@ -486,14 +499,24 @@ impl ModuleRegistry {
                 let mut options = options.clone();
                 options.remove(&Key::from("path"));
                 options.remove(&Key::from("methods"));
-                let route: Array = [
-                    ("path", Value::from(path)),
+                let mut route: Array = [
+                    ("path", Value::from(pattern.path())),
                     ("methods", Value::Array(methods)),
-                    ("defaults", Value::Array(Array::new())),
+                    (
+                        "defaults",
+                        Value::Array(crate::routing::site_to_php(pattern.defaults())),
+                    ),
                     ("options", Value::Array(options)),
                 ]
                 .into_iter()
                 .collect();
+                if !pattern.requirements().is_empty() {
+                    let requirements = pattern.requirements().iter();
+                    let requirements: Array = requirements
+                        .map(|(name, regex)| (name.as_str(), regex.as_str()))
+                        .collect();
+                    route.insert("requirements", requirements);
+                }
                 // A route that is replaced moves to the end
                 routes.remove(&Key::from(identifier.as_str()));
                 routes.insert(identifier, route);
@@ -741,7 +764,11 @@ impl<'r> ModuleProvider<'r> {
     }
 
     /// The accessible sub modules of a module, recursively (`filterInaccessibleSubModules()`).
-    pub(crate) fn accessible_sub_modules(&self, identifier: &str, user: &ModuleUser<'_>) -> Vec<String> {
+    pub(crate) fn accessible_sub_modules(
+        &self,
+        identifier: &str,
+        user: &ModuleUser<'_>,
+    ) -> Vec<String> {
         self.registry
             .sub_modules(identifier)
             .iter()
