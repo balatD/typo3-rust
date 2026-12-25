@@ -1,0 +1,6 @@
+plugin.__element__	__title__
+__record__	__recordtitle__
+__record__.title	Title
+__record__.description	Description
+__record__.list.empty	There is nothing here yet. Create records in the backend on the page of this plugin.
+__record__.show.back	Back to the list

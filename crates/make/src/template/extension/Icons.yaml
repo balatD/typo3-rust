@@ -1,0 +1,4 @@
+# Icons by identifier
+__crate__-extension:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\SvgIconProvider
+  source: EXT:__key__/Resources/Public/Icons/Extension.svg

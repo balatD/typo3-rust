@@ -17,25 +17,18 @@ crate that depends on the server and your extensions, and builds one binary from
 
 ## First extension
 
-You need Rust and, once, the tool:
+You need Rust and, once, [the console](Console.md#installation). Then:
 
 ```bash
-cargo build -p typo3-server
-export PATH="$PWD/target/debug:$PATH"
-```
-
-Then, in any empty directory:
-
-```bash
-typo3-rust new-extension packages/book_list
-typo3-rust snapshot        # creates the instance
+typo3-rust new library --extension plugin --extension-key book_list
+cd library
 typo3-rust test
 typo3-rust dev
 ```
 
-Open <http://127.0.0.1:8080/booklist-items>. The list is empty. Log in at
-<http://127.0.0.1:8080/typo3/> as `admin` with the password `password`, open the page
-"BookList Items" in the module Records, create an item, and it appears on the page.
+Open the page `/booklist-items` of the site, whose address `dev` shows. The list is empty. Log in at `/typo3/`
+as `admin` with the password `new` has shown, open the page "BookList Items" in the module Records,
+create an item, and it appears on the page.
 
 The project now has this structure:
 
@@ -46,6 +39,47 @@ The project now has this structure:
 | `instance/` | database, sites, files, and in `typo3conf/system/` the [settings and the list of extensions](Configuration.md#an-instance) |
 | `build/` | the generated crate; do not edit it, do not commit it |
 
+## Skeletons
+
+`typo3-rust make` adds files with a working test to a project. `typo3-rust help make plugin` explains the
+options of each; without an answer it takes the default or names the question.
+
+| Command | Creates |
+|---|---|
+| `make extension packages/book_list` | a small extension: composer.json, YAML configuration, Rust crate, icon, labels. With `--sample` also a plugin with list and detail view |
+| `make sitepackage --title "Our Club"` | the theme of a site, see below |
+| `make plugin Books` | controller, model and repository in `src/books.rs`, table, templates |
+| `make module Statistics` | a backend module: registration, controller in `src/statistics.rs`, template, icon, labels |
+| `make content Teaser` | a content element: fields, template, preview, icon, labels |
+
+- The last three extend an extension of the project; with several name it with `--extension book_list`.
+  An extension without Rust code gets a crate for a plugin or module. Sitepackage and content elements
+  need no Rust code, and no Cargo to run.
+- **Nothing is overwritten.** Files such as `ext_localconf.yaml`, `Overrides/tt_content.yaml`, `src/lib.rs`
+  and `locallang.xlf` get additions, comments and order stay. If a file is written in a way that
+  allows no safe addition, the command prints what belongs where.
+- Run `typo3-rust update` afterwards, or `typo3-rust dev`, which does it by itself.
+
+### The sitepackage
+
+It has a site set, page templates (`PAGEVIEW`) with layout and partials, main menu, language menu, breadcrumb and
+section menu, three page layouts, CSS for light and dark, and a preset for the text editor. It works
+without JavaScript.
+
+- **A new project starts with content:** a start page with introduction, cards and footer, a page with
+  the usual elements and one with a sidebar. All of it are records in the backend. They come from
+  `Initialisation/content.yaml`, which is read once, when the instance is created. A project that has an
+  instance gets no records.
+- **Any accent color is readable.** The setting colors pictures as it is; buttons, links and text get a
+  darker or lighter tone of it.
+
+- A new instance uses it by itself. A project with one site gets the site set added to it; with several
+  answer `--site <name>`.
+- Choose the page layouts in the page properties below Appearance: "Start page" for the first page and
+  "Page" or "Page with sidebar" for its subpages. The footer of the start page appears on all pages
+  below it, unless they have an own one.
+- Name, accent color, color scheme and footer text are settings of the site, in the module Setup.
+
 ## The project file
 
 ```json
@@ -55,7 +89,7 @@ The project now has this structure:
 ```
 
 Paths are relative to the file or absolute. An extension without `Cargo.toml`, such as a theme, is
-only listed. After a change of the list start `typo3-rust dev` again.
+only listed. A running project follows changes of the list.
 
 ## Converting an extension
 
@@ -141,13 +175,12 @@ write it.
 
 ## Creating and updating the instance
 
-`typo3-rust snapshot` creates the instance or brings it up to date. It needs neither PHP nor Docker.
-`typo3-rust dev` does the same at its start and when a file changes, so you need the command only
-before `typo3-rust test` and `typo3-rust package`. (It is named after the recording of PHP it once
-wrote.)
+`typo3-rust update` creates the instance or brings it up to date. It needs neither PHP nor Docker.
+`typo3-rust start` and `typo3-rust dev` do the same at their start and when a file changes, so you need the command only
+before `typo3-rust test` and `typo3-rust package`.
 
 - **The first time** it creates a page "Home", one page for each plugin, the administrator `admin`
-  with the password `password` and an own encryption key. The site uses the site sets of the
+  with a generated password that is shown once, and an own encryption key. The site uses the site sets of the
   extensions; if none defines a `PAGE`, `instance/typo3conf/sites/main/setup.typoscript` has a simple
   one.
 - **Later** it adds new extensions to the list, removes those that are gone, and adds new tables,
@@ -244,9 +277,30 @@ own model methods.
 
 ## Tests
 
-`typo3-rust test` runs the tests of all extensions of the project. `TestInstance` boots a copy of the
-instance with records of the test and answers requests without a network; see
-`tests/plugin.rs` of the new extension. The instance itself is not touched.
+`typo3-rust test` runs the tests of all extensions of the project, on copies of the instance. The
+instance itself is not touched.
+
+**Without Rust code:** `tests/requests.yaml` is a list of requests. A table under `records` has exactly
+these records during the test. The status is 200 if there is none.
+
+```yaml
+- name: the content element Teaser is rendered
+  records:
+    pages:
+      - {uid: 1, pid: 0, title: Home, slug: /, doktype: 1, is_siteroot: 1}
+    tt_content:
+      - {uid: 1, pid: 1, CType: mysite_teaser, header: 'A & B'}
+  get: /
+  status: 200
+  contains: ['A &amp; B']
+  excludes: [Not visible]
+```
+
+Plugins with Rust code answer with status 501 in these requests.
+
+**In Rust:** `TestInstance` boots the copy with the code of the extension. `get("/path")` requests a page,
+`get_backend("editor", "my_module", "&id=1")` a backend module with the rights of a user. See the tests
+of a new plugin or module.
 
 ## Limits
 

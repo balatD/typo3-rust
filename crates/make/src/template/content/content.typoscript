@@ -1,0 +1,10 @@
+tt_content.__signature__ =< lib.contentElement
+tt_content.__signature__ {
+    templateName = __Element__
+    templateRootPaths.200 = EXT:__key__/Resources/Private/Templates/Content/
+    dataProcessing.10 = files
+    dataProcessing.10 {
+        references.fieldName = image
+        as = images
+    }
+}

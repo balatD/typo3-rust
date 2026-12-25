@@ -21,7 +21,7 @@ that is nearly right is worse than a 501, because nobody notices it.
 
 ```bash
 Build/Scripts/runTests.sh -b docker -s composer -- install      # once, PHP packages for the oracles
-cargo build -p typo3-server
+cargo build -p typo3-cli
 target/debug/typo3-rust demo demo
 target/debug/typo3-rust dev --instance var/demo-instance
 ```
@@ -52,7 +52,8 @@ The [development server](docs/Development.md) rebuilds and restarts when you cha
 | Controllers, models, validation for extensions | `extbase` |
 | Login plugin | `felogin` |
 | Mails | `mail` |
-| HTTP server, tools for developers | `server`, `dev-server` |
+| HTTP server | `server`, `dev-server` |
+| The [console](docs/Console.md): commands, projects, skeletons | `cli`, `project`, `make` |
 
 In each crate, `oracle/` has the PHP side, `tests/fixtures/` the recordings and `tests/` the Rust side.
 [PORTING.md](PORTING.md) lists the state of every subsystem.
@@ -179,9 +180,9 @@ file mounts, passwords.
 ```bash
 cargo test -p typo3-frontend                                     # one crate
 cargo test -p typo3-frontend --test oracle                       # one file in tests/
-cargo test -p typo3-server --bin typo3-rust tool::dev            # tests by name
+cargo test -p typo3-cli --bin typo3-rust engine                  # tests by name
 cargo tree --workspace --invert typo3-html --depth 1             # which crates use this one
-cargo test -p typo3-server --test tools -- --ignored             # new extension for real
+cargo test -p typo3-cli --test tools -- --ignored                # new extension for real
 ```
 
 The tests of `typo3-backend` and `typo3-datahandler` take longest. Before a pull request run

@@ -10,7 +10,7 @@ use std::cell::RefCell;
 
 pub use factory::{IconFactory, IconFactoryConfiguration};
 pub use provider::IconProvider;
-pub use registry::{IconConfiguration, IconOptions, IconRegistry, sysext_icon_definitions};
+pub use registry::{IconConfiguration, IconOptions, IconRegistry};
 
 use crate::php::{hsc, implode_attributes};
 

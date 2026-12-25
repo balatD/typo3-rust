@@ -1,0 +1,16 @@
+- addRecordType:
+    item:
+      label: LLL:EXT:__key__/Resources/Private/Language/locallang.xlf:content.__element__
+      description: LLL:EXT:__key__/Resources/Private/Language/locallang.xlf:content.__element__.description
+      value: __signature__
+      icon: __crate__-content-__dashed__
+      group: default
+    showItemList: '--palette--;;headers, bodytext, image, --div--;core.form.tabs:appearance, --palette--;;frames, --palette--;;appearanceLinks'
+    additionalTypeInformation:
+      columnsOverrides:
+        bodytext:
+          config:
+            enableRichtext: true
+        image:
+          config:
+            maxitems: 1
