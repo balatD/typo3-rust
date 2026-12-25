@@ -19,6 +19,7 @@ use typo3_php::{Array, Value};
 use typo3_typoscript::{FrontendTypoScript, TypoScriptArray};
 
 use crate::bridge::{site_to_php_array, ts_array, ts_string};
+use crate::event::{BeforePageCacheIdentifierIsHashedEvent, listener_error};
 use crate::pipeline::{FrontendRequest, PageInformation, Scope};
 use crate::request::NotCachedElement;
 use crate::{ContentObjectRenderer, Error};
@@ -274,6 +275,15 @@ pub(crate) fn identifier(
     ]
     .into_iter()
     .collect();
+    let events = &scope.instance.events;
+    let event = events.dispatch(|| BeforePageCacheIdentifierIsHashedEvent {
+        request: request.server.clone(),
+        page_cache_identifier_parameters: parameters.clone(),
+    });
+    let parameters = match event.map_err(listener_error)? {
+        Some(event) => event.page_cache_identifier_parameters,
+        None => parameters,
+    };
     let serialized = typo3_php::serialize::serialize(&Value::Array(parameters));
     Ok(format!(
         "{}_{}",

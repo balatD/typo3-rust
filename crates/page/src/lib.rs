@@ -3,6 +3,7 @@
 //! mount points) and `RootlineUtility`. The `Context` aspects they read are plain structs.
 
 mod context;
+pub mod event;
 mod link;
 mod record;
 mod repository;

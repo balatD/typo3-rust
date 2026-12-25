@@ -17,8 +17,9 @@ use typo3_resource::{AnyFile, Fal, class, factory};
 use crate::Error;
 use crate::application::Next;
 use crate::bridge::{php_int, php_string, site_to_php_array};
+use crate::event::{ModifyFileDumpEvent, listener_error};
 use crate::fal::{FrontendFal, fal_error};
-use crate::http::Response;
+use crate::http::{Response, ServerRequest};
 use crate::php::html::htmlspecialchars;
 use crate::pipeline::{FrontendRequest, Scope};
 use crate::utility::{can_be_interpreted_as_integer, implode_attributes};
@@ -56,7 +57,7 @@ pub(super) fn handler<'a>(
     let fal = FrontendFal::for_eid(scope, &request)?;
     match target.trim_start_matches('\\') {
         SHOW_IMAGE => show_image(scope, &fal.get(), &query),
-        FILE_DUMP => dump_file(scope, &fal.get(), &query),
+        FILE_DUMP => dump_file(scope, &request.server, &fal.get(), &query),
         _ => Err(Error::unsupported(format!("the eID script {target}"))),
     }
 }
@@ -247,7 +248,12 @@ const SHOW_IMAGE_TEMPLATE: &str = "<!DOCTYPE html>
 </html>";
 
 /// `FileDumpController::dumpAction()`.
-fn dump_file(scope: &Scope<'_>, fal: &Fal, query: &PhpArray) -> Result<Response, Error> {
+fn dump_file(
+    scope: &Scope<'_>,
+    request: &ServerRequest,
+    fal: &Fal,
+    query: &PhpArray,
+) -> Result<Response, Error> {
     let parameters = dump_parameters(query);
     let valid = matches!(
         get(query, "token"),
@@ -261,10 +267,21 @@ fn dump_file(scope: &Scope<'_>, fal: &Fal, query: &PhpArray) -> Result<Response,
         Err(error) if error.is(class::EXCEPTION) => None,
         Err(error) => return Err(fal_error(error)),
     };
-    match file {
-        Some(file) => stream(fal, &parameters, file).map_err(fal_error),
-        None => Ok(Response::new(404)),
+    let Some(mut file) = file else {
+        return Ok(Response::new(404));
+    };
+    let event = scope.instance.events.dispatch(|| ModifyFileDumpEvent {
+        file: file.clone(),
+        request: request.clone(),
+        response: None,
+    });
+    if let Some(event) = event.map_err(listener_error)? {
+        file = event.file;
+        if let Some(response) = event.response {
+            return Ok(with_policy(&file.name(), response));
+        }
     }
+    stream(fal, &parameters, file).map_err(fal_error)
 }
 
 /// `buildParametersFromRequest()`, with the values as strings.
@@ -415,7 +432,12 @@ fn stream(
     }
     response.file = Some(fal.environment.real_path(&path));
 
-    let extension = pathinfo(&file.name()).extension.unwrap_or_default();
+    Ok(with_policy(&file.name(), response))
+}
+
+/// `applyContentSecurityPolicy()`.
+fn with_policy(file_name: &str, mut response: Response) -> Response {
+    let extension = pathinfo(file_name).extension.unwrap_or_default();
     let content_type = response.headers.line("content-type");
     let policy = if extension == "pdf" || content_type == "application/pdf" {
         "default-src 'self' 'unsafe-inline'; script-src 'none'; object-src 'self'; plugin-types application/pdf;"
@@ -427,5 +449,5 @@ fn stream(
     response
         .headers
         .add("content-security-policy", vec![policy.to_string()]);
-    Ok(response)
+    response
 }

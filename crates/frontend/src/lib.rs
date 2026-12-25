@@ -32,6 +32,7 @@ mod cropper;
 mod data_processing;
 mod debug;
 mod error_controller;
+pub mod event;
 mod extbase;
 mod fal;
 mod files;

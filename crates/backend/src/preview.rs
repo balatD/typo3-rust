@@ -128,6 +128,7 @@ fn build_uri(
             group_ids: vec![0, -1],
         },
         language: LanguageAspect::new(0),
+        events: instance.events.clone(),
         ..Context::default()
     };
     let environment = typo3_routing::Environment {

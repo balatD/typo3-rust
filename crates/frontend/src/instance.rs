@@ -94,6 +94,8 @@ pub struct Instance {
     pub rate_limits: Rc<std::cell::RefCell<typo3_authentication::rate_limiter::Storage>>,
     extbase: std::cell::RefCell<Rc<crate::extbase::ExtbaseSettings>>,
     user_functions: std::cell::RefCell<crate::UserFunctions>,
+    /// The listeners of the extensions for the events of the core.
+    pub events: typo3_core::Events,
 }
 
 impl Instance {
@@ -231,6 +233,7 @@ impl Instance {
             rate_limits: Default::default(),
             extbase: Default::default(),
             user_functions: Default::default(),
+            events: Default::default(),
         })
     }
 
@@ -296,7 +299,16 @@ impl Instance {
 
     /// The extensions whose Extbase plugins run in the frontend; without them, plugins fail as
     /// unsupported.
-    pub fn set_extbase(&self, settings: crate::extbase::ExtbaseSettings) {
+    pub fn set_extbase(&mut self, settings: crate::extbase::ExtbaseSettings) {
+        self.events = settings.registry.core_events(typo3_extbase::CoreServices {
+            connection: self.connection.clone(),
+            tca: self.shared_tca.clone(),
+            configuration_variables: settings.configuration_variables(
+                &self.system,
+                &self.frontend,
+                &self.backend,
+            ),
+        });
         *self.extbase.borrow_mut() = Rc::new(settings);
     }
 

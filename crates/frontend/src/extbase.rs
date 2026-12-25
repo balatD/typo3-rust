@@ -12,7 +12,8 @@ use typo3_extbase::mvc::{Bootstrap, PluginContent, Response as PluginResponse};
 use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
 use typo3_extbase::{
-    Extbase, Extension, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation, Registry,
+    DataHandlerHooks, Extbase, Extension, HostServices, HttpRequest, PROPAGATE_RESPONSE,
+    Propagation, Registry,
 };
 use typo3_fluid_typo3::RenderingContextFactory;
 use typo3_fluid_typo3::messaging::{FlashMessageService, FlashMessageSession};
@@ -43,6 +44,8 @@ pub struct ExtbaseSettings {
     pub other_configuration: PhpArray,
     /// The merged `Configuration/Extbase/Persistence/Classes.php` files of all packages.
     pub persistence_classes: PhpArray,
+    /// The hooks of the DataHandler, as `SC_OPTIONS` registers them.
+    pub data_handler_hooks: DataHandlerHooks,
 }
 
 impl ExtbaseSettings {
@@ -56,6 +59,7 @@ impl ExtbaseSettings {
             extension_configuration,
             other_configuration: PhpArray::new(),
             persistence_classes,
+            data_handler_hooks: DataHandlerHooks::default(),
         }
     }
 
@@ -500,6 +504,7 @@ impl FlashMessageSession for UserSession {
             log_ip: String::new(),
             security: &self.security,
             form_protection_token: &RefCell::default(),
+            events: &Default::default(),
         };
         let mut user = self.user.borrow_mut();
         user.set_key("ses", identifier, messages);

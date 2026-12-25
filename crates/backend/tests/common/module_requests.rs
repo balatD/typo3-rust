@@ -629,13 +629,14 @@ fn run_scenario(
                 directory.path(),
             ),
         };
-        let frontend_globals = typo3_frontend::RequestGlobals::at(
+        let mut frontend_globals = typo3_frontend::RequestGlobals::at(
             request_globals.exec_time,
             typo3_frontend::RequestId {
                 short: request_globals.request_id.short.clone(),
                 nonce: request_globals.request_id.nonce.clone(),
             },
         );
+        frontend_globals.now = request_globals.now;
         let application = CoreApplication::new(&instance, &backend);
         let result = application.handle(server_request, request_globals, |request| {
             typo3_frontend::Application::new(&instance)
@@ -663,7 +664,12 @@ fn run_scenario(
             continue;
         }
         let actual = match result {
-            Ok(actual) => actual,
+            Ok(mut actual) => {
+                if let Some(file) = &actual.file {
+                    actual.body = std::fs::read_to_string(file).unwrap();
+                }
+                actual
+            }
             Err(error) => {
                 let expected_code = response["exception"]["code"].as_i64();
                 if expected_code.is_some() && expected_code == Some(error.code()) {

@@ -20,7 +20,8 @@
 //! PHP code upstream runs at runtime is a service of the environment: items processors
 //! ([`ItemsProcessor`]), content element restrictions of backend layouts
 //! ([`ContentElementRestrictions`]), rich text transformations ([`RichtextProcessor`]), labels ([`LabelProvider`]) and files of flex form data
-//! structures ([`FileResolver`]). Hooks and PSR-14 events of extensions are not called.
+//! structures ([`FileResolver`]). Hooks of extensions are [`DataHandlerHook`]s; their PSR-14 events
+//! are not called.
 //!
 //! Only the live workspace is supported: commands and data in a workspace end with
 //! [`Error::Unsupported`], like everything else this port does not provide.
@@ -34,6 +35,7 @@ mod datamap;
 pub mod datetime;
 pub mod flexform;
 mod handler;
+pub mod hook;
 pub mod localization;
 pub mod log;
 mod permission;
@@ -53,6 +55,7 @@ pub use context::{
     SiteConfigurations, SiteLanguage, StoredFile,
 };
 pub use handler::{DataHandler, State, random_scope};
+pub use hook::{AccessListContext, DataHandlerHook, HookCommand, HookContext, Hooks};
 pub use typo3_php::{Array, Key, Value};
 
 /// A failure upstream reports by throwing, a database error, or a limit of this port.

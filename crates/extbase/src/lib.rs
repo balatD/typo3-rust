@@ -30,10 +30,11 @@ mod view_helpers;
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result};
 pub use extension::{
-    AuthorizationCallback, CoreTypeConstructor, EventListener, Extension, Registry, ValueClass,
-    ViewHelperFactory,
+    AuthorizationCallback, CoreServices, CoreTypeConstructor, EventListener, Extension, Registry,
+    ValueClass, ViewHelperFactory,
 };
 pub use service::{
     HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation, exception_of_status,
     status_of_exception,
 };
+pub use typo3_datahandler::Hooks as DataHandlerHooks;

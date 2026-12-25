@@ -12,6 +12,7 @@ use typo3_php::{Array, Key, Value};
 use crate::Error;
 use crate::application::{Application, BackendRequest, Scope};
 use crate::data_handler::to_data_handler_error;
+use crate::event::{SudoModeRequiredEvent, SudoModeVerifyEvent};
 use crate::php::{path, to_int, to_string};
 use crate::routing::{ReferenceType, Route};
 use crate::security::HashAlgo;
@@ -208,7 +209,7 @@ fn verification_required(
     subjects: &[Subject],
     code: i64,
     message: &str,
-) -> Error {
+) -> Result<(), Error> {
     let server = &request.server;
     let strings = |entries: &mut dyn Iterator<Item = (&String, &String)>| -> Value {
         Value::Array(
@@ -255,8 +256,15 @@ fn verification_required(
     ]
     .into_iter()
     .collect();
+    let event = scope.instance.events.dispatch(|| SudoModeRequiredEvent {
+        claim: claim.clone(),
+        verification_required: true,
+    })?;
+    if event.is_some_and(|event| !event.verification_required) {
+        return Ok(());
+    }
     *scope.sudo_mode_claim.borrow_mut() = Some(claim);
-    Error::exception(VERIFICATION_REQUIRED, code, message)
+    Err(Error::exception(VERIFICATION_REQUIRED, code, message))
 }
 
 /// Whether the error is the `VerificationRequiredException`, which no controller may catch.
@@ -286,14 +294,14 @@ pub(crate) fn assert_route(
     if !grants_of(scope, &subject)?.is_empty() {
         return Ok(());
     }
-    Err(verification_required(
+    verification_required(
         scope,
         request,
         "TYPO3\\CMS\\Backend\\Http\\RouteDispatcher",
         &[subject],
         1605812020,
         "Sudo Mode Confirmation Required",
-    ))
+    )
 }
 
 /// The hooks of the DataHandler of a backend request.
@@ -329,14 +337,14 @@ impl Hooks<'_, '_> {
         if required.is_empty() {
             return Ok(());
         }
-        Err(verification_required(
+        verification_required(
             self.shell.scope,
             self.shell.request,
             "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerAuthenticationContext",
             &required,
             1743597646,
             "Authentication Context Confirmation Required",
-        ))
+        )
     }
 
     fn check_write(&self, table: &str, id: &str, fields: &Array) -> Result<(), Error> {
@@ -726,7 +734,15 @@ pub(crate) fn verify_action(
     let password = field("password").map(to_string).unwrap_or_default();
     let use_install_tool_password =
         field("useInstallToolPassword").is_some_and(Value::to_bool) && is_system_maintainer(scope);
-    let verified = if use_install_tool_password {
+    let event = scope.instance.events.dispatch(|| SudoModeVerifyEvent {
+        claim: claim.clone(),
+        password: password.clone(),
+        use_install_tool_password,
+        verified: false,
+    })?;
+    let verified = if event.is_some_and(|event| event.verified) {
+        true
+    } else if use_install_tool_password {
         verify_install_tool_password(scope, &password)?
     } else {
         let mut user = scope.user.borrow_mut();

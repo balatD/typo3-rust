@@ -64,7 +64,23 @@ impl Instance<'_, '_> {
                     .group_data
                     .get("tables_modify")
                     .is_some_and(|list| php::in_list(list, table)));
-        self.check_modify_access_list_hooks(table, allowed)
+        let mut allowed = self.check_modify_access_list_hooks(table, allowed)?;
+        let context = crate::hook::AccessListContext {
+            user: self.ctx.user,
+            connection: self.ctx.env.connection,
+            tca: self.ctx.env.tca,
+            state: &self.s,
+        };
+        for hook in self
+            .ctx
+            .env
+            .hooks
+            .iter()
+            .flat_map(|hooks| &hooks.access_list)
+        {
+            hook.check_modify_access_list(&mut allowed, table, &context)?;
+        }
+        Ok(allowed)
     }
 
     /// `hasPermissionToUpdate()`.

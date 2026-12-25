@@ -99,6 +99,7 @@ fn context(spec: &Json) -> (Context, Globals) {
                 .map(|id| id.as_i64().unwrap())
                 .collect(),
         },
+        events: Default::default(),
     };
     let globals = Globals {
         sim_exec_time: spec["simExecTime"].as_i64().unwrap(),

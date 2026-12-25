@@ -12,6 +12,7 @@ mod site;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use typo3_authentication::event::{AfterUserLoggedInEvent, EventRequest, User};
 use typo3_authentication::rate_limiter::LoginRateLimiter;
 use typo3_authentication::request_token::{TokenRequest, nonce_cookies, receive};
 use typo3_authentication::security::RequestToken;
@@ -430,7 +431,7 @@ fn preview_simulator<'a>(
         let hidden = repository
             .check_if_page_is_hidden(page_id, &language)
             .map_err(|error| Error::exception(error.code, error.message))?;
-        if hidden || root_line_requires_preview(scope, page_id)? {
+        if hidden || root_line_requires_preview(scope, page_id) {
             scope.preview.set(true);
             scope.context.borrow_mut().visibility.include_hidden_pages = true;
         }
@@ -439,59 +440,22 @@ fn preview_simulator<'a>(
 }
 
 /// `checkIfRootlineRequiresPreview()`: an ancestor that extends its access restrictions to
-/// its subpages and is hidden, scheduled or group restricted.
-fn root_line_requires_preview(scope: &Scope<'_>, page_id: i64) -> Result<bool, Error> {
-    let now = scope.globals.sim_access_time;
-    let mut current = page_id;
-    for depth in 0..100 {
-        let mut query = typo3_database::QueryBuilder::new(
-            &scope.instance.connection,
-            &scope.instance.tca,
-            typo3_database::Restrictions::default(),
-        );
-        let parameter = query.create_named_parameter(current);
-        let condition = query.expr().eq("uid", &parameter);
-        query
-            .select(&[
-                "pid",
-                "hidden",
-                "starttime",
-                "endtime",
-                "fe_group",
-                "extendToSubpages",
-            ])
-            .from("pages", None)
-            .and_where(condition);
-        let Some(row) = query
-            .fetch_one()
-            .map_err(|error| Error::exception(error.code, error.message))?
-        else {
-            break;
-        };
-        let number = |name: &str| {
-            row.get(name)
-                .map(typo3_database::Value::as_int)
-                .unwrap_or(0)
-        };
-        if depth > 0 && number("extendToSubpages") != 0 {
-            let group = row
-                .get("fe_group")
-                .map(typo3_database::Value::as_string)
-                .unwrap_or_default();
-            if number("hidden") != 0
-                || number("starttime") > now
-                || (number("endtime") != 0 && number("endtime") <= now)
-                || !(group.is_empty() || group == "0")
-            {
-                return Ok(true);
-            }
-        }
-        current = number("pid");
-        if current == 0 {
-            break;
-        }
-    }
-    Ok(false)
+/// its subpages and that the visitor may not see.
+fn root_line_requires_preview(scope: &Scope<'_>, page_id: i64) -> bool {
+    let root_line = typo3_page::RootlineUtility::new(
+        page_id,
+        "",
+        &scope.instance.connection,
+        &scope.instance.tca,
+        scope.context.borrow().clone(),
+        scope.page_globals(),
+    )
+    .and_then(|utility| utility.get());
+    let repository = scope.page_repository();
+    root_line.is_ok_and(|root_line| {
+        let mut ancestors = root_line.iter().skip(1);
+        ancestors.any(|page| !repository.access_granted_for_page_in_root_line(page))
+    })
 }
 
 /// `FrontendUserAuthenticator`.
@@ -528,13 +492,25 @@ fn frontend_user_authentication<'a>(
     let rate_limiter = ensure_login_rate_limit(scope, &login, &params.remote_address)?;
     let mut user = FrontendUser::new(&ctx);
     user.start(&ctx, &login).map_err(authentication_error)?;
-    user.fetch_group_data(&ctx).map_err(authentication_error)?;
+    user.fetch_group_data(&ctx, &login)
+        .map_err(authentication_error)?;
     let group_ids = user
         .create_user_aspect(&ctx)
         .map_err(authentication_error)?;
     scope.context.borrow_mut().frontend_user.group_ids = group_ids;
     if let Some(id) = rate_limiter.filter(|_| user.is_logged_in()) {
         scope.instance.rate_limits.borrow_mut().remove(&id);
+        let event = ctx.events.dispatch(|| AfterUserLoggedInEvent {
+            user: User::Frontend(Box::new(user.clone())),
+            request: EventRequest::new(&login, &remote_address),
+        });
+        if let Some(AfterUserLoggedInEvent {
+            user: User::Frontend(changed),
+            ..
+        }) = event.map_err(crate::event::listener_error)?
+        {
+            user = *changed;
+        }
     }
     let user = Rc::new(RefCell::new(user));
     *scope.frontend_user.borrow_mut() = Some(user.clone());

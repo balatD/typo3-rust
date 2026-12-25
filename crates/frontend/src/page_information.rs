@@ -11,6 +11,10 @@ use typo3_site::Site;
 
 use crate::Error;
 use crate::error_controller::{self, reasons};
+use crate::event::{
+    AfterPageAndLanguageIsResolvedEvent, AfterPageWithRootLineIsResolvedEvent,
+    BeforePageIsResolvedEvent, listener_error,
+};
 use crate::http::Response;
 use crate::pipeline::{FrontendRequest, PageInformation, Scope};
 
@@ -85,10 +89,41 @@ pub(crate) fn create(
             .collect::<Vec<_>>()
             .join(",");
     }
+    let events = &scope.instance.events;
+    let event = events.dispatch(|| BeforePageIsResolvedEvent {
+        request: request.server.clone(),
+        page_information: information.clone(),
+    });
+    if let Some(event) = event.map_err(listener_error)? {
+        information = event.page_information;
+    }
     set_page_and_root_line(scope, request, &mut information)?;
     check_cross_domain_with_direct_id(scope, request, &information)?;
+    let event = events.dispatch(|| AfterPageWithRootLineIsResolvedEvent {
+        request: request.server.clone(),
+        page_information: information.clone(),
+        response: None,
+    });
+    if let Some(event) = event.map_err(listener_error)? {
+        if let Some(response) = event.response {
+            return Err(Failure::Response(Box::new(response)));
+        }
+        information = event.page_information;
+    }
     setting_language(scope, request, &mut information)?;
     set_content_from_pid(scope, request, &mut information)?;
+    check_backend_user_access(scope, request, &information)?;
+    let event = events.dispatch(|| AfterPageAndLanguageIsResolvedEvent {
+        request: request.server.clone(),
+        page_information: information.clone(),
+        response: None,
+    });
+    if let Some(event) = event.map_err(listener_error)? {
+        if let Some(response) = event.response {
+            return Err(Failure::Response(Box::new(response)));
+        }
+        information = event.page_information;
+    }
     set_sys_template_rows(scope, request, &mut information)?;
     set_local_root_line(request, &mut information);
     verify_site_or_sys_template_row_exists(scope, request, &information)?;
@@ -282,47 +317,37 @@ fn root_line_or_throw(
     )))
 }
 
-/// `RecordAccessVoter::accessGranted()` for a page.
-fn access_granted(scope: &Scope<'_>, page: &Record) -> bool {
-    let tca = &scope.instance.tca;
-    let context = scope.context.borrow();
-    let access_time = scope.globals.sim_access_time;
-    if let Some(field) = tca.disabled_field("pages")
-        && truthy(page, &field)
-        && !context.visibility.include_hidden_pages
-    {
-        return false;
+/// `checkBackendUserAccess()`: who previews a hidden page needs the permission to see it, or
+/// has to be a visitor who may.
+fn check_backend_user_access(
+    scope: &Scope<'_>,
+    request: &FrontendRequest<'_>,
+    information: &PageInformation,
+) -> Result<(), Failure> {
+    if !scope.is_backend_user_logged_in() || !scope.preview.get() {
+        return Ok(());
     }
-    if !context.visibility.include_scheduled_records {
-        if let Some(field) = tca.start_time_field("pages")
-            && page.get(&field).is_some_and(|value| *value != Field::Null)
-            && int(page, &field) > access_time
-        {
-            return false;
-        }
-        if let Some(field) = tca.end_time_field("pages")
-            && page.get(&field).is_some_and(|value| *value != Field::Null)
-            && int(page, &field) != 0
-            && int(page, &field) < access_time
-        {
-            return false;
-        }
+    let page = &information.page_record;
+    let show = typo3_authentication::Permission::PAGE_SHOW;
+    let is_shown = match scope.backend_user.borrow().as_ref() {
+        Some(user) => user
+            .does_user_have_access(
+                &scope.auth(""),
+                &typo3_condition::objects::record(page),
+                show,
+            )
+            .map_err(crate::middleware::authentication_error)?,
+        None => false,
+    };
+    if is_shown || scope.page_repository().record_access_granted("pages", page) {
+        return Ok(());
     }
-    if let Some(field) = tca.user_group_field("pages")
-        && truthy(page, &field)
-    {
-        let groups = page.get(&field).map(Field::as_string).unwrap_or_default();
-        let user_groups: Vec<String> = context
-            .frontend_user
-            .group_ids
-            .iter()
-            .map(i64::to_string)
-            .collect();
-        return groups
-            .split(',')
-            .any(|group| user_groups.iter().any(|id| id == group));
-    }
-    true
+    Err(failed(error_controller::access_denied(
+        scope,
+        request,
+        "ID was not an accessible page",
+        reasons("access.page"),
+    )))
 }
 
 /// `checkRootlineForIncludeSection()`.
@@ -331,8 +356,9 @@ fn check_root_line_for_include_section(
     request: &FrontendRequest<'_>,
     information: &PageInformation,
 ) -> Result<(), Failure> {
+    let repository = scope.page_repository();
     for entry in &information.root_line {
-        if truthy(entry, "extendToSubpages") && !access_granted(scope, entry) {
+        if !repository.access_granted_for_page_in_root_line(entry) {
             let mut reasons = reasons("access.subsection");
             let sub_section: Array = [Value::Array(typo3_condition::objects::record(entry))]
                 .into_iter()

@@ -1,10 +1,8 @@
 //! Port of `Domain\Repository\PageRepository` and the `Domain\Access\RecordAccessVoter`
 //! checks it relies on.
 //!
-//! The PSR-14 events dispatched upstream (`BeforePageIsRetrievedEvent`,
-//! `BeforePageLanguageOverlayEvent`, `BeforeRecordLanguageOverlayEvent`,
-//! `AfterRecordLanguageOverlayEvent`, `ModifyDefaultConstraintsForDatabaseQueryEvent`,
-//! `RecordAccessGrantedEvent`) have no listeners in core and are left out. The runtime
+//! The PSR-14 events `BeforePageLanguageOverlayEvent`, `BeforeRecordLanguageOverlayEvent` and
+//! `AfterRecordLanguageOverlayEvent` have no listeners in core and are left out. The runtime
 //! cache is dropped where results do not depend on it; `getMountPointInfo()` keeps its
 //! cache per repository because its entries outlive the arguments they were built with.
 
@@ -12,11 +10,15 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
-use typo3_core::Tca;
+use typo3_core::{EventError, Tca};
 use typo3_database::{Connection, Order, QueryBuilder, Restriction, Restrictions, Value};
 
 use crate::Error;
 use crate::context::{Context, Globals, LanguageAspect, OverlayType, VisibilityAspect};
+use crate::event::{
+    BeforePageIsRetrievedEvent, ModifyDefaultConstraintsForDatabaseQueryEvent,
+    RecordAccessGrantedEvent,
+};
 use crate::link::{self, PageLink};
 use crate::record::{Field, Record, from_row, int, isset, truthy};
 
@@ -192,6 +194,19 @@ impl<'a> PageRepository<'a> {
     /// `getPage()`: the page with enable fields and group access checked, with workspace
     /// and language overlay. Empty if not found.
     pub fn get_page(&self, uid: i64, disable_group_access_check: bool) -> Result<Record, Error> {
+        let event = self.context.events.dispatch(|| BeforePageIsRetrievedEvent {
+            page_id: uid,
+            skip_group_access_check: disable_group_access_check,
+            context: self.context.clone(),
+            page: None,
+        });
+        let (uid, disable_group_access_check) = match event.map_err(|error| self.fail(error))? {
+            Some(BeforePageIsRetrievedEvent {
+                page: Some(page), ..
+            }) => return Ok(page),
+            Some(event) => (event.page_id, event.skip_group_access_check),
+            None => (uid, disable_group_access_check),
+        };
         let enable_fields = self.enable_fields_constraint();
         let mut query = self.query(Restrictions::default());
         let parameter = query.create_named_parameter(uid);
@@ -1279,7 +1294,34 @@ impl<'a> PageRepository<'a> {
                 );
             }
         }
-        constraints
+        let refused = IndexMap::from([("event".to_string(), "1=0".to_string())]);
+        let event = || ModifyDefaultConstraintsForDatabaseQueryEvent {
+            table: table.to_string(),
+            table_alias: alias.to_string(),
+            constraints: constraints.clone(),
+            enable_fields_to_ignore: ignore
+                .iter()
+                .filter(|(_, ignored)| *ignored)
+                .map(|(name, _)| name.to_string())
+                .collect(),
+            context: self.context.clone(),
+        };
+        let events = &self.context.events;
+        events.decide(event, refused, |event| match event {
+            Some(event) => event.constraints,
+            None => constraints.clone(),
+        })
+    }
+
+    /// Keeps the error of a listener, with its class, for the end of the request.
+    fn fail(&self, error: EventError) -> Error {
+        let code = match &error {
+            EventError::Exception { code, .. } => *code as u64,
+            EventError::Unsupported(_) => 0,
+        };
+        let message = error.to_string();
+        self.context.events.report(error);
+        Error::new(code, message)
     }
 
     /// `getMultipleGroupsWhereClause()`: ` AND (...)` matching records without group
@@ -1443,6 +1485,31 @@ impl<'a> PageRepository<'a> {
 
     /// `RecordAccessVoter::accessGranted()`.
     fn access_granted(&self, table: &str, record: &Record, visibility: &VisibilityAspect) -> bool {
+        let event = || RecordAccessGrantedEvent {
+            table: table.to_string(),
+            record: record.clone(),
+            context: Context {
+                visibility: *visibility,
+                ..self.context.clone()
+            },
+            access_granted: None,
+        };
+        let events = &self.context.events;
+        events.decide(event, false, |event| match event {
+            Some(event) => event
+                .access_granted
+                .unwrap_or_else(|| self.access_granted_by_fields(table, &event.record, visibility)),
+            None => self.access_granted_by_fields(table, record, visibility),
+        })
+    }
+
+    /// `accessGranted()` without a decision of a listener.
+    fn access_granted_by_fields(
+        &self,
+        table: &str,
+        record: &Record,
+        visibility: &VisibilityAspect,
+    ) -> bool {
         let include_hidden = if table == "pages" {
             visibility.include_hidden_pages
         } else {

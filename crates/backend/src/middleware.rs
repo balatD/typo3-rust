@@ -407,7 +407,10 @@ fn authentication<'a>(
     if logged_in {
         let mut user = scope.user.borrow_mut();
         let user = user.as_mut().expect("user set above");
-        user.initialize_backend_login(&scope.auth())?;
+        user.initialize_backend_login(
+            &scope.auth(),
+            &crate::authentication::login_request(scope, &request),
+        )?;
         if let Some(id) = rate_limiter {
             scope.backend.rate_limits.borrow_mut().remove(&id);
         }

@@ -7,6 +7,7 @@ use typo3_core::path::{canonical_path, common_prefix};
 use typo3_php::{Array, Value};
 
 use crate::driver::{Driver, LocalDriver};
+use crate::event::AfterResourceStorageInitializationEvent;
 use crate::storage::ResourceStorage;
 use crate::values::{self, get, int_at, string_at};
 use crate::{Error, Fal, class};
@@ -315,6 +316,11 @@ pub fn get_storage_object(
     }
     let storage = create_storage_object(fal, record, configuration)?;
     apply_user_permissions(fal, &storage)?;
+    let event = || AfterResourceStorageInitializationEvent {
+        storage: storage.clone(),
+    };
+    let event = fal.events.dispatch(event)?;
+    let storage = event.map_or(storage, |event| event.storage);
     fal.state
         .borrow_mut()
         .storage_instances

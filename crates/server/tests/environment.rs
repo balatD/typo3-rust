@@ -108,6 +108,10 @@ fn expected(snapshot: &str, instance: &Path, actual: &Json) -> Json {
     expected["maxRequestSize"] = actual["maxRequestSize"].clone();
     // Every registration of these extensions has its Rust code
     expected["uncalled"] = json!([]);
+    // New: the hooks of the core, which are Rust code
+    let hooks = actual["dataHandlerHooks"].as_object().unwrap();
+    assert!(!hooks["processDatamapClass"].as_array().unwrap().is_empty());
+    expected["dataHandlerHooks"] = hooks.clone().into();
     // The testing framework has these, not the instance
     let system = &mut expected["confVars"]["SYS"];
     system["displayErrors"] = (-1).into();

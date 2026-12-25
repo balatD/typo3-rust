@@ -15,6 +15,7 @@ pub mod datahandler;
 pub mod default_upload_folder;
 pub mod driver;
 pub mod error;
+pub mod event;
 pub mod events;
 pub mod factory;
 pub mod file;

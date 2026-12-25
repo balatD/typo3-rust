@@ -21,6 +21,44 @@ pub struct Registration {
     pub is_check: bool,
 }
 
+/// The hooks of the DataHandler that can be Rust code.
+pub const DATA_HANDLER_HOOKS: [&str; 3] = [
+    "processDatamapClass",
+    "processCmdmapClass",
+    "checkModifyAccessList",
+];
+const DATA_HANDLER: &str = "t3lib/class.t3lib_tcemain.php";
+
+impl Registration {
+    /// Whether the class is a hook of the DataHandler, which an extension can bring in Rust.
+    pub fn is_data_handler_hook(&self) -> bool {
+        let mut hooks = DATA_HANDLER_HOOKS.iter();
+        hooks.any(|hook| self.kind == hook_kind(DATA_HANDLER, hook))
+    }
+}
+
+/// The classes `SC_OPTIONS` registers for the hooks of the DataHandler, in this order.
+pub fn data_handler_hooks(conf: &Array) -> Vec<(&'static str, Vec<String>)> {
+    let area = conf
+        .get("SC_OPTIONS")
+        .and_then(|areas| areas.get(DATA_HANDLER));
+    DATA_HANDLER_HOOKS
+        .into_iter()
+        .map(|hook| {
+            let classes = area
+                .and_then(|hooks| hooks.get(hook))
+                .and_then(Value::as_array);
+            let classes = classes.into_iter().flat_map(Array::values);
+            let classes = classes.filter_map(Value::as_str).map(str::to_string);
+            (hook, classes.collect())
+        })
+        .collect()
+}
+
+fn hook_kind(area: &str, hook: &str) -> String {
+    format!("hook {hook} ({area})")
+}
+
 impl fmt::Display for Registration {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}: {}: {}", self.extension, self.kind, self.class)?;
@@ -297,7 +335,7 @@ fn find_hooks(area: &str, hook: &str, value: &Value, found: &mut Vec<Found>) {
         (_, "requiredPhpModules") => return,
         ("tce", "formevals") => ("evaluation of a field".to_string(), true),
         ("scheduler", "tasks") => ("scheduler task".to_string(), true),
-        _ => (format!("hook {hook} ({area})"), false),
+        _ => (hook_kind(area, hook), false),
     };
     let is_check = CHECKS.contains(&(area, hook));
     if has_class_as_key {

@@ -235,7 +235,11 @@ impl<'i> Application<'i> {
         };
         let response = middleware::dispatch(&scope, request);
         *global_user.borrow_mut() = scope.user.take();
-        response
+        // A listener failed where its error could not be returned
+        match self.instance.events.take_failure() {
+            Some(error) => Err(error.into()),
+            None => response,
+        }
     }
 }
 

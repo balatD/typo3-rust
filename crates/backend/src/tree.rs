@@ -10,6 +10,7 @@ use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
+use crate::event::{AfterPageTreeItemsPreparedEvent, BeforePageTreeIsFilteredEvent, PageTreeItem};
 use crate::php::{path, to_int, to_string};
 use crate::shell::Shell;
 
@@ -345,6 +346,20 @@ impl<'s, 'a> Repository<'s, 'a> {
             return Err(Error::unsupported("the page tree search by frontend URI"));
         }
         dedup(&mut search_uids);
+        let events = &self.scope.instance.events;
+        let event = events.dispatch(|| BeforePageTreeIsFilteredEvent {
+            search_parts: parts.clone(),
+            search_uids: search_uids.clone(),
+            search_phrase: search.to_string(),
+            conditions: Vec::new(),
+        })?;
+        if let Some(event) = event {
+            parts = event.search_parts;
+            search_uids = event.search_uids;
+            for condition in event.conditions {
+                query.and_where(condition);
+            }
+        }
         if !search_uids.is_empty() {
             let placeholders = query.create_named_parameter_array(search_uids.iter().copied());
             parts.push(query.expr().in_list("uid", &placeholders));
@@ -1093,7 +1108,22 @@ impl<'s, 'a, 'h> Controller<'s, 'a, 'h> {
                 ));
             }
         }
-        Ok(Value::Array(items.iter().map(Item::value).collect()))
+        let events = &self.shell.scope.instance.events;
+        let event = events.dispatch(|| AfterPageTreeItemsPreparedEvent {
+            query: self.shell.request.query.clone(),
+            search_query: search.map(str::to_string),
+            items: items
+                .iter()
+                .map(|item| PageTreeItem {
+                    page: item.page.clone(),
+                    values: item.value(),
+                })
+                .collect(),
+        })?;
+        Ok(Value::Array(match event {
+            Some(event) => event.items.into_iter().map(|item| item.values).collect(),
+            None => items.iter().map(Item::value).collect(),
+        }))
     }
 }
 
@@ -1134,7 +1164,7 @@ struct Item {
 }
 
 impl Item {
-    fn value(&self) -> Value {
+    fn value(&self) -> Array {
         let labels: Array = self
             .labels
             .iter()
@@ -1151,39 +1181,37 @@ impl Item {
                 )
             })
             .collect();
-        Value::Array(
-            [
-                ("type", Value::from("PageTreeItem")),
-                ("identifier", Value::from(self.identifier.as_str())),
-                (
-                    "parentIdentifier",
-                    Value::from(self.parent_identifier.as_str()),
-                ),
-                ("recordType", Value::from("pages")),
-                ("name", Value::from(self.name.as_str())),
-                ("prefix", Value::from(self.prefix.as_str())),
-                ("suffix", Value::from("")),
-                ("tooltip", Value::from(self.tooltip.as_str())),
-                ("depth", Value::Int(self.depth)),
-                ("hasChildren", Value::Bool(self.has_children)),
-                ("loaded", Value::Bool(self.loaded)),
-                ("icon", Value::from(self.icon.as_str())),
-                ("overlayIcon", Value::from(self.overlay_icon.as_str())),
-                ("note", Value::from(self.note.as_str())),
-                ("statusInformation", Value::Array(Array::new())),
-                ("labels", Value::Array(labels)),
-                ("editable", Value::Bool(self.editable)),
-                ("deletable", Value::Bool(self.deletable)),
-                ("doktype", Value::Int(self.doktype)),
-                ("nameSourceField", Value::from(self.name_source_field)),
-                ("workspaceId", Value::Int(self.workspace_id)),
-                ("locked", Value::Bool(self.locked)),
-                ("stopPageTree", Value::Bool(self.stop_page_tree)),
-                ("mountPoint", Value::Int(self.mount_point)),
-            ]
-            .into_iter()
-            .collect(),
-        )
+        [
+            ("type", Value::from("PageTreeItem")),
+            ("identifier", Value::from(self.identifier.as_str())),
+            (
+                "parentIdentifier",
+                Value::from(self.parent_identifier.as_str()),
+            ),
+            ("recordType", Value::from("pages")),
+            ("name", Value::from(self.name.as_str())),
+            ("prefix", Value::from(self.prefix.as_str())),
+            ("suffix", Value::from("")),
+            ("tooltip", Value::from(self.tooltip.as_str())),
+            ("depth", Value::Int(self.depth)),
+            ("hasChildren", Value::Bool(self.has_children)),
+            ("loaded", Value::Bool(self.loaded)),
+            ("icon", Value::from(self.icon.as_str())),
+            ("overlayIcon", Value::from(self.overlay_icon.as_str())),
+            ("note", Value::from(self.note.as_str())),
+            ("statusInformation", Value::Array(Array::new())),
+            ("labels", Value::Array(labels)),
+            ("editable", Value::Bool(self.editable)),
+            ("deletable", Value::Bool(self.deletable)),
+            ("doktype", Value::Int(self.doktype)),
+            ("nameSourceField", Value::from(self.name_source_field)),
+            ("workspaceId", Value::Int(self.workspace_id)),
+            ("locked", Value::Bool(self.locked)),
+            ("stopPageTree", Value::Bool(self.stop_page_tree)),
+            ("mountPoint", Value::Int(self.mount_point)),
+        ]
+        .into_iter()
+        .collect()
     }
 }
 

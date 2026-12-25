@@ -5,6 +5,10 @@ use indexmap::IndexMap;
 use typo3_database::{Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
+use crate::event::{
+    BeforeRequestTokenProcessedEvent, BeforeUserLogoutEvent, EventRequest, LoginAttemptFailedEvent,
+    ModifyResolvedFrontendGroupsEvent, User,
+};
 use crate::php::{path, to_int, to_string};
 use crate::security::ReceivedRequestToken;
 use crate::service::{self, AuthResult};
@@ -215,7 +219,10 @@ impl FrontendUser {
             active_login |= anonymous_session;
         }
         if active_login {
-            active_login = self.process_request_token(ctx);
+            active_login = self.process_request_token(ctx, request)?;
+            if !active_login {
+                self.login_attempt_failed(ctx, request, &login_data)?;
+            }
         }
         let candidate = if active_login {
             self.auth_service_get_user(ctx, &login_data)?
@@ -226,7 +233,7 @@ impl FrontendUser {
             Some(candidate) => {
                 match service::auth_user(ctx, "FE", TABLE, &login_data, &candidate)? {
                     AuthResult::Authenticated => candidate,
-                    _ => return Ok(()),
+                    _ => return self.login_attempt_failed(ctx, request, &login_data),
                 }
             }
             None => {
@@ -235,6 +242,9 @@ impl FrontendUser {
                 }
                 match &user_from_session {
                     Some(user) => user.clone(),
+                    None if active_login => {
+                        return self.login_attempt_failed(ctx, request, &login_data);
+                    }
                     None => return Ok(()),
                 }
             }
@@ -265,25 +275,55 @@ impl FrontendUser {
 
     /// Whether the received request token allows the login; the listener of EXT:felogin takes
     /// the storage pages of the users from it. A token is used up by the attempt.
-    fn process_request_token(&mut self, ctx: &Context<'_>) -> bool {
-        let mut security = ctx.security.borrow_mut();
-        let ReceivedRequestToken::Token(token) = security.received_request_token.clone() else {
-            return false;
-        };
-        if self.check_pid && ctx.packages.is_active("felogin") {
+    fn process_request_token(
+        &mut self,
+        ctx: &Context<'_>,
+        request: &LoginRequest<'_>,
+    ) -> Result<bool, Error> {
+        let mut received = ctx.security.borrow().received_request_token.clone();
+        if let ReceivedRequestToken::Token(token) = &received
+            && self.check_pid
+            && ctx.packages.is_active("felogin")
+        {
             let pid = token.params.get(&Key::from("pid")).map(to_string);
             self.check_pid_value = Some(pid.unwrap_or_default());
         }
-        if token.scope != "core/user-auth/fe" {
-            return false;
+        let event = ctx.events.dispatch(|| BeforeRequestTokenProcessedEvent {
+            user: User::Frontend(Box::new(self.clone())),
+            request: EventRequest::new(request, ctx.remote_address),
+            request_token: received.clone(),
+        })?;
+        if let Some(event) = event {
+            received = event.request_token;
         }
+        let ReceivedRequestToken::Token(token) = received else {
+            return Ok(false);
+        };
+        if token.scope != "core/user-auth/fe" {
+            return Ok(false);
+        }
+        let mut security = ctx.security.borrow_mut();
         if let Some(identifier) = token
             .signing_secret_identifier
             .filter(|identifier| identifier.type_ == "nonce")
         {
             security.nonce_pool.revoke_signing_secret(&identifier.name);
         }
-        true
+        Ok(true)
+    }
+
+    fn login_attempt_failed(
+        &self,
+        ctx: &Context<'_>,
+        request: &LoginRequest<'_>,
+        login_data: &LoginData,
+    ) -> Result<(), Error> {
+        ctx.events.dispatch(|| LoginAttemptFailedEvent {
+            user: User::Frontend(Box::new(self.clone())),
+            request: EventRequest::new(request, ctx.remote_address),
+            login_data: login_data.without_password(),
+        })?;
+        Ok(())
     }
 
     /// `AuthenticationService::getUser()`.
@@ -370,6 +410,14 @@ impl FrontendUser {
 
     /// `logoff()`.
     pub fn logoff(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
+        let event = ctx.events.dispatch(|| BeforeUserLogoutEvent {
+            user: User::Frontend(Box::new(self.clone())),
+            user_session: self.session.clone(),
+            should_logout: true,
+        })?;
+        if event.is_some_and(|event| !event.should_logout) {
+            return Ok(());
+        }
         let manager = ctx.frontend_session_manager();
         manager.remove_session(&self.session)?;
         self.session = manager.create_anonymous_session();
@@ -402,18 +450,25 @@ impl FrontendUser {
     }
 
     /// `fetchGroupData()`.
-    pub fn fetch_group_data(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
+    pub fn fetch_group_data(
+        &mut self,
+        ctx: &Context<'_>,
+        request: &LoginRequest<'_>,
+    ) -> Result<(), Error> {
         self.user_groups.clear();
-        if self.user.is_none() {
-            return Ok(());
+        let mut groups = match &self.user {
+            Some(user) => service::resolve_groups_for_user(ctx, GROUP_TABLE, user)?,
+            None => Vec::new(),
+        };
+        let event = ctx.events.dispatch(|| ModifyResolvedFrontendGroupsEvent {
+            user: self.clone(),
+            groups: groups.clone(),
+            request: EventRequest::new(request, ctx.remote_address),
+        })?;
+        if let Some(event) = event {
+            groups = event.groups;
         }
-        let ids = int_explode(
-            &self
-                .user_field("usergroup")
-                .map(to_string)
-                .unwrap_or_default(),
-        );
-        for group in service::resolve_groups(ctx, GROUP_TABLE, &ids, &[])? {
+        for group in groups {
             let uid = field(&group, "uid").map(to_int).unwrap_or(0);
             self.user_groups.insert(uid, group);
         }

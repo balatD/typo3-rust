@@ -8,6 +8,7 @@
 //! globals; here they are the explicit [`Context`] of the request.
 
 pub mod database;
+pub mod event;
 pub mod form_protection;
 pub mod frontend;
 pub mod password_hashing;
@@ -22,7 +23,7 @@ pub mod user;
 
 use std::cell::RefCell;
 
-use typo3_core::{Environment, PackageManager, Tca};
+use typo3_core::{Environment, Events, PackageManager, Tca};
 use typo3_php::{Array, Value};
 
 pub use database::Database;
@@ -140,6 +141,8 @@ pub struct Context<'a> {
     pub security: &'a RefCell<SecurityAspect>,
     /// The session token `BackendFormProtection` keeps for the request.
     pub form_protection_token: &'a RefCell<Option<String>>,
+    /// The listeners of the extensions.
+    pub events: &'a Events,
 }
 
 impl<'a> Context<'a> {

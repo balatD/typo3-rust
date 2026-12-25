@@ -146,6 +146,8 @@ pub struct Fal<'a> {
     pub page_caches: Option<&'a dyn typo3_core::PageCaches>,
     /// Receives the cache tags of the files whose public URL is used (`AddCacheTagEvent`).
     pub add_cache_tag: Option<AddCacheTag<'a>>,
+    /// The listeners of the extensions.
+    pub events: typo3_core::Events,
     pub(crate) state: RefCell<State>,
 }
 
@@ -195,6 +197,7 @@ impl<'a> Fal<'a> {
             translate: None,
             backend_uri_builder: None,
             http_client: None,
+            events: typo3_core::Events::default(),
             flash_messages: RefCell::new(Vec::new()),
             var_path: if environment.project_path == environment.public_path {
                 format!("{}/typo3temp/var", environment.public_path)

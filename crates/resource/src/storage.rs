@@ -4,10 +4,12 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
+use typo3_core::CoreEvent;
 use typo3_php::standard::{basename, pathinfo};
 use typo3_php::{Array, Value};
 
 use crate::driver::{Capabilities, Driver};
+use crate::event::*;
 use crate::file::{AnyFile, File};
 use crate::filter::NameFilter;
 use crate::folder::Folder;
@@ -1022,6 +1024,15 @@ impl ResourceStorage {
         if self.listeners.get() {
             events::before_file_added(fal, &local_file_path)?;
         }
+        let event = self.dispatch(fal, || BeforeFileAddedEvent {
+            file_name: target_file_name.clone(),
+            source_file_path: local_file_path.clone(),
+            target_folder: target_folder.clone(),
+            storage: self.rc(),
+        })?;
+        if let Some(event) = event {
+            target_file_name = event.file_name;
+        }
         self.assure_file_add_permissions(fal, target_folder, &target_file_name)?;
         self.assure_resource_consistency(
             fal,
@@ -1072,6 +1083,10 @@ impl ResourceStorage {
         if self.listeners.get() {
             events::after_file_added(fal, &file)?;
         }
+        self.dispatch(fal, || AfterFileAddedEvent {
+            file: file.clone(),
+            folder: target_folder.clone(),
+        })?;
         Ok(file)
     }
 
@@ -1130,6 +1145,18 @@ impl ResourceStorage {
         self.driver().hash_identifier(identifier)
     }
 
+    /// Dispatches an event to the listeners of the extensions.
+    fn dispatch<E: CoreEvent>(
+        &self,
+        fal: &Fal,
+        event: impl FnOnce() -> E,
+    ) -> Result<Option<E>, Error> {
+        if !self.listeners.get() {
+            return Ok(None);
+        }
+        Ok(fal.events.dispatch(event)?)
+    }
+
     /// `getPublicUrl()`.
     pub fn public_url(
         &self,
@@ -1139,7 +1166,12 @@ impl ResourceStorage {
         if !self.is_online(fal) {
             return Ok(None);
         }
-        let mut public_url = None;
+        let event = self.dispatch(fal, || GeneratePublicUrlForResourceEvent {
+            resource: resource.into(),
+            storage: self.rc(),
+            public_url: None,
+        })?;
+        let mut public_url = event.and_then(|event| event.public_url);
         if let Some(prefix) = fal.url_prefix.as_deref()
             && !fal.url_prefix_active.get()
             && self.driver_type() == "Local"
@@ -1573,6 +1605,10 @@ impl ResourceStorage {
         contents: &[u8],
     ) -> Result<i64, Error> {
         self.assure_file_write_permissions(fal, file)?;
+        self.dispatch(fal, || BeforeFileContentsSetEvent {
+            file: file.clone(),
+            content: contents.to_vec(),
+        })?;
         let result = self
             .driver()
             .set_file_contents(fal, &file.identifier(), contents)?;
@@ -1592,6 +1628,10 @@ impl ResourceStorage {
         target_folder: &Folder,
     ) -> Result<Option<AnyFile>, Error> {
         self.assure_file_add_permissions(fal, target_folder, file_name)?;
+        self.dispatch(fal, || BeforeFileCreatedEvent {
+            file_name: file_name.to_string(),
+            folder: target_folder.clone(),
+        })?;
         let identifier = self
             .driver()
             .create_file(fal, file_name, target_folder.identifier())?;
@@ -1600,6 +1640,7 @@ impl ResourceStorage {
 
     pub fn delete_file(&self, fal: &Fal, file: &AnyFile) -> Result<bool, Error> {
         self.assure_file_delete_permissions(fal, file)?;
+        self.dispatch(fal, || BeforeFileDeletedEvent { file: file.clone() })?;
         let mut deleted = true;
         let driver = self.driver();
         if driver.file_exists(fal, &file.identifier())? {
@@ -1645,6 +1686,10 @@ impl ResourceStorage {
         let driver = self.driver();
         let mut sanitized = driver.sanitize_file_name(fal, &target_file_name)?;
         self.assure_file_copy_permissions(fal, file, target_folder, &sanitized)?;
+        self.dispatch(fal, || BeforeFileCopiedEvent {
+            file: file.clone(),
+            folder: target_folder.clone(),
+        })?;
         if conflict_mode == DuplicationBehavior::Cancel
             && target_folder.has_file(fal, &sanitized)?
         {
@@ -1735,6 +1780,11 @@ impl ResourceStorage {
                 ));
             }
         }
+        self.dispatch(fal, || BeforeFileMovedEvent {
+            file: file.clone(),
+            folder: target_folder.clone(),
+            target_file_name: sanitized.clone(),
+        })?;
         let source_storage = file.storage();
         let outcome = (|| -> Result<(), Error> {
             if Rc::ptr_eq(&source_storage, &self.rc()) {
@@ -1845,6 +1895,10 @@ impl ResourceStorage {
         if file.name() == target_file_name {
             return Ok(file.clone());
         }
+        self.dispatch(fal, || BeforeFileRenamedEvent {
+            file: file.clone(),
+            target_file_name: target_file_name.to_string(),
+        })?;
         let mut file = file.clone();
         let renamed = (|| -> Result<(), Error> {
             let new_identifier =
@@ -1923,6 +1977,10 @@ impl ResourceStorage {
         if self.listeners.get() {
             events::before_file_replaced(fal, local_file_path)?;
         }
+        self.dispatch(fal, || BeforeFileReplacedEvent {
+            file: file.clone(),
+            local_file_path: local_file_path.to_string(),
+        })?;
         self.driver()
             .replace_file(fal, &file.identifier(), local_file_path)?;
         if let AnyFile::File(original) = file {
@@ -2072,6 +2130,11 @@ impl ResourceStorage {
         if self.listeners.get() {
             events::before_folder_moved(fal, files.iter().map(|(_, file)| file.uid()));
         }
+        self.dispatch(fal, || BeforeFolderMovedEvent {
+            folder: folder.clone(),
+            target_parent_folder: target_parent.clone(),
+            target_folder_name: sanitized.clone(),
+        })?;
         let mappings = if Rc::ptr_eq(&source_storage, &self.rc()) {
             if self.is_within_folder(
                 fal,
@@ -2154,6 +2217,11 @@ impl ResourceStorage {
             .filter(|name| !name.is_empty())
             .map_or_else(|| folder.name().to_string(), str::to_string);
         let mut sanitized = driver.sanitize_file_name(fal, &name)?;
+        self.dispatch(fal, || BeforeFolderCopiedEvent {
+            folder: folder.clone(),
+            target_parent_folder: target_parent.clone(),
+            target_folder_name: sanitized.clone(),
+        })?;
         let exists = |name: &str| -> Result<bool, Error> {
             Ok(target_parent.has_folder(fal, name)? || target_parent.has_file(fal, name)?)
         };
@@ -2215,6 +2283,10 @@ impl ResourceStorage {
                 ),
             ));
         }
+        self.dispatch(fal, || BeforeFolderRenamedEvent {
+            folder: folder.clone(),
+            target_name: sanitized.clone(),
+        })?;
         let files = self.all_file_objects_in_folder(fal, folder)?;
         let mappings = driver.rename_folder(fal, folder.identifier(), &sanitized)?;
         let lookup = |identifier: &str| {
@@ -2258,6 +2330,9 @@ impl ResourceStorage {
                 ),
             ));
         }
+        self.dispatch(fal, || BeforeFolderDeletedEvent {
+            folder: folder.clone(),
+        })?;
         let current = self.evaluate_permissions.get();
         self.evaluate_permissions.set(false);
         let recycler = self.nearest_recycler_folder(fal, Recyclable::Folder(folder));
@@ -2411,6 +2486,10 @@ impl ResourceStorage {
                 format!("Folder \"{name}\" already exists."),
             ));
         }
+        self.dispatch(fal, || BeforeFolderAddedEvent {
+            parent_folder: parent.clone(),
+            folder_name: name.to_string(),
+        })?;
         let identifier = driver.create_folder(fal, name, parent.identifier(), true)?;
         self.get_folder(fal, &identifier, false)
     }

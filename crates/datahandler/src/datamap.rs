@@ -20,6 +20,9 @@ impl<'c, 'a> Instance<'c, 'a> {
         self.register_elements_to_be_deleted();
         self.s.datamap = self.unset_elements_to_be_deleted(&self.s.datamap.clone());
 
+        for hook in self.datamap_hooks() {
+            self.run_hook(|context| hook.before_datamap(context))?;
+        }
         let datamap = self.s.datamap.clone();
         let ctx = self.ctx;
         let enable_logging = self.s.enable_logging;
@@ -85,16 +88,24 @@ impl<'c, 'a> Instance<'c, 'a> {
                 records = reversed.into_iter().collect();
                 self.s.datamap.insert(table.as_str(), records.clone());
             }
-            for (id_key, incoming) in records.iter() {
+            'records: for (id_key, incoming) in records.iter() {
                 let Value::Array(incoming) = incoming else {
                     continue;
                 };
                 let id_value = id_key.to_value();
-                let Some(incoming) =
+                let Some(mut incoming) =
                     self.pre_process_field_array_hooks(incoming.clone(), &table, &id_value)?
                 else {
                     continue;
                 };
+                for hook in self.datamap_hooks() {
+                    let proceed = self.run_hook(|context| {
+                        hook.pre_process_field_array(&mut incoming, &table, &id_value, context)
+                    })?;
+                    if !proceed {
+                        continue 'records;
+                    }
+                }
                 if !php::can_be_interpreted_as_integer(&id_value) {
                     self.process_new_record(
                         &table,
@@ -115,6 +126,9 @@ impl<'c, 'a> Instance<'c, 'a> {
         self.process_remap_stack()?;
         self.db_analysis_store_exec()?;
         self.align_language_of_inline_children(inline_parents)?;
+        for hook in self.datamap_hooks() {
+            self.run_hook(|context| hook.after_datamap(context))?;
+        }
         if self.outermost {
             crate::refindex::update(self.ctx)?;
             self.ctx.process_clear_cache_queue()?;
@@ -304,13 +318,19 @@ impl<'c, 'a> Instance<'c, 'a> {
         if table == "pages" {
             self.s.pagetree_needs_refresh = true;
         }
-        self.post_process_field_array_hooks("new", table, &Value::from(id), &mut field_array)?;
+        let id_value = Value::from(id);
+        self.post_process_field_array_hooks("new", table, &id_value, &mut field_array)?;
+        for hook in self.datamap_hooks() {
+            self.run_hook(|context| {
+                hook.post_process_field_array("new", table, &id_value, &mut field_array, context)
+            })?;
+        }
         let suggested = int_at(&incoming, "uid");
         self.insert_db(table, id, &field_array, suggested)?;
         let new_uid = self.subst_new(id).map_or(0, |v| php::int(&v));
         self.register_inline_parent(inline_parents, table, new_uid);
         self.after_database_operations_hooks("new", table, id, &field_array)?;
-        Ok(())
+        self.extension_hooks_after_database_operations("new", table, &id_value, &field_array)
     }
 
     fn process_update_record(
@@ -340,7 +360,12 @@ impl<'c, 'a> Instance<'c, 'a> {
         } else {
             PageContext::RootPage
         };
-        let record_access = self.check_record_update_access_hooks(table, id, &incoming)?;
+        let mut record_access = self.check_record_update_access_hooks(table, id, &incoming)?;
+        for hook in self.datamap_hooks() {
+            record_access = self.run_hook(|context| {
+                hook.check_record_update_access(table, id, &incoming, record_access, context)
+            })?;
+        }
         if record_access == Some(false) {
             self.log(
                 table,
@@ -411,7 +436,13 @@ impl<'c, 'a> Instance<'c, 'a> {
         {
             field_array.insert(tstamp.as_str(), self.ctx.exec_time);
         }
-        self.post_process_field_array_hooks("update", table, &Value::Int(id), &mut field_array)?;
+        let id_value = Value::Int(id);
+        self.post_process_field_array_hooks("update", table, &id_value, &mut field_array)?;
+        for hook in self.datamap_hooks() {
+            self.run_hook(|context| {
+                hook.post_process_field_array("update", table, &id_value, &mut field_array, context)
+            })?;
+        }
         if !field_array.is_empty() {
             if table == "pages" {
                 const REFRESH: [&str; 15] = [
@@ -448,7 +479,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         )? {
             self.register_inline_parent(inline_parents, table, id);
         }
-        Ok(())
+        self.extension_hooks_after_database_operations("update", table, &id_value, &field_array)
     }
 
     /// `resolveSortingAndPidForNewRecord()`.
@@ -931,6 +962,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         let mut remap_flex_forms: IndexMap<String, Vec<(String, Value)>> = IndexMap::new();
         for mut remap in stack {
             let mut is_new = false;
+            let raw_id = remap.id.clone();
             let mut id = remap.id.clone();
             if php::string(&id).contains("NEW") {
                 is_new = true;
@@ -1027,6 +1059,7 @@ impl<'c, 'a> Instance<'c, 'a> {
                 new_value =
                     Self::cast_reference_value(Value::from(max.join(",")), &remap.config, is_new);
             }
+            self.update_delayed_hooks(&remap.table, &raw_id, &remap.field, &new_value);
             if !remap.field.is_empty() {
                 let mut field_array = Array::new();
                 field_array.insert(remap.field.as_str(), new_value.clone());
@@ -1061,7 +1094,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         for (flex_id, modifications) in remap_flex_forms {
             self.update_flex_form_data(&flex_id, &modifications)?;
         }
-        Ok(())
+        self.run_delayed_hooks()
     }
 
     /// `updateFlexFormData()`.

@@ -6,6 +6,10 @@ use indexmap::IndexMap;
 use typo3_database::{Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
+use crate::event::{
+    AfterUserLoggedInEvent, BeforeLoadedUserTsConfigEvent, BeforeRequestTokenProcessedEvent,
+    BeforeUserLogoutEvent, EventRequest, LoginAttemptFailedEvent, User,
+};
 use crate::php::{path, to_int, to_string};
 use crate::security::ReceivedRequestToken;
 use crate::service::{self, AuthResult};
@@ -349,16 +353,26 @@ impl BackendUser {
             }
         }
         if active_login {
-            let mut security = ctx.security.borrow_mut();
-            let token = match &security.received_request_token {
-                ReceivedRequestToken::Token(token) => Some(token.clone()),
+            let mut received = ctx.security.borrow().received_request_token.clone();
+            let event = ctx.events.dispatch(|| BeforeRequestTokenProcessedEvent {
+                user: User::Backend(Box::new(self.clone())),
+                request: EventRequest::new(request, ctx.remote_address),
+                request_token: received.clone(),
+            })?;
+            if let Some(event) = event {
+                received = event.request_token;
+            }
+            let token = match received {
+                ReceivedRequestToken::Token(token) => Some(token),
                 _ => None,
             };
             if token.as_ref().map(|token| token.scope.as_str()) != Some("core/user-auth/be") {
                 active_login = false;
+                self.login_attempt_failed(ctx, request, &login_data)?;
             } else if let Some(identifier) = token.and_then(|token| token.signing_secret_identifier)
                 && identifier.type_ == "nonce"
             {
+                let mut security = ctx.security.borrow_mut();
                 security.nonce_pool.revoke_signing_secret(&identifier.name);
             }
         }
@@ -442,7 +456,23 @@ impl BackendUser {
                 )?;
             }
             self.evaluate_mfa_requirements()?;
+        } else if active_login {
+            self.login_attempt_failed(ctx, request, &login_data)?;
         }
+        Ok(())
+    }
+
+    fn login_attempt_failed(
+        &self,
+        ctx: &Context<'_>,
+        request: &LoginRequest<'_>,
+        login_data: &LoginData,
+    ) -> Result<(), Error> {
+        ctx.events.dispatch(|| LoginAttemptFailedEvent {
+            user: User::Backend(Box::new(self.clone())),
+            request: EventRequest::new(request, ctx.remote_address),
+            login_data: login_data.without_password(),
+        })?;
         Ok(())
     }
 
@@ -635,6 +665,14 @@ impl BackendUser {
                     .delete("sys_lockedrecords", &[("userid", DbValue::Int(uid))])?;
             }
         }
+        let event = ctx.events.dispatch(|| BeforeUserLogoutEvent {
+            user: User::Backend(Box::new(self.clone())),
+            user_session: self.session.clone(),
+            should_logout: true,
+        })?;
+        if event.is_some_and(|event| !event.should_logout) {
+            return Ok(());
+        }
         ctx.session_manager().remove_session(&self.session)?;
         self.session = ctx.session_manager().create_anonymous_session();
         self.user = None;
@@ -734,7 +772,11 @@ impl BackendUser {
     }
 
     /// `initializeBackendLogin()`: groups, user configuration and the login handling.
-    pub fn initialize_backend_login(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
+    pub fn initialize_backend_login(
+        &mut self,
+        ctx: &Context<'_>,
+        request: &LoginRequest<'_>,
+    ) -> Result<(), Error> {
         self.fetch_group_data(ctx)?;
         self.backend_set_uc(ctx)?;
         if self.login_session_started && !self.session.get("mfa").is_some_and(Value::to_bool) {
@@ -757,6 +799,17 @@ impl BackendUser {
                 || ctx.be_int(&["warning_mode"]) != 0
             {
                 return Err(Error::unsupported("login notification emails"));
+            }
+            let event = ctx.events.dispatch(|| AfterUserLoggedInEvent {
+                user: User::Backend(Box::new(self.clone())),
+                request: EventRequest::new(request, ctx.remote_address),
+            })?;
+            if let Some(AfterUserLoggedInEvent {
+                user: User::Backend(user),
+                ..
+            }) = event
+            {
+                *self = *user;
             }
         }
         Ok(())
@@ -783,8 +836,8 @@ impl BackendUser {
         data.set("file_permissions", user_string("file_permissions"));
         data.set("category_perms", user_string("category_perms"));
         let mount_options = self.user_field("options").map(to_int).unwrap_or(0);
-        let group_ids = int_explode(&user_string("usergroup"));
-        let groups = service::resolve_groups(ctx, "be_groups", &group_ids, &[])?;
+        let user = self.user.clone().unwrap_or_default();
+        let groups = service::resolve_groups_for_user(ctx, "be_groups", &user)?;
         let group_string =
             |group: &Array, name: &str| field(group, name).map(to_string).unwrap_or_default();
         for group in groups {
@@ -1162,7 +1215,10 @@ impl BackendUser {
         if let Some(ts_config) = &self.ts_config {
             return Ok(ts_config.clone());
         }
-        let mut sources = Vec::new();
+        let event = ctx.events.dispatch(|| BeforeLoadedUserTsConfigEvent {
+            ts_config: Vec::new(),
+        })?;
+        let mut sources = event.map_or_else(Vec::new, |event| event.ts_config);
         for package in &ctx.packages.active {
             for file in ["Configuration/user.tsconfig", "Configuration/User.tsconfig"] {
                 let path = format!("{}{file}", package.path);

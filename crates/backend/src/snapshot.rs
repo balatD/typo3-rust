@@ -179,6 +179,19 @@ pub fn extbase(
             settings.other_configuration.insert(section, configuration);
         }
     }
+    let registry = settings.registry.clone();
+    let hooks = |list: &str| {
+        let classes = environment["dataHandlerHooks"][list].as_array();
+        let classes = classes.into_iter().flatten().filter_map(Json::as_str);
+        classes
+            .filter_map(|class| registry.data_handler_hook(class))
+            .collect()
+    };
+    settings.data_handler_hooks = typo3_extbase::DataHandlerHooks {
+        datamap: hooks("processDatamapClass"),
+        cmdmap: hooks("processCmdmapClass"),
+        access_list: hooks("checkModifyAccessList"),
+    };
     settings
 }
 
