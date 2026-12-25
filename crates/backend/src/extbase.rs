@@ -9,7 +9,8 @@ use typo3_core::{PageCaches, Tca};
 use typo3_database::Connection;
 use typo3_extbase::configuration::current_page_id;
 use typo3_extbase::mvc::{
-    BackendModule, Bootstrap, ModuleHost, ModuleView, attach_request, flash_message_queue,
+    BackendModule, Bootstrap, ModuleHost, ModuleView, RouteContext, RouteHandler, attach_request,
+    flash_message_queue,
 };
 use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
@@ -87,7 +88,8 @@ struct Host {
     request: typo3_fluid_typo3::Request,
     http: HttpRequest,
     fluid: Rc<RenderingContextFactory>,
-    files: Rc<dyn FalProvider>,
+    /// `None` without user, whose permissions decide.
+    files: Option<Rc<dyn FalProvider>>,
     page_show_clause: String,
     system: Array,
     rate_limits: Rc<RefCell<rate_limiter::Storage>>,
@@ -183,7 +185,8 @@ impl HostServices for Host {
     }
 
     fn files(&self) -> typo3_extbase::Result<Rc<dyn FalProvider>> {
-        Ok(self.files.clone())
+        let files = self.files.clone();
+        files.ok_or_else(|| typo3_extbase::Error::unsupported("files without backend user"))
     }
 
     /// Only the pages of the frontend collect cache tags.
@@ -276,6 +279,45 @@ pub(crate) fn handle_request(
 ) -> Result<Response, Error> {
     let module = module_of(scope, request)
         .ok_or_else(|| Error::unsupported("an Extbase route without module"))?;
+    run(scope, request, |extbase, host| {
+        Bootstrap::handle_backend_request(extbase, &module, host)
+    })
+}
+
+/// The target of a route that an extension brings.
+pub(crate) fn handle_route(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    handler: &RouteHandler,
+) -> Result<Response, Error> {
+    run(scope, request, |extbase, host| {
+        let headers = request.server.headers.all().iter();
+        let context = RouteContext {
+            extbase,
+            host,
+            request: extbase.services().request(),
+            headers: headers
+                .map(|(name, values)| (name.clone(), values.join(", ")))
+                .collect(),
+            arguments: request
+                .route
+                .as_ref()
+                .map(|result| result.arguments.clone())
+                .unwrap_or_default(),
+        };
+        Bootstrap::handle_backend_route(handler, &context)
+    })
+}
+
+/// Runs code of an extension with Extbase and answers with its response.
+fn run(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    code: impl FnOnce(
+        &Rc<Extbase>,
+        &dyn ModuleHost,
+    ) -> typo3_extbase::Result<typo3_extbase::mvc::Response>,
+) -> Result<Response, Error> {
     let shell = Shell::new(scope, request)?;
     let instance = scope.instance;
     let settings = instance.extbase();
@@ -332,7 +374,10 @@ pub(crate) fn handle_request(
             uploaded_files: uploaded_files(&scope.globals.uploaded_files),
         },
         fluid: Rc::new(crate::view::view_factory(&shell, services)),
-        files: crate::fal::view_files(&shell)?,
+        files: match scope.user.borrow().as_ref() {
+            Some(user) if user.is_logged_in() => Some(crate::fal::view_files(&shell)?),
+            _ => None,
+        },
         page_show_clause,
         system: instance.system.clone(),
         rate_limits: instance.rate_limits.clone(),
@@ -341,10 +386,10 @@ pub(crate) fn handle_request(
         now: scope.globals.now,
         propagated: propagated.clone(),
         sites: instance.sites().clone(),
-        user: scope.user.borrow().clone(),
+        user: scope.user.borrow().clone().filter(BackendUser::is_logged_in),
     };
     let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
-    let result = Bootstrap::handle_backend_request(&extbase, &module, &Module::new(&shell));
+    let result = code(&extbase, &Module::new(&shell));
     let result = match extbase.take_reported_error() {
         Some(error) => Err(error),
         None => result,
@@ -505,6 +550,10 @@ impl ModuleHost for Module<'_, '_, '_> {
             .map_err(to_extbase_error)
     }
 
+    fn uri(&self, route: &str, parameters: &Array) -> typo3_extbase::Result<String> {
+        self.shell.uri(route, parameters).map_err(to_extbase_error)
+    }
+
     fn module_data(&self) -> &RefCell<Array> {
         &self.data
     }
@@ -560,8 +609,12 @@ fn render_module(
     extbase: &Rc<Extbase>,
     view: &ModuleView,
 ) -> typo3_extbase::Result<Vec<u8>> {
-    let module = shell.request.module.as_deref().unwrap_or_default();
-    let mut template = ModuleTemplate::new(shell, module).map_err(to_extbase_error)?;
+    let route = shell.request.route.as_ref();
+    let name = match &shell.request.module {
+        Some(module) => module,
+        None => route.map_or("", |result| &result.route.identifier),
+    };
+    let mut template = ModuleTemplate::new(shell, name).map_err(to_extbase_error)?;
     template.set_title(&view.title, &view.title_context);
     if view.normal_layout {
         template.layout = "normal";
@@ -573,8 +626,8 @@ fn render_module(
             .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
     }
     doc_header(&mut template, view).map_err(to_extbase_error)?;
-    if view.shows_flash_messages {
-        let queue = flash_message_queue(extbase, view.request())?;
+    if let Some(request) = view.request().filter(|_| view.shows_flash_messages) {
+        let queue = flash_message_queue(extbase, request)?;
         let fluid = extbase.services().fluid();
         let messages = &fluid.services().flash_messages;
         for message in messages.get_all_messages_and_flush(&queue)? {
@@ -582,11 +635,12 @@ fn render_module(
         }
         template.flash_message_queue = queue;
     }
-    let request = view.request().clone();
-    let extbase = extbase.clone();
-    template.prepare_context = Some(Box::new(move |context| {
-        attach_request(&extbase, &request, context).map_err(from_extbase_error)
-    }));
+    if let Some(request) = view.request().cloned() {
+        let extbase = extbase.clone();
+        template.prepare_context = Some(Box::new(move |context| {
+            attach_request(&extbase, &request, context).map_err(from_extbase_error)
+        }));
+    }
     let response = template
         .render_response(Some(&view.template), None, view.variables.clone())
         .map_err(to_extbase_error)?;

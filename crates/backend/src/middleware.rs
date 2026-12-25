@@ -720,6 +720,18 @@ fn request_handler<'a>(scope: &'a Scope<'a>, request: BackendRequest) -> Result<
             return Ok(Response::redirect(&uri, 302, &[]));
         }
     }
+    // The paths of the login need no user, and without one every token is valid: an extension may
+    // use such a path without `access: public`
+    let logged_in = {
+        let user = scope.user.borrow();
+        user.as_ref().is_some_and(BackendUser::is_logged_in)
+    };
+    if !logged_in && !route.is_public() {
+        let registry = &scope.instance.extbase().registry;
+        if registry.backend_route(&route.target).is_some() {
+            return Ok(Response::new(401));
+        }
+    }
     crate::sudo_mode::assert_route(scope, &request, &route)?;
     controller::dispatch(scope, &request, &route)
 }

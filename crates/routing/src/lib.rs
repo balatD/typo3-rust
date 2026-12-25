@@ -15,6 +15,7 @@ mod cache_hash;
 mod enhancer;
 mod page_arguments;
 mod page_router;
+mod path_pattern;
 pub mod php;
 mod request;
 mod site_matcher;
@@ -37,6 +38,7 @@ pub use cache_hash::{
 };
 pub use page_arguments::PageArguments;
 pub use page_router::{PageRouter, RouteTarget, UriType};
+pub use path_pattern::PathPattern;
 pub use request::{NormalizedParams, Request};
 pub use site_matcher::{SiteMatcher, SiteRouteResult};
 

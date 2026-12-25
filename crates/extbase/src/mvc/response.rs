@@ -31,6 +31,13 @@ impl Response {
         }
     }
 
+    pub(super) fn of_module(view: ModuleView) -> Self {
+        Self {
+            module: Some(view),
+            ..Self::new("text/html; charset=utf-8", Vec::new())
+        }
+    }
+
     /// `new ForwardResponse()`.
     pub fn forward(forward: Forward) -> Self {
         Self {

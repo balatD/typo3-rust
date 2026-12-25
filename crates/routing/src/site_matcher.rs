@@ -289,53 +289,11 @@ fn pre_match_collection(
     context: &RequestContext,
 ) -> Result<Vec<MatchedRoute>, Error> {
     let mut matched = Vec::new();
-    let trimmed = {
-        let end = pathinfo
-            .iter()
-            .rposition(|byte| *byte != b'/')
-            .map_or(0, |p| p + 1);
-        if end == 0 {
-            b"/".to_vec()
-        } else {
-            pathinfo[..end].to_vec()
-        }
-    };
     for (_, route) in routes.iter() {
         let compiled = route.compile()?;
-        let static_prefix = compiled.static_prefix.trim_end_matches('/');
-        if !static_prefix.is_empty() && !trimmed.starts_with(static_prefix.as_bytes()) {
-            continue;
-        }
-        let position = compiled.regex.rfind('$').expect("anchored");
-        let has_trailing_slash = compiled.regex.as_bytes()[position - 1] == b'/';
-        let start = position - usize::from(has_trailing_slash);
-        let regex = format!(
-            "{}/?${}",
-            &compiled.regex[..start],
-            &compiled.regex[position + 1..]
-        );
-        let Ok(Some(mut found)) = pcre::preg_match(regex.as_bytes(), pathinfo) else {
+        let Some(found) = route.match_path(pathinfo)? else {
             continue;
         };
-        let mut has_trailing_var = trimmed != pathinfo
-            && matches!(
-                pcre::preg_match(br"#\{[\w\x80-\xFF]+\}/?$#", route.path().as_bytes()),
-                Ok(Some(_))
-            );
-        if has_trailing_var {
-            let last = found.get(compiled.path_variables.len());
-            let condition = has_trailing_slash
-                || last.is_none_or(|last| last.last().is_some_and(|byte| *byte != b'/'));
-            if condition
-                && let Ok(Some(trimmed_match)) = pcre::preg_match(regex.as_bytes(), &trimmed)
-            {
-                if has_trailing_slash {
-                    found = trimmed_match;
-                } else {
-                    has_trailing_var = false;
-                }
-            }
-        }
         let mut host_score = 0;
         if let Some(host_regex) = &compiled.host_regex {
             match pcre::preg_match(host_regex.as_bytes(), context.host.as_bytes()) {
@@ -347,9 +305,6 @@ fn pre_match_collection(
                 }
                 _ => continue,
             }
-        }
-        if pathinfo != b"/" && !has_trailing_var && has_trailing_slash == (trimmed == pathinfo) {
-            continue;
         }
         if !route.schemes().is_empty() && !route.has_scheme(&context.scheme) {
             continue;

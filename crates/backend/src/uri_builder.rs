@@ -80,12 +80,7 @@ impl<'s, 'a> UriBuilder<'s, 'a> {
                 format!("Unable to generate a URL for the named route \"{name}\" because this route was not found."),
             )
         })?;
-        let defaults: Array = route
-            .parameters
-            .iter()
-            .map(|(key, value)| (key.as_str(), Value::from(value.as_str())))
-            .collect();
-        let mut merged = typo3_php::array::array_merge(&[&defaults, parameters]);
+        let mut merged = typo3_php::array::array_merge(&[&route.parameters, parameters]);
         if reference_type != ReferenceType::Shareable && !route.is_public() {
             let token = typo3_authentication::form_protection::generate_token(
                 &self.scope.auth(),
@@ -101,7 +96,7 @@ impl<'s, 'a> UriBuilder<'s, 'a> {
             }
             merged = with_token;
         }
-        generate_url(route, &merged, &self.context, reference_type)
+        generate_url(route, name, &merged, &self.context, reference_type)
     }
 
     /// `buildUriWithRedirect()`.
@@ -152,12 +147,7 @@ impl DetachedUriBuilder {
                 format!("Unable to generate a URL for the named route \"{name}\" because this route was not found."),
             )
         })?;
-        let defaults: Array = route
-            .parameters
-            .iter()
-            .map(|(key, value)| (key.as_str(), Value::from(value.as_str())))
-            .collect();
-        let mut merged = typo3_php::array::array_merge(&[&defaults, parameters]);
+        let mut merged = typo3_php::array::array_merge(&[&route.parameters, parameters]);
         if reference_type != ReferenceType::Shareable && !route.is_public() {
             let token = match &self.session_token {
                 Some(session_token) => self.hash.hmac(
@@ -175,7 +165,7 @@ impl DetachedUriBuilder {
             }
             merged = with_token;
         }
-        generate_url(route, &merged, &self.context, reference_type)
+        generate_url(route, name, &merged, &self.context, reference_type)
     }
 }
 

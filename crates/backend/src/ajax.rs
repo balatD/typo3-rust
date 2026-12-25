@@ -320,8 +320,9 @@ pub(crate) fn language_domain_action(
     request: &BackendRequest,
 ) -> Result<Response, Error> {
     let arguments = &request.route.as_ref().expect("routed request").arguments;
-    let domain = arguments.get("domain").cloned().unwrap_or_default();
-    let locale = arguments.get("locale").cloned().unwrap_or_default();
+    let argument = |name: &str| arguments.get(&Key::from(name)).map(to_string);
+    let domain = argument("domain").unwrap_or_default();
+    let locale = argument("locale").unwrap_or_default();
     let localization = &scope.backend.localization;
     let locale = localization.locales.create_locale(&locale, None);
     let language =
