@@ -52,6 +52,7 @@ pub(crate) fn configuration(shell: &Shell<'_, '_>) -> Configuration {
     if let Some(value) = string(backend, &["fileadminDir"]) {
         configuration.fileadmin_dir = value;
     }
+    configuration.lock_root_paths = typo3_frontend::lock_root_paths(backend);
     if let Some(value) = string(system, &["fileCreateMask"]) {
         configuration.file_create_mask = value;
     }

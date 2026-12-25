@@ -416,7 +416,8 @@ impl Report<'_, '_, '_> {
             let message = "GFX/processor_enabled is off. Images are shown in their original size.";
             return Status::new(TITLE, "Disabled", message, Severity::Info);
         }
-        let command = image_magick_command(graphics, "convert", "-version", "");
+        // "convert" would get further options, which GraphicsMagick rejects without an image
+        let command = image_magick_command(graphics, "identify", "-version", "");
         let result = exec(fal, &command);
         let first = result.output.first().map(|line| line.trim());
         match first.filter(|line| result.status == 0 && !line.is_empty()) {

@@ -195,6 +195,8 @@ impl Normalizer {
             ("module-session", r#"(?:s:40:\\|":)"[0-9a-f]{40}\\?""#),
             ("claim", r"claim=[0-9a-f]{40}"),
             ("claim-id", r#"[0-9a-f]{40}\\""#),
+            // the ctime of a file, which nobody can set
+            ("created", r#""createdAt":\d+"#),
         ];
         // The serialized arguments of Extbase forms hold the token of the route.
         let arguments = Regex::new(r#"value="(YT[A-Za-z0-9+/=]+)([0-9a-f]{64}")"#).unwrap();

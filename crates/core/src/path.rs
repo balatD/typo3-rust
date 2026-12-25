@@ -30,6 +30,17 @@ pub fn is_allowed_abs_path(environment: &Environment, path: &str) -> bool {
         && path.starts_with(&format!("{}/", environment.project_path))
 }
 
+/// `PathUtility::isAllowedAdditionalPath()` with the paths of `BE/lockRootPath`.
+pub fn is_allowed_additional_path(path: &str, lock_root_paths: &[String]) -> bool {
+    let path = format!("{}/", path.trim_end_matches('/'));
+    is_absolute_path(&path)
+        && valid_path_str(&path)
+        && lock_root_paths.iter().map(|allowed| allowed.trim()).any(|allowed| {
+            !allowed.is_empty()
+                && path.starts_with(&format!("{}/", allowed.trim_end_matches('/')))
+        })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ResolveError {
     /// Not an "EXT:" or "PKG:" identifier (`CanNotResolveSystemResourceIdentifierException`).
@@ -200,6 +211,20 @@ impl Default for FileNameValidator {
 mod tests {
     use super::*;
     use crate::Package;
+
+    #[test]
+    fn additional_paths_are_allowed_as_whole_folders() {
+        let allowed = |path: &str, paths: &[&str]| {
+            let paths: Vec<String> = paths.iter().map(ToString::to_string).collect();
+            is_allowed_additional_path(path, &paths)
+        };
+        assert!(allowed("/srv/files/images", &["/other", " /srv/files/ "]));
+        assert!(allowed("/srv/files", &["/srv/files"]));
+        assert!(!allowed("/srv/files-of-others", &["/srv/files"]));
+        assert!(!allowed("/srv/files/../secret", &["/srv/files"]));
+        assert!(!allowed("srv/files", &["srv"]));
+        assert!(!allowed("/srv/files", &["", " "]));
+    }
 
     fn packages() -> PackageManager {
         PackageManager {

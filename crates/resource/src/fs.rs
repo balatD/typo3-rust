@@ -345,7 +345,7 @@ impl<'a> Fs<'a> {
         recursive: bool,
     ) -> bool {
         let mut result = false;
-        if !typo3_core::path::is_allowed_abs_path(self.environment, path) {
+        if !configuration.is_allowed_abs_path(self.environment, path) {
             return false;
         }
         let target = if self.is_file(path) {

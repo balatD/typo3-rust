@@ -79,6 +79,7 @@ mod uri_builder;
 mod user_settings;
 mod view;
 mod view_helpers;
+mod wizard_redirects;
 
 pub use typo3_authentication::{Error, password_hashing, security, session};
 

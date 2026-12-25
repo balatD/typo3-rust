@@ -8,6 +8,8 @@ mod module_requests;
 #[path = "../../extbase/tests/uploads/mod.rs"]
 mod uploads;
 
+use std::os::unix::fs::PermissionsExt;
+
 use serde_json::{Value as Json, json};
 
 #[test]
@@ -170,6 +172,22 @@ fn image_library() {
         set("processor_path", json!("/nowhere/")),
     );
     assert_eq!(missing[..2], ["danger", "Not usable"]);
+
+    // GraphicsMagick knows "-version" only as the first option of a command
+    let folder = std::env::temp_dir().join(format!("typo3-rust-gm-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let script =
+        "#!/bin/sh\n[ \"$2\" = -version ] && echo 'GraphicsMagick 1.3.50 2026-12-02 Q16'\n";
+    let binary = folder.join("gm");
+    std::fs::write(&binary, script).unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = json!(format!("{}/", folder.display()));
+    let found = check("Image library", &[], |environment| {
+        environment["confVars"]["GFX"]["processor"] = json!("GraphicsMagick");
+        environment["confVars"]["GFX"]["processor_path"] = path.clone();
+    });
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(found, ["success", "GraphicsMagick 1.3.50", ""]);
 }
 
 #[test]

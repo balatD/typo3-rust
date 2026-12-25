@@ -547,6 +547,158 @@ fn response_data(
     Ok(crate::tree::json_response(&Value::Array(data)))
 }
 
+/// `ResourceController::gatherInformationAction()`.
+pub(crate) fn gather_information_action(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    let shell = Shell::new(scope, request)?;
+    let fal = crate::fal::fal(&shell)?;
+    let identifier = request.query.get(&Key::from("identifier")).map(to_string);
+    let identifier = identifier.unwrap_or_default();
+    let resource = typo3_resource::factory::retrieve_file_or_folder_object(&fal.fal, &identifier)
+        .map_err(fal_error)?;
+    let is_readable = match &resource {
+        None => return Ok(crate::controller::json_response("", 404)),
+        Some(FileOrFolder::File(AnyFile::File(file))) => {
+            file.check_action_permission(&fal.fal, "read")
+        }
+        Some(FileOrFolder::File(AnyFile::Processed(_))) => {
+            return Err(Error::unsupported("information about processed files"));
+        }
+        Some(FileOrFolder::Folder(folder)) => folder.check_action_permission(&fal.fal, "read"),
+    };
+    if !is_readable.map_err(fal_error)? {
+        return Ok(crate::controller::json_response("", 403));
+    }
+    Ok(crate::tree::json_response(&resource_data(
+        &fal,
+        resource.as_ref(),
+    )?))
+}
+
+/// `LinkController::resourceAction()` (`link_resource`): the link to a file or folder the user
+/// selects in the link browser.
+pub(crate) fn link_resource_action(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    let shell = Shell::new(scope, request)?;
+    let fal = crate::fal::fal(&shell)?;
+    let (link, message) = match resource_link(&fal, request) {
+        Ok(link) => (Value::from(link), None),
+        Err(Error::Exception { class, .. }) if class == class::RESULT => {
+            return Err(Error::unsupported("a ResultException of a link"));
+        }
+        Err(Error::Exception {
+            class,
+            code,
+            message,
+        }) if !["Error", "TypeError", "ValueError"].contains(&class.as_str()) => {
+            let is_forbidden = [
+                class::INSUFFICIENT_FILE_ACCESS_PERMISSIONS,
+                class::INSUFFICIENT_FOLDER_ACCESS_PERMISSIONS,
+            ]
+            .contains(&class.as_str());
+            let label = match code {
+                1679039650 => "resourceOutsideOfStorages",
+                1679039649 => "resourceNotFileOrFolder",
+                _ if is_forbidden => "resourceNoPermissionRead",
+                _ => "",
+            };
+            let message = match label {
+                "" => message,
+                label => shell.sl(&format!("{RESOURCE}ajax.error.message.{label}"))?,
+            };
+            (Value::Null, Some(message))
+        }
+        Err(error) => return Err(error),
+    };
+    let success = message.is_none();
+    let mut status = Array::new();
+    if let Some(message) = message.filter(|message| !message.is_empty()) {
+        let title = shell.sl(&format!("{RESOURCE}ajax.error"))?;
+        let flash_message: Array = [
+            ("severity", Value::Int(2)),
+            ("title", Value::from(title)),
+            ("message", Value::from(message)),
+            ("storeInSession", Value::Bool(false)),
+        ]
+        .into_iter()
+        .collect();
+        status.push(flash_message);
+    }
+    let data: Array = [
+        ("success", Value::Bool(success)),
+        ("status", Value::Array(status)),
+        ("link", link),
+    ]
+    .into_iter()
+    .collect();
+    Ok(crate::tree::json_response(&Value::Array(data)))
+}
+
+fn resource_link(fal: &BackendFal<'_>, request: &BackendRequest) -> Result<String, Error> {
+    let body = request.body.as_ref();
+    let identifier = body
+        .and_then(|body| body.get(&Key::from("identifier")))
+        .filter(|identifier| identifier.to_bool())
+        .map(to_string);
+    let resource = match identifier {
+        Some(identifier) => {
+            typo3_resource::factory::retrieve_file_or_folder_object(&fal.fal, &identifier)
+                .map_err(fal_error)?
+        }
+        None => None,
+    };
+    let storage = match &resource {
+        Some(FileOrFolder::File(AnyFile::File(file))) => file.storage(),
+        Some(FileOrFolder::Folder(folder)) => folder.storage(),
+        _ => {
+            return Err(Error::exception(
+                "InvalidArgumentException",
+                1679039649,
+                "Resource must be a file or a folder",
+            ));
+        }
+    };
+    if storage.is_fallback_storage() {
+        return Err(Error::exception(
+            class::INSUFFICIENT_FILE_ACCESS_PERMISSIONS,
+            1679039650,
+            "You are not allowed to access files outside your storages",
+        ));
+    }
+    let encode = |identifier: &str| {
+        String::from_utf8_lossy(&typo3_php::url::urlencode(identifier.as_bytes())).into_owned()
+    };
+    match &resource {
+        Some(FileOrFolder::File(AnyFile::File(file))) => {
+            if !file
+                .check_action_permission(&fal.fal, "read")
+                .map_err(fal_error)?
+            {
+                return Err(Error::exception(
+                    class::INSUFFICIENT_FILE_ACCESS_PERMISSIONS,
+                    1779001351,
+                    "You are not allowed to access this file",
+                ));
+            }
+            Ok(match file.uid() {
+                uid if uid > 0 => format!("t3://file?uid={uid}"),
+                _ => format!("t3://file?identifier={}", encode(&file.identifier())),
+            })
+        }
+        // reading the folder checked the permission
+        Some(FileOrFolder::Folder(folder)) => Ok(format!(
+            "t3://folder?storage={}&identifier={}",
+            storage.uid(),
+            encode(&format!("/{}", folder.identifier().trim_start_matches('/')))
+        )),
+        _ => unreachable!("checked above"),
+    }
+}
+
 /// `ResourceController::renameResourceAction()` (`resource_rename`).
 pub(crate) fn rename_resource_action(
     scope: &Scope<'_>,

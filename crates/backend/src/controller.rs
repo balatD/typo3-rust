@@ -143,6 +143,21 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::requestThumbnailAction" => {
             crate::thumbnails::request_thumbnail_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::gatherInformationAction" => {
+            crate::file_controller::gather_information_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\AddController::mainAction" => {
+            crate::wizard_redirects::add_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\EditController::mainAction" => {
+            crate::wizard_redirects::edit_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\ListController::mainAction" => {
+            crate::wizard_redirects::list_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\LinkController::resourceAction" => {
+            crate::file_controller::link_resource_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::renameResourceAction" => {
             crate::file_controller::rename_resource_action(scope, request)
         }

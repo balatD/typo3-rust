@@ -193,13 +193,6 @@ impl FormEngine<'_, '_, '_> {
 /// The checked input in the result array of the providers.
 fn initialize_form_data(input: CompilerInput) -> Result<FormData, Error> {
     let mut result = initialize_result_array();
-    if input.command != "edit" && input.command != "new" {
-        return Err(Error::exception(
-            "InvalidArgumentException",
-            1437653136,
-            "Command must be either \"edit\" or \"new\"",
-        ));
-    }
     if input.table.is_empty() {
         return Err(Error::exception(
             "InvalidArgumentException",
@@ -214,6 +207,13 @@ fn initialize_form_data(input: CompilerInput) -> Result<FormData, Error> {
             "InvalidArgumentException",
             1437654247,
             "$vanillaUid is not an integer or \"NEW...\" string ID",
+        ));
+    }
+    if input.command != "edit" && input.command != "new" {
+        return Err(Error::exception(
+            "InvalidArgumentException",
+            1437653136,
+            "Command must be either \"edit\" or \"new\"",
         ));
     }
     if input.command == "edit" && crate::php::to_int(&input.vanilla_uid) < 0 {

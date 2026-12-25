@@ -728,7 +728,7 @@ impl FormEngine<'_, '_, '_> {
     }
 
     /// A RelationHandler of the DataHandler port, run with the environment of the request.
-    pub(super) fn with_relation_handler<R>(
+    pub(crate) fn with_relation_handler<R>(
         &self,
         f: impl FnOnce(
             &mut typo3_datahandler::relation::RelationHandler<'_, '_>,

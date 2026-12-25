@@ -31,6 +31,13 @@ status 501 ("Not supported by the Rust port yet").
 - Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work
 - Workspaces
 - Form functions of extensions
+- List module: downloading records as CSV or JSON
+- Bookmarks: creating, changing and sorting them (the list is shown)
+- Forms: the search while typing in relation fields, generating passwords, "Add" and "Edit" of relations
+  in flex forms
+- Media module: replacing a file
+- QR codes of preview links
+- Sorting the subpages of a page (`pages_sort`)
 
 ### Files
 - Uploading SVG files, because the SVG sanitizer is not ported
@@ -46,16 +53,15 @@ Backend and frontend send the policies of `Configuration/ContentSecurityPolicies
 of `csp.yaml` of a site and of the resolutions that were accepted in `System > Content Security Policy`.
 Only system maintainers can use the module.
 
-Browsers report violations to `@http-reporting`. Anybody can call it, so there are limits that TYPO3 does
-not have:
+Browsers report violations to `@http-reporting`. Anybody can call it, so the Rust server has limits:
 
-- Only a report with the signature of a policy is stored, as in TYPO3.
+- Only a report with the signature of a policy is stored.
 - A report has at most 64 KiB (status 413).
 - At most 100 reports of an anonymized address and 1000 altogether are accepted in a minute, and none
   while 50,000 are stored (status 429). "Remove all" in the module makes room.
 
 A semicolon or a comma in an address is encoded in the header, because it would end the directive or the
-policy. TYPO3 sends it as it is. The source `'hash-proxy-…'` and listeners of extensions are not supported.
+policy. The source `'hash-proxy-…'` and listeners of extensions are not supported.
 
 ## The status report
 

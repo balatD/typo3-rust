@@ -26,6 +26,17 @@ pub struct FalSettings {
     pub http_client: Option<Rc<dyn typo3_resource::online_media::HttpClient>>,
 }
 
+/// `BE/lockRootPath`, an array or the string of earlier versions.
+pub fn lock_root_paths(backend: &PhpArray) -> Vec<String> {
+    match crate::bridge::php_path(backend, &["lockRootPath"]) {
+        Some(PhpValue::Array(paths)) => paths.values().map(crate::bridge::php_string).collect(),
+        Some(PhpValue::String(path)) if !path.is_empty() => {
+            vec![String::from_utf8_lossy(path).into_owned()]
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// `$GLOBALS['TYPO3_CONF_VARS']` as FAL reads it: `SYS`, `BE` (`fileDenyPattern`,
 /// `fileadminDir`) and `GFX`.
 pub fn configuration(
@@ -46,6 +57,7 @@ pub fn configuration(
     if let Some(value) = string(backend, &["fileadminDir"]) {
         configuration.fileadmin_dir = value;
     }
+    configuration.lock_root_paths = lock_root_paths(backend);
     for (key, target) in [
         ("fileCreateMask", &mut configuration.file_create_mask),
         ("folderCreateMask", &mut configuration.folder_create_mask),
