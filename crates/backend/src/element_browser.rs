@@ -13,6 +13,7 @@ use typo3_resource::Folder;
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
+use crate::event::IsFileSelectableEvent;
 use crate::fal::{BackendFal, fal_error};
 use crate::file_list::{FileList, Matcher, Resource};
 use crate::record_list::list::DatabaseRecordList;
@@ -895,7 +896,17 @@ impl<'s, 'a> ResourceBrowser<'s, '_, 'a> {
                 });
                 let display_extension = extension.clone();
                 let display: Matcher = Rc::new(move |fal, resource| {
-                    Ok(matches!(resource, Resource::Folder(_)) || display_extension(fal, resource)?)
+                    let Resource::File(file) = resource else {
+                        return Ok(matches!(resource, Resource::Folder(_)));
+                    };
+                    if !display_extension(fal, resource)? {
+                        return Ok(false);
+                    }
+                    let event = fal.events.dispatch(|| IsFileSelectableEvent {
+                        file: file.clone(),
+                        is_file_selectable: true,
+                    })?;
+                    Ok(event.is_none_or(|event| event.is_file_selectable))
                 });
                 (Some(display), Some(extension))
             }

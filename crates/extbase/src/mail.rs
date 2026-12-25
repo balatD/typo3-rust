@@ -2,7 +2,6 @@
 
 use typo3_mail::{FluidEmail, Mailer, TemplatePathOverrides};
 
-use crate::event::{AfterMailerSentMessageEvent, BeforeMailerSentMessageEvent};
 use crate::{Extbase, Result};
 
 impl Extbase {
@@ -30,14 +29,8 @@ impl Extbase {
     }
 
     /// `Mailer::send()`.
-    pub fn send_email(&self, mailer: &Mailer, mut message: FluidEmail) -> Result<()> {
-        mailer.enrich(&mut message.email)?;
-        let event = self.dispatch(|| BeforeMailerSentMessageEvent {
-            message: message.clone(),
-        })?;
-        let mut message = event.map_or(message, |event| event.message);
-        mailer.send(&mut message, self.services().now())?;
-        self.dispatch(|| AfterMailerSentMessageEvent { message })?;
-        Ok(())
+    pub fn send_email(&self, mailer: &Mailer, message: FluidEmail) -> Result<()> {
+        let services = self.services();
+        Ok(mailer.dispatch_and_send(message, services.now(), &services.context().events)?)
     }
 }

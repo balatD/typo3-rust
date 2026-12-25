@@ -268,6 +268,7 @@ pub(crate) fn context(scope: &Scope<'_>) -> Context {
         workspace: WorkspaceAspect {
             id: user.as_ref().map_or(0, |user| user.workspace),
         },
+        events: scope.instance.events.clone(),
         ..Context::default()
     }
 }
@@ -386,7 +387,11 @@ fn run(
         now: scope.globals.now,
         propagated: propagated.clone(),
         sites: instance.sites().clone(),
-        user: scope.user.borrow().clone().filter(BackendUser::is_logged_in),
+        user: scope
+            .user
+            .borrow()
+            .clone()
+            .filter(BackendUser::is_logged_in),
     };
     let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
     let result = code(&extbase, &Module::new(&shell));
@@ -538,6 +543,11 @@ impl ModuleHost for Module<'_, '_, '_> {
     fn page_ts_config(&self, page: i64) -> typo3_extbase::Result<Array> {
         typo3_backend_utility::tsconfig::pages_ts_config(&self.shell.utility(), page)
             .map(|ts_config| (*ts_config).clone())
+            .map_err(to_extbase_error)
+    }
+
+    fn initiate_password_reset(&self, email: &str) -> typo3_extbase::Result<()> {
+        crate::password_reset::initiate(self.shell.scope, self.shell.request, email)
             .map_err(to_extbase_error)
     }
 

@@ -121,6 +121,8 @@ pub(super) fn update(
         timezone: services.timezone().name(),
         page_caches: None,
         security: None,
+        hooks: None,
+        events: Default::default(),
     };
     let user = BackendUser::from_state(
         Array::new(),

@@ -14,6 +14,7 @@ use typo3_php::{Array, Key, Value};
 use super::backend_layout::{BackendLayout, BackendLayoutCache};
 use super::{Controller, PageViewMode};
 use crate::Error;
+use crate::event::ModifyDatabaseQueryForContentEvent;
 use crate::page_context::{Language, PageContext};
 use crate::php::{to_int, to_string};
 
@@ -424,6 +425,15 @@ fn fetch_records(controller: &Controller<'_, '_, '_>, page_id: i64) -> Result<Ve
         .unwrap_or_default();
     for (field, order) in parse_order_by(&sort_by) {
         query.order_by(&field, order);
+    }
+    let events = &scope.instance.events;
+    let event = events.dispatch(|| ModifyDatabaseQueryForContentEvent {
+        table: "tt_content".into(),
+        page_id,
+        conditions: Vec::new(),
+    })?;
+    for condition in event.into_iter().flat_map(|event| event.conditions) {
+        query.and_where(condition);
     }
     let mut records = Vec::new();
     for row in query

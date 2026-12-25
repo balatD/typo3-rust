@@ -139,7 +139,7 @@ fn registrations_nothing_calls_are_named() {
 #[test]
 fn event_listeners_are_named_with_what_is_possible() {
     let listener = |event: &str, method: &str, before: &str| json!({"event": event, "class": "My\\Listener", "method": method, "before": before, "after": ""});
-    let access = "TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent";
+    let access = "TYPO3\\CMS\\Backend\\Search\\Event\\ModifyQueryForLiveSearchEvent";
     let mail = "TYPO3\\CMS\\Core\\Mail\\Event\\BeforeMailerSentMessageEvent";
     let mut result = result(&[]);
     result["listeners"] = json!([

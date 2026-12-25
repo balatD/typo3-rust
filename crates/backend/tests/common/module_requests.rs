@@ -13,7 +13,7 @@ use regex::Regex;
 use serde_json::Value as Json;
 use tempfile::TempDir;
 use typo3_backend::http::{IncomingRequest, server_request};
-use typo3_backend::snapshot::{configurations, replace_recursive};
+use typo3_backend::snapshot::configurations;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
 use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_frontend::{Instance, Response};
@@ -104,8 +104,11 @@ fn boot(
         }
     }
     let mut environment = environment.clone();
-    if let Some(settings) = scenario.get("confVars") {
-        replace_recursive(&mut environment["confVars"], settings);
+    if scenario["configuration"].is_object() {
+        typo3_backend::snapshot::replace_recursive(
+            &mut environment["confVars"],
+            &scenario["configuration"],
+        );
     }
     let (mut instance, mut backend) = configurations(
         &environment,
@@ -129,6 +132,50 @@ fn boot(
 }
 
 const SITES: &str = "typo3conf/sites";
+
+/// The mails since the last request, as the transport "mbox" writes them.
+fn received_mails(environment: &Json, directory: &Path) -> String {
+    let file = environment["confVars"]["MAIL"]["transport_mbox_file"].as_str();
+    let Some(file) = file.and_then(|file| file.strip_prefix("/instance/")) else {
+        return String::new();
+    };
+    let file = directory.join(file);
+    let mails = std::fs::read_to_string(&file).unwrap_or_default();
+    let _ = std::fs::remove_file(file);
+    mails
+}
+
+/// `quoted_printable_decode()`.
+fn decode_mails(mails: &str) -> String {
+    let text = mails.replace("=\r\n", "");
+    let escape = regex::bytes::Regex::new("=([0-9A-F]{2})").unwrap();
+    let decoded = escape.replace_all(text.as_bytes(), |found: &regex::bytes::Captures| {
+        let digits = std::str::from_utf8(&found[1]).unwrap();
+        vec![u8::from_str_radix(digits, 16).unwrap()]
+    });
+    // The boundary of a mail may look like an escape
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+/// Mails without their random parts and the time, but with the positions of the soft line breaks.
+fn comparable_mails(mails: &str) -> String {
+    let boundaries = Regex::new(r"boundary=([A-Za-z0-9_-]{8})\r\n").unwrap();
+    let boundaries: Vec<String> = boundaries
+        .captures_iter(mails)
+        .map(|found| found[1].to_string())
+        .collect();
+    let mut text = mails.to_string();
+    for boundary in boundaries {
+        text = text.replace(&boundary, "boundary");
+    }
+    let breaks: Vec<usize> = text.match_indices("=\r\n").map(|(at, _)| at).collect();
+    let text = decode_mails(&text);
+    let random = Regex::new(r"(?m)^(Message-ID: <)[0-9a-f]{32}|^(Date: ).*").unwrap();
+    let text = random.replace_all(&text, "$1$2…");
+    // The version of the logos in the checkout is its modification time.
+    let logo = Regex::new(r"(/Images/typo3_[a-z]+\.svg\?)[0-9]+").unwrap();
+    format!("{}{breaks:?}", logo.replace_all(&text, "$1…"))
+}
 
 /// The files below `typo3conf/sites` a recording with `siteFiles` starts with: those after its
 /// first request, the login form.
@@ -180,6 +227,14 @@ struct Normalizer {
 impl Normalizer {
     fn normalize(&mut self, text: &str) -> String {
         let patterns = [
+            ("reset-token", r"\bt=[0-9a-f]{96}"),
+            ("mfa-secret", r"\b[A-Z2-7]{32}\b"),
+            ("recovery-codes", r"\b\d{8}(?:(?:\s|\\n)\d{8}){7}\b"),
+            // QR codes with a secret
+            (
+                "qr-code",
+                r#"fill-rule=\\?"evenodd\\?" d=\\?"[MLZ0-9 ]{2000,}"#,
+            ),
             ("jwt", r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"),
             ("nonce", r"(?:__Secure-)?typo3nonce_[A-Za-z0-9_-]{22}"),
             (
@@ -322,8 +377,38 @@ fn update_jar(jar: &mut IndexMap<String, String>, headers: &[(String, Vec<String
     }
 }
 
+/// The codes of `MfaOracleTest`: `{totp:<secret>:<periods>}`, `{recoveryCode:<number>}` and
+/// `{recoveryCodes}`.
+fn resolve_mfa(template: &str, bodies: &[String], now: i64) -> String {
+    let totp = Regex::new(r"\{totp:([^:}]+):(-?\d+)\}").unwrap();
+    let template = totp.replace_all(template, |found: &regex::Captures| {
+        let secret = match &found[1] {
+            "form" => resolve("{field:secret}", bodies, now),
+            secret => secret.to_string(),
+        };
+        let periods: i64 = found[2].parse().unwrap();
+        let totp = typo3_authentication::mfa::Totp::new(&secret);
+        totp.code(now / 30 + periods).unwrap()
+    });
+    let recovery = Regex::new(r"\{recoveryCode(?:s|:(\d+))\}").unwrap();
+    let shown = Regex::new(r"\d{8}(?:\s\d{8}){7}").unwrap();
+    let template = recovery.replace_all(&template, |found: &regex::Captures| {
+        let codes = bodies.iter().rev().find_map(|body| shown.find(body));
+        let codes: Vec<&str> = codes
+            .map_or("", |codes| codes.as_str())
+            .split_whitespace()
+            .collect();
+        match found.get(1) {
+            Some(number) => codes[number.as_str().parse::<usize>().unwrap()].to_string(),
+            None => codes.join("\n"),
+        }
+    });
+    template.into_owned()
+}
+
 /// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
-fn resolve(template: &str, bodies: &[String]) -> String {
+fn resolve(template: &str, bodies: &[String], now: i64) -> String {
+    let template = &resolve_mfa(template, bodies, now);
     let placeholder = Regex::new(
         r"\{(requestToken|formToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+|(?:context|wrongContext|tamperedContext):[^}]+)\}",
     )
@@ -448,8 +533,8 @@ fn with_report_uri(url: &str, bodies: &[String]) -> String {
     url.replace("{reportUri}", uri.as_ref().map_or("", |found| &found[1]))
 }
 
-fn form_body(body: &Json, bodies: &[String]) -> String {
-    fn fields(prefix: &str, value: &Json, bodies: &[String], out: &mut Vec<String>) {
+fn form_body(body: &Json, bodies: &[String], now: i64) -> String {
+    fn fields(prefix: &str, value: &Json, bodies: &[String], now: i64, out: &mut Vec<String>) {
         match value {
             Json::Object(object) => {
                 for (name, value) in object {
@@ -458,21 +543,21 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
                     } else {
                         format!("{prefix}[{name}]")
                     };
-                    fields(&name, value, bodies, out);
+                    fields(&name, value, bodies, now, out);
                 }
             }
             Json::Array(items) => {
                 for (index, value) in items.iter().enumerate() {
-                    fields(&format!("{prefix}[{index}]"), value, bodies, out);
+                    fields(&format!("{prefix}[{index}]"), value, bodies, now, out);
                 }
             }
             Json::String(text) if text.starts_with("{json:") => {
-                fields(prefix, &latest_json(text, bodies), bodies, out);
+                fields(prefix, &latest_json(text, bodies), bodies, now, out);
             }
             other => {
                 let value = match other {
                     Json::Number(number) => number.to_string(),
-                    other => resolve(other.as_str().unwrap_or_default(), bodies),
+                    other => resolve(other.as_str().unwrap_or_default(), bodies, now),
                 };
                 out.push(format!(
                     "{}={}",
@@ -483,7 +568,7 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
         }
     }
     let mut out = Vec::new();
-    fields("", body, bodies, &mut out);
+    fields("", body, bodies, now, &mut out);
     out.join("&")
 }
 
@@ -572,7 +657,7 @@ fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
         return tables;
     }
     for table in recorded.as_object().expect("tables").keys() {
-        if table != "siteFiles" && tables.get(table).is_none() {
+        if !["siteFiles", "delay"].contains(&table.as_str()) && tables.get(table).is_none() {
             // An empty table has no columns in the recording
             let (columns, order) = columns(table).map_or_else(
                 || ("*".into(), "1".into()),
@@ -640,6 +725,7 @@ fn run_scenario(
             .flatten()
             .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
             .collect();
+        let now = step["response"]["globals"]["execTime"].as_i64().unwrap();
         let incoming = IncomingRequest {
             method: request["method"].as_str().unwrap().to_string(),
             url: resolve(
@@ -650,6 +736,7 @@ fn run_scenario(
                         .unwrap_or_default(),
                 ),
                 &links,
+                now,
             ),
             headers,
             cookies: jar.clone(),
@@ -657,7 +744,7 @@ fn run_scenario(
                 Some(body) => Some(body.to_string()),
                 None => template["body"]
                     .is_object()
-                    .then(|| form_body(&template["body"], &links)),
+                    .then(|| form_body(&template["body"], &links, now)),
             },
             remote_address: request["server"]["REMOTE_ADDR"]
                 .as_str()
@@ -721,11 +808,40 @@ fn run_scenario(
             bodies.push(String::new());
             continue;
         }
+        let mails = received_mails(environment, directory.path());
+        let expected_mails = step["mails"].as_str().unwrap_or_default();
+        if selected {
+            let expected = expected_normalizer.normalize(&comparable_mails(expected_mails));
+            let actual = actual_normalizer.normalize(&comparable_mails(&mails));
+            if expected != actual {
+                failures.push(format!(
+                    "{name} #{index} {}: mails differ at {}",
+                    incoming.url,
+                    first_difference(&expected, &actual)
+                ));
+            }
+        }
         let actual = match result {
-            Ok(actual) => actual,
+            Ok(mut actual) => {
+                if let Some(file) = &actual.file {
+                    actual.body = std::fs::read_to_string(file).unwrap();
+                }
+                actual
+            }
             Err(error) => {
-                let expected_code = response["exception"]["code"].as_i64();
-                if expected_code.is_some() && expected_code == Some(error.code()) {
+                let expected = &response["exception"];
+                // Without a code only the class tells which exception it is.
+                let class = expected["class"].as_str().unwrap_or_default();
+                let is_expected_class = match &error {
+                    typo3_backend::Error::Exception { class: actual, .. } => class == actual,
+                    typo3_backend::Error::Engine(_) => {
+                        matches!(class, "Error" | "TypeError" | "ValueError")
+                    }
+                    _ => false,
+                };
+                let is_expected = expected["code"].as_i64() == Some(error.code())
+                    && (error.code() != 0 || is_expected_class);
+                if is_expected {
                     bodies.push(String::new());
                     let expected = &step["database"]["siteFiles"];
                     let actual = site_files(&directory.path().join(SITES));
@@ -758,6 +874,9 @@ fn run_scenario(
         let policy = policy.iter().find(|policy| !policy.is_empty());
         let policy = policy.map_or("", String::as_str);
         bodies.push(format!("{}\n{location}\n{policy}", actual.body));
+        if !mails.is_empty() {
+            bodies.push(decode_mails(&mails));
+        }
         let compare = request["compare"].as_bool().unwrap_or(true);
         let expected_headers = recorded_headers(response);
         let normalize_headers =
@@ -815,6 +934,10 @@ fn run_scenario(
         let mut actual_tables = observed_tables(&instance, &step["database"]);
         if step["database"]["siteFiles"].is_object() {
             actual_tables["siteFiles"] = site_files(&directory.path().join(SITES));
+        }
+        if step["database"]["delay"].is_array() {
+            let delayed = i64::from((200..=3000).contains(&actual.delay));
+            actual_tables["delay"] = serde_json::json!([{ "delayed": delayed }]);
         }
         let actual_tables = actual_normalizer.normalize(&actual_tables.to_string());
         if expected_tables != actual_tables {
@@ -907,8 +1030,22 @@ fn first_difference(expected: &str, actual: &str) -> String {
 }
 
 /// Replays the scenarios of a recording; `prepare` completes the instance.
+#[allow(dead_code)]
 pub fn replay(name: &str, prepare: Prepare<'_>) {
     replay_recording(&fixture(name), prepare);
+}
+
+/// Replays every n-th scenario of a recording, for tests that share a long one.
+#[allow(dead_code)]
+pub fn replay_part(name: &str, part: usize, parts: usize, prepare: Prepare<'_>) {
+    let mut fixture = fixture(name);
+    let scenarios = fixture["scenarios"].as_object_mut().unwrap();
+    let mut index = 0;
+    scenarios.retain(|_, _| {
+        index += 1;
+        index % parts == part
+    });
+    replay_recording(&fixture, prepare);
 }
 
 /// The last response of a scenario a test has changed.

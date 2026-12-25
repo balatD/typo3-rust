@@ -5,6 +5,7 @@ use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::handler::{Instance, SortNumber, log_data};
+use crate::hook::HookCommand;
 use crate::log::{action, error as log_error, history_action};
 use crate::permission::{PageContext, permission};
 use crate::php::{self, array_at, get, int_at, string_at};
@@ -16,6 +17,9 @@ impl<'c, 'a> Instance<'c, 'a> {
     /// `process_cmdmap()`.
     pub fn process_cmdmap(&mut self) -> Result<(), Error> {
         self.cmdmap_before_start_hooks()?;
+        for hook in self.cmdmap_hooks() {
+            self.run_hook(|context| hook.before_cmdmap(context))?;
+        }
         let mut paste_datamap = Array::new();
         let cmdmap = self.s.cmdmap.clone();
         for (table, commands_by_id) in cmdmap.iter() {
@@ -84,7 +88,12 @@ impl<'c, 'a> Instance<'c, 'a> {
                         paste_update = Some(update);
                         value = get(extended, "target").cloned().unwrap_or(Value::Null);
                     }
-                    self.s.copy_mapping_array = Array::new();
+                    let hook_command = HookCommand {
+                        command: &command,
+                        table: &table,
+                        id,
+                        paste_update: paste_update.as_ref(),
+                    };
                     if command == "copy"
                         && !self.s.is_importing
                         && !self.s.bypass_access_check_for_records
@@ -92,7 +101,25 @@ impl<'c, 'a> Instance<'c, 'a> {
                     {
                         security.before_copy(&table)?;
                     }
+                    for hook in self.cmdmap_hooks() {
+                        self.run_hook(|context| {
+                            hook.pre_process_command(&hook_command, &mut value, context)
+                        })?;
+                    }
+                    self.s.copy_mapping_array = Array::new();
+                    let mut is_processed = false;
+                    for hook in self.cmdmap_hooks() {
+                        self.run_hook(|context| {
+                            hook.process_command(
+                                &hook_command,
+                                &mut value,
+                                &mut is_processed,
+                                context,
+                            )
+                        })?;
+                    }
                     match command.as_str() {
+                        _ if is_processed => {}
                         "move" => {
                             self.move_record(&table, id, php::int(&value))?;
                             if let Some(update) = &paste_update
@@ -186,6 +213,16 @@ impl<'c, 'a> Instance<'c, 'a> {
                         }
                         _ => {}
                     }
+                    for hook in self.cmdmap_hooks() {
+                        self.run_hook(|context| {
+                            hook.post_process_command(
+                                &hook_command,
+                                &value,
+                                &mut paste_datamap,
+                                context,
+                            )
+                        })?;
+                    }
                     let merged = php::merge_recursive_with_overrule(
                         &self.s.copy_mapping_array_merged,
                         &self.s.copy_mapping_array,
@@ -201,6 +238,9 @@ impl<'c, 'a> Instance<'c, 'a> {
         self.s.pagetree_needs_refresh |= copy.s.pagetree_needs_refresh;
         self.remap_listed_db_records()?;
         self.process_remap_stack()?;
+        for hook in self.cmdmap_hooks() {
+            self.run_hook(|context| hook.after_cmdmap(context))?;
+        }
         if self.outermost {
             crate::refindex::update(self.ctx)?;
             self.ctx.process_clear_cache_queue()?;
@@ -3121,6 +3161,15 @@ impl<'c, 'a> Instance<'c, 'a> {
         }
         if int_at(record, "t3ver_wsid") != 0 {
             return Err(Error::unsupported("deleting workspace versions"));
+        }
+        let mut was_deleted = false;
+        for hook in self.cmdmap_hooks() {
+            self.run_hook(|context| {
+                hook.delete_record(table, uid, record, &mut was_deleted, context)
+            })?;
+        }
+        if was_deleted {
+            return Ok(());
         }
         if self.workspace() != 0 {
             return Err(Error::unsupported("deleting records in workspaces"));

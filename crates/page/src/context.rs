@@ -1,6 +1,7 @@
 //! The `Context` aspects (`core/Classes/Context`) PageRepository and RootlineUtility read,
 //! and the `$GLOBALS` values they depend on.
 
+use typo3_core::Events;
 use typo3_database::Visibility;
 
 /// `Context`: one value per aspect.
@@ -11,6 +12,8 @@ pub struct Context {
     pub workspace: WorkspaceAspect,
     pub language: LanguageAspect,
     pub frontend_user: UserAspect,
+    /// The listeners of the extensions; the events have the `Context`, which carries them.
+    pub events: Events,
 }
 
 /// `DateTimeAspect`.

@@ -3,6 +3,7 @@
 //! (`SchemaLabelResolver`): labels and values only, without the dividers, icons and sorting the
 //! selectors of FormEngine show.
 
+use typo3_authentication::mfa::Provider;
 use typo3_backend_utility::php::{get, get_int, get_string};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Value};
@@ -219,8 +220,11 @@ pub(crate) fn process(
                 push(&mut items, label, id);
             }
         }
-        // the providers have no item for an empty value
-        ("MfaProviderRegistry", _) if !get(row, field).is_some_and(Value::to_bool) => {}
+        ("MfaProviderRegistry", "allowedProvidersItemsProcFunc") => {
+            for provider in Provider::ALL {
+                push(&mut items, provider.label("title"), provider.identifier());
+            }
+        }
         _ => return Ok(None),
     }
     Ok(Some(items))

@@ -75,6 +75,9 @@ pub trait ModuleHost {
     /// `ModuleProvider::getModule()` as templates read it, `None` for unregistered modules.
     fn module(&self, identifier: &str) -> Option<Value>;
 
+    /// `PasswordReset::initiateReset()`.
+    fn initiate_password_reset(&self, email: &str) -> Result<()>;
+
     /// `UriBuilder::buildUriFromRoute()`.
     fn uri(&self, route: &str, parameters: &Array) -> Result<String>;
 

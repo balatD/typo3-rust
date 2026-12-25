@@ -158,6 +158,7 @@ fn with_context<T>(
         log_ip: ADDRESS.into(),
         security: &RefCell::new(SecurityAspect::default()),
         form_protection_token: &RefCell::new(None),
+        events: &instance.events,
     })
     .map_err(|error| Error(error.to_string()))
 }

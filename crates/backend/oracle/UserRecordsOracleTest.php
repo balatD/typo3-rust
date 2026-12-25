@@ -158,7 +158,7 @@ final class UserRecordsOracleTest extends BackendModulesOracleTest
             ...$start('admin'),
             $with($edit('be_users', 2), ['sql' => ["UPDATE be_users SET mfa = '{\"totp\":{\"secret\":\"x\",\"active\":false}}' WHERE uid = 2"]]),
             $with($edit('be_users', 1), ['sql' => ["UPDATE be_users SET mfa = '{\"totp\":{\"secret\":\"x\",\"active\":false}}' WHERE uid = 1"]]),
-            $with($edit('be_users', 4), ['sql' => ["UPDATE be_users SET mfa = '{\"totp\":{\"secret\":\"x\",\"active\":true}}' WHERE uid = 4"], 'ported' => false]),
+            $with($edit('be_users', 4), ['sql' => ["UPDATE be_users SET mfa = '{\"totp\":{\"secret\":\"x\",\"active\":true}}' WHERE uid = 4"]]),
         ]];
     }
 }

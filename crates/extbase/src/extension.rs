@@ -4,8 +4,12 @@ use std::any::Any;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use typo3_core::Tca;
+use typo3_core::event::{CoreEvent, CoreListener, Events};
+use typo3_database::Connection;
+use typo3_datahandler::DataHandlerHook;
 use typo3_fluid::{ViewHelper, ViewHelperRegistry};
-use typo3_php::Value;
+use typo3_php::{Array, Value};
 
 use crate::domain_object::BackedEnum;
 use crate::event::Event;
@@ -22,6 +26,17 @@ pub type ViewHelperFactory = Rc<dyn Fn() -> Rc<dyn ViewHelper>>;
 
 /// A PSR-14 event listener: gets the event object, which it downcasts to the event it expects.
 pub type EventListener = Rc<dyn Fn(&mut dyn Any, &Extbase) -> Result<()>>;
+
+/// What the listener of an event of the core gets besides the event: the services that exist without
+/// a running plugin or module.
+pub struct CoreServices {
+    pub connection: Rc<Connection>,
+    pub tca: Rc<Tca>,
+    /// `$GLOBALS['TYPO3_CONF_VARS']`.
+    pub configuration_variables: Array,
+}
+
+type CoreEventListener = Rc<dyn Fn(&mut dyn Any, &CoreServices) -> Result<()>>;
 
 /// The method of a service class that decides about an action with `#[Authorize]`.
 pub type AuthorizationCallback = Rc<dyn Fn(&ActionContext, &ActionArguments) -> Result<bool>>;
@@ -51,8 +66,10 @@ pub struct Extension {
     type_converters: Vec<(String, Rc<dyn TypeConverter>)>,
     view_helpers: Vec<(String, ViewHelperFactory)>,
     event_listeners: Vec<(String, EventListener)>,
+    core_event_listeners: Vec<(String, CoreEventListener)>,
     authorizations: Vec<(String, AuthorizationCallback)>,
     backend_routes: Vec<(String, RouteHandler)>,
+    data_handler_hooks: Vec<(String, Rc<dyn DataHandlerHook>)>,
 }
 
 impl Extension {
@@ -165,6 +182,34 @@ impl Extension {
         Ok(self)
     }
 
+    /// A listener of an event of the core, which is dispatched outside of plugins and modules, by
+    /// class name. An error of the listener ends the request, so that it never gives access.
+    /// `Unsupported` if the name is not that of the event the listener takes.
+    pub fn core_event_listener<E: CoreEvent>(
+        mut self,
+        event: &str,
+        listener: impl Fn(&mut E, &CoreServices) -> Result<()> + 'static,
+    ) -> Result<Self> {
+        let event = event.trim_start_matches('\\');
+        if event != E::CLASS {
+            return Err(Error::unsupported(format!(
+                "a listener of {} for the event {event}",
+                E::CLASS
+            )));
+        }
+        let listener =
+            move |event: &mut dyn Any, services: &CoreServices| match event.downcast_mut() {
+                Some(event) => listener(event, services),
+                None => Err(Error::unsupported(format!(
+                    "another event than {}",
+                    E::CLASS
+                ))),
+            };
+        self.core_event_listeners
+            .push((event.to_owned(), Rc::new(listener)));
+        Ok(self)
+    }
+
     /// The `target` of backend routes: "Vendor\\Class::method", or "Vendor\\Class" for `__invoke()`.
     /// The server checks the access options of the route before it calls the handler: without
     /// `access: public` there is a user who is logged in, and the request has a valid token.
@@ -176,6 +221,22 @@ impl Extension {
         self.backend_routes
             .push((target.to_owned(), Rc::new(handler)));
         self
+    }
+
+    /// A class of the hooks `processDatamapClass`, `processCmdmapClass` or `checkModifyAccessList`.
+    /// As in PHP, `ext_localconf.yaml` registers the class for one or more of them in
+    /// `SC_OPTIONS`; without that the server does not start.
+    pub fn data_handler_hook(mut self, class: &str, hook: impl DataHandlerHook + 'static) -> Self {
+        let class = class.trim_start_matches('\\').to_owned();
+        self.data_handler_hooks.push((class, Rc::new(hook)));
+        self
+    }
+
+    /// The class names of the hooks of the DataHandler.
+    pub fn data_handler_hook_classes(&self) -> impl Iterator<Item = &str> {
+        self.data_handler_hooks
+            .iter()
+            .map(|(class, _)| class.as_str())
     }
 
     /// The callback `[$class, $method]` of `#[Authorize]`.
@@ -240,8 +301,10 @@ pub struct Registry {
     type_converters: Table<(Rc<str>, Rc<dyn TypeConverter>)>,
     view_helpers: Vec<(String, ViewHelperFactory)>,
     event_listeners: HashMap<String, Vec<EventListener>>,
+    core_event_listeners: Vec<(String, CoreEventListener)>,
     authorizations: Table<AuthorizationCallback>,
     backend_routes: Table<RouteHandler>,
+    data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
 }
 
 impl Registry {
@@ -258,8 +321,10 @@ impl Registry {
             type_converters: Table::new("type converter"),
             view_helpers: Vec::new(),
             event_listeners: HashMap::new(),
+            core_event_listeners: Vec::new(),
             authorizations: Table::new("authorization callback"),
             backend_routes: Table::new("backend route target"),
+            data_handler_hooks: Table::new("DataHandler hook"),
         };
         for extension in std::iter::once(crate::domain::extension()).chain(extensions) {
             registry.add(extension);
@@ -304,11 +369,16 @@ impl Registry {
                 .or_default()
                 .push(listener);
         }
+        self.core_event_listeners
+            .extend(extension.core_event_listeners);
         for (name, callback) in extension.authorizations {
             self.authorizations.insert(&name, callback);
         }
         for (target, handler) in extension.backend_routes {
             self.backend_routes.insert(&target, handler);
+        }
+        for (class, hook) in extension.data_handler_hooks {
+            self.data_handler_hooks.insert(&class, hook);
         }
     }
 
@@ -368,6 +438,17 @@ impl Registry {
         self.event_listeners.get(event).map_or(&[], Vec::as_slice)
     }
 
+    /// The dispatcher for the events of the core with the listeners of all extensions.
+    pub fn core_events(&self, services: CoreServices) -> Events {
+        let services = Rc::new(services);
+        Events::new(self.core_event_listeners.iter().map(|(event, listener)| {
+            let (listener, services) = (listener.clone(), services.clone());
+            let run: CoreListener =
+                Rc::new(move |event| listener(event, &services).map_err(Into::into));
+            (event.clone(), run)
+        }))
+    }
+
     pub(crate) fn authorization(&self, class: &str, method: &str) -> Result<AuthorizationCallback> {
         self.authorizations.get(&format!("{class}::{method}"))
     }
@@ -375,6 +456,11 @@ impl Registry {
     /// The handler for the target of a backend route, if an extension brings one.
     pub fn backend_route(&self, target: &str) -> Option<RouteHandler> {
         self.backend_routes.find(target)
+    }
+
+    /// The hook of a class name, if an extension brings one.
+    pub fn data_handler_hook(&self, class: &str) -> Option<Rc<dyn DataHandlerHook>> {
+        self.data_handler_hooks.find(class)
     }
 
     /// Makes the ViewHelpers of Extbase and the extensions known to the template engine. The

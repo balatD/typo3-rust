@@ -8,6 +8,7 @@ use typo3_php::standard::array_replace_recursive;
 use typo3_php::{Array, Key, Value};
 use typo3_routing::PathPattern;
 
+use crate::event::BeforeModuleCreationEvent;
 use crate::php::{key_string, to_string};
 
 /// `Module`/`ExtbaseModule` as far as the menus and access checks read it.
@@ -217,9 +218,30 @@ pub struct ModuleRegistry {
 impl ModuleRegistry {
     /// The registry of the merged `Modules.php` configurations (package order).
     pub fn new(configurations: &[(String, Array)]) -> Self {
-        let configurations = adapt_alias_mapping(configurations);
+        Self::of_adapted(&adapt_alias_mapping(configurations))
+    }
+
+    /// The registry with the listeners of `BeforeModuleCreationEvent`.
+    pub(crate) fn with_events(
+        configurations: &[(String, Array)],
+        events: &typo3_core::Events,
+    ) -> Result<Self, crate::Error> {
+        let mut configurations = adapt_alias_mapping(configurations);
+        for (identifier, configuration) in &mut configurations {
+            let event = events.dispatch(|| BeforeModuleCreationEvent {
+                identifier: identifier.clone(),
+                configuration: configuration.clone(),
+            })?;
+            if let Some(event) = event {
+                *configuration = event.configuration;
+            }
+        }
+        Ok(Self::of_adapted(&configurations))
+    }
+
+    fn of_adapted(configurations: &[(String, Array)]) -> Self {
         let mut modules: IndexMap<String, Module> = IndexMap::new();
-        for (identifier, configuration) in &configurations {
+        for (identifier, configuration) in configurations {
             modules.insert(
                 identifier.clone(),
                 Module::from_configuration(identifier, configuration),

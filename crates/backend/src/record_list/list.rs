@@ -16,6 +16,7 @@ use typo3_php::{Array, Key, Value};
 use super::translation::{self, SystemLanguage};
 use crate::Error;
 use crate::clipboard::Clipboard;
+use crate::event::ModifyDatabaseQueryForRecordListingEvent;
 use crate::page_context::{Language, PageContext};
 use crate::php::{htmlspecialchars, to_int, to_string};
 use crate::shell::Shell;
@@ -850,6 +851,18 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                     .unwrap_or_default(),
                 &parameter,
             );
+            query.and_where(condition);
+        }
+        let events = &self.shell.scope.instance.events;
+        let event = events.dispatch(|| ModifyDatabaseQueryForRecordListingEvent {
+            table: table.to_string(),
+            page_id: self.id,
+            fields: fields.iter().map(ToString::to_string).collect(),
+            first_result,
+            max_results: max_result,
+            conditions: Vec::new(),
+        })?;
+        for condition in event.into_iter().flat_map(|event| event.conditions) {
             query.and_where(condition);
         }
         Ok(query)

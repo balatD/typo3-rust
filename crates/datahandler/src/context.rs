@@ -259,6 +259,10 @@ pub struct Environment<'a> {
     pub page_caches: Option<&'a dyn typo3_core::PageCaches>,
     /// `None` outside of backend requests.
     pub security: Option<&'a dyn SecurityHooks>,
+    /// The hooks of the extensions.
+    pub hooks: Option<&'a crate::hook::Hooks>,
+    /// The event listeners of the extensions.
+    pub events: typo3_core::Events,
 }
 
 /// `cache.runtime` entries of the DataHandler: nested element calls and elements to be deleted.

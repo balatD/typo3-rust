@@ -1,5 +1,6 @@
 //! `SwitchUserController`: an administrator continues as another user and returns.
 
+use typo3_authentication::event::SwitchUserEvent;
 use typo3_authentication::session::SetCookieBehavior;
 use typo3_backend_utility::php::{get, get_string};
 use typo3_frontend::Response;
@@ -118,6 +119,11 @@ pub(crate) fn switch_user_action(
             .session_manager()
             .hand_over_session(&user.session, target)?;
         user.set_cookie = SetCookieBehavior::Send;
+        ctx.events.dispatch(|| SwitchUserEvent {
+            session_id: user.session.identifier().to_string(),
+            target_user: record.clone(),
+            current_user: user.user.clone().unwrap_or_default(),
+        })?;
     }
     switched(scope, request)
 }

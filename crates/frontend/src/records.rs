@@ -8,6 +8,7 @@ use typo3_page::{Field, Record};
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::bridge::record_to_array;
+use crate::event::{ModifyRecordsAfterFetchingContentEvent, listener_error};
 use crate::php::{self, preg::Regex};
 use crate::renderer::{ContentObjectRenderer, conf_array, conf_string, conf_truthy, conf_value};
 use crate::services::{Services, database_error, page_error};
@@ -311,7 +312,7 @@ impl ContentObjectRenderer<'_> {
         let mut collect = self
             .std_wrap_value("collect", &slide_conf, Value::from(""))?
             .to_int();
-        let collect_reverse = self
+        let mut collect_reverse = self
             .std_wrap_value("collectReverse", &slide_conf, Value::from(""))?
             .truthy();
         let mut collect_fuzzy = self
@@ -324,7 +325,26 @@ impl ContentObjectRenderer<'_> {
         loop {
             let mut rendered = String::new();
             let select = conf_array(&conf, "select.").cloned().unwrap_or_default();
-            let records = self.get_records(&table, &select)?;
+            let mut records = self.get_records(&table, &select)?;
+            let events = self.services()?.context.events.clone();
+            let event = events.dispatch(|| ModifyRecordsAfterFetchingContentEvent {
+                records: records.clone(),
+                final_content: value.clone(),
+                slide,
+                slide_collect: collect,
+                slide_collect_reverse: collect_reverse,
+                slide_collect_fuzzy: collect_fuzzy,
+                configuration: conf.clone(),
+            });
+            if let Some(event) = event.map_err(listener_error)? {
+                records = event.records;
+                value = event.final_content;
+                slide = event.slide;
+                collect = event.slide_collect;
+                collect_reverse = event.slide_collect_reverse;
+                collect_fuzzy = event.slide_collect_fuzzy;
+                conf = event.configuration;
+            }
             if !records.is_empty() {
                 let parent = (self.data.clone(), self.current_record.clone());
                 self.current_record_number = 0;

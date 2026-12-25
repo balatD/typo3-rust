@@ -9,6 +9,7 @@ use typo3_page::{
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::bridge::record_to_array;
+use crate::event::{FilterMenuItemsEvent, listener_error};
 use crate::renderer::{ContentObjectRenderer, conf_array, conf_string, conf_truthy, conf_value};
 use crate::services::{Services, page_error};
 use crate::typolink::{LinkError, LinkResult};
@@ -401,13 +402,25 @@ impl Menu {
         let banned = self.banned_uids(renderer)?;
         let repository = services.page_repository();
         let mut filtered = Vec::new();
-        for page in pages {
-            let spacer = int(&page, "doktype") == DOKTYPE_SPACER || truthy(&page, "isSpacer");
-            if self.filter_menu_page(services, &repository, &page, &banned, spacer)? {
-                filtered.push(page);
+        for page in &pages {
+            let spacer = int(page, "doktype") == DOKTYPE_SPACER || truthy(page, "isSpacer");
+            if self.filter_menu_page(services, &repository, page, &banned, spacer)? {
+                filtered.push(page.clone());
             }
         }
-        Ok(filtered)
+        let event = services.context.events.dispatch(|| FilterMenuItemsEvent {
+            all_menu_items: pages,
+            filtered_menu_items: filtered.clone(),
+            menu_configuration: self.mconf.clone(),
+            item_configuration: self.conf.clone(),
+            banned_menu_items: banned,
+            excluded_doktypes: self.excluded_doktypes.clone(),
+            site: services.site.clone(),
+            context: services.context.clone(),
+            current_page: services.page.page_record.clone(),
+        });
+        let event = event.map_err(listener_error)?;
+        Ok(event.map_or(filtered, |event| event.filtered_menu_items))
     }
 
     /// `filterMenuPages()`.

@@ -61,18 +61,40 @@ pub(crate) struct ViewRequest {
     pub site_path: String,
 }
 
-/// A view with TYPO3's ViewHelpers and the given root paths, its page renderer and the backend
-/// user (`->user`) the labels are translated for.
+/// A view with TYPO3's ViewHelpers and the given root paths.
 pub(crate) fn create_view(
+    backend: &Backend,
+    services: Services,
+    paths: &TemplatePathsArray,
+    request: Option<ViewRequest>,
+) -> TemplateView {
+    backend.icon_factory.flush_cache();
+    let factory = typo3_fluid_typo3::RenderingContextFactory::new(Rc::new(services));
+    // The view gets no request object: the ViewHelpers of the login screen read only the
+    // resource request (icons) and the backend user's language, which are set directly.
+    if let Some(request) = &request {
+        backend
+            .icon_factory
+            .set_request(Some(typo3_page_renderer::Request {
+                site_path: request.site_path.clone(),
+                site_url: request.site_url.clone(),
+                typoscript: None,
+            }));
+    }
+    let context = factory.create(paths, None);
+    TemplateView::new(Some(context))
+}
+
+/// The services of the views before anybody has signed in: the page renderer and the backend user
+/// (`->user`) the labels are translated for.
+pub(crate) fn services(
     instance: &Instance,
     backend: &Backend,
     page_renderer: Rc<RefCell<PageRenderer>>,
     user: Option<Array>,
-    paths: &TemplatePathsArray,
-    request: Option<ViewRequest>,
     exec_time: i64,
-) -> TemplateView {
-    let services = Rc::new(Services {
+) -> Services {
+    Services {
         environment: instance.environment.clone(),
         packages: instance.packages.clone(),
         configuration: configuration(instance, backend),
@@ -96,22 +118,7 @@ pub(crate) fn create_view(
         link_factory: None,
         content_object_renderer: None,
         connection: Some(instance.connection.clone()),
-    });
-    backend.icon_factory.flush_cache();
-    let factory = typo3_fluid_typo3::RenderingContextFactory::new(services);
-    // The view gets no request object: the ViewHelpers of the login screen read only the
-    // resource request (icons) and the backend user's language, which are set directly.
-    if let Some(request) = &request {
-        backend
-            .icon_factory
-            .set_request(Some(typo3_page_renderer::Request {
-                site_path: request.site_path.clone(),
-                site_url: request.site_url.clone(),
-                typoscript: None,
-            }));
     }
-    let context = factory.create(paths, None);
-    TemplateView::new(Some(context))
 }
 
 pub(crate) fn root_paths(
@@ -149,13 +156,10 @@ pub(crate) fn error_page(
     renderer.set_nonce(Some(ConsumableNonce::new(request_id.nonce.clone())));
     let renderer = Rc::new(RefCell::new(renderer));
     let view = create_view(
-        instance,
         backend,
-        renderer,
-        None,
+        services(instance, backend, renderer, None, exec_time),
         &root_paths("EXT:core/Resources/Private/Templates", None, None),
         None,
-        exec_time,
     );
     let variables: Array = [
         ("message", Value::from(message)),
@@ -235,6 +239,17 @@ pub(crate) fn create_backend_view_keeping_icons(
         crate::fal::view_files_without_user(shell),
     )));
     Ok(TemplateView::new(Some(context)))
+}
+
+/// `ViewFactoryInterface::create()` for a part of the page of the request.
+pub(crate) fn create_view_of_paths(
+    shell: &crate::shell::Shell<'_, '_>,
+    paths: &TemplatePathsArray,
+) -> TemplateView {
+    let services = view_services(shell, shell.renderer.clone(), shell.flash_messages.clone());
+    let factory = view_factory(shell, services);
+    let request = Some(fluid_request(shell.request));
+    TemplateView::new(Some(factory.create(paths, request)))
 }
 
 /// `ViewFactoryInterface::create()` without template paths, for a view with links to content.

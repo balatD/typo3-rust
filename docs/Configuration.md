@@ -76,6 +76,20 @@ EXTENSIONS: {backend: {loginLogo: 'EXT:my_site/Resources/Public/logo.svg'}}
   merge: {path: [], value: {MAIL: {transport: smtp, transport_smtp_server: 'localhost:1025'}}}
 ```
 
+### Sending mails
+
+The settings in `MAIL` are those of TYPO3: `transport` is `smtp`, `sendmail`, `mbox`, `null` or `dsn`
+with `smtp://`, `smtps://`, `sendmail://` or `null://`. Spools, other schemes and own classes are not supported.
+
+- Certificates are checked against those of the operating system. `transport_smtp_stream_options` takes
+  `verify_peer`, `verify_peer_name`, `peer_name` and `cafile` below `ssl`. TLS 1.2 is the minimum, and the name
+  has to be a subject alternative name of the certificate.
+- As in TYPO3, `transport_smtp_encrypt: true` or port 465 encrypts from the start. Otherwise the connection is
+  encrypted when the server offers STARTTLS, and **stays unencrypted when it does not**. To refuse that, use
+  `dsn: 'smtp://user:password@mail.example.com:587?require_tls=1'` with `transport: dsn`.
+- A mail server has 10 seconds to accept the connection and 30 seconds for the whole mail, sendmail 30 seconds.
+  Then sending fails. TYPO3 waits 60 seconds for each reply, but this server answers one request at a time.
+
 ### An instance that PHP recorded
 
 Before these files existed, PHP recorded the whole configuration in `instance.json`. A server still

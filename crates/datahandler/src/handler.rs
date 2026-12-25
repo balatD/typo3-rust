@@ -376,6 +376,7 @@ pub(crate) struct Instance<'c, 'a> {
     pub mm_history_records: IndexMap<String, Array>,
     pub deleted_records: IndexMap<(String, i64), bool>,
     pub discards_dependent_versions: bool,
+    pub delayed_hooks: Vec<crate::hook::DelayedHook>,
 }
 
 impl<'c, 'a> Instance<'c, 'a> {
@@ -386,6 +387,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             s: state,
             outermost,
             check_value_current_record: Array::new(),
+            delayed_hooks: Vec::new(),
             remap_stack: Vec::new(),
             db_analysis_store: Vec::new(),
             register_db_pids: Array::new(),

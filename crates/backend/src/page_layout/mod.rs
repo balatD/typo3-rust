@@ -1044,7 +1044,10 @@ impl Controller<'_, '_, '_> {
         let repository = typo3_page::PageRepository::new(
             &scope.instance.connection,
             &scope.instance.tca,
-            typo3_page::Context::default(),
+            typo3_page::Context {
+                events: scope.instance.events.clone(),
+                ..Default::default()
+            },
             globals,
         );
         let record = repository.get_page(uid, true).map_err(|error| {

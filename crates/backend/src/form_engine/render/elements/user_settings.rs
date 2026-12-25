@@ -1,12 +1,14 @@
 //! The elements of the user settings: `AvatarElement` and `MfaInfoElement`.
 
-use typo3_php::{Array, Key, Value};
+use typo3_authentication::mfa::{Properties, Provider};
+use typo3_fluid_typo3::icon::IconSize;
+use typo3_page_renderer::JavaScriptModuleInstruction;
+use typo3_php::{Array, Value};
 
 use crate::Error;
-use crate::form_engine::data::has_active_mfa_provider;
 use crate::form_engine::render::{NodeResult, form_max_width, nl2br};
-use crate::form_engine::{FormData, FormEngine, unique_id};
-use crate::php::{htmlspecialchars, to_int};
+use crate::form_engine::{FormData, FormEngine, key_string, unique_id};
+use crate::php::htmlspecialchars;
 
 const LABELS: &str = "LLL:EXT:backend/Resources/Private/Language/user_profile.xlf:";
 const CORE: &str = "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:";
@@ -69,79 +71,204 @@ impl FormEngine<'_, '_, '_> {
         })
     }
 
-    /// `MfaInfoElement` of backend users without active providers: with one the login is not
-    /// supported yet.
+    /// `MfaInfoElement`.
     pub(in super::super) fn mfa_info_element(&self, data: &FormData) -> Result<NodeResult, Error> {
-        let (is_active, is_own_record) = match data.table().as_str() {
-            crate::user_settings::TABLE => {
-                let user = self.user(|user| user.user.clone().unwrap_or_default());
-                (has_active_mfa_provider(&user), true)
-            }
-            "be_users" => {
-                let record = data.array(&["databaseRow"]);
-                let uid = record.get(&Key::from("uid")).map(to_int);
-                let is_own_record = self.user(|user| user.user_id()) == uid;
-                (has_active_mfa_provider(&record), is_own_record)
-            }
-            _ => {
-                return Err(Error::unsupported(
-                    "multi-factor authentication of website users",
-                ));
-            }
+        let table = match data.table().as_str() {
+            crate::user_settings::TABLE | "be_users" => "be_users",
+            "fe_users" => "fe_users",
+            _ => return Ok(NodeResult::default()),
         };
-        if is_active {
-            return Err(Error::unsupported("active multi-factor authentication"));
+        let uid = data.int(&["databaseRow", "uid"]);
+        let scope = self.shell.scope;
+        let user = crate::mfa::user_record(scope, table, uid)?;
+        let mut is_deactivation_allowed =
+            crate::mfa::is_deactivation_allowed(scope, table, user.as_ref());
+        let properties = user.as_ref().map(Properties::of).unwrap_or_default();
+        let value = data.string(&["parameterArray", "itemFormElValue"]);
+        let submitted = match crate::shell::json_decode(&value) {
+            Some(Value::Array(submitted)) => submitted,
+            _ => Array::new(),
+        };
+        let mut setup = String::new();
+        let mut active: Vec<Provider> = submitted
+            .iter()
+            .filter_map(|(identifier, _)| Provider::from_identifier(&key_string(identifier)))
+            .filter(|provider| provider.is_active(&properties))
+            .collect();
+        let can_deactivate_each = !submitted.is_empty() && is_deactivation_allowed;
+        if submitted.is_empty() {
+            active = Provider::active(&properties);
+            // The module always changes the current user.
+            if table == "be_users" && self.user(|current| current.user_id()) == Some(uid) {
+                setup = self.mfa_setup_link(!active.is_empty())?;
+            }
         }
+        is_deactivation_allowed &= !active.is_empty();
         let label = |label: &str| self.sl(label).map(|label| htmlspecialchars(&label));
-        let status = format!(
-            "<span class=\"badge badge-danger badge-space-end t3js-mfa-status-label\" data-alternative-label=\"{}\">{}</span>",
+        let (enabled, disabled) = (
             label(&format!("{CORE}labels.mfa.enabled"))?,
             label(&format!("{CORE}labels.mfa.disabled"))?,
         );
+        let status = if active.is_empty() {
+            format!(
+                "<span class=\"badge badge-danger badge-space-end t3js-mfa-status-label\" data-alternative-label=\"{enabled}\">{disabled}</span>"
+            )
+        } else {
+            format!(
+                "<span class=\"badge badge-success badge-space-end t3js-mfa-status-label mb-2\" data-alternative-label=\"{disabled}\">{enabled}</span>"
+            )
+        };
         let id = unique_id("t3js-form-field-mfa-id-");
-        let has_form_value =
-            crate::shell::json_decode(&data.string(&["parameterArray", "itemFormElValue"]))
-                .is_some_and(|value| value.to_bool());
-        let setup = [
-            format!(
-                "<div class=\"form-description\">{}</div>",
-                nl2br(&label(&format!("{LABELS}mfa_providers.description"))?)
-            ),
-            "<div class=\"form-group\"><div class=\"form-control-wrap t3js-file-controls\">".into(),
-            format!(
-                "<a href=\"{}\" class=\"btn btn-default\">",
-                htmlspecialchars(&self.uri("mfa", &Array::new())?)
-            ),
-            label(&format!("{LABELS}mfa_providers.setup_link_title"))?,
-            "</a>".into(),
-            "</div></div>".into(),
-        ]
-        .join("\n");
-        let html = [
+        let mut html = vec![
             format!(
                 "{status}<div class=\"formengine-field-item t3js-formengine-field-item\" id=\"{id}\">"
             ),
-            if is_own_record && !has_form_value {
-                setup
-            } else {
-                String::new()
-            },
+            setup,
             format!(
                 "<div class=\"form-control-wrap\" style=\"max-width: {}px\">",
                 form_max_width(30)
             ),
             "<div class=\"form-wizards-wrap\">".into(),
             "<div class=\"form-wizards-item-element\">".into(),
-            String::new(),
-            "</div>".into(),
-            "</div>".into(),
-            "</div>".into(),
-            "</div>".into(),
-        ]
-        .join("\n");
-        Ok(NodeResult {
-            html: self.wrap_with_fieldset_and_legend(data, &html)?,
+            self.mfa_provider_list(&active, &properties, can_deactivate_each)?,
+        ];
+        if is_deactivation_allowed {
+            let text = label(&format!("{CORE}buttons.deactivateMfa"))?;
+            html.push("<div class=\"form-wizards-item-bottom\">".into());
+            html.push("<button type=\"button\"".into());
+            html.push(" class=\"t3js-deactivate-mfa-button btn btn-danger mt-2\"".into());
+            html.push(format!(" data-confirmation-title=\"{text}\""));
+            for (attribute, key) in [
+                ("content", "buttons.deactivateMfa.confirmation.text"),
+                ("cancel-text", "labels.cancel"),
+                ("deactivate-text", "labels.deactivate"),
+            ] {
+                let text = label(&format!("{CORE}{key}"))?;
+                html.push(format!(" data-confirmation-{attribute}=\"{text}\""));
+            }
+            html.push(">".into());
+            html.push(self.inline_icon("actions-toggle-off")?);
+            html.push(text);
+            html.push("</button>".into());
+            html.push("</div>".into());
+        }
+        html.extend(["</div>"; 4].map(String::from));
+        let mut result = NodeResult {
+            html: self.wrap_with_fieldset_and_legend(data, &html.join("\n"))?,
             ..Default::default()
-        })
+        };
+        if is_deactivation_allowed {
+            let mut instruction = JavaScriptModuleInstruction::create(
+                "@typo3/backend/form-engine/element/mfa-info-element.js",
+                None,
+            );
+            let options: Array = [("userId", Value::from(uid)), ("tableName", table.into())]
+                .into_iter()
+                .collect();
+            instruction.instance(vec![format!("#{id}").into(), options.into()]);
+            result.java_script_modules.push(instruction);
+        }
+        Ok(result)
+    }
+
+    fn mfa_setup_link(&self, has_active: bool) -> Result<String, Error> {
+        let label = |key: &str| {
+            let label = self.sl(&format!("{LABELS}mfa_providers.{key}"));
+            label.map(|label| htmlspecialchars(&label))
+        };
+        let link_title = if has_active {
+            "manage_link_title"
+        } else {
+            "setup_link_title"
+        };
+        Ok([
+            format!(
+                "<div class=\"form-description\">{}</div>",
+                nl2br(&label("description")?)
+            ),
+            "<div class=\"form-group\"><div class=\"form-control-wrap t3js-file-controls\">".into(),
+            format!(
+                "<a href=\"{}\" class=\"btn btn-default\">",
+                htmlspecialchars(&self.uri("mfa", &Array::new())?)
+            ),
+            label(link_title)?,
+            "</a>".into(),
+            "</div></div>".into(),
+        ]
+        .join("\n"))
+    }
+
+    fn inline_icon(&self, identifier: &str) -> Result<String, Error> {
+        self.icon(identifier, IconSize::Small)?
+            .render(Some("inline"))
+            .map_err(crate::view::fluid_error)
+    }
+
+    /// `buildProviderListHtml()`.
+    fn mfa_provider_list(
+        &self,
+        active: &[Provider],
+        properties: &Properties,
+        can_deactivate: bool,
+    ) -> Result<String, Error> {
+        if active.is_empty() {
+            return Ok(String::new());
+        }
+        let label = |key: &str| self.sl(&format!("{CORE}{key}"));
+        let mut html = vec!["<ul class=\"list-group t3js-mfa-active-providers-list\">".to_owned()];
+        for provider in active {
+            let identifier = provider.identifier();
+            let title = self.sl(&provider.label("title"))?;
+            let text = |key: &str| -> Result<String, Error> {
+                let label = label(key)?;
+                let text = typo3_datahandler::php::sprintf(&label, &[title.as_str().into()]);
+                Ok(htmlspecialchars(&text.unwrap_or(label)))
+            };
+            let (class, state) = if provider.is_locked(properties) {
+                ("danger", "locked")
+            } else {
+                ("success", "active")
+            };
+            html.extend([
+                format!(
+                    "<li class=\"list-group-item d-flex align-items-center gap-2\" id=\"provider-{identifier}\">"
+                ),
+                self.icon_html(provider.icon_identifier())?,
+                htmlspecialchars(&title),
+                format!(
+                    "<span class=\"badge badge-{class}\">{}</span>",
+                    htmlspecialchars(&label(&format!("labels.{state}"))?)
+                ),
+            ]);
+            if can_deactivate {
+                let question = text("buttons.deactivateMfaProvider")?;
+                html.extend([
+                    "<button type=\"button\"".to_owned(),
+                    " class=\"btn btn-default btn-sm ms-auto t3js-deactivate-provider-button\""
+                        .into(),
+                    format!(" data-confirmation-title=\"{question}\""),
+                    format!(
+                        " data-confirmation-content=\"{}\"",
+                        text("buttons.deactivateMfaProvider.confirmation.text")?
+                    ),
+                    format!(
+                        " data-confirmation-cancel-text=\"{}\"",
+                        htmlspecialchars(&label("labels.cancel")?)
+                    ),
+                    format!(
+                        " data-confirmation-deactivate-text=\"{}\"",
+                        htmlspecialchars(&label("labels.deactivate")?)
+                    ),
+                    format!(" data-provider=\"{identifier}\""),
+                    format!(" title=\"{question}\""),
+                    ">".into(),
+                    self.inline_icon("actions-delete")?,
+                    "</button>".into(),
+                ]);
+            }
+            html.push("</li>".into());
+        }
+        html.push("</ul>".into());
+        Ok(html.join("\n"))
     }
 }

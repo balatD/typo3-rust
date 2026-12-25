@@ -5,13 +5,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use typo3_authentication::Database;
+use typo3_authentication::event::EnrichPasswordValidationContextDataEvent;
 use typo3_authentication::password_hashing::PasswordHashFactory;
 use typo3_authentication::password_policy::{ContextData, PasswordPolicyValidator, PolicyMessage};
 use typo3_authentication::php::{date, random_bytes, random_hex};
 use typo3_authentication::security::HashAlgo;
 use typo3_authentication::session::invalidate_all_sessions_by_user_id;
 use typo3_extbase::error::{ErrorResult, Message};
-use typo3_extbase::event::EnrichPasswordValidationContextDataEvent;
 use typo3_extbase::mvc::{
     ActionArguments, ActionContext, ActionTarget, Controller, Forward, Response,
 };
@@ -437,13 +437,12 @@ impl PasswordRecoveryController {
             current_password_hash: text(&user, &["password"])?,
             data,
         };
-        let event = context
-            .extbase
-            .dispatch(|| EnrichPasswordValidationContextDataEvent {
-                context_data: data.clone(),
-                user_data: user,
-                initiating_class: CONTROLLER.into(),
-            })?;
+        let events = context.extbase.services().context().events;
+        let event = events.dispatch(|| EnrichPasswordValidationContextDataEvent {
+            context_data: data.clone(),
+            user_data: user,
+            initiating_class: CONTROLLER.into(),
+        })?;
         let data = event.map_or(data, |event| event.context_data);
         let password = value_to_string(password)?;
         let violations = with_password_hashing(context, |factory| {

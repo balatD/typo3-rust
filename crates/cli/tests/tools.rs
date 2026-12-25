@@ -464,7 +464,7 @@ fn new_extension_and_generated_crate() {
             }
         }
     }
-    assert_eq!(files, 11);
+    assert_eq!(files, 14);
 
     for (arguments, message) in [
         (
@@ -719,6 +719,7 @@ fn a_new_extension_works() {
     let root = TempDir::new().unwrap();
     for arguments in [
         &["make", "extension", "packages/book_list", "--sample"][..],
+        &["make", "module", "Statistics"],
         &["update"],
         &["test"],
     ] {

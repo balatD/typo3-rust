@@ -6,6 +6,10 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+hmac = "0.12"
+md-5 = "0.10"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8"
 typo3-authentication = { path = "../authentication" }
 typo3-core = { path = "../core" }
 typo3-fluid = { path = "../fluid" }
@@ -15,4 +19,6 @@ typo3-php = { path = "../php" }
 typo3-site = { path = "../site" }
 
 [dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"

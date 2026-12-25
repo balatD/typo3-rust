@@ -4,6 +4,7 @@ use indexmap::IndexMap;
 use typo3_database::{Order, Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::Array;
 
+use crate::event::AfterGroupsResolvedEvent;
 use crate::php::{to_int, to_string};
 use crate::user::{LoginData, field, int_explode, row_to_array};
 use crate::{Context, Error, database::database_error};
@@ -119,20 +120,25 @@ pub(crate) fn mimic_auth_user(ctx: &Context<'_>, login_type: &str) {
     }
 }
 
-/// `evaluateMfaRequirements()`: users with an active MFA provider are not supported.
-pub(crate) fn require_no_mfa_provider(user: Option<&Array>) -> Result<(), Error> {
-    let mfa = user
-        .and_then(|user| field(user, "mfa"))
-        .map(to_string)
-        .unwrap_or_default();
-    if mfa.contains("\"active\":true") {
-        return Err(Error::unsupported("multi-factor authentication"));
-    }
-    Ok(())
+/// `GroupResolver::resolveGroupsForUser()`.
+pub(crate) fn resolve_groups_for_user(
+    ctx: &Context<'_>,
+    table: &str,
+    user: &Array,
+) -> Result<Vec<Array>, Error> {
+    let ids = int_explode(&field(user, "usergroup").map(to_string).unwrap_or_default());
+    let groups = resolve_groups(ctx, table, &ids, &[])?;
+    let event = ctx.events.dispatch(|| AfterGroupsResolvedEvent {
+        source_database_table: table.to_string(),
+        groups: groups.clone(),
+        original_group_ids: ids,
+        user_data: user.clone(),
+    })?;
+    Ok(event.map_or(groups, |event| event.groups))
 }
 
 /// `GroupResolver::fetchGroupsRecursive()`: the groups with their subgroups before them.
-pub(crate) fn resolve_groups(
+fn resolve_groups(
     ctx: &Context<'_>,
     table: &str,
     ids: &[i64],

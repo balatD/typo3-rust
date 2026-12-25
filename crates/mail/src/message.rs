@@ -38,6 +38,31 @@ impl Address {
                 "mail addresses with international hosts (idn_to_ascii)",
             ));
         }
+        // Egulias checks these parts, `valid_email()` does not.
+        let (local, domain) = trimmed.rsplit_once('@').unwrap_or_default();
+        let quoted = local.strip_prefix('"').and_then(|l| l.strip_suffix('"'));
+        let closes_early = |text: &str| {
+            let mut escaped = false;
+            text.chars().any(|c| {
+                let closes = c == '"' && !escaped;
+                escaped = c == '\\' && !escaped;
+                closes
+            }) || escaped
+        };
+        let literal = domain
+            .strip_prefix('[')
+            .and_then(|domain| domain.strip_suffix(']'));
+        if quoted.is_some_and(closes_early)
+            || literal.is_some_and(|text| {
+                !text
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b".:-".contains(&c))
+            })
+        {
+            let message =
+                format!("Email \"{address}\" does not comply with addr-spec of RFC 2822.");
+            return Err(error("RfcComplianceException", message));
+        }
         let name: String = name
             .chars()
             .filter(|c| *c == '\t' || !c.is_ascii_control())
@@ -46,6 +71,23 @@ impl Address {
             address: trimmed.to_owned(),
             name: trim(&name).to_owned(),
         })
+    }
+
+    /// `Address::create()`: "Name <address>" or an address.
+    pub fn parse(text: &str) -> Result<Self> {
+        let Some((name, rest)) = text.split_once('<') else {
+            return Self::new(text, "");
+        };
+        let Some((address, _)) = rest.rsplit_once('>') else {
+            return Err(Exception::new(
+                "Symfony\\Component\\Mime\\Exception\\InvalidArgumentException",
+                format!(
+                    "Could not parse \"{text}\" to a \"Symfony\\Component\\Mime\\Address\" instance."
+                ),
+                0,
+            ));
+        };
+        Self::new(address, name.trim_matches([' ', '\'', '"']))
     }
 
     pub fn address(&self) -> &str {
@@ -86,6 +128,14 @@ enum Header {
     Addresses(Vec<Address>),
     /// As it is written.
     Raw(String),
+}
+
+/// `SentMessage` with its envelope.
+#[derive(Debug, Clone)]
+pub(crate) struct Message {
+    pub sender: Address,
+    pub recipients: Vec<Address>,
+    pub content: Vec<u8>,
 }
 
 /// `Email`: the headers in the order they were set.
@@ -146,6 +196,21 @@ impl Email {
     /// `from()`, `to()`, `cc()`, `bcc()`, `replyTo()`.
     pub fn set_addresses(&mut self, header: &str, addresses: Vec<Address>) {
         self.set(header, Header::Addresses(addresses));
+    }
+
+    /// The message a transport sends, for the sender and the recipients of the headers.
+    pub(crate) fn to_sent_message(&self, now: i64) -> Result<Message> {
+        let content = self.to_message(now)?;
+        let recipients = ["To", "Cc", "Bcc"]
+            .iter()
+            .flat_map(|name| self.addresses(name))
+            .cloned()
+            .collect();
+        Ok(Message {
+            sender: self.addresses("From")[0].clone(),
+            recipients,
+            content,
+        })
     }
 
     /// `toString()` of the message a transport sends: gets an id, the date and its body.

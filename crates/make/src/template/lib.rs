@@ -1,11 +1,14 @@
 //! The classes of the extension `__key__`. Everything else of it (TCA, plugin registration,
 //! templates, labels) is in the usual TYPO3 files.
 
+mod access;
+
 use typo3_extbase::mvc::{ActionArguments, ActionContext, Controller, Response};
 use typo3_extbase::persistence::RepositoryDefinition;
 use typo3_extbase::reflection::{ClassSchema, Method, Parameter, Property, Type};
 use typo3_extbase::{Extension, Result};
 use typo3_server::Registration;
+use typo3_server::event::{AfterPageWithRootLineIsResolvedEvent, CoreEvent};
 
 const ITEM: &str = "Vendor\\__Name__\\Domain\\Model\\Item";
 const ITEM_REPOSITORY: &str = "Vendor\\__Name__\\Domain\\Repository\\ItemRepository";
@@ -17,7 +20,12 @@ pub fn register(registration: &mut Registration) {
         Extension::new("__key__")
             .class(item())
             .repository(RepositoryDefinition::new(ITEM_REPOSITORY))
-            .controller(ItemController),
+            .controller(ItemController)
+            .core_event_listener(
+                AfterPageWithRootLineIsResolvedEvent::CLASS,
+                access::deny_closed_pages,
+            )
+            .expect("the class of the event"),
     );
 }
 

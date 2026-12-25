@@ -7,6 +7,7 @@ use typo3_page::{Context, DateTimeAspect, UserAspect};
 use typo3_page_renderer::{MetaTagManagerRegistry, PageRenderer};
 
 use crate::Error;
+use crate::event::listener_error;
 use crate::http::{Response, ServerRequest};
 use crate::instance::Instance;
 use crate::middleware;
@@ -102,6 +103,7 @@ impl<'i> Application<'i> {
             frontend_user: UserAspect {
                 group_ids: vec![0, -1],
             },
+            events: self.instance.events.clone(),
             ..Context::default()
         };
         let page_renderer = PageRenderer::new(
@@ -127,7 +129,12 @@ impl<'i> Application<'i> {
             policy_bag: RefCell::new(None),
         };
         let stack: Vec<&Middleware> = self.stack().collect();
-        dispatch(&scope, &stack, FrontendRequest::new(request))
+        let response = dispatch(&scope, &stack, FrontendRequest::new(request));
+        // A listener failed where its error could not be returned
+        match self.instance.events.take_failure() {
+            Some(error) => Err(listener_error(error)),
+            None => response,
+        }
     }
 }
 

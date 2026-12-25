@@ -178,6 +178,10 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
             })
         })
         .collect();
+    let hooks: Map<String, Json> = uncalled::data_handler_hooks(&localconf.conf)
+        .into_iter()
+        .map(|(hook, classes)| (hook.to_string(), classes.into()))
+        .collect();
     let conf = localconf.conf;
     require_encryption_key(&conf, &config_path)?;
     let instance = Instance {
@@ -253,6 +257,7 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
         "maxUploadFileSize": max_request_size(&conf)? / 1024,
         "maxRequestSize": max_request_size(&conf)?,
         "uncalled": uncalled,
+        "dataHandlerHooks": hooks,
     }))
 }
 

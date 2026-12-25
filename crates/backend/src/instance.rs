@@ -5,11 +5,14 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use typo3_core::CoreEvent;
 use typo3_frontend::Instance;
 use typo3_page_renderer::resource::VersionNumberInFilename;
 use typo3_page_renderer::{ImportMaps, Package as ResourcePackage, SystemResources};
 use typo3_php::{Array, Key, Value};
 
+use crate::event::BeforeModuleCreationEvent;
+use crate::module::ModuleRegistry;
 use crate::php::{key_string, path, to_string};
 use crate::routing::Router;
 use crate::security::HashService;
@@ -116,7 +119,7 @@ impl Default for SystemInformation {
 pub struct Backend {
     pub configuration: BackendConfiguration,
     pub router: Rc<Router>,
-    pub modules: crate::module::ModuleRegistry,
+    pub modules: ModuleRegistry,
     pub(crate) resources: Rc<SystemResources>,
     pub(crate) import_maps: ImportMaps,
     pub(crate) localization: Rc<typo3_localization::Localization>,
@@ -138,8 +141,24 @@ impl Backend {
         configuration: BackendConfiguration,
     ) -> Result<Self, crate::Error> {
         let environment = &instance.environment;
-        let modules = crate::module::ModuleRegistry::new(&configuration.modules);
-        let router = Rc::new(Router::new(&configuration.routes, &modules)?);
+        let modules = ModuleRegistry::with_events(&configuration.modules, &instance.events)?;
+        let mut routes = configuration.routes.clone();
+        if instance
+            .events
+            .has_listeners(BeforeModuleCreationEvent::CLASS)
+        {
+            // The routes come from the configuration the listeners have changed
+            routes = routes
+                .iter()
+                .filter(|(_, route)| match route {
+                    Value::Array(route) => path(route, &["options", "module"]).is_none(),
+                    _ => true,
+                })
+                .map(|(identifier, route)| (identifier.clone(), route.clone()))
+                .collect();
+            modules.add_routes(&mut routes)?;
+        }
+        let router = Rc::new(Router::new(&routes, &modules)?);
         let mut resource_packages: Vec<ResourcePackage> = instance
             .packages
             .active

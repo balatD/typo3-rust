@@ -446,6 +446,8 @@ fn run_data_handler(instance: &Instance, step: &Json) {
         timezone: "UTC".into(),
         page_caches: Some(&instance.page_cache),
         security: None,
+        hooks: None,
+        events: Default::default(),
     };
     let map = |name: &str| match common::php_value(&step[name]) {
         PhpValue::Array(map) => map,
@@ -594,7 +596,7 @@ pub fn run_scenario(
     environment: &Json,
     name: &str,
     scenario: &Json,
-    prepare: &dyn Fn(&Instance),
+    prepare: &dyn Fn(&mut Instance),
 ) -> Vec<String> {
     let mut environment = environment.clone();
     replace_recursive(&mut environment["confVars"], &scenario["configuration"]);
@@ -609,8 +611,8 @@ pub fn run_scenario(
             "fileadmin/archive/index.html": {"content": "", "mtime": 1733400000},
         },
     });
-    let instance = common::instance(&environment, &boot, directory.path());
-    prepare(&instance);
+    let mut instance = common::instance(&environment, &boot, directory.path());
+    prepare(&mut instance);
     let execute = |statements: &Json| {
         for statement in statements.as_array().into_iter().flatten() {
             let statement = statement.as_str().unwrap();

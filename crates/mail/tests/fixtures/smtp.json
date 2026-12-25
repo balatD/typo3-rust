@@ -1,0 +1,1861 @@
+{
+    "conversations": {
+        "without authentication": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "several lines of greeting": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220-one\r\n220 two\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "cram-md5 first": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH XOAUTH2 PLAIN LOGIN CRAM-MD5\r\n",
+                "334 PDE4OTYuNjk3MTcwOTUyQHBvc3RvZmZpY2UucmVzdG9uLm1jaS5uZXQ+\r\n",
+                "235 ok\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH CRAM-MD5\r\n",
+                "amFuZSA4ZGUzODg1OGNmZjQxZDAzZmE1MDUwNjkwOWRlNDE2Zg==\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "cram-md5 with a long password": {
+            "settings": {
+                "transport_smtp_password": "longlonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglonglong",
+                "transport_smtp_username": "jane",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH cram-md5\r\n",
+                "334 PDE4OTYuNjk3MTcwOTUyQHBvc3RvZmZpY2UucmVzdG9uLm1jaS5uZXQ+\r\n",
+                "235 ok\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH CRAM-MD5\r\n",
+                "amFuZSA2NTU4OTNmNDJjM2FkYjk5MDA2YWZlZGU2OWU2YThjMw==\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "cram-md5 without password": {
+            "settings": {
+                "transport_smtp_password": "",
+                "transport_smtp_username": "jane",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH CRAM-MD5\r\n",
+                "334 PDE4OTYuNjk3MTcwOTUyQHBvc3RvZmZpY2UucmVzdG9uLm1jaS5uZXQ+\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH CRAM-MD5\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "A non-empty secret is required."
+            }
+        },
+        "cram-md5 with password 0": {
+            "settings": {
+                "transport_smtp_password": "0",
+                "transport_smtp_username": "jane",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH CRAM-MD5\r\n",
+                "334 PDE4OTYuNjk3MTcwOTUyQHBvc3RvZmZpY2UucmVzdG9uLm1jaS5uZXQ+\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH CRAM-MD5\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "A non-empty secret is required."
+            }
+        },
+        "login": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH=LOGIN PLAIN\r\n",
+                "334 VXNlcm5hbWU6\r\n",
+                "334 UGFzc3dvcmQ6\r\n",
+                "235 ok\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH LOGIN\r\n",
+                "amFuZQ==\r\n",
+                "c2VjcmV0IHDDpHNzd29yZA==\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "plain": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH PLAIN\r\n",
+                "235 ok\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH PLAIN amFuZQBqYW5lAHNlY3JldCBww6Rzc3dvcmQ=\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "xoauth2": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH XOAUTH2\r\n",
+                "235 ok\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH XOAUTH2 dXNlcj1qYW5lAWF1dGg9QmVhcmVyIHNlY3JldCBww6Rzc3dvcmQBAQ==\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "the last authenticator works": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH PLAIN LOGIN CRAM-MD5\r\n",
+                "504 no\r\n",
+                "250 reset\r\n",
+                "334 u\r\n",
+                "334 p\r\n",
+                "535 5.7.8 wrong\r\n",
+                "250 reset\r\n",
+                "235 ok\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH CRAM-MD5\r\n",
+                "RSET\r\n",
+                "AUTH LOGIN\r\n",
+                "amFuZQ==\r\n",
+                "c2VjcmV0IHDDpHNzd29yZA==\r\n",
+                "RSET\r\n",
+                "AUTH PLAIN amFuZQBqYW5lAHNlY3JldCBww6Rzc3dvcmQ=\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "no authenticator works": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH PLAIN LOGIN\r\n",
+                "535 5.7.8 wrong\r\n",
+                "250 reset\r\n",
+                "534 5.7.9 other\r\n",
+                "250 reset\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH LOGIN\r\n",
+                "RSET\r\n",
+                "AUTH PLAIN amFuZQBqYW5lAHNlY3JldCBww6Rzc3dvcmQ=\r\n",
+                "RSET\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 534,
+                "message": "Failed to authenticate on SMTP server with username \"jane\" using the following authenticators: \"LOGIN\", \"PLAIN\". Authenticator \"LOGIN\" returned \"Expected response code \"334\" but got code \"535\", with message \"535 5.7.8 wrong\".\". Authenticator \"PLAIN\" returned \"Expected response code \"235\" but got code \"534\", with message \"534 5.7.9 other\".\"."
+            }
+        },
+        "closed after a refusal": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH PLAIN LOGIN\r\n",
+                "535 5.7.8 wrong\r\n",
+                null
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH LOGIN\r\n",
+                "RSET\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 535,
+                "message": "Failed to authenticate on SMTP server with username \"jane\" using the following authenticators: \"LOGIN\", \"PLAIN\". Authenticator \"LOGIN\" returned \"Expected response code \"334\" but got code \"535\", with message \"535 5.7.8 wrong\".\". Authenticator \"PLAIN\" returned \"Expected response code \"235\" but got empty code.\"."
+            }
+        },
+        "unknown authenticators": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH GSSAPI NTLM\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 504,
+                "message": "Failed to find an authenticator supported by the SMTP server, which currently supports: \"gssapi\", \"ntlm\"."
+            }
+        },
+        "no authentication offered": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "user 0": {
+            "settings": {
+                "transport_smtp_username": "0",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH PLAIN\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "authentication without user": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH PLAIN\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "helo": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "502 what\r\n",
+                "250 hello\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "HELO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "no helo": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "502 what\r\n",
+                "503 really\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "HELO [127.0.0.1]\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 503,
+                "message": "Expected response code \"250\" but got code \"503\", with message \"503 really\"."
+            }
+        },
+        "closed after ehlo": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                null
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "Connection to \"SERVER\" has been closed unexpectedly."
+            }
+        },
+        "closed after helo": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "502 what\r\n",
+                null
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "HELO [127.0.0.1]\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 502,
+                "message": "Expected response code \"250\" but got code \"502\", with message \"502 what\"."
+            }
+        },
+        "refused greeting": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "554 go away\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 554,
+                "message": "Expected response code \"220\" but got code \"554\", with message \"554 go away\"."
+            }
+        },
+        "empty greeting": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 0,
+                "message": "Expected response code \"220\" but got empty code, with message \"\"."
+            }
+        },
+        "greeting without code": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "abc hello\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 0,
+                "message": "Expected response code \"220\" but got empty code, with message \"abc hello\"."
+            }
+        },
+        "closed at once": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                null
+            ],
+            "addresses": [],
+            "received": [],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "Connection to \"SERVER\" has been closed unexpectedly."
+            }
+        },
+        "refused sender": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "550 5.1.0 no\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RSET\r\n",
+                "QUIT\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 550,
+                "message": "Expected response code \"250\" but got code \"550\", with message \"550 5.1.0 no\"."
+            }
+        },
+        "refused second recipient": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "550-5.1.1 no\r\n550 such user\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RSET\r\n",
+                "QUIT\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 550,
+                "message": "Expected response code \"250/251/252\" but got code \"550\", with message \"550-5.1.1 no\r\n550 such user\"."
+            }
+        },
+        "refused with 421": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "421 closing\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "QUIT\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 421,
+                "message": "Expected response code \"250/251/252\" but got code \"421\", with message \"421 closing\"."
+            }
+        },
+        "refused data": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "451 later\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "RSET\r\n",
+                "QUIT\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 451,
+                "message": "Expected response code \"354\" but got code \"451\", with message \"451 later\"."
+            }
+        },
+        "refused content": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "554 5.7.1 spam\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "RSET\r\n",
+                "QUIT\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 554,
+                "message": "Expected response code \"250\" but got code \"554\", with message \"554 5.7.1 spam\"."
+            }
+        },
+        "closed at the sender": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                null
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "Connection to \"SERVER\" has been closed unexpectedly."
+            }
+        },
+        "closed after the content": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                null
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "Connection to \"SERVER\" has been closed unexpectedly."
+            }
+        },
+        "starttls refused": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-x\r\n250-AUTH PLAIN\r\n250 STARTTLS\r\n",
+                "454 not now\r\n",
+                "250 x\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "STARTTLS\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 454,
+                "message": "Expected response code \"220\" but got code \"454\", with message \"454 not now\"."
+            }
+        },
+        "starttls with injected reply": {
+            "settings": {
+                "transport_smtp_username": "jane",
+                "transport_smtp_password": "secret pässword",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-x\r\n250 STARTTLS\r\n",
+                "220 go\r\n250 injected\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "STARTTLS\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "Unable to connect with STARTTLS: the server sent unexpected data before the TLS handshake."
+            }
+        },
+        "domain": {
+            "settings": {
+                "transport_smtp_domain": "www.example.com",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO www.example.com\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "domain IPv4": {
+            "settings": {
+                "transport_smtp_domain": "192.0.2.1",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [192.0.2.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "domain IPv6": {
+            "settings": {
+                "transport_smtp_domain": "2001:db8::1",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [IPv6:2001:db8::1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "domain in brackets": {
+            "settings": {
+                "transport_smtp_domain": "[192.0.2.1]",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [192.0.2.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "domain with line break": {
+            "settings": {
+                "transport_smtp_domain": "a\r\nMAIL FROM:<x>",
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [],
+            "addresses": [],
+            "received": [],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The local domain name must not contain control characters."
+            }
+        },
+        "local part outside of ASCII": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [
+                "from@example.com",
+                "jürgen@example.com"
+            ],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "QUIT\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "Invalid addresses: non-ASCII characters not supported in local-part of email."
+            }
+        },
+        "local part with SMTPUTF8": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-x\r\n250 SMTPUTF8\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [
+                "from@example.com",
+                "jürgen@example.com"
+            ],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com> SMTPUTF8\r\n",
+                "RCPT TO:<jürgen@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <jürgen@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "sender outside of ASCII": {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-x\r\n250 SMTPUTF8\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [
+                "jürgen@example.com"
+            ],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "QUIT\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "Invalid sender \"jürgen@example.com\": non-ASCII characters not supported in local-part of email."
+            }
+        },
+        "dsn": {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://jane:p%40ss%3A@SERVER",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH LOGIN\r\n",
+                "334 u\r\n",
+                "334 p\r\n",
+                "235 ok\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "AUTH LOGIN\r\n",
+                "amFuZQ==\r\n",
+                "cEBzczo=\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "dsn before a class name": {
+            "settings": {
+                "transport": "Some\\Transport",
+                "dsn": "smtp://SERVER",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "dsn without a user": {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://SERVER?local_domain=a.example.com",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250 SIZE 1000\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO a.example.com\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "dsn requires tls": {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://jane:secret@SERVER?require_tls=1",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-mail.example.com\r\n250-SIZE 1000\r\n250 AUTH PLAIN\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "TLS required but neither TLS or STARTTLS are in use."
+            }
+        },
+        "dsn requires tls, helo": {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://SERVER?require_tls=true",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "502 what\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "TLS required but neither TLS or STARTTLS are in use."
+            }
+        },
+        "dsn requires tls, starttls refused": {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://SERVER?require_tls=on",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-x\r\n250 STARTTLS\r\n",
+                "454 no\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "STARTTLS\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 454,
+                "message": "Expected response code \"220\" but got code \"454\", with message \"454 no\"."
+            }
+        },
+        "dsn without automatic tls": {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://SERVER?auto_tls=0",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-x\r\n250 STARTTLS\r\n",
+                "250 sender\r\n",
+                "250 to\r\n",
+                "251 cc\r\n",
+                "252 bcc\r\n",
+                "354 go\r\n",
+                "250 2.0.0 Ok: queued as ABC123\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "MAIL FROM:<from@example.com>\r\n",
+                "RCPT TO:<to@example.com>\r\n",
+                "RCPT TO:<cc@example.com>\r\n",
+                "RCPT TO:<bcc@example.com>\r\n",
+                "DATA\r\n",
+                "From: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\n",
+                "QUIT\r\n"
+            ],
+            "error": null
+        },
+        "dsn with empty options": {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://SERVER?auto_tls=&verify_peer=&require_tls=",
+                "transport_smtp_server": "SERVER"
+            },
+            "replies": [
+                "220 mail.example.com ESMTP\r\n",
+                "250-x\r\n250 STARTTLS\r\n",
+                "454 no\r\n",
+                "250 x\r\n",
+                "250 reset\r\n",
+                "221 bye\r\n"
+            ],
+            "addresses": [],
+            "received": [
+                "EHLO [127.0.0.1]\r\n",
+                "STARTTLS\r\n"
+            ],
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\UnexpectedResponseException",
+                "code": 454,
+                "message": "Expected response code \"220\" but got code \"454\", with message \"454 no\"."
+            }
+        }
+    },
+    "scripts": {
+        "bs.sh": "printf '220 ready\\r\\n'\nwhile IFS= read -r line; do\n  printf '%s\\n' \"$line\" >> \"$1\"\n  case \"$data$line\" in\n    DATA*) data=1; printf '354 go\\r\\n' ;;\n    1.?) data=; printf '250 ok\\r\\n' ;;\n    1*) ;;\n    QUIT*) printf '221 bye\\r\\n'; exit 1 ;;\n    *) printf '250 ok\\r\\n' ;;\n  esac\ndone",
+        "t.sh": "printf '%s\\n' \"$@\" > \"$1\"\ncat >> \"$1\"",
+        "fail.sh": "cat > /dev/null\necho out\necho err >&2\nexit 3"
+    },
+    "sendmail": [
+        {
+            "command": "DIRECTORY/bs.sh OUT -bs",
+            "to": "to@example.com",
+            "received": "HELO [127.0.0.1]\r\nMAIL FROM:<from@example.com>\r\nRCPT TO:<to@example.com>\r\nRCPT TO:<cc@example.com>\r\nRCPT TO:<bcc@example.com>\r\nDATA\r\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <to@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\nQUIT\r\n",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/bs.sh OUT -bs",
+            "to": "o'neill`id`$HOME@example.com",
+            "received": "HELO [127.0.0.1]\r\nMAIL FROM:<from@example.com>\r\nRCPT TO:<o'neill`id`$HOME@example.com>\r\nRCPT TO:<cc@example.com>\r\nRCPT TO:<bcc@example.com>\r\nDATA\r\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\r\nTo: To <o'neill`id`$HOME@example.com>\r\nCc: cc@example.com\r\nDate: Thu, 05 Dec 2024 12:00:00 +0000\r\nSubject: Subject\r\nMessage-ID: <id@example.com>\r\nMIME-Version: 1.0\r\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n..\r\n...\r\n..dot\r\nend\r\n..\r\n.\r\nQUIT\r\n",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT -t",
+            "to": "to@example.com",
+            "received": "DIRECTORY/out\n-ffrom@example.com\n--\nto@example.com\ncc@example.com\nbcc@example.com\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\nTo: To <to@example.com>\nCc: cc@example.com\nDate: Thu, 05 Dec 2024 12:00:00 +0000\nSubject: Subject\nMessage-ID: <id@example.com>\nMIME-Version: 1.0\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n..\n...\n..dot\nend\n..",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT -t",
+            "to": "o'neill`id`$HOME@example.com",
+            "received": "DIRECTORY/out\n-ffrom@example.com\n--\no'neill`id`$HOME@example.com\ncc@example.com\nbcc@example.com\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\nTo: To <o'neill`id`$HOME@example.com>\nCc: cc@example.com\nDate: Thu, 05 Dec 2024 12:00:00 +0000\nSubject: Subject\nMessage-ID: <id@example.com>\nMIME-Version: 1.0\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n..\n...\n..dot\nend\n..",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT -oi -t",
+            "to": "to@example.com",
+            "received": "DIRECTORY/out\n-oi\n-ffrom@example.com\n--\nto@example.com\ncc@example.com\nbcc@example.com\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\nTo: To <to@example.com>\nCc: cc@example.com\nDate: Thu, 05 Dec 2024 12:00:00 +0000\nSubject: Subject\nMessage-ID: <id@example.com>\nMIME-Version: 1.0\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n.\n..\n.dot\nend\n.",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT -oi -t",
+            "to": "o'neill`id`$HOME@example.com",
+            "received": "DIRECTORY/out\n-oi\n-ffrom@example.com\n--\no'neill`id`$HOME@example.com\ncc@example.com\nbcc@example.com\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\nTo: To <o'neill`id`$HOME@example.com>\nCc: cc@example.com\nDate: Thu, 05 Dec 2024 12:00:00 +0000\nSubject: Subject\nMessage-ID: <id@example.com>\nMIME-Version: 1.0\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n.\n..\n.dot\nend\n.",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT -t -i -fsender@example.com",
+            "to": "to@example.com",
+            "received": "DIRECTORY/out\n-i\n-fsender@example.com\n--\nto@example.com\ncc@example.com\nbcc@example.com\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\nTo: To <to@example.com>\nCc: cc@example.com\nDate: Thu, 05 Dec 2024 12:00:00 +0000\nSubject: Subject\nMessage-ID: <id@example.com>\nMIME-Version: 1.0\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n.\n..\n.dot\nend\n.",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT -t -i -fsender@example.com",
+            "to": "o'neill`id`$HOME@example.com",
+            "received": "DIRECTORY/out\n-i\n-fsender@example.com\n--\no'neill`id`$HOME@example.com\ncc@example.com\nbcc@example.com\nFrom: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>, second@example.com\nTo: To <o'neill`id`$HOME@example.com>\nCc: cc@example.com\nDate: Thu, 05 Dec 2024 12:00:00 +0000\nSubject: Subject\nMessage-ID: <id@example.com>\nMIME-Version: 1.0\nSender: =?utf-8?Q?J=C3=BCrgen?= <from@example.com>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\n.\n..\n.dot\nend\n.",
+            "error": null
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT",
+            "to": "to@example.com",
+            "received": "",
+            "error": {
+                "class": "InvalidArgumentException",
+                "code": 0,
+                "message": "Unsupported sendmail command flags \"sh DIRECTORY/t.sh DIRECTORY/out\"; must be one of \"-bs\" or \"-t\" but can include additional flags."
+            }
+        },
+        {
+            "command": "DIRECTORY/t.sh OUT",
+            "to": "o'neill`id`$HOME@example.com",
+            "received": "",
+            "error": {
+                "class": "InvalidArgumentException",
+                "code": 0,
+                "message": "Unsupported sendmail command flags \"sh DIRECTORY/t.sh DIRECTORY/out\"; must be one of \"-bs\" or \"-t\" but can include additional flags."
+            }
+        },
+        {
+            "command": "DIRECTORY/fail.sh -t",
+            "to": "to@example.com",
+            "received": "",
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "Process failed with exit code 3: out\nerr\n"
+            }
+        },
+        {
+            "command": "DIRECTORY/fail.sh -t",
+            "to": "o'neill`id`$HOME@example.com",
+            "received": "",
+            "error": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\TransportException",
+                "code": 0,
+                "message": "Process failed with exit code 3: out\nerr\n"
+            }
+        }
+    ],
+    "factory": [
+        {
+            "settings": {},
+            "result": {
+                "class": "InvalidArgumentException",
+                "code": 1469363365,
+                "message": "Key \"transport\" must be set in the mail settings"
+            }
+        },
+        {
+            "settings": {
+                "transport": ""
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1615021869,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['dsn'] needs to be set when transport is set to \"dsn\"."
+            }
+        },
+        {
+            "settings": {
+                "transport": "0"
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1615021869,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['dsn'] needs to be set when transport is set to \"dsn\"."
+            }
+        },
+        {
+            "settings": {
+                "transport": "spool"
+            },
+            "result": {
+                "class": "InvalidArgumentException",
+                "code": 1469363238,
+                "message": "Mail transport can not be set to \"spool\""
+            }
+        },
+        {
+            "settings": {
+                "transport": "smtp"
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1291068606,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport_smtp_server'] needs to be set when transport is set to \"smtp\"."
+            }
+        },
+        {
+            "settings": {
+                "transport": "smtp",
+                "transport_smtp_server": ""
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1291068606,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport_smtp_server'] needs to be set when transport is set to \"smtp\"."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn"
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1615021869,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['dsn'] needs to be set when transport is set to \"dsn\"."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": ""
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1615021869,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['dsn'] needs to be set when transport is set to \"dsn\"."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp"
+            },
+            "result": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The mailer DSN must contain a scheme."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://"
+            },
+            "result": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The mailer DSN is invalid."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp:host"
+            },
+            "result": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The mailer DSN must contain a host (use \"default\" by default)."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "//host"
+            },
+            "result": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The mailer DSN must contain a scheme."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "null://default"
+            },
+            "result": "Symfony\\Component\\Mailer\\Transport\\NullTransport"
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "null://default x"
+            },
+            "result": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The mailer DSN has some garbage at the end."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "other(null://default)"
+            },
+            "result": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The \"other\" keyword is not valid (valid ones are \"failover\", \"roundrobin\"), "
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "sendmail://default?command=x"
+            },
+            "result": {
+                "class": "InvalidArgumentException",
+                "code": 0,
+                "message": "Unsupported sendmail command flags \"x\"; must be one of \"-bs\" or \"-t\" but can include additional flags."
+            }
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "sendmail://default"
+            },
+            "result": "Symfony\\Component\\Mailer\\Transport\\SendmailTransport"
+        },
+        {
+            "settings": {
+                "transport": "dsn",
+                "dsn": "smtp://host?local_domain=a%0Db"
+            },
+            "result": {
+                "class": "Symfony\\Component\\Mailer\\Exception\\InvalidArgumentException",
+                "code": 0,
+                "message": "The local domain name must not contain control characters."
+            }
+        },
+        {
+            "settings": {
+                "transport": "mbox"
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1294586645,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport_mbox_file'] needs to be set when transport is set to \"mbox\"."
+            }
+        },
+        {
+            "settings": {
+                "transport": "mbox",
+                "transport_mbox_file": "a.php"
+            },
+            "result": {
+                "class": "TYPO3\\CMS\\Core\\Exception",
+                "code": 1705312431,
+                "message": "$GLOBALS['TYPO3_CONF_VARS']['MAIL']['transport_mbox_file'] failed against deny-pattern"
+            }
+        },
+        {
+            "settings": {
+                "transport": "null",
+                "dsn": "smtp"
+            },
+            "result": "Symfony\\Component\\Mailer\\Transport\\NullTransport"
+        },
+        {
+            "settings": {
+                "transport": "sendmail",
+                "transport_sendmail_command": "sendmail"
+            },
+            "result": {
+                "class": "InvalidArgumentException",
+                "code": 0,
+                "message": "Unsupported sendmail command flags \"sendmail\"; must be one of \"-bs\" or \"-t\" but can include additional flags."
+            }
+        }
+    ],
+    "targets": [
+        {
+            "settings": {
+                "transport_smtp_server": "localhost"
+            },
+            "host": "localhost",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com"
+            },
+            "host": "mail.example.com",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:"
+            },
+            "host": "mail.example.com",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "transport_smtp_server": " mail.example.com : 587 "
+            },
+            "host": "mail.example.com",
+            "port": 587,
+            "tls": false
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:465"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:0"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:x"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "localhost:0"
+            },
+            "host": "localhost",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "transport_smtp_server": ":25"
+            },
+            "host": ":25",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:587",
+                "transport_smtp_encrypt": true
+            },
+            "host": "mail.example.com",
+            "port": 587,
+            "tls": true
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:587",
+                "transport_smtp_encrypt": "1"
+            },
+            "host": "mail.example.com",
+            "port": 587,
+            "tls": true
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:465",
+                "transport_smtp_encrypt": false
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        },
+        {
+            "settings": {
+                "transport_smtp_server": "mail.example.com:587",
+                "transport_smtp_encrypt": "0"
+            },
+            "host": "mail.example.com",
+            "port": 587,
+            "tls": false
+        },
+        {
+            "settings": {
+                "dsn": "smtp://mail.example.com"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        },
+        {
+            "settings": {
+                "dsn": "smtp://localhost"
+            },
+            "host": "localhost",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "dsn": "smtps://mail.example.com"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        },
+        {
+            "settings": {
+                "dsn": "smtps://localhost:25"
+            },
+            "host": "localhost",
+            "port": 25,
+            "tls": true
+        },
+        {
+            "settings": {
+                "dsn": "smtp://mail.example.com?auto_tls=0"
+            },
+            "host": "mail.example.com",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "dsn": "smtp://mail.example.com:465"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        },
+        {
+            "settings": {
+                "dsn": "smtp://mail.example.com:465?auto_tls=false"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": false
+        },
+        {
+            "settings": {
+                "dsn": "smtp://[2001:db8::1]:25"
+            },
+            "host": "[2001:db8::1]",
+            "port": 25,
+            "tls": false
+        },
+        {
+            "settings": {
+                "dsn": "smtps://mail.example.com?auto_tls=0"
+            },
+            "host": "mail.example.com",
+            "port": 465,
+            "tls": true
+        }
+    ]
+}

@@ -1221,6 +1221,8 @@ mod tests {
             timezone: "UTC".to_string(),
             page_caches: None,
             security: None,
+            hooks: None,
+            events: Default::default(),
         };
         let user = typo3_authentication::BackendUser::from_state(
             Array::new(),

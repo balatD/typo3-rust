@@ -344,15 +344,31 @@ fn authentication<'a>(
     let is_ajax = route.ajax;
     *scope.user.borrow_mut() = Some(BackendUser::new(&scope.auth()));
     let rate_limiter = ensure_login_rate_limit(scope, &request)?;
-    {
+    let login_required = !PUBLIC_ROUTES.contains(&route.path.as_str());
+    let (started, failed_login) = {
         let mut user = scope.user.borrow_mut();
         let user = user.as_mut().expect("user set above");
-        user.start(
-            &scope.auth(),
-            &crate::authentication::login_request(scope, &request),
-        )?;
+        let login = crate::authentication::login_request(scope, &request);
+        let started = user.start(&scope.auth(), &login);
+        let started = started.map_err(|error| (error, user.first_mfa_provider()));
+        (started, user.take_failed_login())
+    };
+    if let Some(user) = failed_login {
+        crate::login_notification::warn_about_failures(scope, &request, &user)?;
     }
-    let login_required = !PUBLIC_ROUTES.contains(&route.path.as_str());
+    let pending_provider = match started {
+        Ok(()) => None,
+        Err((error, provider)) if error.is_mfa_required() => provider,
+        Err((error, _)) => return Err(error),
+    };
+    let is_second_step = route.identifier == "auth_mfa";
+    if let Some(provider) = pending_provider
+        && !is_second_step
+        && login_required
+    {
+        let parameters = [("identifier", provider.identifier())];
+        return redirect_to_mfa(scope, &request, "auth_mfa", &parameters);
+    }
     let logged_in = scope
         .user
         .borrow()
@@ -393,22 +409,38 @@ fn authentication<'a>(
             return enrich_response(scope, &request, response);
         }
     }
+    let mut needs_mfa_setup = false;
     if logged_in {
+        let is_new = {
+            let mut user = scope.user.borrow_mut();
+            let user = user.as_mut().expect("user set above");
+            let is_new = user.initialize_backend_login(&scope.auth())?;
+            if is_new {
+                let login = crate::authentication::login_request(scope, &request);
+                user.handle_user_logged_in(&scope.auth(), &login)?;
+            }
+            is_new
+        };
+        if is_new {
+            crate::login_notification::email_at_login(scope, &request)?;
+        }
         let mut user = scope.user.borrow_mut();
         let user = user.as_mut().expect("user set above");
-        user.initialize_backend_login(&scope.auth())?;
         if let Some(id) = rate_limiter {
             scope.backend.rate_limits.borrow_mut().remove(&id);
         }
-        if user.session_data("mfa").is_none_or(|mfa| !mfa.to_bool())
-            && user
-                .session_data("backuserid")
-                .is_none_or(|id| !id.to_bool())
+        let has_passed = user.session_data("mfa").is_some_and(|mfa| mfa.to_bool());
+        let is_switched = user
+            .session_data("backuserid")
+            .is_some_and(|id| id.to_bool());
+        needs_mfa_setup = !is_second_step
+            && !has_passed
+            && !is_switched
             && user.is_mfa_setup_required(&scope.auth())?
-            && route.identifier != "setup_mfa"
-        {
-            return Err(Error::unsupported("multi-factor authentication setup"));
-        }
+            && route.identifier != "setup_mfa";
+    }
+    if needs_mfa_setup {
+        return redirect_to_mfa(scope, &request, "setup_mfa", &[]);
     }
     *scope.language.borrow_mut() = scope
         .user
@@ -422,6 +454,52 @@ fn authentication<'a>(
         scope.session_manager().collect_garbage()?;
     }
     enrich_response(scope, &request, response)
+}
+
+/// `redirectToMfaEndpoint()`: nothing but this step is open now. AJAX requests are refused.
+fn redirect_to_mfa(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    endpoint: &str,
+    parameters: &[(&str, &str)],
+) -> Result<Response, Error> {
+    let route = request.route.as_ref().map(|result| result.route.clone());
+    let route = route.ok_or_else(|| Error::unsupported("request without route"))?;
+    if route.ajax {
+        return Ok(Response::new(401));
+    }
+    let redirect = RouteRedirect::from_query(&request.query)?
+        .unwrap_or_else(|| RouteRedirect::from_route(&route, request.query.clone()));
+    let uri = UriBuilder::new(scope, request).build_uri_with_redirect(
+        endpoint,
+        &parameters.iter().copied().collect(),
+        Some(redirect),
+        crate::routing::ReferenceType::AbsolutePath,
+    )?;
+    let user = scope.user.borrow();
+    let user = user.as_ref().expect("the user of the first step");
+    let response = Response::redirect(&uri, 302, &[]);
+    let response = controller::apply_session_cookie(scope, request, user, response);
+    Ok(without_cache(scope, response))
+}
+
+/// `applyHeadersToResponse()`.
+fn without_cache(scope: &Scope<'_>, mut response: Response) -> Response {
+    if !response.headers.line("Cache-Control").is_empty() {
+        return response;
+    }
+    for (name, value) in [
+        ("Expires", "0".to_string()),
+        (
+            "Last-Modified",
+            format!("{} GMT", gmdate("D, d M Y H:i:s", scope.globals.now)),
+        ),
+        ("Cache-Control", "no-cache, no-store".to_string()),
+        ("Pragma", "no-cache".to_string()),
+    ] {
+        response.headers.set(name, vec![value]);
+    }
+    response
 }
 
 /// `ensureLoginRateLimit()`: the limiter id when a login is attempted.
@@ -467,21 +545,7 @@ fn enrich_response(
             response = crate::controller::apply_session_cookie(scope, request, user, response);
         }
     }
-    if !response.headers.line("Cache-Control").is_empty() {
-        return Ok(response);
-    }
-    for (name, value) in [
-        ("Expires", "0".to_string()),
-        (
-            "Last-Modified",
-            format!("{} GMT", gmdate("D, d M Y H:i:s", scope.globals.now)),
-        ),
-        ("Cache-Control", "no-cache, no-store".to_string()),
-        ("Pragma", "no-cache".to_string()),
-    ] {
-        response.headers.set(name, vec![value]);
-    }
-    Ok(response)
+    Ok(without_cache(scope, response))
 }
 
 /// `BackendModuleValidator`: module access, the `module` and `moduleData` attributes.

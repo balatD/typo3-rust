@@ -21,14 +21,14 @@ status 501 ("Not supported by the Rust port yet").
 ## Open
 
 ### Frontend
-- Sending mails: the password recovery of the login plugin only writes them to a file (`mbox`)
+- Mails with attachments, mail spools, and mail services other than SMTP and sendmail
 - GIFBUILDER and the SVG content object
-- Multi-factor login of website users, and the login form on error pages
+- The login form on error pages. Website users with an active MFA provider cannot log in; TYPO3 has
+  no second step for them either
 
 ### Backend
-- Password resets of backend users by mail
-- Multi-factor login and its setup, and login notification mails
-- Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work
+- MFA providers of extensions, and the command `backend:resetpassword`
+- The live search
 - Workspaces
 - Form functions of extensions
 - QR codes of preview links
@@ -45,6 +45,18 @@ status 501 ("Not supported by the Rust port yet").
 ### Whole areas
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+
+## What extensions can do
+
+[Backend pages, listeners of 81 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+Without an interface are:
+
+- 9 of the 69 events that decide about access: those of the live search, downloads of records, the Content
+  Security Policy, and of form, indexed_search and lowlevel
+- Other hooks, middlewares, scheduler tasks, FormEngine nodes and login services
+- `before` and `after` of listeners
+
+The server names hooks and middlewares it does not call when it starts, `typo3-rust convert` also listeners.
 
 ## Content Security Policy
 

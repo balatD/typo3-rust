@@ -2,9 +2,6 @@
 //! `AjaxLoginController`, the referrer enforcement of the `RouteDispatcher`, and a placeholder
 //! for the backend shell of `/typo3/main`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
-
 use typo3_frontend::{Instance, Response};
 use typo3_page_renderer::Directive;
 use typo3_php::{Array, Key, Value};
@@ -16,16 +13,13 @@ use crate::application::{
 use crate::authentication::BackendUser;
 use crate::form_inline_ajax::Children;
 use crate::instance::Backend;
-use crate::page::{
-    backend_settings, page_renderer_error, resource_request, set_up_basic_page_renderer, sitename,
-    system_resource_uri,
-};
+use crate::login_view;
+use crate::page::{set_up_basic_page_renderer, sitename, system_resource_uri};
 use crate::php::{htmlspecialchars, path, strip_tags, to_string};
 use crate::routing::{ReferenceType, Route, RouteRedirect, http_build_query_rfc3986};
 use crate::security::RequestToken;
 use crate::session::{Cookie, SetCookieBehavior, sanitize_same_site};
 use crate::uri_builder::UriBuilder;
-use crate::view::{create_view, fluid_error, root_paths, value_string};
 
 const PRIMARY_LOGIN_PROVIDER_COOKIE: &str = "be_lastLoginProvider";
 
@@ -80,6 +74,24 @@ pub(crate) fn dispatch(
         }
         "TYPO3\\CMS\\Backend\\Controller\\AjaxLoginController::isTimedOutAction" => {
             ajax_is_timed_out_action(scope)
+        }
+        target
+            if let Some(action) = target
+                .strip_prefix("TYPO3\\CMS\\Backend\\Controller\\ResetPasswordController::") =>
+        {
+            crate::password_reset::dispatch(scope, request, action)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaController::handleRequest" => {
+            crate::mfa::authenticate(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaSetupController::handleRequest" => {
+            crate::mfa::set_up(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaConfigurationController::handleRequest" => {
+            crate::mfa::configure(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaAjaxController::handleRequest" => {
+            crate::mfa::administrate(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\BackendController::mainAction" => {
             crate::shell::main_action(scope, request)
@@ -715,24 +727,7 @@ fn login_form(
         return Ok(response);
     }
     if !logged_in {
-        let accept = request
-            .server
-            .server_params
-            .get("HTTP_ACCEPT_LANGUAGE")
-            .cloned()
-            .unwrap_or_default();
-        let preferred = scope
-            .backend
-            .localization
-            .locales
-            .preferred_client_language(&accept);
-        *scope.language.borrow_mut() = preferred.clone();
-        let mut user = scope.user.borrow_mut();
-        if let Some(user) = user.as_mut() {
-            user.user
-                .get_or_insert_with(Array::new)
-                .insert("lang", preferred.as_str());
-        }
+        login_view::use_browser_language(scope, request);
     }
     // $GLOBALS['LANG']: from the user's preferences, or the browser's language without user
     let locales = &scope.backend.localization.locales;
@@ -746,31 +741,7 @@ fn login_form(
         .localization
         .create_language_service(typo3_localization::LocaleArgument::Locale(&locale));
     let mut renderer = crate::view::page_renderer(scope.instance, scope.backend)?;
-    let extension = scope.backend.backend_extension_configuration();
-    let extension_value = |name: &str| {
-        extension
-            .get(&Key::from(name))
-            .map(to_string)
-            .unwrap_or_default()
-    };
-    let background = extension_value("loginBackgroundImage");
-    if !background.is_empty()
-        && let Ok(uri) = system_resource_uri(scope, request, &background)
-    {
-        let styles = format!(
-            "\n            .typo3-login-carousel-control.right,\n            .typo3-login-carousel-control.left,\n            .card-login {{ border: 0; }}\n            .typo3-login {{ background-image: url(\"{}\"); }}\n            .typo3-login-footnote {{ background-color: #000000; color: #ffffff; }}\n        ",
-            sanitize_css_variable_value(&uri)
-        );
-        renderer.add_css_inline_block("loginBackgroundImage", &styles, false, true);
-    }
-    let highlight = extension_value("loginHighlightColor");
-    if !highlight.is_empty() {
-        let c = sanitize_css_variable_value(&highlight);
-        let styles = format!(
-            "\n            .typo3-login {{\n                --typo3-login-highlight: {c};\n            }}\n            .btn-login {{\n                --typo3-btn-color: #fff;\n                --typo3-btn-bg: {c};\n                --typo3-btn-border-color: hsl(from {c} h s calc(l - 5));\n                --typo3-btn-hover-color: #fff;\n                --typo3-btn-hover-bg: hsl(from {c} h s calc(l - 3));\n                --typo3-btn-hover-border-color: hsl(from {c} h s calc(l - 8));\n                --typo3-btn-focus-color: #fff;\n                --typo3-btn-focus-bg: hsl(from {c} h s calc(l - 6));\n                --typo3-btn-focus-border-color: hsl(from {c} h s calc(l - 11));\n                --typo3-btn-disabled-color: #fff;\n                --typo3-btn-disabled-bg: {c};\n                --typo3-btn-disabled-border-color: hsl(from {c} h s calc(l - 5));\n            }}\n            .card-login .card-footer {{ border-color: {c}; }}\n        "
-        );
-        renderer.add_css_inline_block("loginHighlightColor", &styles, false, true);
-    }
+    login_view::add_styles(scope, request, &mut renderer);
     let provider = resolve_login_provider(scope, request)?;
     let redirect = RouteRedirect::from_query(&request.query)?;
     let provider_parameters: Array = [("loginProvider", Value::from(provider.as_str()))]
@@ -805,13 +776,9 @@ fn login_form(
         .provide_signing_secret(scope.globals.now);
     let request_token =
         RequestToken::create("core/user-auth/be", scope.globals.now).to_hash_signed_jwt(&nonce);
-    let user_record = scope
-        .user
-        .borrow()
-        .as_ref()
-        .and_then(|user| user.user.clone());
+    let user_record = login_view::user_record(scope);
     let copyright = copyright_notice(scope, &language)?;
-    let footnote = strip_tags(extension_value("loginFootnote").trim());
+    let footnote = login_view::footnote(scope);
     let providers = login_providers(scope)?;
     let providers_value: Array = providers
         .iter()
@@ -819,7 +786,6 @@ fn login_form(
         .collect();
     let is_https = request.normalized_params.is_https;
     let news = system_news(scope)?;
-    let has_news = !news.is_empty();
     let mut variables: Array = [
         ("copyright", Value::from(copyright)),
         ("loginFootnote", Value::from(footnote)),
@@ -829,10 +795,7 @@ fn login_form(
         ),
         ("loginUrl", Value::from(request.server.uri.to_string())),
         ("loginProviderIdentifier", Value::from(provider.as_str())),
-        (
-            "backendUser",
-            user_record.clone().map_or(Value::Null, Value::Array),
-        ),
+        ("backendUser", user_record.map_or(Value::Null, Value::Array)),
         ("hasLoginError", Value::Bool(is_login_in_progress(request))),
         ("action", Value::from(action)),
         ("formActionUrl", Value::from(form_action_url)),
@@ -876,63 +839,16 @@ fn login_form(
     }
     variables.insert(
         "enablePasswordReset",
-        Value::Bool(password_reset_enabled(scope)?),
+        Value::Bool(crate::password_reset::is_enabled(scope)?),
     );
-    let logo = crate::view_helpers::LoginLogo::markup(
-        &scope.backend.resources,
-        &resource_request(request),
-        &extension_value("loginLogo"),
-        &extension_value("loginLogoAlt"),
-        &language
-            .sl("LLL:EXT:backend/Resources/Private/Language/locallang_login.xlf:typo3.altText")
-            .map_err(localization_error)?,
+    let mut response = login_view::render(
+        scope,
+        request,
+        renderer,
+        &locale,
+        "Login/UserPassLoginForm",
+        &variables,
     )?;
-    renderer.set_backend(backend_settings(scope, request, locale.name())?);
-    let renderer = Rc::new(RefCell::new(renderer));
-    let view = create_view(
-        scope.instance,
-        scope.backend,
-        renderer.clone(),
-        Some(user_record.unwrap_or_default()),
-        &root_paths(
-            "EXT:backend/Resources/Private/Templates",
-            Some("EXT:backend/Resources/Private/Partials"),
-            Some("EXT:backend/Resources/Private/Layouts"),
-        ),
-        Some(crate::view::ViewRequest {
-            site_url: request.normalized_params.site_url.clone(),
-            site_path: request.normalized_params.site_path.clone(),
-        }),
-        scope.globals.exec_time,
-    );
-    crate::view_helpers::register(
-        &view
-            .rendering_context()
-            .view_helper_resolver()
-            .registry()
-            .clone(),
-        logo,
-    );
-    if has_news {
-        let shell = crate::shell::Shell::new(scope, request)?;
-        let context = view.rendering_context();
-        let registry = context.view_helper_resolver().registry().clone();
-        crate::view_helpers::sanitize::register(&shell, &registry);
-        crate::view_helpers::transform::links(&shell)?.register(&registry);
-    }
-    view.assign_multiple(&variables).map_err(fluid_error)?;
-    let content = view
-        .render(Some("Login/UserPassLoginForm"))
-        .map_err(fluid_error)?;
-    let mut renderer = renderer.borrow_mut();
-    renderer.set_body_content(&format!("<body>{}", value_string(&content)));
-    let html = renderer
-        .render(&resource_request(request))
-        .map_err(page_renderer_error)?;
-    if let Some(nonce) = renderer.nonce() {
-        *scope.nonce.borrow_mut() = nonce.clone();
-    }
-    let mut response = Response::html(&html, 200, &[]);
     append_login_provider_cookie(scope, request, &provider, &providers, &mut response);
     Ok(response)
 }
@@ -949,11 +865,6 @@ pub(crate) fn localization_error(error: typo3_localization::Error) -> Error {
         }
         typo3_localization::Error::Unsupported(what) => Error::unsupported(what),
     }
-}
-
-/// `GeneralUtility::sanitizeCssVariableValue()`.
-fn sanitize_css_variable_value(value: &str) -> String {
-    htmlspecialchars(&value.replace(['{', '}', '\n', '\r'], ""))
 }
 
 /// `checkRedirect()`: a logged-in user goes on to the backend, unless the login is refreshed.
@@ -1008,57 +919,6 @@ fn is_login_in_progress(request: &BackendRequest) -> bool {
     };
     value("username").is_some_and(|v| v.to_bool())
         || value("commandLI").is_some_and(|v| v.to_bool())
-}
-
-/// `PasswordReset::isEnabled()`.
-fn password_reset_enabled(scope: &Scope<'_>) -> Result<bool, Error> {
-    if !scope
-        .backend
-        .be(&["passwordReset"])
-        .is_some_and(Value::to_bool)
-    {
-        return Ok(false);
-    }
-    let mut restrictions = typo3_database::Restrictions::default();
-    restrictions.add(typo3_database::Restriction::RootLevel {
-        table_names: Vec::new(),
-    });
-    restrictions.add(typo3_database::Restriction::Deleted);
-    restrictions.add(typo3_database::Restriction::StartTime {
-        access_time: scope.globals.access_time(),
-    });
-    restrictions.add(typo3_database::Restriction::EndTime {
-        access_time: scope.globals.access_time(),
-    });
-    restrictions.add(typo3_database::Restriction::Hidden);
-    let mut query = scope.database.query_builder(restrictions);
-    let mut conditions = Vec::new();
-    for (field, value) in [
-        ("username", ""),
-        ("username", "_cli_"),
-        ("password", ""),
-        ("email", ""),
-    ] {
-        let parameter = query.create_named_parameter(value);
-        conditions.push(query.expr().neq(field, &parameter));
-    }
-    if !scope
-        .backend
-        .be(&["passwordResetForAdmins"])
-        .is_some_and(Value::to_bool)
-    {
-        let parameter = query.create_named_parameter(0);
-        conditions.push(query.expr().eq("admin", &parameter));
-    }
-    query.select(&["uid"]).from("be_users", None);
-    for condition in conditions {
-        query.and_where(condition);
-    }
-    query.set_max_results(1);
-    let uid = query
-        .fetch_one_value()
-        .map_err(typo3_authentication::database::database_error)?;
-    Ok(uid.is_some_and(|uid| uid.as_int() > 0))
 }
 
 /// `LoginController::getSystemNews()`.
