@@ -64,7 +64,7 @@ Without options it only reads:
 | `projects` | the projects of this server, their extensions, and whether they run |
 | `log`, `requests` | the end of the log; the last requests with status, duration and the reason of an error |
 | `snapshots` | the saved states of the project |
-| `check` | the first error in the configuration files, a database that is out of date |
+| `check` | errors in the configuration files and sites, a database that is out of date |
 | `sites`, `page_tree`, `page_content`, `records` | sites, pages, content and other records, also hidden ones |
 | `render_page` | a page as a visitor gets it, with the reason of an error 500 or 501 |
 | `table_definition`, `typoscript`, `routes`, `configuration` | TCA, TypoScript and TSconfig of a page, backend routes, `TYPO3_CONF_VARS` |
