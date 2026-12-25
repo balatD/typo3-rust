@@ -479,7 +479,7 @@ mod tests {
     #[test]
     fn an_interrupted_restoration_is_undone() {
         // After each step of the exchange the process may be gone
-        for steps in 0..=8 {
+        for steps in 0..=10 {
             let root = instance("one");
             let project = project(&root);
             save(&project, Some("first"), None).unwrap();
