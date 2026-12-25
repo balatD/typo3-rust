@@ -4,13 +4,14 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
 use typo3_project::control::{Events, Files, take_place};
 use typo3_project::event::{Event, Record, State};
 use typo3_project::projects::{self, Entry, private_file};
 use typo3_project::{Error, Project, control, port};
 
-use crate::engine::{self, Engine, Order};
+use crate::engine::{self, Engine, Order, Remote};
 use crate::screen::dev::{self as screen, Action};
 use crate::{command, ui};
 
@@ -163,10 +164,26 @@ pub fn background(name: &str) -> Result<(), Error> {
         .map_err(|error| error.to_string())?;
     engine::listen(listener, engine.hub(), engine.remote());
     let (events, log) = (engine.hub().listen(), Files::of(name)?.log());
+    end_without_files(entry, engine.remote(), log.clone());
     let writer = std::thread::spawn(move || write_log(events, &log));
     let result = engine.run();
     let _ = writer.join();
     result
+}
+
+/// Stops a project whose directory, or the one of the tool, was deleted. Nobody could stop it later.
+fn end_without_files(entry: Entry, remote: Remote, log: PathBuf) {
+    std::thread::spawn(move || {
+        let has_files = || entry.exists() && log.parent().is_some_and(|run| run.is_dir());
+        // Twice, as a restoration replaces files
+        while has_files() || {
+            std::thread::sleep(Duration::from_secs(1));
+            has_files()
+        } {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        remote.send(Order::Stop);
+    });
 }
 
 /// How large the log becomes before it starts again; the old one stays next to it.

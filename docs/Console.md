@@ -126,6 +126,7 @@ A new password ends all sessions of the user.
 - A running project is asked and stopped through its socket, never by a process number that may
   belong to another program by now. After a crash or a restart of the machine it counts as stopped.
 - Two commands at once wait for each other; two starts at once are one server.
+- A project in the background ends by itself when its directory is deleted.
 - A project keeps its port. If another program uses it, the error names the program.
 - Requests on the screen and in the log have no cookies, form fields or tokens. Of a query they show the
   names, and values only for the numbers of `id`, `type` and `L`.

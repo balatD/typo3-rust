@@ -311,7 +311,10 @@ fn a_project_that_was_moved_or_deleted() {
         (found["name"].as_str(), found["port"].as_u64()),
         (Some("shop"), Some(port.into()))
     );
+    // A server whose files are gone ends by itself
+    home.json("", &["start", "shop"]);
     std::fs::remove_dir_all(home.path("b/shop")).unwrap();
+    wait("end of the server", || try_get(port, "/").is_err());
     home.json("", &["remove", "shop"]);
     assert_eq!(home.state("shop"), "");
 }
