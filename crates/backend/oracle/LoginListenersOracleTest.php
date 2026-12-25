@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Backend;
 
-use TYPO3\CMS\Core\Crypto\PasswordHashing\PasswordHashFactory;
 use TYPO3\CMS\Core\Database\ConnectionPool;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 require_once __DIR__ . '/MfaOracleTest.php';
 require_once __DIR__ . '/Extensions/rust_oracle_listeners/Classes/DataHandlerHook.php';
@@ -29,18 +27,16 @@ final class LoginListenersOracleTest extends MfaOracleTest
     {
         parent::setUp();
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
-        $editor = $connection->select(['password'], 'be_users', ['uid' => 2])->fetchOne();
-        $new = GeneralUtility::makeInstance(PasswordHashFactory::class)->getDefaultHashInstance('BE')->getHashedPassword('New.Password1');
         $mfa = json_encode(['totp' => ['secret' => self::SECRET, 'active' => true, 'created' => 1700000000, 'updated' => 1700000000]]);
         foreach ([
             20 => ['username' => 'banned', 'email' => 'banned@example.com', 'mfa' => $mfa],
             21 => ['username' => 'broken second step', 'mfa' => $mfa],
-            22 => ['username' => 'reuse', 'email' => 'reuse@example.com', 'password' => $new],
+            22 => ['username' => 'reuse', 'email' => 'reuse@example.com'],
             23 => ['username' => 'broken password', 'email' => 'broken-password@example.com'],
             24 => ['username' => 'broken reset', 'email' => 'broken-reset@example.com'],
             25 => ['username' => 'broken mail', 'email' => 'broken@example.com', 'uc' => serialize(['emailMeAtLogin' => 1])],
         ] as $uid => $row) {
-            $connection->insert('be_users', ['uid' => $uid, 'pid' => 0, 'usergroup' => 1, 'lang' => 'default', 'options' => 3] + $row + ['password' => $editor]);
+            $connection->insert('be_users', ['uid' => $uid, 'pid' => 0, 'usergroup' => 1, 'lang' => 'default', 'options' => 3] + $row);
         }
     }
 
@@ -101,9 +97,10 @@ final class LoginListenersOracleTest extends MfaOracleTest
         $reset = '/typo3/login/password-reset/';
         $change = static fn(string $password): array => ['POST', $https . '{url:' . $reset . 'finish}', ['body' => ['password' => $password, 'passwordrepeat' => $password]]];
         // "reuse" has the new password already
+        $hash = password_hash('New.Password1', PASSWORD_ARGON2ID);
         foreach (['editor', 'reuse', 'broken-password', 'broken-reset'] as $name) {
             yield 'password reset ' . $name => [[
-                ['GET', $https . $reset . 'forget'],
+                ['GET', $https . $reset . 'forget', ['sql' => ["UPDATE be_users SET password = '" . $hash . "' WHERE username = 'reuse'"]]],
                 ['POST', $https . $reset . 'initiate-reset', ['body' => ['email' => $name . '@example.com']]],
                 ['GET', $https . '{url:' . $reset . 'validate}'],
                 $change('short'),
