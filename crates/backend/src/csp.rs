@@ -24,6 +24,8 @@ fn error(error: typo3_csp::Error) -> Error {
     match error {
         typo3_csp::Error::Unsupported(what) => Error::unsupported(what),
         typo3_csp::Error::Database(error) => typo3_authentication::database::database_error(error),
+        // A `TypeError` or `ValueError`
+        typo3_csp::Error::Exception { code: 0, message } => Error::engine(message),
         typo3_csp::Error::Exception { code, message } => {
             Error::exception("InvalidArgumentException", code, message)
         }
@@ -329,9 +331,9 @@ pub(crate) fn control_action(
         .is_some_and(|uuid| !typo3_csp::is_uuid_v4(uuid))
     {
         return Err(Error::exception(
-            "InvalidArgumentException",
+            "Symfony\\Component\\Uid\\Exception\\InvalidArgumentException",
             0,
-            "Invalid UUID",
+            "Invalid UUIDv4.",
         ));
     }
     let suggestion = match field("suggestion") {

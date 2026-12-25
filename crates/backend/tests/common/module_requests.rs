@@ -826,7 +826,9 @@ fn run_scenario(
                 let class = expected["class"].as_str().unwrap_or_default();
                 let is_expected_class = match &error {
                     typo3_backend::Error::Exception { class: actual, .. } => class == actual,
-                    typo3_backend::Error::Engine(_) => matches!(class, "Error" | "TypeError"),
+                    typo3_backend::Error::Engine(_) => {
+                        matches!(class, "Error" | "TypeError" | "ValueError")
+                    }
                     _ => false,
                 };
                 let is_expected = expected["code"].as_i64() == Some(error.code())

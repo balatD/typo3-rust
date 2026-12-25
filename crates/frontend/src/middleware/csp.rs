@@ -19,6 +19,8 @@ use crate::pipeline::{FrontendRequest, Scope};
 pub(crate) fn error(error: typo3_csp::Error) -> Error {
     match error {
         typo3_csp::Error::Unsupported(what) => Error::unsupported(what),
+        // A `TypeError` or `ValueError`
+        typo3_csp::Error::Exception { code: 0, message } => Error::Engine(message),
         typo3_csp::Error::Exception { code, message } => {
             Error::exception(code.max(0) as u64, message)
         }
