@@ -10,7 +10,6 @@ use typo3_database::Connection;
 use typo3_frontend::InstanceConfiguration;
 
 use crate::instance::{BackendConfiguration, SystemInformation};
-use crate::routing::ModuleRoute;
 
 /// A JSON value as PHP value: lists keep integer keys, numeric object keys become integers.
 pub fn php_value(json: &Json) -> typo3_php::Value {
@@ -117,35 +116,6 @@ pub fn configurations(
         env: HashMap::new(),
         boot_time,
     };
-    let module_routes = environment["routes"]
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter_map(|(identifier, route)| {
-            let module = route["options"]["module"].as_str()?;
-            Some(ModuleRoute {
-                identifier: identifier.clone(),
-                path: string(&route["path"]),
-                methods: route["methods"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(string)
-                    .collect(),
-                module: module.to_string(),
-                target: string(&route["options"]["target"]),
-                access: route["options"]["access"].as_str().map(str::to_string),
-                sudo_mode: route["options"]["sudoMode"]
-                    .is_object()
-                    .then(|| object_array(&route["options"]["sudoMode"])),
-                package_name: string(&route["options"]["packageName"]),
-                action: route["options"]["controller"]
-                    .as_str()
-                    .zip(route["options"]["action"].as_str())
-                    .map(|(controller, action)| (controller.to_string(), action.to_string())),
-            })
-        })
-        .collect();
     let import_maps = environment["importMaps"].as_object().map(|maps| {
         maps.iter()
             .map(|(package, map)| (package.clone(), object_array(map)))
@@ -165,7 +135,7 @@ pub fn configurations(
         code_editor: object_array(&environment["codeEditor"]),
         max_upload_file_size: environment["maxUploadFileSize"].as_i64().unwrap_or(0),
         labels_path: string(&environment["labelsPath"]),
-        module_routes,
+        routes: object_array(&environment["routes"]),
         javascript_modules,
         package_versions,
         import_maps,

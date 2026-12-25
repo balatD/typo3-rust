@@ -26,8 +26,12 @@ return [
     'test_second' => [
         'parent' => 'test_main',
         'position' => ['top'],
-        'path' => 'module/second/',
-        'routes' => ['_default' => ['target' => 'Vendor\\Test\\Second::run']],
+        'path' => 'module/second/{id<\d+>?0}/',
+        'routes' => [
+            '_default' => ['target' => 'Vendor\\Test\\Second::run', 'requirements' => ['id' => '\d{1,3}']],
+            // Requirements in the options have no effect here
+            'detail' => ['path' => '/detail/{key<[a-z]+>?x}', 'requirements' => ['key' => '\d+'], 'target' => 'Vendor\\Test\\Second::detail'],
+        ],
     ],
     // A main module has no route
     'test_main' => ['position' => ['after' => 'content'], 'labels' => 'test.main'],

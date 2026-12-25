@@ -7,7 +7,7 @@ use typo3_php::{Array, Value};
 
 use super::cache_service::PageTsConfig;
 use super::request_builder::build;
-use super::{Dispatcher, ModuleHost, Request, Response};
+use super::{Dispatcher, ModuleHost, Request, Response, RouteContext, RouteHandler};
 use crate::configuration::{ConfigurationType, array_at, text};
 use crate::{Error, Extbase, Result};
 
@@ -147,14 +147,32 @@ impl Bootstrap {
         .collect();
         initialize(extbase, &configuration, None)?;
         let request = build(extbase, Some(module))?;
-        let mut response = Dispatcher::dispatch(extbase, request, Some(host))?;
-        if let Some(view) = response.module.take() {
-            response.body = host.render(extbase, &view)?;
-            if let Some(error) = extbase.take_reported_error() {
-                return Err(error);
-            }
-        }
-        finish(extbase, &|page| host.page_ts_config(page))?;
-        Ok(response)
+        let response = Dispatcher::dispatch(extbase, request, Some(host))?;
+        finish_backend(extbase, host, response)
     }
+
+    /// The target of a backend route.
+    pub fn handle_backend_route(
+        handler: &RouteHandler,
+        context: &RouteContext,
+    ) -> Result<Response> {
+        let response = handler(context)?;
+        finish_backend(context.extbase, context.host, response)
+    }
+}
+
+/// Renders the module view and writes what has changed.
+fn finish_backend(
+    extbase: &Rc<Extbase>,
+    host: &dyn ModuleHost,
+    mut response: Response,
+) -> Result<Response> {
+    if let Some(view) = response.module.take() {
+        response.body = host.render(extbase, &view)?;
+        if let Some(error) = extbase.take_reported_error() {
+            return Err(error);
+        }
+    }
+    finish(extbase, &|page| host.page_ts_config(page))?;
+    Ok(response)
 }

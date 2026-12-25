@@ -249,6 +249,10 @@ final class InstanceOracleTest extends FunctionalTestCase
     private function routes(): array
     {
         $routes = [];
+        $aliases = [];
+        foreach ($this->get(Router::class)->getRouteCollection()->getAliases() as $alias => $target) {
+            $aliases[$target->getId()][] = $alias;
+        }
         foreach ($this->get(Router::class)->getRoutes() as $identifier => $route) {
             $options = $route->getOptions();
             unset($options['compiler_class'], $options['utf8'], $options['absolutePackagePath']);
@@ -256,6 +260,13 @@ final class InstanceOracleTest extends FunctionalTestCase
                 $options['module'] = $options['module']->getIdentifier();
             }
             $routes[$identifier] = ['path' => $route->getPath(), 'methods' => $route->getMethods(), 'defaults' => $route->getDefaults(), 'options' => $this->plain($options)];
+            if ($route->getRequirements() !== []) {
+                $routes[$identifier]['requirements'] = $route->getRequirements();
+            }
+            // The Rust router asks the module registry for those of modules
+            if (isset($aliases[$identifier]) && !isset($options['module'])) {
+                $routes[$identifier]['aliases'] = $aliases[$identifier];
+            }
         }
         return $routes;
     }

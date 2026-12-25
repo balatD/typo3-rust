@@ -11,7 +11,7 @@ use typo3_page_renderer::{ImportMaps, Package as ResourcePackage, SystemResource
 use typo3_php::{Array, Key, Value};
 
 use crate::php::{key_string, path, to_string};
-use crate::routing::{ModuleRoute, Router};
+use crate::routing::Router;
 use crate::security::HashService;
 
 /// What a booted backend needs beyond the frontend instance.
@@ -34,8 +34,9 @@ pub struct BackendConfiguration {
     pub max_upload_file_size: i64,
     /// `Environment::getLabelsPath()`.
     pub labels_path: String,
-    /// The routes the module registry adds; module registration is not ported yet.
-    pub module_routes: Vec<ModuleRoute>,
+    /// The routes of the packages and of their modules: identifier => path, methods, defaults,
+    /// requirements, aliases and options.
+    pub routes: Array,
     /// `Configuration/JavaScriptModules.php` of each package key that has one.
     pub javascript_modules: HashMap<String, Array>,
     /// The package versions (`ext_emconf`/composer), which import map URLs depend on.
@@ -133,11 +134,8 @@ impl Backend {
         configuration: BackendConfiguration,
     ) -> Result<Self, crate::Error> {
         let environment = &instance.environment;
-        let router = Rc::new(Router::new(
-            &instance.packages,
-            &configuration.module_routes,
-        ));
         let modules = crate::module::ModuleRegistry::new(&configuration.modules);
+        let router = Rc::new(Router::new(&configuration.routes, &modules)?);
         let mut resource_packages: Vec<ResourcePackage> = instance
             .packages
             .active
