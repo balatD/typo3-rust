@@ -8,7 +8,7 @@
 //! ```
 
 mod files;
-mod plan;
+pub mod plan;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -519,7 +519,7 @@ fn check_new_key(key: &str, project: &Path, repository: &Path) -> Result<(), Str
     }
     match packages(project)?.iter().find(|package| package.key == key) {
         Some(package) => Err(format!(
-            "The project has an extension {key} in {}.",
+            "An extension {key} exists in this project, in {}.",
             package.directory.display()
         )),
         None => Ok(()),
