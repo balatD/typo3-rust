@@ -35,6 +35,10 @@ pub(crate) fn dispatch(
     request: &BackendRequest,
     route: &Route,
 ) -> Result<Response, Error> {
+    let registry = &scope.instance.extbase().registry;
+    if let Some(handler) = registry.backend_route(&route.target) {
+        return crate::extbase::handle_route(scope, request, &handler);
+    }
     match route.target.as_str() {
         "TYPO3\\CMS\\Backend\\Controller\\LoginController::formAction" => {
             let refresh = request
@@ -449,7 +453,7 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\PageTsConfig\\PageTsConfigIncludesController::sourceWithIncludesAction" => {
             crate::typoscript::page_ts_config::source_with_includes(scope, request)
         }
-        _ if request.module.is_some() => {
+        target if request.module.is_some() && target.starts_with("TYPO3\\CMS\\") => {
             let module = request.module.clone().unwrap_or_default();
             let data = crate::modules::module_data_of(request);
             crate::modules::module_action(scope, request, &module, &data)
@@ -1368,8 +1372,14 @@ pub(crate) fn enforce_referrer(
     if !has("required") {
         return Ok(None);
     }
-    Err(Error::unsupported(
-        "missing or invalid referrer (MissingReferrerException)",
+    let (class, code) = match referrer_type & EMPTY {
+        0 => ("Invalid", 1588095936),
+        _ => ("Missing", 1588095935),
+    };
+    Err(Error::exception(
+        &format!("TYPO3\\CMS\\Core\\Http\\Security\\{class}ReferrerException"),
+        code,
+        format!("{class} referrer for {}", route.path),
     ))
 }
 

@@ -3,6 +3,7 @@
 //! is not ported: requests it would handle answer [`crate::Error::Unsupported`].
 
 mod authorization;
+mod backend_route;
 mod bootstrap;
 mod cache_service;
 mod controller;
@@ -16,6 +17,7 @@ mod request_builder;
 mod response;
 mod uri_builder;
 
+pub use backend_route::{RouteContext, RouteHandler};
 pub use bootstrap::{BackendModule, Bootstrap, PluginContent, PluginOutcome};
 pub use cache_service::CacheService;
 pub use controller::{
