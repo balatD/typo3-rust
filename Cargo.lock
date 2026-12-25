@@ -2372,6 +2372,7 @@ dependencies = [
  "md-5",
  "regex",
  "serde_json",
+ "typo3-configuration",
  "typo3-core",
  "typo3-database",
  "typo3-fluid",
@@ -2497,6 +2498,7 @@ dependencies = [
  "typo3-project",
  "typo3-server",
  "typo3-site",
+ "ureq",
 ]
 
 [[package]]

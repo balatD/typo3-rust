@@ -8,6 +8,7 @@ version.workspace = true
 [dependencies]
 indexmap = "2"
 serde_json = { version = "1", features = ["preserve_order"] }
+typo3-configuration = { path = "../configuration" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-fluid = { path = "../fluid" }

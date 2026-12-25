@@ -1,9 +1,10 @@
 //! `IconRegistry` with the core icon set (`T3Icons/icons.json`), the flags, the record icons
-//! of TCA tables and the `Configuration/Icons.php` registrations of the packages.
+//! of TCA tables and the `Configuration/Icons` registrations of the packages.
 
 use indexmap::IndexMap;
 use serde_json::Value as Json;
-use typo3_core::{Environment, PackageManager, Tca};
+use typo3_configuration::Value;
+use typo3_core::{Environment, Package, PackageManager, Tca};
 
 use super::IconProvider;
 use crate::{Exception, Result};
@@ -41,83 +42,53 @@ pub struct IconRegistry {
     default_icon_identifier: String,
 }
 
-/// The `Configuration/Icons.php` registrations of the system extensions, by package key:
-/// identifier, provider and source.
-pub fn sysext_icon_definitions(
-    package_key: &str,
-) -> &'static [(&'static str, IconProvider, &'static str)] {
-    use IconProvider::{Bitmap, Svg};
-    match package_key {
-        "impexp" => &[
-            (
-                "status-reference-hard",
-                Bitmap,
-                "EXT:impexp/Resources/Public/Icons/status-reference-hard.png",
-            ),
-            (
-                "status-reference-soft",
-                Bitmap,
-                "EXT:impexp/Resources/Public/Icons/status-reference-soft.png",
-            ),
-        ],
-        "install" => &[
-            (
-                "module-install-environment",
-                Svg,
-                "EXT:install/Resources/Public/Icons/module-install-environment.svg",
-            ),
-            (
-                "module-install-maintenance",
-                Svg,
-                "EXT:install/Resources/Public/Icons/module-install-maintenance.svg",
-            ),
-            (
-                "module-install-settings",
-                Svg,
-                "EXT:install/Resources/Public/Icons/module-install-settings.svg",
-            ),
-            (
-                "module-install-upgrade",
-                Svg,
-                "EXT:install/Resources/Public/Icons/module-install-upgrade.svg",
-            ),
-        ],
-        "redirects" => &[(
-            "mimetypes-x-sys_redirect",
-            Svg,
-            "EXT:redirects/Resources/Public/Icons/mimetypes-x-sys_redirect.svg",
-        )],
-        "styleguide" => &[
-            (
-                "tcarecords-tx_styleguide_forms-default",
-                Svg,
-                "EXT:styleguide/Resources/Public/Icons/tx_styleguide.svg",
-            ),
-            (
-                "provider-svg",
-                Svg,
-                "EXT:styleguide/Resources/Public/Icons/provider_svg_icon.svg",
-            ),
-            (
-                "provider-bitmap",
-                Bitmap,
-                "EXT:styleguide/Resources/Public/Icons/provider_bitmap_icon.png",
-            ),
-        ],
-        "theme_camino" => &[
-            (
-                "theme-camino-record-listitem",
-                Svg,
-                "EXT:theme_camino/Resources/Public/Icons/record-listitem.svg",
-            ),
-            (
-                "theme-camino-content-socialmedia",
-                Svg,
-                "EXT:theme_camino/Resources/Public/Icons/content-socialmedia.svg",
-            ),
-        ],
-        _ => &[],
-    }
+/// The registrations of a package in `Configuration/Icons`.
+fn icon_definitions(package: &Package) -> Result<Vec<(String, IconConfiguration)>> {
+    let file = format!("EXT:{}/Configuration/Icons.yaml", package.key);
+    let icons = typo3_configuration::load(package, "Configuration/Icons")
+        .map_err(|error| Exception::new("RuntimeException", error.message, 0))?;
+    let Some(Value::Array(icons)) = icons else {
+        return Ok(Vec::new());
+    };
+    icons
+        .iter()
+        .map(|(identifier, icon)| {
+            let identifier = identifier.to_php_string();
+            let text = |name: &str| icon.get(name).map(Value::to_php_string);
+            let flag = |name: &str| icon.get(name).is_some_and(Value::truthy);
+            let source = text("source");
+            let provider = match text("provider") {
+                Some(class) => [
+                    IconProvider::SvgSprite,
+                    IconProvider::Svg,
+                    IconProvider::Bitmap,
+                ]
+                .into_iter()
+                .find(|provider| provider.class_name() == class.trim_start_matches('\\'))
+                .ok_or_else(|| {
+                    crate::unsupported(format!(
+                        "the provider \"{class}\" of the icon {identifier} in {file}"
+                    ))
+                })?,
+                // `detectIconProvider()`
+                None if source
+                    .as_deref()
+                    .is_some_and(|source| source.to_ascii_lowercase().ends_with("svg")) =>
+                {
+                    IconProvider::Svg
+                }
+                None => IconProvider::Bitmap,
+            };
+            let options = IconOptions {
+                source,
+                sprite: text("sprite"),
+                spinning: flag("spinning"),
+                bidi: flag("bidi"),
+                deprecated: icon.get("deprecated").is_some(),
+            };
+            Ok((identifier, IconConfiguration { provider, options }))
+        })
+        .collect()
 }
 
 const FILE_EXTENSION_MAPPING: &[(&str, &str)] = &[
@@ -216,7 +187,6 @@ impl IconRegistry {
         packages: &PackageManager,
         tca: &Tca,
         tca_tables: &[String],
-        additional: &[(String, IconConfiguration)],
     ) -> Result<Self> {
         let mut registry = Self {
             icons: IndexMap::new(),
@@ -235,23 +205,9 @@ impl IconRegistry {
         registry.register_tca_icons(tca, tca_tables);
         registry.register_flags(environment, packages);
         for package in &packages.active {
-            for (identifier, provider, source) in sysext_icon_definitions(&package.key) {
-                registry.register_icon(
-                    identifier,
-                    *provider,
-                    IconOptions {
-                        source: Some(source.to_string()),
-                        ..IconOptions::default()
-                    },
-                );
+            for (identifier, icon) in icon_definitions(package)? {
+                registry.register_icon(&identifier, icon.provider, icon.options);
             }
-        }
-        for (identifier, configuration) in additional {
-            registry.register_icon(
-                identifier,
-                configuration.provider,
-                configuration.options.clone(),
-            );
         }
         Ok(registry)
     }
