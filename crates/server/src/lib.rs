@@ -649,6 +649,11 @@ async fn incoming_request(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_string();
+    let is_report = content_type == "application/csp-report";
+    let max_request_size = match is_report {
+        true => typo3_csp::MAX_REPORT_SIZE.min(max_request_size),
+        false => max_request_size,
+    };
     let bytes = to_bytes(body, max_request_size).await.map_err(|error| {
         let source = std::error::Error::source(&error);
         match source.is_some_and(|source| source.is::<http_body_util::LengthLimitError>()) {
@@ -663,6 +668,8 @@ async fn incoming_request(
         Some(String::from_utf8_lossy(&bytes).into_owned())
     } else if content_type.starts_with("multipart/form-data") {
         multipart_fields(&content_type, &bytes, &mut uploads)
+    } else if is_report {
+        Some(String::from_utf8_lossy(&bytes).into_owned())
     } else {
         None
     };

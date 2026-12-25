@@ -1571,6 +1571,7 @@ dependencies = [
  "typo3-backend-utility",
  "typo3-configuration",
  "typo3-core",
+ "typo3-csp",
  "typo3-database",
  "typo3-datahandler",
  "typo3-extbase",
@@ -1578,6 +1579,7 @@ dependencies = [
  "typo3-fluid-typo3",
  "typo3-frontend",
  "typo3-html",
+ "typo3-html-sanitizer",
  "typo3-localization",
  "typo3-page",
  "typo3-page-renderer",
@@ -1687,6 +1689,22 @@ version = "0.1.0"
 dependencies = [
  "regex",
  "serde_json",
+]
+
+[[package]]
+name = "typo3-csp"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "sha1",
+ "typo3-authentication",
+ "typo3-configuration",
+ "typo3-core",
+ "typo3-database",
+ "typo3-page-renderer",
+ "typo3-php",
+ "typo3-routing",
+ "typo3-site",
 ]
 
 [[package]]
@@ -1835,6 +1853,7 @@ dependencies = [
  "typo3-backend-utility",
  "typo3-condition",
  "typo3-core",
+ "typo3-csp",
  "typo3-database",
  "typo3-datahandler",
  "typo3-extbase",
@@ -2007,6 +2026,7 @@ dependencies = [
  "typo3-beuser",
  "typo3-configuration",
  "typo3-core",
+ "typo3-csp",
  "typo3-database",
  "typo3-dev-server",
  "typo3-extbase",

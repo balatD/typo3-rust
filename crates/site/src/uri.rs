@@ -430,6 +430,15 @@ pub struct Uri {
 impl Uri {
     /// `new Uri($uri)`.
     pub fn parse(uri: &str) -> Result<Self, Error> {
+        Self::parse_with(uri, sanitize_scheme)
+    }
+
+    /// `Uri::fromAnyScheme($uri)`.
+    pub fn parse_any_scheme(uri: &str) -> Result<Self, Error> {
+        Self::parse_with(uri, |scheme| Ok(scheme.to_ascii_lowercase()))
+    }
+
+    fn parse_with(uri: &str, scheme_of: fn(&str) -> Result<String, Error>) -> Result<Self, Error> {
         let mut target = Self::default();
         if uri.is_empty() || uri == "0" {
             return Ok(target);
@@ -441,7 +450,7 @@ impl Uri {
             )
         })?;
         if let Some(scheme) = &parts.scheme {
-            target.scheme = sanitize_scheme(scheme)?;
+            target.scheme = scheme_of(scheme)?;
         }
         if let Some(user) = &parts.user {
             target.user_info = user.clone();

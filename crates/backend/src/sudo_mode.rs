@@ -519,6 +519,7 @@ fn replay(scope: &Scope<'_>, request: &BackendRequest, claim: &Array) -> Result<
             .map(typo3_frontend::php_to_site_array)
             .unwrap_or_default(),
         parsed_body: array("parsedBody").map(typo3_frontend::php_to_site_array),
+        report: None,
         uploaded_files: Vec::new(),
     };
     let mut globals = scope.globals.clone();

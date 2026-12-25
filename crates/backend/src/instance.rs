@@ -117,8 +117,6 @@ pub struct Backend {
     pub configuration: BackendConfiguration,
     pub router: Rc<Router>,
     pub modules: crate::module::ModuleRegistry,
-    /// The Content-Security-Policy of the packages for the backend.
-    pub(crate) policy_mutations: Vec<crate::csp::Mutation>,
     pub(crate) resources: Rc<SystemResources>,
     pub(crate) import_maps: ImportMaps,
     pub(crate) localization: Rc<typo3_localization::Localization>,
@@ -233,12 +231,9 @@ impl Backend {
             &instance.packages,
             &configured_namespaces,
         );
-        let policy_mutations =
-            crate::csp::package_mutations(&instance.environment, &instance.packages.active)?;
         Ok(Self {
             router,
             modules,
-            policy_mutations,
             resources,
             import_maps,
             localization,

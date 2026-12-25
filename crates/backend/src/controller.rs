@@ -158,6 +158,12 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\SetupModuleController::mainAction" => {
             crate::user_settings::main_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Security\\ContentSecurityPolicy\\CspModuleController::mainAction" => {
+            crate::csp::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Security\\ContentSecurityPolicy\\CspAjaxController::handleRequest" => {
+            crate::csp::control_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\StateTrackerController::mainAction" => {
             Ok(Response::html("", 200, &[]))
         }

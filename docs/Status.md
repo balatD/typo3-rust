@@ -28,10 +28,9 @@ status 501 ("Not supported by the Rust port yet").
 ### Backend
 - Password resets of backend users by mail
 - Multi-factor login and its setup, and login notification mails
-- The Content Security Policy module
 - Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work
 - Workspaces
-- Some form fields, such as the country select, and form functions of extensions
+- Form functions of extensions
 
 ### Files
 - Uploading SVG files, because the SVG sanitizer is not ported
@@ -40,6 +39,23 @@ status 501 ("Not supported by the Rust port yet").
 ### Whole areas
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+
+## Content Security Policy
+
+Backend and frontend send the policies of `Configuration/ContentSecurityPolicies.yaml` of the extensions,
+of `csp.yaml` of a site and of the resolutions that were accepted in `System > Content Security Policy`.
+Only system maintainers can use the module.
+
+Browsers report violations to `@http-reporting`. Anybody can call it, so there are limits that TYPO3 does
+not have:
+
+- Only a report with the signature of a policy is stored, as in TYPO3.
+- A report has at most 64 KiB (status 413).
+- At most 100 reports of an anonymized address and 1000 altogether are accepted in a minute, and none
+  while 50,000 are stored (status 429). "Remove all" in the module makes room.
+
+A semicolon or a comma in an address is encoded in the header, because it would end the directive or the
+policy. TYPO3 sends it as it is. The source `'hash-proxy-…'` and listeners of extensions are not supported.
 
 ## The status report
 

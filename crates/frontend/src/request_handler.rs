@@ -5,8 +5,8 @@ use indexmap::IndexMap;
 use md5::{Digest, Md5};
 use typo3_page_renderer::page_title::convert_typoscript_array_to_plain_array;
 use typo3_page_renderer::{
-    CssOptions, DocType, FileArgument, JsOptions, PageTitleProviderManager, UriGenerationOptions,
-    UrlConfig,
+    ConsumableNonce, CssOptions, DocType, FileArgument, JsOptions, PageTitleProviderManager,
+    UriGenerationOptions, UrlConfig,
 };
 use typo3_typoscript::{ArrayValue, FrontendTypoScript, TypoScriptArray};
 
@@ -15,6 +15,7 @@ use crate::bridge::{
     typoscript_to_php,
 };
 use crate::http::Response;
+use crate::middleware::csp;
 use crate::page_cache::{CacheLifetimeCalculator, CachedPage};
 use crate::pipeline::{FrontendRequest, PageInformation, Scope};
 use crate::{ContentObjectRenderer, Error, Request, Value, conditions};
@@ -53,6 +54,8 @@ struct Handler<'s, 'a> {
     titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
     /// `PageParts::getPageRendererSubstitutionHash()`.
     substitution_hash: String,
+    /// The element of `NonceValueSubstitution`: the nonce the content was generated with.
+    generated_nonce: Option<String>,
 }
 
 /// `handle()`.
@@ -74,6 +77,10 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
             "EXT:seo (meta tag generator, hreflang tags)",
         ));
     }
+    if scope.policy_bag.borrow().is_some() {
+        let nonce = ConsumableNonce::new(scope.globals.request_id.nonce.clone());
+        scope.page_renderer.borrow_mut().set_nonce(Some(nonce));
+    }
     let titles = std::rc::Rc::new(std::cell::RefCell::new(PageTitleProviderManager::new(
         false,
     )));
@@ -88,6 +95,7 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
             page_title_cache: IndexMap::new(),
         },
         titles,
+        generated_nonce: None,
         substitution_hash: format!(
             "{:x}",
             Md5::digest(
@@ -124,7 +132,7 @@ impl Handler<'_, '_> {
             Some(page) => self.restore_page(page),
             None => self.generate_page()?,
         };
-        if !self.render.page_parts.not_cached.is_empty() {
+        if !self.render.page_parts.not_cached.is_empty() || self.generated_nonce.is_some() {
             content = self.calculate_non_cached_elements(content)?;
         }
         content = self.display_preview_info_message(content)?;
@@ -149,7 +157,13 @@ impl Handler<'_, '_> {
         self.render.page_parts.last_changed = tstamp.max(last_changed);
         let doc_type = DocType::from_configuration_key(self.config_string("doctype").unwrap_or(""));
         self.scope.page_renderer.borrow_mut().set_doc_type(doc_type);
-        let content = self.generate_page_content()?;
+        let mut content = self.generate_page_content()?;
+        let has_uncached = !self.render.page_parts.not_cached.is_empty();
+        let prepared = csp::prepare_page(self.scope, self.request, &content, has_uncached)?;
+        if let Some(prepared) = prepared {
+            content = prepared.content;
+            self.generated_nonce = prepared.nonce;
+        }
         if self.scope.cache_instruction.is_caching_allowed() {
             self.enqueue_cache_entry(&content)?;
         }
@@ -200,6 +214,8 @@ impl Handler<'_, '_> {
         *self.scope.cache_entry.borrow_mut() = Some((
             self.request.page_cache_identifier.clone(),
             CachedPage {
+                nonce: self.generated_nonce.clone(),
+                hashes: page_renderer.hashes.clone(),
                 content: content.to_string(),
                 content_type: self.http_content_type(),
                 not_cached,
@@ -217,10 +233,14 @@ impl Handler<'_, '_> {
         self.parts.http_content_type = page.content_type.clone();
         self.parts.page_title_cache = page.page_title_cache.clone();
         self.substitution_hash = page.substitution_hash.clone();
+        self.generated_nonce = page.nonce.clone();
+        let has_uncached = page.nonce.is_some() || !page.not_cached.is_empty();
+        csp::restore_page(self.scope, has_uncached);
         self.render.page_parts.not_cached = page.not_cached.clone();
         let mut page_renderer = self.scope.page_renderer.borrow_mut();
         page_renderer.update_state(page.page_renderer.clone());
         page_renderer.asset_collector = page.asset_collector.clone();
+        page_renderer.hashes = page.hashes.clone();
         page.content.clone()
     }
 
@@ -428,7 +448,21 @@ impl Handler<'_, '_> {
                 content.push_str(part);
             }
         }
-        Ok(content)
+        Ok(self.substitute_nonce(content))
+    }
+
+    /// `NonceValueSubstitution::substituteNonce()`.
+    fn substitute_nonce(&self, content: String) -> String {
+        let mut page_renderer = self.scope.page_renderer.borrow_mut();
+        let nonce = page_renderer.nonce_mut();
+        match (&self.generated_nonce, nonce) {
+            (Some(generated), Some(nonce))
+                if *generated != nonce.value && content.contains(generated) =>
+            {
+                content.replace(generated, &nonce.consume())
+            }
+            _ => content,
+        }
     }
 
     /// `generatePageBodyContent()`.

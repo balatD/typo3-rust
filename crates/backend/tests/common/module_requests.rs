@@ -230,7 +230,7 @@ impl Normalizer {
                 "hmac",
                 r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
             ),
-            ("uniqid", r"(?:NEW|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
+            ("uniqid", r"(?:NEW|slug-id|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
             (
                 "md5",
                 r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}",
@@ -409,6 +409,35 @@ fn inline_context(kind: &str, object_group: &str, bodies: &[String]) -> String {
     context.to_string()
 }
 
+/// `{json:<path>}`: a value of the latest response.
+fn latest_json(placeholder: &str, bodies: &[String]) -> Json {
+    let body = bodies.last().and_then(|body| body.lines().next());
+    let mut json: Json = serde_json::from_str(body.unwrap_or_default()).unwrap_or_default();
+    let path = placeholder
+        .trim_start_matches("{json:")
+        .trim_end_matches('}');
+    for key in path.split('.') {
+        json = match key.parse::<usize>() {
+            Ok(index) => json[index].take(),
+            Err(_) => json[key].take(),
+        };
+    }
+    match json {
+        Json::Null => "".into(),
+        json => json,
+    }
+}
+
+/// `{reportUri}`: the reporting address of the latest policy.
+fn with_report_uri(url: &str, bodies: &[String]) -> String {
+    if !url.contains("{reportUri}") {
+        return url.to_string();
+    }
+    let pattern = Regex::new(r" report-uri ([^ ;]+)").unwrap();
+    let uri = bodies.iter().rev().find_map(|body| pattern.captures(body));
+    url.replace("{reportUri}", uri.as_ref().map_or("", |found| &found[1]))
+}
+
 fn form_body(body: &Json, bodies: &[String]) -> String {
     fn fields(prefix: &str, value: &Json, bodies: &[String], out: &mut Vec<String>) {
         match value {
@@ -427,8 +456,14 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
                     fields(&format!("{prefix}[{index}]"), value, bodies, out);
                 }
             }
+            Json::String(text) if text.starts_with("{json:") => {
+                fields(prefix, &latest_json(text, bodies), bodies, out);
+            }
             other => {
-                let value = resolve(other.as_str().unwrap_or_default(), bodies);
+                let value = match other {
+                    Json::Number(number) => number.to_string(),
+                    other => resolve(other.as_str().unwrap_or_default(), bodies),
+                };
                 out.push(format!(
                     "{}={}",
                     typo3_routing::php::rawurlencode(prefix.as_bytes()),
@@ -598,7 +633,7 @@ fn run_scenario(
         let incoming = IncomingRequest {
             method: request["method"].as_str().unwrap().to_string(),
             url: resolve(
-                &template["url"].as_str().unwrap().replace(
+                &with_report_uri(template["url"].as_str().unwrap(), &links).replace(
                     "{languageDomainCacheBust}",
                     environment["javaScriptLanguageDomainCacheIdentifier"]
                         .as_str()
@@ -608,9 +643,12 @@ fn run_scenario(
             ),
             headers,
             cookies: jar.clone(),
-            body: template["body"]
-                .is_object()
-                .then(|| form_body(&template["body"], &links)),
+            body: match request["rawBody"].as_str() {
+                Some(body) => Some(body.to_string()),
+                None => template["body"]
+                    .is_object()
+                    .then(|| form_body(&template["body"], &links)),
+            },
             remote_address: request["server"]["REMOTE_ADDR"]
                 .as_str()
                 .unwrap_or("127.0.0.1")
@@ -636,13 +674,17 @@ fn run_scenario(
                 directory.path(),
             ),
         };
-        let frontend_globals = typo3_frontend::RequestGlobals::at(
-            request_globals.exec_time,
-            typo3_frontend::RequestId {
-                short: request_globals.request_id.short.clone(),
-                nonce: request_globals.request_id.nonce.clone(),
-            },
-        );
+        let frontend_globals = typo3_frontend::RequestGlobals {
+            microtime: request_globals.request_id.microtime as f64 / 1_000_000.0,
+            now: request_globals.now,
+            ..typo3_frontend::RequestGlobals::at(
+                request_globals.exec_time,
+                typo3_frontend::RequestId {
+                    short: request_globals.request_id.short.clone(),
+                    nonce: request_globals.request_id.nonce.clone(),
+                },
+            )
+        };
         let application = CoreApplication::new(&instance, &backend);
         let result = application.handle(server_request, request_globals, |request| {
             typo3_frontend::Application::new(&instance)
@@ -698,7 +740,14 @@ fn run_scenario(
         let actual_header_list = actual_headers(&actual);
         update_jar(jar, &actual_header_list);
         let location = actual.headers.line("location");
-        bodies.push(format!("{}\n{location}", actual.body));
+        let policy = [
+            "Content-Security-Policy",
+            "Content-Security-Policy-Report-Only",
+        ]
+        .map(|name| actual.headers.line(name));
+        let policy = policy.iter().find(|policy| !policy.is_empty());
+        let policy = policy.map_or("", String::as_str);
+        bodies.push(format!("{}\n{location}\n{policy}", actual.body));
         let compare = request["compare"].as_bool().unwrap_or(true);
         let expected_headers = recorded_headers(response);
         let normalize_headers =

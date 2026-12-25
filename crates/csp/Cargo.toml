@@ -1,0 +1,18 @@
+[package]
+name = "typo3-csp"
+description = "Content Security Policies of TYPO3, ported from typo3/cms-core: policies and their mutations, violation reports, suggestions and accepted resolutions"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+getrandom = "0.3"
+sha1 = "0.10"
+typo3-authentication = { path = "../authentication" }
+typo3-configuration = { path = "../configuration" }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-page-renderer = { path = "../page-renderer" }
+typo3-php = { path = "../php" }
+typo3-routing = { path = "../routing" }
+typo3-site = { path = "../site" }

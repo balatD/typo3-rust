@@ -124,6 +124,7 @@ impl<'i> Application<'i> {
             security: Default::default(),
             form_protection_token: RefCell::new(None),
             preview: Cell::new(false),
+            policy_bag: RefCell::new(None),
         };
         let stack: Vec<&Middleware> = self.stack().collect();
         dispatch(&scope, &stack, FrontendRequest::new(request))

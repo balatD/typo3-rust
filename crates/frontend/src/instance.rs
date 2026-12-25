@@ -88,6 +88,9 @@ pub struct Instance {
     pub routing: typo3_routing::Configuration,
     pub(crate) locales: typo3_localization::Locales,
     pub(crate) hash: typo3_authentication::security::HashService,
+    /// The mutations of Content Security Policies the packages bring.
+    pub policies: typo3_csp::PackageMutations,
+    pub report_limiter: typo3_csp::ReportLimiter,
     /// The page cache; the backend flushes it.
     pub page_cache: crate::PageCache,
     /// The login rate limiter storage (the "ratelimiter" cache).
@@ -203,6 +206,8 @@ impl Instance {
                 .map(php_string)
                 .unwrap_or_default(),
         };
+        let policies = typo3_csp::PackageMutations::load(&environment, &packages.active)
+            .map_err(crate::middleware::csp::error)?;
         let shared_tca = Rc::new(tca.clone());
         Ok(Self {
             environment,
@@ -227,6 +232,8 @@ impl Instance {
             routing,
             locales,
             hash,
+            policies,
+            report_limiter: Default::default(),
             page_cache: crate::PageCache::default(),
             rate_limits: Default::default(),
             extbase: Default::default(),
