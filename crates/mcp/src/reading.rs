@@ -9,10 +9,11 @@ use typo3_page::{Context, DateTimeAspect, Globals};
 use typo3_project::project::read;
 use typo3_project::{Error, Project, event, snapshots as saved, update};
 
+use typo3_server::environment::to_json;
+
 use crate::arguments::{Arguments, page};
 use crate::reader::{Links, Reader};
 use crate::redact::{self, cut};
-use crate::server;
 
 type Answer = Result<Json, Error>;
 
@@ -72,7 +73,7 @@ pub fn sites(project: &Project, _: &Arguments) -> Answer {
             // Placeholders such as %env(NAME)% stay as they are
             let value = typo3_site::yaml::parse(&read(&file)?, false)
                 .map_err(|error| Error::new(format!("{}: {}", file.display(), error.message)))?;
-            files.insert(name.into(), redact::file(server::site_json(&value)));
+            files.insert(name.into(), redact::file(to_json(&value)));
         }
         if !files.is_empty() {
             let name = site.file_name().unwrap_or_default().to_string_lossy();
@@ -393,9 +394,7 @@ pub fn configuration(project: &Project, arguments: &Arguments) -> Answer {
     };
     let default = typo3_configuration::load(&core, "Configuration/DefaultConfiguration")
         .map_err(|error| Error::new(error.message))?;
-    let default = default
-        .map(|value| server::site_json(&value))
-        .unwrap_or_default();
+    let default = default.map(|value| to_json(&value)).unwrap_or_default();
     let (mut defaults, mut settings) = (Vec::new(), Vec::new());
     flat(&default, "", &mut defaults);
     flat(&environment["confVars"], "", &mut settings);
