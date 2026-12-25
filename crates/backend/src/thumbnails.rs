@@ -1,16 +1,20 @@
 //! Thumbnails of files in the backend: the file references of a record field as the Record API
 //! resolves them (`RelationResolver::resolveFileReferences()`) and the preview of one reference
-//! (`RecordFieldPreviewProcessor::prepareFiles()`).
+//! (`RecordFieldPreviewProcessor::prepareFiles()`), and the route for the thumbnail of a file
+//! (`resource_request_thumbnail`).
 
 use std::rc::Rc;
 
 use typo3_fluid_typo3::icon::IconSize;
-use typo3_php::{Array, Key};
-use typo3_resource::FileReference;
+use typo3_frontend::Response;
+use typo3_php::{Array, Key, Value};
+use typo3_resource::factory::{FileOrFolder, retrieve_file_or_folder_object};
 use typo3_resource::imaging::CropVariantCollection;
 use typo3_resource::processing::CONTEXT_IMAGE_CROP_SCALE_MASK;
+use typo3_resource::{AnyFile, FileReference};
 
 use crate::Error;
+use crate::application::{BackendRequest, Scope};
 use crate::fal::{BackendFal, fal_error};
 use crate::php::{to_int, to_string};
 use crate::shell::Shell;
@@ -66,7 +70,9 @@ pub(crate) fn preview_thumbnail(
         )?;
         let title = format!(
             "{} {}",
-            shell.sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:warning.file_missing")?,
+            shell.sl(
+                "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:warning.file_missing"
+            )?,
             file.name()
         );
         return render(icon, &title);
@@ -75,11 +81,9 @@ pub(crate) fn preview_thumbnail(
         && (file.is_image(&fal.fal).map_err(fal_error)?
             || file.is_media_file(&fal.fal).map_err(fal_error)?)
     {
-        let crop = reference
-            .property(&fal.fal, "crop")
-            .map_err(fal_error)?;
-        let crop_area = CropVariantCollection::create(&to_string(&crop), &Array::new())
-            .crop_area("default");
+        let crop = reference.property(&fal.fal, "crop").map_err(fal_error)?;
+        let crop_area =
+            CropVariantCollection::create(&to_string(&crop), &Array::new()).crop_area("default");
         let mut configuration = Array::new();
         configuration.insert("maxWidth", 64);
         configuration.insert("maxHeight", 64);
@@ -128,4 +132,59 @@ pub(crate) fn preview_thumbnail(
     let identifiers = crate::fal::file_icon_identifiers(shell, &fal.fal, &file)?;
     let icon = crate::fal::icon(shell, &identifiers, IconSize::Medium)?;
     render(icon, &file.name())
+}
+
+/// `ResourceController::requestThumbnailAction()`: a redirect to the thumbnail of a file the
+/// user may read.
+pub(crate) fn request_thumbnail_action(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    let shell = Shell::new(scope, request)?;
+    let fal = crate::fal::fal(&shell)?;
+    let parameter = |name: &str| {
+        let value = request.query.get(&Key::from(name));
+        value.filter(|value| value.to_bool())
+    };
+    let resource = match parameter("identifier") {
+        Some(identifier) => {
+            retrieve_file_or_folder_object(&fal.fal, &to_string(identifier)).map_err(fal_error)?
+        }
+        None => None,
+    };
+    let Some(FileOrFolder::File(AnyFile::File(file))) = resource else {
+        return Ok(Response::new(404));
+    };
+    let is_visual = file.is_image(&fal.fal).map_err(fal_error)?
+        || file.is_media_file(&fal.fal).map_err(fal_error)?;
+    if !is_visual {
+        return Ok(Response::new(404));
+    }
+    if !file
+        .check_action_permission(&fal.fal, "read")
+        .map_err(fal_error)?
+    {
+        return Ok(Response::new(403));
+    }
+    // ThumbnailSize
+    let size = match parameter("size").map(to_string).as_deref() {
+        Some("medium") => 64,
+        Some("large") => 96,
+        _ => 32,
+    };
+    let unit = match parameter("keepAspectRatio") {
+        Some(_) => "m",
+        None => "c",
+    };
+    let configuration: Array = ["width", "height"]
+        .into_iter()
+        .map(|name| (name, Value::from(format!("{size}{unit}"))))
+        .collect();
+    let url = file
+        .process(&fal.fal, CONTEXT_IMAGE_CROP_SCALE_MASK, &configuration)
+        .and_then(|thumbnail| thumbnail.public_url(&fal.fal))
+        .map_err(fal_error)?
+        .unwrap_or_default();
+    let url = crate::simple_data_handler::location_header_url(&url, request);
+    Ok(Response::redirect(&url, 302, &[]))
 }

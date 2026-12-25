@@ -99,6 +99,10 @@ impl CacheDataCollector {
 /// The cached data of a page (`$cacheData` of the `RequestHandler`).
 #[derive(Debug, Clone)]
 pub(crate) struct CachedPage {
+    /// The nonce in the content, to be replaced by that of the request.
+    pub nonce: Option<String>,
+    /// The hashes of its scripts and styles for the Content Security Policy.
+    pub hashes: typo3_page_renderer::DirectiveHashCollection,
     pub content: String,
     pub content_type: String,
     /// `INTincScript`.

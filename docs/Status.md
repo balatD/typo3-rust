@@ -28,11 +28,16 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Backend
 - MFA providers of extensions, and the command `backend:resetpassword`
-- The [status report](#the-status-report)
-- The Content Security Policy module
-- The live search, and downloading records from the record list
+- The live search
 - Workspaces
-- Some form fields, such as the country select, and form functions of extensions
+- Form functions of extensions
+- List module: downloading records as CSV or JSON
+- Bookmarks: creating, changing and sorting them (the list is shown)
+- Forms: the search while typing in relation fields, generating passwords, "Add" and "Edit" of relations
+  in flex forms
+- Media module: replacing a file
+- QR codes of preview links
+- Sorting the subpages of a page (`pages_sort`)
 
 ### Files
 - Uploading SVG files, because the SVG sanitizer is not ported
@@ -54,16 +59,47 @@ Without an interface are:
 
 The server names hooks and middlewares it does not call when it starts, `typo3-rust convert` also listeners.
 
+## Content Security Policy
+
+Backend and frontend send the policies of `Configuration/ContentSecurityPolicies.yaml` of the extensions,
+of `csp.yaml` of a site and of the resolutions that were accepted in `System > Content Security Policy`.
+Only system maintainers can use the module.
+
+Browsers report violations to `@http-reporting`. Anybody can call it, so the Rust server has limits:
+
+- Only a report with the signature of a policy is stored.
+- A report has at most 64 KiB (status 413).
+- At most 100 reports of an anonymized address and 1000 altogether are accepted in a minute, and none
+  while 50,000 are stored (status 429). "Remove all" in the module makes room.
+
+A semicolon or a comma in an address is encoded in the header, because it would end the directive or the
+policy. The source `'hash-proxy-…'` and listeners of extensions are not supported.
+
 ## The status report
 
-`system_reports_status` answers 501, because most of its checks are about PHP. The other reports work.
+`System > Reports > Status Report` (EXT:reports) checks the instance as the Rust server sees it.
+Checks of extensions written in PHP are not called.
 
-- **Useful as they are:** the reference index, encrypted connection and `lockSSL`, trusted hosts,
-  `fileDenyPattern`, exported files, missing files and folders of storages, conflicting redirects
-- **Need a new meaning:** version and environment of the Rust server instead of those of PHP, the
-  image library of the port instead of ImageMagick, writable folders
-- **To leave out:** XCLASSes, PHP modules, Memcached, the MySQL character set, `.htaccess`, exception
-  handlers, install tool and Composer checks
+Unchanged from TYPO3: trusted hosts pattern, file deny pattern, XML/T3D export files, HTTPS and `lockSSL`,
+reference index, permissions of created files and folders, missing and inconsistent files of the storages,
+WebP and AVIF support, conflicting redirects (with EXT:redirects).
+
+| Check | What it means here |
+|---|---|
+| TYPO3 | The version this port is based on, and the version of the port. Nobody asks typo3.org for releases. |
+| File System | The server can write `typo3temp/`, the database file and its folder; `fileadmin/` and `typo3conf/sites/` should be writable. Missing folders are created. |
+| Registrations of extensions | What extensions register and no Rust code calls, see [Configuration](Configuration.md#how-typo3_conf_vars-is-computed). A warning. |
+| Checks of extensions | The part of these that takes part in permissions. An error: what such a check forbids is allowed. |
+| Server | The version of the server and of SQLite, the operating system and the application context. |
+| Image library | GraphicsMagick or ImageMagick as `GFX/processor` says, and whether the server found it and can run it. |
+| Database schema | An error when tables, fields or indexes are missing, which `typo3-rust snapshot` adds. A notice for what is unused or different. |
+| Well-known password | Backend users that can log in with the password of the demo. At most 10 users are checked at a time, because each takes a moment; the others follow when the report is opened again. |
+
+Left out, because they are only about PHP: replaced classes (part of the registrations), PHP modules,
+Memcached, the MySQL character set, `.htaccess`, exception handlers, the install tool, upgrade wizards,
+the response of the web server and Composer. The mail with the report is a task of EXT:scheduler, which is
+not ported. In TYPO3 v14 the system information in the toolbar has no messages from this report; "About
+TYPO3 CMS" shows its highest severity.
 
 ## After the port
 

@@ -61,6 +61,8 @@ pub struct Hooks<'a> {
     pub items_processor: Option<ItemsProcessor<'a>>,
     pub system_language_title: Option<SystemLanguageTitle<'a>>,
     pub page_ts_config: Option<PageTsConfigFactory<'a>>,
+    /// The label with the name of a country by its ISO code.
+    pub country_label: Option<fn(&str) -> Option<String>>,
 }
 
 #[derive(Default)]

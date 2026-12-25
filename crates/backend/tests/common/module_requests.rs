@@ -250,6 +250,8 @@ impl Normalizer {
             ("module-session", r#"(?:s:40:\\|":)"[0-9a-f]{40}\\?""#),
             ("claim", r"claim=[0-9a-f]{40}"),
             ("claim-id", r#"[0-9a-f]{40}\\""#),
+            // the ctime of a file, which nobody can set
+            ("created", r#""createdAt":\d+"#),
         ];
         // The serialized arguments of Extbase forms hold the token of the route.
         let arguments = Regex::new(r#"value="(YT[A-Za-z0-9+/=]+)([0-9a-f]{64}")"#).unwrap();
@@ -285,7 +287,7 @@ impl Normalizer {
                 "hmac",
                 r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
             ),
-            ("uniqid", r"(?:NEW|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
+            ("uniqid", r"(?:NEW|slug-id|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
             (
                 "md5",
                 r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}",
@@ -494,8 +496,37 @@ fn inline_context(kind: &str, object_group: &str, bodies: &[String]) -> String {
     context.to_string()
 }
 
+/// `{json:<path>}`: a value of the latest response.
+fn latest_json(placeholder: &str, bodies: &[String]) -> Json {
+    let body = bodies.last().and_then(|body| body.lines().next());
+    let mut json: Json = serde_json::from_str(body.unwrap_or_default()).unwrap_or_default();
+    let path = placeholder
+        .trim_start_matches("{json:")
+        .trim_end_matches('}');
+    for key in path.split('.') {
+        json = match key.parse::<usize>() {
+            Ok(index) => json[index].take(),
+            Err(_) => json[key].take(),
+        };
+    }
+    match json {
+        Json::Null => "".into(),
+        json => json,
+    }
+}
+
+/// `{reportUri}`: the reporting address of the latest policy.
+fn with_report_uri(url: &str, bodies: &[String]) -> String {
+    if !url.contains("{reportUri}") {
+        return url.to_string();
+    }
+    let pattern = Regex::new(r" report-uri ([^ ;]+)").unwrap();
+    let uri = bodies.iter().rev().find_map(|body| pattern.captures(body));
+    url.replace("{reportUri}", uri.as_ref().map_or("", |found| &found[1]))
+}
+
 fn form_body(body: &Json, bodies: &[String], now: i64) -> String {
-    fn fields(prefix: &str, value: &Json, resolve: &dyn Fn(&str) -> String, out: &mut Vec<String>) {
+    fn fields(prefix: &str, value: &Json, bodies: &[String], now: i64, out: &mut Vec<String>) {
         match value {
             Json::Object(object) => {
                 for (name, value) in object {
@@ -504,16 +535,22 @@ fn form_body(body: &Json, bodies: &[String], now: i64) -> String {
                     } else {
                         format!("{prefix}[{name}]")
                     };
-                    fields(&name, value, resolve, out);
+                    fields(&name, value, bodies, now, out);
                 }
             }
             Json::Array(items) => {
                 for (index, value) in items.iter().enumerate() {
-                    fields(&format!("{prefix}[{index}]"), value, resolve, out);
+                    fields(&format!("{prefix}[{index}]"), value, bodies, now, out);
                 }
             }
+            Json::String(text) if text.starts_with("{json:") => {
+                fields(prefix, &latest_json(text, bodies), bodies, now, out);
+            }
             other => {
-                let value = resolve(other.as_str().unwrap_or_default());
+                let value = match other {
+                    Json::Number(number) => number.to_string(),
+                    other => resolve(other.as_str().unwrap_or_default(), bodies, now),
+                };
                 out.push(format!(
                     "{}={}",
                     typo3_routing::php::rawurlencode(prefix.as_bytes()),
@@ -523,7 +560,7 @@ fn form_body(body: &Json, bodies: &[String], now: i64) -> String {
         }
     }
     let mut out = Vec::new();
-    fields("", body, &|text| resolve(text, bodies, now), &mut out);
+    fields("", body, bodies, now, &mut out);
     out.join("&")
 }
 
@@ -631,6 +668,7 @@ fn run_scenario(
     scenario: &Json,
     limit: usize,
     prepare: Prepare<'_>,
+    observe: &mut dyn FnMut(&Response),
 ) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
         .ok()
@@ -683,7 +721,7 @@ fn run_scenario(
         let incoming = IncomingRequest {
             method: request["method"].as_str().unwrap().to_string(),
             url: resolve(
-                &template["url"].as_str().unwrap().replace(
+                &with_report_uri(template["url"].as_str().unwrap(), &links).replace(
                     "{languageDomainCacheBust}",
                     environment["javaScriptLanguageDomainCacheIdentifier"]
                         .as_str()
@@ -694,9 +732,12 @@ fn run_scenario(
             ),
             headers,
             cookies: jar.clone(),
-            body: template["body"]
-                .is_object()
-                .then(|| form_body(&template["body"], &links, now)),
+            body: match request["rawBody"].as_str() {
+                Some(body) => Some(body.to_string()),
+                None => template["body"]
+                    .is_object()
+                    .then(|| form_body(&template["body"], &links, now)),
+            },
             remote_address: request["server"]["REMOTE_ADDR"]
                 .as_str()
                 .unwrap_or("127.0.0.1")
@@ -722,14 +763,17 @@ fn run_scenario(
                 directory.path(),
             ),
         };
-        let mut frontend_globals = typo3_frontend::RequestGlobals::at(
-            request_globals.exec_time,
-            typo3_frontend::RequestId {
-                short: request_globals.request_id.short.clone(),
-                nonce: request_globals.request_id.nonce.clone(),
-            },
-        );
-        frontend_globals.now = request_globals.now;
+        let frontend_globals = typo3_frontend::RequestGlobals {
+            microtime: request_globals.request_id.microtime as f64 / 1_000_000.0,
+            now: request_globals.now,
+            ..typo3_frontend::RequestGlobals::at(
+                request_globals.exec_time,
+                typo3_frontend::RequestId {
+                    short: request_globals.request_id.short.clone(),
+                    nonce: request_globals.request_id.nonce.clone(),
+                },
+            )
+        };
         let application = CoreApplication::new(&instance, &backend);
         let result = application.handle(server_request, request_globals, |request| {
             typo3_frontend::Application::new(&instance)
@@ -808,10 +852,18 @@ fn run_scenario(
                 continue;
             }
         };
+        observe(&actual);
         let actual_header_list = actual_headers(&actual);
         update_jar(jar, &actual_header_list);
         let location = actual.headers.line("location");
-        bodies.push(format!("{}\n{location}", actual.body));
+        let policy = [
+            "Content-Security-Policy",
+            "Content-Security-Policy-Report-Only",
+        ]
+        .map(|name| actual.headers.line(name));
+        let policy = policy.iter().find(|policy| !policy.is_empty());
+        let policy = policy.map_or("", String::as_str);
+        bodies.push(format!("{}\n{location}\n{policy}", actual.body));
         if !mails.is_empty() {
             bodies.push(decode_mails(&mails));
         }
@@ -845,8 +897,13 @@ fn run_scenario(
                     incoming.url
                 ));
             }
-            let expected_body = expected_normalizer.normalize(response["body"].as_str().unwrap());
-            let actual_body = actual_normalizer.normalize(&actual.body);
+            let comparable = |body: &str| match incoming.url.contains("/system/reports/status") {
+                true => kept_checks(body),
+                false => body.to_string(),
+            };
+            let expected_body = comparable(response["body"].as_str().unwrap());
+            let expected_body = expected_normalizer.normalize(&expected_body);
+            let actual_body = actual_normalizer.normalize(&comparable(&actual.body));
             if expected_body != actual_body {
                 if let Ok(directory) = std::env::var("DUMP") {
                     let base = format!("{directory}/{}-{index}", name.replace(' ', "-"));
@@ -892,6 +949,54 @@ fn run_scenario(
     failures
 }
 
+/// Checks of the status report that only PHP has.
+const PHP_CHECKS: [&str; 8] = [
+    "Server Response",
+    "XCLASS used",
+    "PHP Modules",
+    ".htaccess Upload Protection",
+    "Exception Handler / Error Reporting",
+    "Remaining updates",
+    "Environment check",
+    "Install Tool",
+];
+
+/// Checks of the status report that only the Rust server has, or that mean something else there.
+const OWN_CHECKS: [&str; 7] = [
+    "TYPO3",
+    "File System",
+    "Registrations of extensions",
+    "Server",
+    "Image library",
+    "Database schema",
+    "Checks of extensions",
+];
+
+/// The status report without the checks that differ on purpose. The image formats depend on the
+/// binary of the host as long as images are processed.
+fn kept_checks(body: &str) -> String {
+    let check = Regex::new(
+        r#"(?s)\n {16}<div class="statusreport" .*?<div class="statusreport-title">\s*(.*?)\s*</div>.*?\n {16}</div>\n {12}"#,
+    )
+    .unwrap();
+    check
+        .replace_all(body, |captures: &regex::Captures| {
+            let title = &captures[1];
+            let is_format = title.ends_with("support and availability")
+                && !captures[0].contains("GraphicsMagick is disabled");
+            if PHP_CHECKS.contains(&title)
+                || OWN_CHECKS.contains(&title)
+                || title == "Well-known password"
+                || is_format
+            {
+                String::new()
+            } else {
+                captures[0].to_string()
+            }
+        })
+        .into_owned()
+}
+
 /// The first line where two bodies differ, for the failure report.
 fn first_difference(expected: &str, actual: &str) -> String {
     for (number, (e, a)) in expected.lines().zip(actual.lines()).enumerate() {
@@ -933,6 +1038,23 @@ pub fn replay_part(name: &str, part: usize, parts: usize, prepare: Prepare<'_>) 
     replay_recording(&fixture, prepare);
 }
 
+/// The last response of a scenario a test has changed.
+#[allow(dead_code)]
+pub fn last_response(fixture: &Json, name: &str) -> Response {
+    let mut last = None;
+    let scenario = &fixture["scenarios"][name];
+    let observe = &mut |response: &Response| last = Some(response.clone());
+    run_scenario(
+        &fixture["environment"],
+        name,
+        scenario,
+        usize::MAX,
+        &|_, _| {},
+        observe,
+    );
+    last.expect("a response")
+}
+
 /// Replays the scenarios of a recording a test may have changed.
 pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
     let environment = &fixture["environment"];
@@ -949,7 +1071,14 @@ pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
             continue;
         }
         steps += scenario["steps"].as_array().unwrap().len().min(limit);
-        failures.extend(run_scenario(environment, name, scenario, limit, prepare));
+        failures.extend(run_scenario(
+            environment,
+            name,
+            scenario,
+            limit,
+            prepare,
+            &mut |_| {},
+        ));
     }
     assert!(
         failures.is_empty(),

@@ -74,6 +74,7 @@ mod site_language_presets;
 mod site_settings;
 mod site_writer;
 pub mod snapshot;
+mod status_report;
 mod sudo_mode;
 mod switch_user;
 mod template;
@@ -84,6 +85,7 @@ mod uri_builder;
 mod user_settings;
 mod view;
 mod view_helpers;
+mod wizard_redirects;
 
 pub use typo3_authentication::{Error, password_hashing, security, session};
 

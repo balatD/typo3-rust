@@ -21,7 +21,7 @@ const LABELS: &str = "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf
 type OptionGroup = (Option<String>, bool, Vec<(String, Array)>);
 
 /// `htmlspecialchars($text, ENT_COMPAT, 'UTF-8', false)`.
-fn htmlspecialchars_compat(text: &str) -> String {
+pub(super) fn htmlspecialchars_compat(text: &str) -> String {
     String::from_utf8_lossy(&typo3_php::string::htmlspecialchars(
         text.as_bytes(),
         2,
@@ -61,7 +61,7 @@ impl FormEngine<'_, '_, '_> {
             .map_err(crate::view::fluid_error)
     }
 
-    fn debug_label(&self, label: &str, value: &Value) -> String {
+    pub(super) fn debug_label(&self, label: &str, value: &Value) -> String {
         let value = to_string(value);
         if !value.is_empty() && self.utility.shall_display_debug_information() {
             return format!("{label} [{value}]").trim().to_string();

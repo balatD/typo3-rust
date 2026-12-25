@@ -7,13 +7,14 @@ use std::rc::Rc;
 use typo3_frontend::Response;
 use typo3_localization::Locale;
 use typo3_page_renderer::PageRenderer;
-use typo3_php::{Array, Key};
+use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::controller::localization_error;
 use crate::page::{backend_settings, page_renderer_error, resource_request, system_resource_uri};
 use crate::php::{htmlspecialchars, strip_tags, to_string};
+use crate::shell::Shell;
 use crate::uri_builder::UriBuilder;
 use crate::view::{create_view, fluid_error, root_paths, services, value_string};
 
@@ -120,7 +121,15 @@ pub(crate) fn render(
         }),
     );
     let context = view.rendering_context();
-    crate::view_helpers::register(context.view_helper_resolver().registry(), logo);
+    let resolver = context.view_helper_resolver();
+    let registry = resolver.registry();
+    crate::view_helpers::register(registry, logo);
+    if matches!(variables.get(&Key::from("loginNewsItems")), Some(Value::Array(news)) if !news.is_empty())
+    {
+        let shell = Shell::new(scope, request)?;
+        crate::view_helpers::sanitize::register(&shell, registry);
+        crate::view_helpers::transform::links(&shell)?.register(registry);
+    }
     view.assign_multiple(variables).map_err(fluid_error)?;
     let content = view.render(Some(template)).map_err(fluid_error)?;
     let mut renderer = renderer.borrow_mut();

@@ -167,6 +167,42 @@ impl FormEngine<'_, '_, '_> {
         self.render(&options)
     }
 
+    /// `addSlugFieldsToColumnsOnly()`: the fields the slugs among `fields` are generated from,
+    /// which a form of only these fields has as hidden ones.
+    pub(crate) fn hidden_generator_fields(&self, table: &str, fields: &[String]) -> Vec<String> {
+        let mut hidden: Vec<String> = Vec::new();
+        for field in fields {
+            let config = self
+                .tca(table)
+                .and_then(|tca| tca.array_at(&["columns", field, "config"]).cloned())
+                .unwrap_or_default();
+            let has_modifiers = config
+                .array_at(&["generatorOptions", "postModifiers"])
+                .is_some_and(|modifiers| !modifiers.is_empty());
+            let is_slug = config.at(&["type"]).map(to_string).as_deref() == Some("slug");
+            if !is_slug || has_modifiers {
+                continue;
+            }
+            let groups = match config.at(&["generatorOptions", "fields"]) {
+                Some(Value::Array(groups)) => groups.values().cloned().collect(),
+                Some(group @ Value::String(_)) => vec![group.clone()],
+                _ => Vec::new(),
+            };
+            for group in groups {
+                let names = match &group {
+                    Value::Array(names) => names.values().map(to_string).collect(),
+                    names => trim_explode(",", &to_string(names), true),
+                };
+                for name in names {
+                    if !hidden.contains(&name) && !fields.contains(&name) {
+                        hidden.push(name);
+                    }
+                }
+            }
+        }
+        hidden
+    }
+
     /// `ListOfFieldsContainer`.
     pub(super) fn list_of_fields_container(&self, data: &FormData) -> Result<NodeResult, Error> {
         let mut options = data.clone();

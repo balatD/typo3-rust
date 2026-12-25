@@ -17,6 +17,7 @@ typo3-authentication = { path = "../authentication" }
 typo3-backend-utility = { path = "../backend-utility" }
 typo3-configuration = { path = "../configuration" }
 typo3-core = { path = "../core" }
+typo3-csp = { path = "../csp" }
 typo3-database = { path = "../database" }
 typo3-datahandler = { path = "../datahandler" }
 typo3-extbase = { path = "../extbase" }
@@ -24,6 +25,7 @@ typo3-fluid = { path = "../fluid" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-frontend = { path = "../frontend" }
 typo3-html = { path = "../html", features = ["datahandler"] }
+typo3-html-sanitizer = { path = "../html-sanitizer" }
 typo3-localization = { path = "../localization" }
 typo3-mail = { path = "../mail" }
 typo3-page = { path = "../page" }
@@ -31,6 +33,7 @@ typo3-page-renderer = { path = "../page-renderer" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource", features = ["datahandler", "html"] }
 typo3-routing = { path = "../routing" }
+typo3-schema = { path = "../schema" }
 typo3-site = { path = "../site" }
 typo3-typoscript = { path = "../typoscript" }
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }

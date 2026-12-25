@@ -15,7 +15,8 @@ pub struct IncomingRequest {
     /// Header names and values in request order.
     pub headers: Vec<(String, String)>,
     pub cookies: IndexMap<String, String>,
-    /// The form fields of a POST body (`application/x-www-form-urlencoded`).
+    /// The form fields of a POST body (`application/x-www-form-urlencoded`), or the JSON of a
+    /// report of a browser (`application/csp-report`).
     pub body: Option<String>,
     pub remote_address: String,
     /// Server parameters that replace the derived ones.
@@ -81,7 +82,12 @@ pub fn server_request(
         server_params.entry(name).or_insert(value);
     }
     let query_params = typo3_routing::php::parse_str(&uri.query);
-    let parsed_body = incoming.body.as_deref().map(typo3_routing::php::parse_str);
+    let is_report = headers.line("Content-Type") == "application/csp-report";
+    let (report, form) = match is_report {
+        true => (incoming.body.clone(), None),
+        false => (None, incoming.body.as_deref()),
+    };
+    let parsed_body = form.map(typo3_routing::php::parse_str);
     Ok(ServerRequest {
         method: incoming.method.clone(),
         uri,
@@ -90,6 +96,7 @@ pub fn server_request(
         cookie_params: incoming.cookies.clone(),
         query_params,
         parsed_body,
+        report,
         uploaded_files: Vec::new(),
     })
 }

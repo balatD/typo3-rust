@@ -218,27 +218,16 @@ fn https_redirector<'a>(
     next(request)
 }
 
-/// `ContentSecurityPolicyReporter`: requests to the reporting endpoint are denied, as storing
-/// reports is not ported.
+/// `ContentSecurityPolicyReporter`.
 fn csp_report<'a>(
     scope: &'a Scope<'a>,
     request: BackendRequest,
     next: Next<'_>,
 ) -> Result<Response, Error> {
-    let base = crate::csp::reporting_uri_base(scope, &request, false);
-    if request.normalized_params.request_uri.starts_with(&base) {
-        let is_report = request.server.method == "POST"
-            && request.server.header_line("content-type") == "application/csp-report";
-        if is_report {
-            return Err(Error::unsupported("storing CSP reports"));
-        }
-        return Ok(Response::html(
-            "Submission to CSP reporting endpoint denied",
-            403,
-            &[],
-        ));
+    match crate::csp::receive_report(scope, &request)? {
+        Some(response) => Ok(response),
+        None => next(request),
     }
-    next(request)
 }
 
 /// `BackendRouteInitialization`.
@@ -617,7 +606,7 @@ fn csp_headers<'a>(
     {
         return Ok(response);
     }
-    let policy = crate::csp::backend_policy(scope, &base);
+    let policy = crate::csp::backend_policy(scope, &base)?;
     Ok(response.with_header("Content-Security-Policy", &policy))
 }
 

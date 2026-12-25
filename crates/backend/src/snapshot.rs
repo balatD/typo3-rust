@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value as Json;
+use typo3_configuration::uncalled::Registration;
 use typo3_core::{Environment, Package, Tca};
 use typo3_database::Connection;
 use typo3_frontend::InstanceConfiguration;
@@ -127,6 +128,8 @@ pub fn configurations(
         case_sensitive_file_system: false,
         items_processors: HashMap::new(),
         http_client: None,
+        uncalled: uncalled(environment),
+        missing_processor: None,
         backend: object_array(&conf["BE"]),
         extensions: object_array(&conf["EXTENSIONS"]),
         extconf: object_array(&conf["EXTCONF"]),
@@ -158,6 +161,21 @@ pub fn configurations(
         system_information: system_information(&environment["systemInformation"]),
     };
     (instance, backend)
+}
+
+/// What extensions register and no Rust code calls, `None` in a recording of PHP.
+pub fn uncalled(environment: &Json) -> Option<Vec<Registration>> {
+    let registrations = environment["uncalled"].as_array()?.iter();
+    Some(
+        registrations
+            .map(|registration| Registration {
+                extension: string(&registration["extension"]),
+                kind: string(&registration["kind"]),
+                class: string(&registration["class"]),
+                is_check: registration["isCheck"].as_bool().unwrap_or(true),
+            })
+            .collect(),
+    )
 }
 
 /// The extensions and plugin registrations of a snapshot for [`Instance::set_extbase`].

@@ -170,9 +170,12 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
         .map_err(failed)?
         .iter()
         .map(|registration| {
-            let class = registration.is_data_handler_hook();
-            let class = class.then_some(registration.class.as_str());
-            json!({ "text": registration.to_string(), "dataHandlerHook": class })
+            json!({
+                "extension": registration.extension,
+                "kind": registration.kind,
+                "class": registration.class,
+                "isCheck": registration.is_check,
+            })
         })
         .collect();
     let hooks: Map<String, Json> = uncalled::data_handler_hooks(&localconf.conf)

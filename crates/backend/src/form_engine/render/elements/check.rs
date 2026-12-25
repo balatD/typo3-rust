@@ -20,7 +20,7 @@ impl FormEngine<'_, '_, '_> {
     }
 
     /// `checkBoxParams()`.
-    fn check_box_params(
+    pub(super) fn check_box_params(
         &self,
         name: &str,
         value: i64,

@@ -267,7 +267,6 @@ final class InfoModulesOracleTest extends BackendModulesOracleTest
                 "INSERT INTO sys_registry (uid, entry_namespace, entry_key, entry_value) VALUES (500, 'tx_reports', 'status.highestSeverity', 'i:1;')",
             ]]),
             $with($module('/help/about'), ['sql' => ["UPDATE sys_registry SET entry_value = 'i:0;' WHERE entry_namespace = 'tx_reports'"]]),
-            $with($module('/system/reports/status'), ['ported' => false]),
         ]];
         yield 'editor reports' => [[
             ...$start('editor'),

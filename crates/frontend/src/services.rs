@@ -131,15 +131,7 @@ impl Services {
             page: request.page,
             fal_settings: instance.fal_settings(),
             fal: OnceCell::new(),
-            lock_root_paths: match crate::bridge::php_path(&instance.backend, &["lockRootPath"]) {
-                Some(typo3_php::Value::Array(paths)) => {
-                    paths.values().map(crate::bridge::php_string).collect()
-                }
-                Some(typo3_php::Value::String(path)) if !path.is_empty() => {
-                    vec![String::from_utf8_lossy(path).into_owned()]
-                }
-                _ => Vec::new(),
-            },
+            lock_root_paths: crate::fal::lock_root_paths(&instance.backend),
             menu_cache: RefCell::new(std::collections::HashMap::new()),
             page_ts_config: OnceCell::new(),
             schemata: crate::record::Schemata::default(),

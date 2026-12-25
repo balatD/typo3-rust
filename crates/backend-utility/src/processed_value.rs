@@ -359,7 +359,16 @@ pub(crate) fn resolve_processed_value(
             }
             label
         }
-        "country" => return Err(Error::unsupported("country fields")),
+        "country" => {
+            let find = ctx
+                .hooks
+                .country_label
+                .ok_or_else(|| Error::unsupported("country fields"))?;
+            match find(&to_string(value)) {
+                Some(label) => Value::from(ctx.sl(&label)?),
+                None => Value::from(""),
+            }
+        }
         "json" => {
             let text = match value {
                 Value::String(s) if s.starts_with(b"{") || s.starts_with(b"[") => value.clone(),

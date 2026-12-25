@@ -408,6 +408,10 @@ impl PageRenderer {
         self.nonce.as_ref()
     }
 
+    pub fn nonce_mut(&mut self) -> Option<&mut ConsumableNonce> {
+        self.nonce.as_mut()
+    }
+
     pub fn set_nonce(&mut self, nonce: Option<ConsumableNonce>) {
         self.nonce = nonce;
     }

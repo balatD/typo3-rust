@@ -144,7 +144,7 @@ impl LocalDriver {
         };
         let absolute = self.canonicalize_and_check_file_path(&absolute)?;
         let absolute = format!("{}/", absolute.trim_end_matches('/'));
-        if !typo3_core::path::is_allowed_abs_path(fal.environment, &absolute) {
+        if !fal.configuration.is_allowed_abs_path(fal.environment, &absolute) {
             return Err(Error::exception(
                 class::INVALID_CONFIGURATION,
                 1704807715,

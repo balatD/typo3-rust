@@ -66,6 +66,10 @@ pub struct BackendConfiguration {
     pub case_sensitive_file_system: bool,
     /// Rust handlers by the `itemsProcFunc` reference they replace.
     pub items_processors: HashMap<String, crate::items_processor::ItemsProcessor>,
+    /// What extensions register and no Rust code calls; `None` when nobody looked for it.
+    pub uncalled: Option<Vec<typo3_configuration::uncalled::Registration>>,
+    /// The binary for image processing the server did not find.
+    pub missing_processor: Option<String>,
     /// The HTTP client of the host, for the lookups of online media.
     pub http_client: Option<std::rc::Rc<dyn typo3_resource::online_media::HttpClient>>,
 }
@@ -116,8 +120,6 @@ pub struct Backend {
     pub configuration: BackendConfiguration,
     pub router: Rc<Router>,
     pub modules: ModuleRegistry,
-    /// The Content-Security-Policy of the packages for the backend.
-    pub(crate) policy_mutations: Vec<crate::csp::Mutation>,
     pub(crate) resources: Rc<SystemResources>,
     pub(crate) import_maps: ImportMaps,
     pub(crate) localization: Rc<typo3_localization::Localization>,
@@ -126,6 +128,8 @@ pub struct Backend {
     /// The ViewHelper namespaces of the active packages.
     pub(crate) fluid_namespaces: indexmap::IndexMap<String, Vec<String>>,
     pub(crate) hash: HashService,
+    /// Password hashes the status report checked, and whether the password is a well-known one.
+    pub(crate) known_passwords: RefCell<HashMap<String, bool>>,
     /// The rate limiter storage (the "ratelimiter" cache).
     pub(crate) rate_limits: RefCell<typo3_authentication::rate_limiter::Storage>,
 }
@@ -245,12 +249,9 @@ impl Backend {
             &instance.packages,
             &configured_namespaces,
         );
-        let policy_mutations =
-            crate::csp::package_mutations(&instance.environment, &instance.packages.active)?;
         Ok(Self {
             router,
             modules,
-            policy_mutations,
             resources,
             import_maps,
             localization,
@@ -258,6 +259,7 @@ impl Backend {
             icon_factory,
             fluid_namespaces,
             hash: HashService { encryption_key },
+            known_passwords: RefCell::new(HashMap::new()),
             rate_limits: RefCell::new(HashMap::new()),
             configuration,
         })

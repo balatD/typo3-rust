@@ -122,6 +122,10 @@ impl<'s, 'a> Shell<'s, 'a> {
                     .map(|language| language.title.clone()),
             )
         }));
+        context.hooks.country_label = Some(|code| {
+            let country = typo3_extbase::domain::Country::by_iso_code(code)?;
+            Some(country.localized_name_label())
+        });
         context.hooks.items_processor = Some(Box::new(|table, field, row, items| {
             crate::items_processors::process(self, table, field, row, items)
         }));
@@ -1716,7 +1720,12 @@ fn after_backend_page_render(shell: &Shell<'_, '_>) -> Result<(), Error> {
         .collect();
         renderer.add_inline_language_label_array(&labels);
     }
-    for package in ["opendocs", "redirects", "workspaces"] {
+    if shell.scope.instance.packages.is_active("redirects") {
+        renderer
+            .load_java_script_module("@typo3/redirects/event-handler.js")
+            .map_err(page_renderer_error)?;
+    }
+    for package in ["opendocs", "workspaces"] {
         if shell.scope.instance.packages.is_active(package) {
             return Err(Error::unsupported(format!(
                 "the backend page render listener of EXT:{package}"

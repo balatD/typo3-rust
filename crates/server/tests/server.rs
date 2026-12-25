@@ -10,8 +10,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use support::{get, repository, snapshot, start};
+use typo3_extbase::Extension;
 use typo3_server::Config;
 use typo3_server::environment::migrate;
+use typo3_server::event::DataHandlerHook;
+use typo3_server::local::LocalInstance;
 
 #[test]
 fn serves_frontend_backend_and_resources() {
@@ -139,6 +142,35 @@ fn an_instance_runs_without_the_recording_of_php() {
         head.contains("img-src") && head.contains("*.ytimg.com"),
         "{head}"
     );
+}
+
+struct Guard;
+
+impl DataHandlerHook for Guard {}
+
+#[test]
+fn the_status_report_knows_the_hooks_with_rust_code() {
+    let (directory, mut config) = instance();
+    let hooks = "\nSC_OPTIONS:\n  t3lib/class.t3lib_tcemain.php:\n    processDatamapClass:\n      guard: My\\Guard\n      other: My\\Other\n";
+    let system = directory.path().join("typo3conf/system");
+    std::fs::write(system.join("extensions.yaml"), "- reports\n").unwrap();
+    let settings = system.join("settings.yaml");
+    let yaml = std::fs::read_to_string(&settings).unwrap();
+    std::fs::write(&settings, yaml + hooks).unwrap();
+    config.register = |registration| {
+        registration
+            .extensions
+            .extend(oracle_extension::extensions());
+        let guarded = Extension::new("guarded").data_handler_hook("My\\Guard", Guard);
+        registration.extensions.push(guarded);
+    };
+    let site = LocalInstance::boot(&config).unwrap();
+    let session = site.log_in("admin", "localhost").unwrap();
+    let url = session.url("system_reports_status", "").unwrap();
+    let response = site.request(&session.request(&url, None));
+    assert_eq!(response.status, 200, "{}", response.body);
+    assert!(response.body.contains("My\\Other"), "{}", response.body);
+    assert!(!response.body.contains("My\\Guard"), "{}", response.body);
 }
 
 #[test]

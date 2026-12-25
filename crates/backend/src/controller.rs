@@ -152,6 +152,24 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\File\\FileController::fileExistsInFolderAction" => {
             crate::file_controller::file_exists_in_folder_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::requestThumbnailAction" => {
+            crate::thumbnails::request_thumbnail_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::gatherInformationAction" => {
+            crate::file_controller::gather_information_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\AddController::mainAction" => {
+            crate::wizard_redirects::add_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\EditController::mainAction" => {
+            crate::wizard_redirects::edit_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\ListController::mainAction" => {
+            crate::wizard_redirects::list_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\LinkController::resourceAction" => {
+            crate::file_controller::link_resource_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::renameResourceAction" => {
             crate::file_controller::rename_resource_action(scope, request)
         }
@@ -169,6 +187,12 @@ pub(crate) fn dispatch(
         }
         "TYPO3\\CMS\\Backend\\Controller\\SetupModuleController::mainAction" => {
             crate::user_settings::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Security\\ContentSecurityPolicy\\CspModuleController::mainAction" => {
+            crate::csp::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Security\\ContentSecurityPolicy\\CspAjaxController::handleRequest" => {
+            crate::csp::control_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\StateTrackerController::mainAction" => {
             Ok(Response::html("", 200, &[]))
@@ -439,9 +463,9 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Reports\\Controller\\ContentStatisticsController::handleRequest" => {
             crate::reports::content_statistics_action(scope, request)
         }
-        "TYPO3\\CMS\\Reports\\Controller\\StatusReportController::handleRequest" => Err(
-            Error::unsupported("the status report of the PHP installation"),
-        ),
+        "TYPO3\\CMS\\Reports\\Controller\\StatusReportController::handleRequest" => {
+            crate::status_report::status_report_action(scope, request)
+        }
         "TYPO3\\CMS\\Viewpage\\Controller\\ViewModuleController::handleRequest" => {
             crate::page_preview::handle_request(scope, request)
         }
@@ -737,6 +761,7 @@ fn login_form(
         .map(|(key, configuration)| (key.as_str(), Value::Array(configuration.clone())))
         .collect();
     let is_https = request.normalized_params.is_https;
+    let news = system_news(scope)?;
     let mut variables: Array = [
         ("copyright", Value::from(copyright)),
         ("loginFootnote", Value::from(footnote)),
@@ -755,7 +780,7 @@ fn login_form(
         ("forgetPasswordUrl", Value::from(forget_password_url)),
         ("loginRefresh", Value::Bool(login_refresh)),
         ("loginProviders", Value::Array(providers_value)),
-        ("loginNewsItems", Value::Array(system_news(scope)?)),
+        ("loginNewsItems", Value::Array(news)),
     ]
     .into_iter()
     .collect();
@@ -886,12 +911,23 @@ fn system_news(scope: &Scope<'_>) -> Result<Array, Error> {
     let rows = query
         .fetch_all()
         .map_err(typo3_authentication::database::database_error)?;
-    if !rows.is_empty() {
-        return Err(Error::unsupported(
-            "system news on the login screen (f:sanitize.html)",
-        ));
-    }
-    Ok(Array::new())
+    let format = scope.sys_string(&["ddmmyy"]);
+    let news = rows.iter().map(|row| {
+        let date = match row["crdate"].as_int() {
+            0 => String::new(),
+            time => crate::php::date(&format, time),
+        };
+        let news: Array = [
+            ("uid", Value::Int(row["uid"].as_int())),
+            ("date", Value::from(date)),
+            ("header", Value::from(row["title"].as_string())),
+            ("content", Value::from(row["content"].as_string())),
+        ]
+        .into_iter()
+        .collect();
+        Value::Array(news)
+    });
+    Ok(news.collect())
 }
 
 /// `Typo3Information::getCopyrightNotice()`.

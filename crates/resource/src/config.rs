@@ -164,6 +164,8 @@ pub struct Configuration {
     pub utf8_filesystem: bool,
     /// `BE/fileadminDir`.
     pub fileadmin_dir: String,
+    /// `BE/lockRootPath`.
+    pub lock_root_paths: Vec<String>,
     /// `GeneralUtility::getMaxUploadFileSize()` in kilobytes (PHP's upload limits).
     pub max_upload_file_size: i64,
     pub textfile_ext: String,
@@ -186,6 +188,18 @@ pub struct Configuration {
     pub graphics: Graphics,
 }
 
+impl Configuration {
+    /// `GeneralUtility::isAllowedAbsPath()`.
+    pub(crate) fn is_allowed_abs_path(
+        &self,
+        environment: &typo3_core::Environment,
+        path: &str,
+    ) -> bool {
+        typo3_core::path::is_allowed_abs_path(environment, path)
+            || typo3_core::path::is_allowed_additional_path(path, &self.lock_root_paths)
+    }
+}
+
 impl Default for Configuration {
     fn default() -> Self {
         Self {
@@ -195,6 +209,7 @@ impl Default for Configuration {
             create_group: String::new(),
             utf8_filesystem: false,
             fileadmin_dir: "fileadmin/".into(),
+            lock_root_paths: Vec::new(),
             max_upload_file_size: 2048,
             textfile_ext: "css,csv,htm,html,js,json,md,rst,rtf,sql,srt,tmpl,ts,txt,typoscript,xlf,xml,yaml,yml".into(),
             mediafile_ext: "3gp,aac,ai,aif,avif,bmp,flac,gif,heic,ico,jpeg,jpg,m4a,m4v,mov,mp3,mp4,ogg,opus,pdf,png,psd,svg,vimeo,wav,webm,webp,youtube".into(),

@@ -1,380 +1,37 @@
-//! The Content-Security-Policy of the backend scope: `PolicyProvider::provideFor()` with the
-//! static mutations of the packages, `Policy::report()`, `prepare()` and `compile()`.
+//! The Content Security Policy of the backend: `ContentSecurityPolicyHeaders`,
+//! `ContentSecurityPolicyReporter`, and the module for the reports of violations
+//! (`CspModuleController`, `CspAjaxController`).
 
-use typo3_configuration::Value as Configuration;
-use typo3_core::{Environment, Package};
+use typo3_authentication::security::HashAlgo;
+use typo3_csp::{
+    Compilation, Disposition, Features, Mutation, NONCE_PROXY, Policy, Report, ReportingUrl,
+    Reports, Resolution, Resolutions, Source, Status, Submission, Suggestion, mutations_to_value,
+};
+use typo3_fluid_typo3::icon::IconSize;
+use typo3_frontend::Response;
+use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope, backend_uri_from_request};
-use crate::security::HashAlgo;
+use crate::controller::json_response;
+use crate::php::to_string;
+use crate::shell::{Shell, json};
+use crate::template::{Button, LinkButton, ModuleTemplate};
 
-const DIRECTIVES: [&str; 26] = [
-    "default-src",
-    "base-uri",
-    "child-src",
-    "connect-src",
-    "font-src",
-    "form-action",
-    "frame-ancestors",
-    "frame-src",
-    "img-src",
-    "manifest-src",
-    "media-src",
-    "object-src",
-    "plugin-types",
-    "report-to",
-    "report-uri",
-    "require-trusted-types-for",
-    "sandbox",
-    "script-src",
-    "script-src-attr",
-    "script-src-elem",
-    "style-src",
-    "style-src-attr",
-    "style-src-elem",
-    "trusted-types",
-    "upgrade-insecure-requests",
-    "worker-src",
-];
+const BACKEND: &str = "backend";
 
-/// A source of a directive.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Source {
-    Keyword(&'static str),
-    Scheme(&'static str),
-    Uri(String),
-}
-
-/// Without "strict-dynamic", which brings the nonce with it.
-const KEYWORDS: [&str; 8] = [
-    "none",
-    "self",
-    "unsafe-inline",
-    "unsafe-eval",
-    "unsafe-hashes",
-    "wasm-unsafe-eval",
-    "report-sample",
-    "nonce-proxy",
-];
-
-const SCHEMES: [&str; 8] = [
-    "blob",
-    "data",
-    "filesystem",
-    "http",
-    "https",
-    "mediastream",
-    "ws",
-    "wss",
-];
-
-const NONCE_PROXY: Source = Source::Keyword("nonce-proxy");
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Extend,
-    Append,
-    Set,
-}
-
-/// `Directive::getAncestors()`.
-fn ancestors(directive: &str) -> &'static [&'static str] {
-    match directive {
-        "child-src" | "connect-src" | "font-src" | "img-src" | "manifest-src" | "media-src"
-        | "object-src" | "script-src" | "style-src" | "worker-src" => &["default-src"],
-        "frame-src" => &["child-src", "default-src"],
-        "script-src-attr" | "script-src-elem" => &["script-src", "default-src"],
-        "style-src-attr" | "style-src-elem" => &["style-src", "default-src"],
-        _ => &[],
-    }
-}
-
-fn family(directive: &str) -> Vec<&'static str> {
-    let mut family: Vec<&'static str> = DIRECTIVES
-        .iter()
-        .copied()
-        .filter(|d| *d == directive)
-        .collect();
-    family.extend(
-        DIRECTIVES
-            .iter()
-            .copied()
-            .filter(|d| ancestors(d).contains(&directive)),
-    );
-    family
-}
-
-fn is_stand_alone(directive: &str) -> bool {
-    directive == "upgrade-insecure-requests"
-}
-
-/// `SourceKeyword::isApplicable()`.
-fn is_applicable(source: &Source, directive: &str) -> bool {
-    let Source::Keyword(keyword) = source else {
-        return true;
-    };
-    let mut allowed: Vec<&str> = match *keyword {
-        "report-sample" => [family("script-src"), family("style-src")].concat(),
-        "strict-dynamic" => family("script-src"),
-        "unsafe-hashes" | "unsafe-inline" => [
-            vec!["default-src"],
-            family("script-src"),
-            family("style-src"),
-        ]
-        .concat(),
-        "nonce-proxy" => vec![
-            "default-src",
-            "script-src",
-            "script-src-elem",
-            "style-src",
-            "style-src-elem",
-        ],
-        _ => return true,
-    };
-    allowed.dedup();
-    allowed.contains(&directive)
-}
-
-/// A change of the policy by an extension.
-pub(crate) struct Mutation {
-    mode: Mode,
-    directive: &'static str,
-    sources: Vec<Source>,
-}
-
-/// The mutations of the backend scope in `Configuration/ContentSecurityPolicies.yaml` of the
-/// packages, in loading order.
-pub(crate) fn package_mutations(
-    environment: &Environment,
-    packages: &[Package],
-) -> Result<Vec<Mutation>, Error> {
-    let packages: Vec<Package> = packages
-        .iter()
-        .map(|package| Package {
-            path: format!("{}/", environment.real_path(&package.path).display()),
-            ..package.clone()
-        })
-        .collect();
-    let policies = typo3_configuration::merge::content_security_policies(&packages)
-        .map_err(|error| Error::Engine(error.message))?;
-    let mut mutations = Vec::new();
-    for (package, scopes) in policies.iter() {
-        let list = scopes
-            .get("backend")
-            .and_then(|scope| scope.get("mutations"))
-            .and_then(Configuration::as_array);
-        for (index, mutation) in list.into_iter().flat_map(|list| list.values()).enumerate() {
-            mutations.push(Mutation::parse(mutation).map_err(|message| {
-                Error::Engine(format!(
-                    "EXT:{}/Configuration/ContentSecurityPolicies.yaml: backend: mutation {}: {message}",
-                    package.to_php_string(),
-                    index + 1
-                ))
-            })?);
+fn error(error: typo3_csp::Error) -> Error {
+    match error {
+        typo3_csp::Error::Unsupported(what) => Error::unsupported(what),
+        typo3_csp::Error::Database(error) => typo3_authentication::database::database_error(error),
+        typo3_csp::Error::Exception { code, message } => {
+            Error::exception("InvalidArgumentException", code, message)
         }
-    }
-    Ok(mutations)
-}
-
-impl Mutation {
-    fn parse(value: &Configuration) -> Result<Self, String> {
-        let text = |name: &str| {
-            value
-                .get(name)
-                .and_then(Configuration::as_str)
-                .unwrap_or_default()
-        };
-        let mode = match text("mode") {
-            "extend" => Mode::Extend,
-            "append" => Mode::Append,
-            "set" => Mode::Set,
-            mode => return Err(format!("unsupported mode \"{mode}\"")),
-        };
-        let directive = DIRECTIVES
-            .into_iter()
-            .find(|directive| *directive == text("directive"))
-            .ok_or_else(|| format!("unknown directive \"{}\"", text("directive")))?;
-        let sources = value.get("sources").and_then(Configuration::as_array);
-        Ok(Self {
-            mode,
-            directive,
-            sources: sources
-                .into_iter()
-                .flat_map(|sources| sources.values())
-                .map(|source| {
-                    let text = source.as_str().unwrap_or_default();
-                    Source::parse(text).ok_or_else(|| format!("unsupported source \"{text}\""))
-                })
-                .collect::<Result<_, _>>()?,
-        })
-    }
-}
-
-impl Source {
-    /// `ModelService::buildSourceFromString()` for keywords, schemes and addresses.
-    fn parse(text: &str) -> Option<Self> {
-        if let Some(keyword) = text.strip_prefix('\'') {
-            let keyword = keyword.strip_suffix('\'')?;
-            let known = KEYWORDS.into_iter().find(|known| *known == keyword)?;
-            return Some(Self::Keyword(known));
-        }
-        if let Some(scheme) = text.strip_suffix(':') {
-            let known = SCHEMES.into_iter().find(|known| *known == scheme)?;
-            return Some(Self::Scheme(known));
-        }
-        // Would end the source or the directive in the header
-        let is_address = !text.is_empty()
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_graphic() && !b";,'\"".contains(&byte));
-        is_address.then(|| Self::Uri(text.to_string()))
-    }
-}
-
-/// A policy: directives in insertion order.
-#[derive(Debug, Clone, Default)]
-struct Policy {
-    directives: Vec<(String, Vec<Source>)>,
-}
-
-impl Policy {
-    fn get(&self, directive: &str) -> Option<&Vec<Source>> {
-        self.directives
-            .iter()
-            .find(|(name, _)| name == directive)
-            .map(|(_, sources)| sources)
-    }
-
-    fn merged(collections: &[&[Source]]) -> Vec<Source> {
-        let mut merged: Vec<Source> = Vec::new();
-        for source in collections.iter().flat_map(|collection| collection.iter()) {
-            if !merged.contains(source) {
-                merged.push(source.clone());
-            }
-        }
-        merged
-    }
-
-    fn change(&mut self, directive: &str, sources: Vec<Source>) {
-        let already_empty = self.get(directive).is_none_or(Vec::is_empty);
-        if already_empty && sources.is_empty() && !is_stand_alone(directive) {
-            return;
-        }
-        match self
-            .directives
-            .iter_mut()
-            .find(|(name, _)| name == directive)
-        {
-            Some((_, existing)) => *existing = sources,
-            None => self.directives.push((directive.to_string(), sources)),
-        }
-    }
-
-    fn inherit(&mut self, directive: &str) {
-        let current = self.get(directive).cloned();
-        let mut ancestor = None;
-        if current.is_none() {
-            ancestor = ancestors(directive)
-                .iter()
-                .find_map(|a| self.get(a).cloned());
-        }
-        let merged = Self::merged(&[
-            ancestor.as_deref().unwrap_or(&[]),
-            current.as_deref().unwrap_or(&[]),
-        ]);
-        self.change(directive, merged);
-    }
-
-    fn append(&mut self, directive: &str, sources: &[Source]) {
-        let applicable: Vec<Source> = sources
-            .iter()
-            .filter(|s| is_applicable(s, directive))
-            .cloned()
-            .collect();
-        if applicable.is_empty() && !is_stand_alone(directive) {
-            return;
-        }
-        let current = self.get(directive).cloned().unwrap_or_default();
-        self.change(directive, Self::merged(&[&current, &applicable]));
-    }
-
-    fn set(&mut self, directive: &str, sources: &[Source]) {
-        let applicable: Vec<Source> = sources
-            .iter()
-            .filter(|s| is_applicable(s, directive))
-            .cloned()
-            .collect();
-        self.change(directive, Self::merged(&[&applicable]));
-    }
-
-    /// `report()`.
-    fn report(&mut self, uri: &str) {
-        self.set("report-uri", &[Source::Uri(uri.to_string())]);
-        let sample = Source::Keyword("report-sample");
-        for (directive, sources) in &mut self.directives {
-            if is_applicable(&sample, directive) && !sources.contains(&sample) {
-                sources.push(sample.clone());
-            }
-        }
-    }
-
-    /// `prepare()` without hashes and with the nonce in use: directives equal to an ancestor
-    /// are dropped.
-    fn prepare(&self) -> Vec<(String, Vec<Source>)> {
-        let mut directives = self.directives.clone();
-        let snapshot = directives.clone();
-        directives.retain(|(directive, sources)| {
-            !ancestors(directive).iter().any(|ancestor| {
-                snapshot
-                    .iter()
-                    .find(|(name, _)| name == ancestor)
-                    .is_some_and(|(_, ancestor_sources)| {
-                        sources.iter().all(|s| ancestor_sources.contains(s))
-                            && ancestor_sources.iter().all(|s| sources.contains(s))
-                    })
-            })
-        });
-        directives
-    }
-
-    /// `compile()`.
-    fn compile(&self, nonce: &str, nonce_used: bool) -> String {
-        let mut parts = Vec::new();
-        for (directive, sources) in self.prepare() {
-            let mut compiled: Vec<String> = Vec::new();
-            for source in &sources {
-                if *source == Source::Keyword("none") {
-                    compiled.clear();
-                }
-                compiled.push(match source {
-                    Source::Keyword("nonce-proxy") => {
-                        if nonce_used {
-                            format!("'nonce-{nonce}'")
-                        } else {
-                            String::new()
-                        }
-                    }
-                    Source::Keyword(keyword) => format!("'{keyword}'"),
-                    Source::Scheme(scheme) => format!("{scheme}:"),
-                    Source::Uri(uri) => uri.clone(),
-                });
-            }
-            compiled.retain(|part| !part.is_empty());
-            if !compiled.is_empty() || is_stand_alone(&directive) {
-                compiled.insert(0, directive.clone());
-                parts.push(compiled.join(" "));
-            }
-        }
-        parts.join("; ")
     }
 }
 
 /// `PolicyProvider::getDefaultReportingUriBase()` for the backend.
-pub(crate) fn reporting_uri_base(
-    scope: &Scope<'_>,
-    request: &BackendRequest,
-    absolute: bool,
-) -> String {
+fn reporting_uri_base(scope: &Scope<'_>, request: &BackendRequest, absolute: bool) -> String {
     let uri = backend_uri_from_request(scope, request, "");
     let mut uri = typo3_site::uri::Uri::parse(&uri).unwrap_or_default();
     if !absolute {
@@ -389,116 +46,423 @@ pub(crate) fn reporting_uri_base(
 
 /// `PolicyProvider::getReportingUrlFor()`: `None` when reporting is disabled.
 pub(crate) fn reporting_url(scope: &Scope<'_>, request: &BackendRequest) -> Option<String> {
-    let configured = scope.backend.be(&["contentSecurityPolicyReportingUrl"]);
-    match configured {
-        Some(typo3_php::Value::Bool(false)) => return None,
-        Some(value) => {
-            let value = crate::php::to_string(value);
-            if value == "0" {
-                return None;
-            }
-            if !value.is_empty() && value != "1" {
-                return typo3_site::uri::Uri::parse(&value)
-                    .ok()
-                    .map(|uri| uri.to_string());
-            }
-        }
-        None => {}
-    }
-    let time = scope.globals.request_id.microtime.to_string();
-    let hash = scope.backend.hash.hmac(
-        &time,
-        "TYPO3\\CMS\\Core\\Middleware\\AbstractContentSecurityPolicyReporter",
-        HashAlgo::Sha1,
-    );
-    let base = reporting_uri_base(scope, request, true);
-    Some(format!("{base}&requestTime={time}&requestHash={hash}"))
+    const SETTING: &str = "contentSecurityPolicyReportingUrl";
+    let settings = scope.backend.be(&[SETTING]).cloned();
+    let settings: Array = [(SETTING, settings.unwrap_or(Value::Null))]
+        .into_iter()
+        .collect();
+    let configured = typo3_frontend::php_to_site_array(&settings)
+        .get(SETTING)
+        .and_then(ReportingUrl::parse);
+    configured.unwrap_or(ReportingUrl::Local).resolve(|| {
+        typo3_csp::reporting_uri(
+            &reporting_uri_base(scope, request, true),
+            scope.globals.request_id.microtime,
+            &scope.backend.hash,
+        )
+    })
 }
 
-/// The compiled `Content-Security-Policy` header of the backend scope.
-pub(crate) fn backend_policy(scope: &Scope<'_>, reporting_url: &Option<String>) -> String {
-    let mut policy = Policy::default();
-    for mutation in &scope.backend.policy_mutations {
-        let Mutation {
-            mode,
-            directive,
-            sources,
-        } = mutation;
-        if *mode == Mode::Extend {
-            policy.inherit(directive);
-        }
-        match mode {
-            Mode::Extend | Mode::Append => policy.append(directive, sources),
-            Mode::Set => policy.set(directive, sources),
-        }
-    }
+fn resolutions(scope: &Scope<'_>) -> Result<Vec<Resolution>, Error> {
+    Resolutions(&scope.instance.connection).all().map_err(error)
+}
+
+/// The mutations this request adds (`PolicyRegistry`).
+fn mutations_of_request(scope: &Scope<'_>) -> Vec<Mutation> {
+    let mut mutations = Vec::new();
     if scope.error_page_policy.get() {
-        policy.inherit("style-src-elem");
-        policy.append("style-src-elem", &[NONCE_PROXY]);
+        mutations.push(Mutation::extend("style-src-elem", vec![NONCE_PROXY]));
     }
-    if let Some(origin) = scope.frame_source.borrow().as_ref() {
-        policy.inherit("frame-src");
-        policy.append("frame-src", &[Source::Uri(origin.clone())]);
+    if let Some(origin) = scope.frame_source.borrow().as_ref()
+        && let Ok(source) = Source::parse(origin)
+    {
+        mutations.push(Mutation::extend("frame-src", vec![source]));
     }
-    if policy.directives.is_empty() {
-        return String::new();
+    mutations
+}
+
+/// The `Content-Security-Policy` header of the backend.
+pub(crate) fn backend_policy(
+    scope: &Scope<'_>,
+    reporting_url: &Option<String>,
+) -> Result<String, Error> {
+    let mut policy = Policy::default();
+    policy.mutate(&typo3_csp::mutations_of_backend(
+        &scope.instance.policies,
+        &resolutions(scope)?,
+    ));
+    policy.mutate(&mutations_of_request(scope));
+    if policy.is_empty() {
+        return Ok(String::new());
     }
     if let Some(url) = reporting_url {
         policy.report(url);
     }
-    let nonce = scope.nonce.borrow();
-    policy.compile(&scope.globals.request_id.nonce, nonce.count() > 0)
+    Ok(policy.compile(&Compilation {
+        nonce: &scope.globals.request_id.nonce,
+        nonce_count: scope.nonce.borrow().count(),
+        use_nonce: None,
+        hashes: &[],
+    }))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn package(content: &str) -> Result<usize, String> {
-        let directory = tempfile::tempdir().unwrap();
-        let configuration = directory.path().join("Configuration");
-        std::fs::create_dir(&configuration).unwrap();
-        std::fs::write(configuration.join("ContentSecurityPolicies.yaml"), content).unwrap();
-        let package = Package {
-            key: "my_ext".into(),
-            composer_name: None,
-            path: "/instance/my_ext/".into(),
-        };
-        let environment = Environment {
-            mounts: vec![("/instance/my_ext/".into(), directory.path().into())],
-            ..Environment::default()
-        };
-        package_mutations(&environment, &[package])
-            .map(|mutations| mutations.len())
-            .map_err(|error| error.to_string())
+/// `ContentSecurityPolicyReporter`: the response of the reporting endpoint, `None` for other
+/// requests. Anybody can call it, but only reports with the signature of a policy are stored.
+pub(crate) fn receive_report(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Option<Response>, Error> {
+    let params = &request.normalized_params;
+    let base = reporting_uri_base(scope, request, false);
+    if !params.request_uri.starts_with(&base) {
+        return Ok(None);
     }
+    let own = reporting_uri_base(scope, request, true);
+    let is_report = request.server.method == "POST"
+        && request.server.header_line("content-type") == "application/csp-report"
+        && reporting_url(scope, request).is_some_and(|url| url.starts_with(&own));
+    if !is_report {
+        return Ok(Some(Response::html(
+            "Submission to CSP reporting endpoint denied",
+            403,
+            &[],
+        )));
+    }
+    let parameter = |name: &str| match request.query.get(&Key::from(name)) {
+        Some(value @ Value::String(_)) => to_string(value),
+        _ => String::new(),
+    };
+    let mask = scope.sys(&["ipAnonymization"]);
+    let agent = request.server.server_params.get("HTTP_USER_AGENT");
+    let submission = Submission {
+        scope: BACKEND,
+        payload: request.server.report.as_deref().unwrap_or_default(),
+        request_time: &parameter("requestTime"),
+        request_hash: &parameter("requestHash"),
+        address: &typo3_csp::anonymize_ip(
+            &params.remote_address,
+            mask.map_or(1, crate::php::to_int),
+        ),
+        user_agent: agent.map_or("", String::as_str),
+        now: scope.globals.now,
+    };
+    typo3_csp::receive(
+        &scope.instance.connection,
+        &scope.instance.report_limiter,
+        &scope.backend.hash,
+        &submission,
+    )
+    .map(|status| Some(Response::new(status)))
+    .map_err(error)
+}
 
-    #[test]
-    fn mutations_of_an_extension() {
-        let mutation = |mode: &str, directive: &str, source: &str| {
-            package(&format!(
-                "backend: {{mutations: [{{mode: {mode}, directive: {directive}, sources: [\"{source}\"]}}]}}"
-            ))
-        };
-        assert_eq!(mutation("append", "img-src", "https://example.com"), Ok(1));
-        assert_eq!(mutation("set", "img-src", "'self'"), Ok(1));
-        assert_eq!(mutation("extend", "img-src", "data:"), Ok(1));
-        assert_eq!(package("frontend: {mutations: [{mode: other}]}"), Ok(0));
-        for (mode, directive, source) in [
-            ("reduce", "img-src", "'self'"),
-            ("extend", "image-src", "'self'"),
-            ("extend", "script-src", "'strict-dynamic'"),
-            ("extend", "img-src", "a; script-src *"),
-            ("extend", "img-src", "a;b"),
-            ("extend", "img-src", ""),
-        ] {
-            let error = mutation(mode, directive, source).unwrap_err();
-            assert!(
-                error.contains(
-                    "EXT:my_ext/Configuration/ContentSecurityPolicies.yaml: backend: mutation 1"
-                ),
-                "{error}"
-            );
+fn features(scope: &Scope<'_>) -> Features {
+    Features {
+        enforce: scope.feature("security.frontend.enforceContentSecurityPolicy"),
+        report: scope.feature("security.frontend.reportContentSecurityPolicy"),
+    }
+}
+
+/// `CspModuleController::mainAction()`.
+pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result<Response, Error> {
+    const ROUTE: &str = "content_security_policy";
+    let shell = Shell::new(scope, request)?;
+    let mut view = ModuleTemplate::new(&shell, ROUTE)?;
+    let title = shell.sl("backend.modules.content_security_policy:title")?;
+    view.set_shortcut_context(ROUTE, &title, &Array::new())?;
+    view.doc_header.automatic_reload_button = false;
+    let mut reload = LinkButton {
+        href: shell.uri(ROUTE, &Array::new())?,
+        title: shell
+            .sl("LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:labels.reload")?,
+        icon: Some(view.icon("actions-refresh", IconSize::Small)?),
+        ..Default::default()
+    };
+    reload.attributes.set("data-csp-reports-handler", "refresh");
+    view.doc_header.add_button(Button::Link(reload), "right", 1);
+
+    let Features { enforce, report } = features(scope);
+    let mut disabled = Array::new();
+    if !enforce && !report {
+        let dispositions: Array = [Disposition::Enforce, Disposition::Report]
+            .iter()
+            .map(|disposition| Value::from(disposition.name()))
+            .collect();
+        disabled.insert("frontend", dispositions);
+    }
+    let mut custom = Array::new();
+    for (name, settings) in [
+        ("BE", &scope.backend.configuration.backend),
+        ("FE", &scope.instance.frontend),
+    ] {
+        let url = settings.get(&Key::from("contentSecurityPolicyReportingUrl"));
+        if let Some(url) = url.filter(|url| url.to_bool()) {
+            custom.insert(name, url.clone());
         }
     }
+    let status: Array = [
+        ("featureDisabled", Value::Array(disabled)),
+        ("customReporting", Value::Array(custom)),
+    ]
+    .into_iter()
+    .collect();
+    let sites = scope.instance.sites();
+    let scopes: Array = typo3_csp::scopes(sites.sites.values().map(|site| &*site.identifier))
+        .into_iter()
+        .map(Value::from)
+        .collect();
+    let has_lowlevel = scope.instance.packages.is_active("lowlevel");
+    let variables: Array = [
+        ("configurationStatus", Value::Array(status)),
+        ("scopes", Value::Array(scopes)),
+        (
+            "controlUri",
+            Value::from(shell.uri("ajax_security_csp_control", &Array::new())?),
+        ),
+        ("extLowlevelAvailable", Value::Bool(has_lowlevel)),
+    ]
+    .into_iter()
+    .collect();
+    view.render_response(Some("Security/CspModule"), None, variables)
+}
+
+/// `Scope::tryFrom()`.
+fn scope_of(value: &str) -> Option<String> {
+    let mut parts = value
+        .split('.')
+        .map(str::trim)
+        .filter(|part| !part.is_empty());
+    let kind = parts
+        .next()
+        .filter(|kind| [BACKEND, "frontend"].contains(kind))?;
+    Some(match parts.next() {
+        Some(site) => format!("{kind}.{site}"),
+        None => kind.to_string(),
+    })
+}
+
+/// `PolicyProvider::provideFor()` for the scope and the disposition of a report.
+fn policy_of(
+    scope: &Scope<'_>,
+    resolutions: &[Resolution],
+    report: &Report,
+) -> Result<Policy, Error> {
+    let name = scope_of(&report.scope).ok_or_else(|| {
+        let message = format!(
+            "Could not resolve application type from \"{}\"",
+            report.scope
+        );
+        Error::exception("LogicException", 1677424928, message)
+    })?;
+    let packages = &scope.instance.policies;
+    let mut policy = Policy::default();
+    if name == BACKEND && report.disposition() == Disposition::Enforce {
+        policy.mutate(&typo3_csp::mutations_of_backend(packages, resolutions));
+    } else if name.starts_with("frontend") {
+        let sites = scope.instance.sites();
+        let site = match typo3_csp::site_of_scope(&name) {
+            Some(identifier) => match sites.by_identifier(identifier) {
+                Ok(site) => Some(site),
+                // a site that was removed has no policy
+                Err(_) => return Ok(policy),
+            },
+            None => None,
+        };
+        let site = site.map(|site| {
+            let configuration = site.configuration.get("contentSecurityPolicies");
+            let configuration = configuration.and_then(typo3_site::Value::as_array);
+            (site.identifier.as_str(), configuration)
+        });
+        let mutations = typo3_csp::mutations_of_site(
+            packages,
+            resolutions,
+            site,
+            report.disposition(),
+            features(scope),
+        );
+        policy.mutate(&mutations.map_err(error)?);
+    }
+    policy.mutate(&mutations_of_request(scope));
+    Ok(policy)
+}
+
+fn json_of(value: Array) -> Response {
+    json_response(&json(&Value::Array(value), JSON_FLAGS), 200)
+}
+
+/// `JsonResponse::DEFAULT_JSON_FLAGS`.
+const JSON_FLAGS: u32 = typo3_php::format::JSON_HEX_TAG
+    | typo3_php::format::JSON_HEX_APOS
+    | typo3_php::format::JSON_HEX_AMP
+    | typo3_php::format::JSON_HEX_QUOT
+    | typo3_php::format::JSON_UNESCAPED_SLASHES;
+
+/// `CspAjaxController::handleRequest()`. The route needs its token and a system maintainer, too.
+pub(crate) fn control_action(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    if request.server.method == "GET" {
+        return Ok(Response::new(400));
+    }
+    let is_maintainer = scope
+        .user
+        .borrow()
+        .as_ref()
+        .is_some_and(|user| user.is_system_maintainer(&scope.auth()));
+    if !is_maintainer {
+        return Ok(Response::new(403));
+    }
+    let body = request.body.clone().unwrap_or_default();
+    let field = |name: &str| body.get(&Key::from(name)).filter(|value| !value.is_null());
+    let text = |name: &str| field(name).map(to_string).unwrap_or_default();
+    let action = text("action");
+    let summaries: Option<Vec<String>> = match field("summaries") {
+        None => Some(Vec::new()),
+        Some(Value::Array(list)) => Some(list.values().map(to_string).collect()),
+        Some(_) => None,
+    };
+    let own_scope = scope_of(&text("scope"));
+    let uuid = field("uuid").map(to_string);
+    if uuid
+        .as_ref()
+        .is_some_and(|uuid| !typo3_csp::is_uuid_v4(uuid))
+    {
+        return Err(Error::exception(
+            "InvalidArgumentException",
+            0,
+            "Invalid UUID",
+        ));
+    }
+    let suggestion = match field("suggestion") {
+        Some(Value::Array(suggestion)) if !suggestion.is_empty() => {
+            Some(Suggestion::from_value(suggestion).map_err(error)?)
+        }
+        _ => None,
+    };
+    let reports = Reports(&scope.instance.connection);
+    let update = |status: Status, summaries: &[String]| {
+        let summaries: Vec<&str> = summaries.iter().map(String::as_str).collect();
+        let uuids = reports.uuids_by_summary(&summaries).map_err(error)?;
+        reports
+            .update_status(status, &uuids, scope.globals.now)
+            .map_err(error)?;
+        let uuids: Array = uuids.into_iter().map(Value::from).collect();
+        Ok::<_, Error>(uuids)
+    };
+    match (action.as_str(), summaries, uuid, suggestion, own_scope) {
+        ("fetchReports", _, _, _, own_scope) => fetch_reports(scope, own_scope.as_deref()),
+        ("muteReport", Some(summaries), ..) => {
+            let uuids = update(Status::Muted, &summaries)?;
+            Ok(json_of([("uuids", uuids)].into_iter().collect()))
+        }
+        ("deleteReport", Some(summaries), ..) => {
+            let uuids = update(Status::Deleted, &summaries)?;
+            Ok(json_of([("uuids", uuids)].into_iter().collect()))
+        }
+        ("deleteReports", _, _, _, own_scope) => {
+            let amount = reports.remove_all(own_scope.as_deref()).map_err(error)?;
+            Ok(json_of([("amount", amount as i64)].into_iter().collect()))
+        }
+        ("handleReport", _, Some(uuid), ..) => handle_report(scope, &uuid),
+        ("mutateReport", Some(summaries), _, Some(suggestion), Some(own_scope)) => {
+            let Some(Value::String(hmac)) = field("hmac") else {
+                return Err(Error::exception("TypeError", 0, "The signature is missing"));
+            };
+            let known = suggestion.hmac(&scope.backend.hash);
+            if !typo3_csp::hash_equals(&known, &String::from_utf8_lossy(hmac)) {
+                return Ok(Response::new(500));
+            }
+            let has_report = {
+                let summaries: Vec<&str> = summaries.iter().map(String::as_str).collect();
+                !reports
+                    .uuids_by_summary(&summaries)
+                    .map_err(error)?
+                    .is_empty()
+            };
+            if has_report {
+                accept(scope, &own_scope, suggestion, &summaries)?;
+            }
+            let uuids = update(Status::Handled, &summaries)?;
+            let initiators: Array = summaries.into_iter().map(Value::from).collect();
+            let result = [("initiators", initiators), ("uuids", uuids)];
+            Ok(json_of(result.into_iter().collect()))
+        }
+        _ => Ok(Response::new(500)),
+    }
+}
+
+/// `fetchReportsAction()`.
+fn fetch_reports(scope: &Scope<'_>, own_scope: Option<&str>) -> Result<Response, Error> {
+    let reports = Reports(&scope.instance.connection)
+        .new_by_summary(own_scope)
+        .map_err(error)?;
+    let resolutions = resolutions(scope)?;
+    let timezone = &scope.backend.configuration.system_information.timezone;
+    let timezone = crate::form_engine::render::datetime::server_zone(timezone)?;
+    let date = |time: i64| typo3_backend_utility::date::php_date("Y-m-d\\TH:i:sP", time, timezone);
+    let mut list = Array::new();
+    for (report, count) in reports {
+        let policy = policy_of(scope, &resolutions, &report)?;
+        let hashes: Array = typo3_csp::suggestions(&policy, &report)
+            .map_err(error)?
+            .iter()
+            .map(|suggestion| Value::from(suggestion.hash()))
+            .collect();
+        let mut attributes = Array::new();
+        if !hashes.is_empty() {
+            attributes.push("fixable");
+        }
+        let mut entry = report.to_value(&date);
+        entry.insert("count", count);
+        entry.insert("attributes", attributes);
+        entry.insert("mutationHashes", hashes);
+        list.push(entry);
+    }
+    Ok(json_of(list))
+}
+
+/// `handleReportAction()`: the suggestions for a report, the most specific ones first.
+fn handle_report(scope: &Scope<'_>, uuid: &str) -> Result<Response, Error> {
+    let report = Reports(&scope.instance.connection)
+        .by_uuid(uuid)
+        .map_err(error)?;
+    let Some(report) = report else {
+        return Ok(json_of(Array::new()));
+    };
+    let policy = policy_of(scope, &resolutions(scope)?, &report)?;
+    let mut suggestions = typo3_csp::suggestions(&policy, &report).map_err(error)?;
+    suggestions.sort_by_key(|suggestion| std::cmp::Reverse(suggestion.priority));
+    let list = suggestions
+        .iter()
+        .map(|suggestion| suggestion.to_value(&scope.backend.hash));
+    Ok(json_of(list.collect()))
+}
+
+/// Adds a suggestion to the policy of a scope.
+fn accept(
+    scope: &Scope<'_>,
+    own_scope: &str,
+    suggestion: Suggestion,
+    initiators: &[String],
+) -> Result<(), Error> {
+    const SECRET: &str = "TYPO3\\CMS\\Backend\\Security\\ContentSecurityPolicy\\CspAjaxController";
+    let content: Array = [
+        Value::from(own_scope),
+        Value::from(suggestion.identifier.as_str()),
+        mutations_to_value(&suggestion.mutations),
+    ]
+    .into_iter()
+    .collect();
+    let content = json(&Value::Array(content), 0);
+    let resolution = Resolution {
+        summary: scope.backend.hash.hmac(&content, SECRET, HashAlgo::Sha1),
+        scope: own_scope.to_string(),
+        identifier: suggestion.identifier,
+        mutations: suggestion.mutations,
+    };
+    let initiators: Vec<&str> = initiators.iter().map(String::as_str).collect();
+    Resolutions(&scope.instance.connection)
+        .add(&resolution, &initiators, scope.globals.now)
+        .map_err(error)
 }

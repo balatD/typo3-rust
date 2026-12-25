@@ -68,6 +68,11 @@ pub(crate) fn overview_action(
     ]
     .into_iter()
     .collect();
+    let links = crate::view_helpers::transform::links(&shell)?;
+    view.prepare_context = Some(Box::new(move |context| {
+        links.register(context.view_helper_resolver().registry());
+        Ok(())
+    }));
     view.render_response(Some("SubmoduleOverview/Cards"), None, variables)
 }
 

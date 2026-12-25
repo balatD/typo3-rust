@@ -28,6 +28,7 @@ pub(crate) struct SiteRoute {
 }
 
 /// A server request with the attributes the middlewares add.
+#[derive(Clone)]
 pub(crate) struct FrontendRequest<'a> {
     pub server: ServerRequest,
     pub normalized_params: Option<NormalizedParams>,
@@ -90,6 +91,8 @@ pub(crate) struct Scope<'a> {
     pub form_protection_token: RefCell<Option<String>>,
     /// The `frontend.preview` aspect: a backend user sees a hidden page.
     pub preview: Cell<bool>,
+    /// `csp.policyBag` of a request whose response gets a Content Security Policy.
+    pub policy_bag: RefCell<Option<crate::middleware::csp::PolicyBag>>,
 }
 
 impl<'a> Scope<'a> {

@@ -43,6 +43,7 @@ use tokio::sync::oneshot;
 use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::items_processor::ItemsProcessor;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals};
+use typo3_configuration::uncalled::Registration as Registered;
 use typo3_extbase::Extension;
 use typo3_frontend::{Instance, Response, UserFunctions};
 use typo3_php::{Array, Key, Value};
@@ -133,7 +134,7 @@ struct Booted {
     public_directories: Vec<(String, PathBuf)>,
     max_request_size: usize,
     /// What extensions register and no Rust code calls.
-    uncalled: Vec<String>,
+    uncalled: Vec<Registered>,
 }
 
 impl Booted {
@@ -166,7 +167,7 @@ fn registration(config: &Config, environment: &Json) -> Registration {
 
 /// The registrations without Rust code. Fails for a hook in Rust that no configuration registers,
 /// as it would never run.
-fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<String>, Error> {
+fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Registered>, Error> {
     let same = |a: &str, b: &str| a.trim_start_matches('\\').eq_ignore_ascii_case(b);
     let hooks: Vec<&str> = registration
         .extensions
@@ -188,18 +189,15 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Strin
             )));
         }
     }
-    let uncalled = environment["uncalled"].as_array().into_iter().flatten();
-    Ok(uncalled
-        .filter(|entry| {
-            let class = entry["dataHandlerHook"].as_str();
-            !class.is_some_and(|class| hooks.iter().any(|hook| same(class, hook)))
-        })
-        .filter_map(|entry| Some(entry["text"].as_str()?.to_string()))
-        .collect())
+    let mut uncalled = typo3_backend::snapshot::uncalled(environment).unwrap_or_default();
+    uncalled.retain(|entry| {
+        !entry.is_data_handler_hook() || !hooks.iter().any(|hook| same(&entry.class, hook))
+    });
+    Ok(uncalled)
 }
 
 /// Says which registrations of extensions have no effect: a missing check is a security problem.
-fn report_uncalled(uncalled: &[String]) {
+fn report_uncalled(uncalled: &[Registered]) {
     if !uncalled.is_empty() {
         eprintln!("WARNING: extensions register this, but no Rust code calls it:");
     }
@@ -307,9 +305,12 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
         .collect();
     let registration = registration(config, environment);
+    if backend.uncalled.is_some() {
+        backend.uncalled = Some(uncalled(environment, &registration)?);
+    }
     backend.items_processors = registration.items_processors;
     backend.http_client = Some(Rc::new(http_client::UreqClient::default()));
-    find_processor(&mut backend.graphics);
+    backend.missing_processor = find_processor(&mut backend.graphics);
     let fal = typo3_frontend::FalSettings {
         configuration: typo3_frontend::fal_configuration(
             &instance.system,
@@ -334,8 +335,9 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
 
 /// Finds the GraphicsMagick or ImageMagick binary on this host: in `GFX/processor_path` or else
 /// in `PATH`. Without it images are not processed, as upstream with
-/// `GFX/processor_enabled = false`: the frontend shows the original files.
-fn find_processor(graphics: &mut Array) {
+/// `GFX/processor_enabled = false`: the frontend shows the original files. Returns the name of a
+/// missing binary.
+fn find_processor(graphics: &mut Array) -> Option<String> {
     let setting = |name: &str| {
         graphics
             .get(&Key::from(name))
@@ -343,7 +345,7 @@ fn find_processor(graphics: &mut Array) {
             .unwrap_or(Value::Null)
     };
     if !setting("processor_enabled").to_bool() {
-        return;
+        return None;
     }
     let string = |name: &str| setting(name).as_str().unwrap_or_default().to_string();
     let binary = if string("processor") == "GraphicsMagick" {
@@ -352,7 +354,7 @@ fn find_processor(graphics: &mut Array) {
         "convert"
     };
     if Path::new(&string("processor_path")).join(binary).is_file() {
-        return;
+        return None;
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
     match std::env::split_paths(&path).find(|directory| directory.join(binary).is_file()) {
@@ -361,12 +363,14 @@ fn find_processor(graphics: &mut Array) {
                 "processor_path",
                 format!("{}/", directory.display()).as_str(),
             );
+            None
         }
         None => {
             eprintln!(
                 "{binary} not found: image processing disabled (GFX/processor_enabled = false)"
             );
             graphics.insert("processor_enabled", false);
+            Some(binary.to_string())
         }
     }
 }
@@ -726,6 +730,11 @@ async fn incoming_request(
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default()
         .to_string();
+    let is_report = content_type == "application/csp-report";
+    let max_request_size = match is_report {
+        true => typo3_csp::MAX_REPORT_SIZE.min(max_request_size),
+        false => max_request_size,
+    };
     let bytes = to_bytes(body, max_request_size).await.map_err(|error| {
         let source = std::error::Error::source(&error);
         match source.is_some_and(|source| source.is::<http_body_util::LengthLimitError>()) {
@@ -740,6 +749,8 @@ async fn incoming_request(
         Some(String::from_utf8_lossy(&bytes).into_owned())
     } else if content_type.starts_with("multipart/form-data") {
         multipart_fields(&content_type, &bytes, &mut uploads)
+    } else if is_report {
+        Some(String::from_utf8_lossy(&bytes).into_owned())
     } else {
         None
     };
@@ -958,11 +969,13 @@ mod tests {
 
     #[test]
     fn a_hook_with_rust_code_is_no_longer_uncalled() {
+        let hook = "hook processCmdmapClass (t3lib/class.t3lib_tcemain.php)";
+        let entry = |kind: &str, class: &str| json!({"extension": "my_ext", "kind": kind, "class": class, "isCheck": true});
         let environment = json!({
             "uncalled": [
-                {"text": "guard", "dataHandlerHook": "\\My\\Guard"},
-                {"text": "other", "dataHandlerHook": "My\\Other"},
-                {"text": "middleware", "dataHandlerHook": null},
+                entry(hook, "\\My\\Guard"),
+                entry(hook, "My\\Other"),
+                entry("middleware", "My\\Guard"),
             ],
             "dataHandlerHooks": {"processCmdmapClass": ["\\My\\Guard", "My\\Other"]},
         });
@@ -971,10 +984,10 @@ mod tests {
             user_functions: UserFunctions::default(),
             items_processors: HashMap::new(),
         };
-        assert_eq!(
-            uncalled(&environment, &registration("my\\guard")).unwrap(),
-            ["other", "middleware"]
-        );
+        let left = uncalled(&environment, &registration("my\\guard")).unwrap();
+        let left = left.iter().map(|entry| (&*entry.kind, &*entry.class));
+        let left: Vec<_> = left.collect();
+        assert_eq!(left, [(hook, "My\\Other"), ("middleware", "My\\Guard")]);
         let error = uncalled(&environment, &registration("My\\Missing")).unwrap_err();
         assert!(
             error.0.contains("My\\Missing would never run"),

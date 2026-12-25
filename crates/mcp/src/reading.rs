@@ -57,8 +57,9 @@ pub fn snapshots(project: &Project, _: &Arguments) -> Answer {
 
 pub fn uncalled(project: &Project, arguments: &Arguments) -> Answer {
     let environment = Links::new(project)?.environment()?;
-    let entries = environment["uncalled"].as_array().cloned();
-    Ok(page(entries.unwrap_or_default(), arguments, 100))
+    let entries = typo3_backend::snapshot::uncalled(&environment).unwrap_or_default();
+    let entries: Vec<String> = entries.iter().map(ToString::to_string).collect();
+    Ok(page(entries, arguments, 100))
 }
 
 pub fn sites(project: &Project, _: &Arguments) -> Answer {

@@ -128,7 +128,7 @@ pub fn remove_session_token_from_registry(
 }
 
 /// `Registry::get()`.
-fn registry_get(ctx: &Context<'_>, namespace: &str, key: &str) -> Result<Option<Value>, Error> {
+pub fn registry_get(ctx: &Context<'_>, namespace: &str, key: &str) -> Result<Option<Value>, Error> {
     let rows = ctx.database.select_all(
         "sys_registry",
         &[
@@ -143,7 +143,7 @@ fn registry_get(ctx: &Context<'_>, namespace: &str, key: &str) -> Result<Option<
 }
 
 /// `Registry::set()`.
-fn registry_set(ctx: &Context<'_>, namespace: &str, key: &str, value: &Value) -> Result<(), Error> {
+pub fn registry_set(ctx: &Context<'_>, namespace: &str, key: &str, value: &Value) -> Result<(), Error> {
     let serialized = typo3_php::serialize::serialize(value);
     let exists = !ctx
         .database

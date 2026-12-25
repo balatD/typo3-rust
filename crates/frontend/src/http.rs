@@ -20,6 +20,8 @@ pub struct ServerRequest {
     pub cookie_params: IndexMap<String, String>,
     pub query_params: Array,
     pub parsed_body: Option<Array>,
+    /// The body of a report of a browser (`application/csp-report`).
+    pub report: Option<String>,
     /// The uploaded files with the names of their form fields.
     pub uploaded_files: Vec<(String, typo3_resource::UploadedFile)>,
 }
@@ -57,6 +59,7 @@ impl ServerRequest {
             cookie_params: IndexMap::new(),
             query_params,
             parsed_body: None,
+            report: None,
             uploaded_files: Vec::new(),
         })
     }
