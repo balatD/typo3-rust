@@ -9,7 +9,9 @@ use typo3_php::Value;
 
 use crate::domain_object::BackedEnum;
 use crate::event::Event;
-use crate::mvc::{ActionArguments, ActionContext, Controller};
+use crate::mvc::{
+    ActionArguments, ActionContext, Controller, Response, RouteContext, RouteHandler,
+};
 use crate::persistence::RepositoryDefinition;
 use crate::property::TypeConverter;
 use crate::reflection::ClassSchema;
@@ -50,6 +52,7 @@ pub struct Extension {
     view_helpers: Vec<(String, ViewHelperFactory)>,
     event_listeners: Vec<(String, EventListener)>,
     authorizations: Vec<(String, AuthorizationCallback)>,
+    backend_routes: Vec<(String, RouteHandler)>,
 }
 
 impl Extension {
@@ -162,6 +165,19 @@ impl Extension {
         Ok(self)
     }
 
+    /// The `target` of backend routes: "Vendor\\Class::method", or "Vendor\\Class" for `__invoke()`.
+    /// The server checks the access options of the route before it calls the handler: without
+    /// `access: public` there is a user who is logged in, and the request has a valid token.
+    pub fn backend_route(
+        mut self,
+        target: &str,
+        handler: impl Fn(&RouteContext) -> Result<Response> + 'static,
+    ) -> Self {
+        self.backend_routes
+            .push((target.to_owned(), Rc::new(handler)));
+        self
+    }
+
     /// The callback `[$class, $method]` of `#[Authorize]`.
     pub fn authorization(
         mut self,
@@ -225,6 +241,7 @@ pub struct Registry {
     view_helpers: Vec<(String, ViewHelperFactory)>,
     event_listeners: HashMap<String, Vec<EventListener>>,
     authorizations: Table<AuthorizationCallback>,
+    backend_routes: Table<RouteHandler>,
 }
 
 impl Registry {
@@ -242,6 +259,7 @@ impl Registry {
             view_helpers: Vec::new(),
             event_listeners: HashMap::new(),
             authorizations: Table::new("authorization callback"),
+            backend_routes: Table::new("backend route target"),
         };
         for extension in std::iter::once(crate::domain::extension()).chain(extensions) {
             registry.add(extension);
@@ -288,6 +306,9 @@ impl Registry {
         }
         for (name, callback) in extension.authorizations {
             self.authorizations.insert(&name, callback);
+        }
+        for (target, handler) in extension.backend_routes {
+            self.backend_routes.insert(&target, handler);
         }
     }
 
@@ -349,6 +370,11 @@ impl Registry {
 
     pub(crate) fn authorization(&self, class: &str, method: &str) -> Result<AuthorizationCallback> {
         self.authorizations.get(&format!("{class}::{method}"))
+    }
+
+    /// The handler for the target of a backend route, if an extension brings one.
+    pub fn backend_route(&self, target: &str) -> Option<RouteHandler> {
+        self.backend_routes.find(target)
     }
 
     /// Makes the ViewHelpers of Extbase and the extensions known to the template engine. The

@@ -4,6 +4,7 @@
 use typo3_core::Package;
 use typo3_page_renderer::ordering::order_by_dependencies;
 use typo3_php::Value as PhpValue;
+use typo3_routing::PathPattern;
 
 use crate::array::{merge, replace_recursive};
 use crate::{Array, Error, Key, Value, load};
@@ -107,42 +108,29 @@ fn text(array: &Array, key: &str) -> String {
 
 /// `RouterConfigurator` and Symfony's `Route` for the definition of a route.
 fn compile_route(identifier: &Key, mut route: Array) -> Result<Array, Error> {
-    let unsupported = |what: &str| {
+    let failed = |message: &str| {
         Error::new(format!(
-            "unsupported: {what} of the backend route \"{}\"",
+            "the backend route \"{}\": {message}",
             identifier.to_php_string()
         ))
     };
-    if route.isset("requirements") {
-        return Err(unsupported("the option \"requirements\""));
-    }
-    if route.isset("aliases") {
-        return Err(unsupported("the option \"aliases\""));
-    }
-    let path = text(&route, "path");
-    let mut rest = path.trim_matches(PHP_WHITESPACE).trim_start_matches('/');
-    let mut path = String::from("/");
-    let mut defaults = Array::new();
-    // "{name?default}" is a default value
-    while let Some((before, after)) = rest.split_once('{') {
-        let Some((placeholder, after)) = after.split_once('}') else {
-            break;
-        };
-        if placeholder.contains(['<', ':', '!']) {
-            return Err(unsupported(&format!("the placeholder {{{placeholder}}}")));
-        }
-        let name = match placeholder.split_once('?') {
-            Some((name, default)) => {
-                let default = Some(default).filter(|default| !default.is_empty());
-                defaults.insert(name, default.map_or(Value::Null, Value::from));
-                name
-            }
-            None => placeholder,
-        };
-        path.push_str(&format!("{before}{{{name}}}"));
-        rest = after;
-    }
-    path.push_str(rest);
+    let strings = |name: &str| match route.get(name) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(values)) => Ok(values
+            .iter()
+            .map(|(key, value)| (key.to_php_string(), value.to_php_string()))
+            .collect()),
+        Some(_) => Err(failed(&format!("\"{name}\" is not an array"))),
+    };
+    let pattern = PathPattern::new(
+        text(&route, "path").trim_matches(PHP_WHITESPACE),
+        Array::new(),
+        &strings("requirements")?.into_iter().collect(),
+        route.get("utf8").is_some_and(Value::truthy),
+    )
+    .map_err(|error| failed(&error.message))?;
+    let aliases = strings("aliases")?;
+    let aliases: Vec<_> = aliases.into_iter().map(|(_, alias)| alias.into()).collect();
     let methods = match route.get("methods") {
         Some(Value::Array(methods)) => methods
             .values()
@@ -153,14 +141,27 @@ fn compile_route(identifier: &Key, mut route: Array) -> Result<Array, Error> {
     for name in ["path", "methods", "aliases"] {
         route.remove(name);
     }
-    Ok([
-        (Key::from("path"), Value::from(path)),
+    let mut result: Array = [
+        (Key::from("path"), Value::from(pattern.path())),
         (Key::from("methods"), Value::Array(Array::list(methods))),
-        (Key::from("defaults"), Value::Array(defaults)),
+        (
+            Key::from("defaults"),
+            Value::Array(pattern.defaults().clone()),
+        ),
         (Key::from("options"), Value::Array(route)),
     ]
     .into_iter()
-    .collect())
+    .collect();
+    if !pattern.requirements().is_empty() {
+        let requirements = pattern.requirements().iter();
+        let requirements =
+            requirements.map(|(name, regex)| (Key::from(name.as_str()), Value::from(&**regex)));
+        result.insert("requirements", Value::Array(requirements.collect()));
+    }
+    if !aliases.is_empty() {
+        result.insert("aliases", Value::Array(Array::list(aliases)));
+    }
+    Ok(result)
 }
 
 /// What `trim()` removes.

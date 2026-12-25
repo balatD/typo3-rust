@@ -28,7 +28,8 @@ pub struct ModuleView {
     /// The menu of the document header.
     pub menu: Option<ModuleMenu>,
     pub shortcut: Option<ModuleShortcut>,
-    pub(super) request: Rc<Request>,
+    /// The Extbase request; the targets of routes have none.
+    pub(super) request: Option<Rc<Request>>,
 }
 
 /// A `LinkButton` with its label on the left of the button bar.
@@ -77,6 +78,9 @@ pub trait ModuleHost {
     /// `PasswordReset::initiateReset()`.
     fn initiate_password_reset(&self, email: &str) -> Result<()>;
 
+    /// `UriBuilder::buildUriFromRoute()`.
+    fn uri(&self, route: &str, parameters: &Array) -> Result<String>;
+
     /// `BackendUtility::setUpdateSignal()` without parameters.
     fn set_update_signal(&self, signal: &str) -> Result<()>;
 
@@ -92,8 +96,24 @@ pub trait ModuleHost {
 }
 
 impl ModuleView {
-    pub fn request(&self) -> &Rc<Request> {
-        &self.request
+    pub(super) fn new(template: &str, request: Option<Rc<Request>>) -> Self {
+        Self {
+            template: template.to_owned(),
+            variables: Array::new(),
+            title: String::new(),
+            title_context: String::new(),
+            shows_flash_messages: false,
+            normal_layout: false,
+            java_script_modules: Vec::new(),
+            buttons: Vec::new(),
+            menu: None,
+            shortcut: None,
+            request,
+        }
+    }
+
+    pub fn request(&self) -> Option<&Rc<Request>> {
+        self.request.as_ref()
     }
 }
 
@@ -112,26 +132,11 @@ impl<'h> ActionContext<'h> {
 
     /// A module template for [`ActionContext::module_response`].
     pub fn module_view(&self, template: &str) -> ModuleView {
-        ModuleView {
-            template: template.to_owned(),
-            variables: Array::new(),
-            title: String::new(),
-            title_context: String::new(),
-            shows_flash_messages: false,
-            normal_layout: false,
-            java_script_modules: Vec::new(),
-            buttons: Vec::new(),
-            menu: None,
-            shortcut: None,
-            request: self.request.clone(),
-        }
+        ModuleView::new(template, Some(self.request.clone()))
     }
 
     /// `$moduleTemplate->renderResponse()`: rendered as soon as the action has returned.
     pub fn module_response(&self, view: ModuleView) -> Response {
-        Response {
-            module: Some(view),
-            ..Response::new("text/html; charset=utf-8", Vec::new())
-        }
+        Response::of_module(view)
     }
 }

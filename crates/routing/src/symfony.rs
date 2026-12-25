@@ -357,6 +357,47 @@ impl Route {
         Ok(compiled)
     }
 
+    /// The part of `UrlMatcher::matchCollection()` about the path, which is decoded already.
+    pub fn match_path(&self, pathinfo: &[u8]) -> Result<Option<pcre::Captures>, Error> {
+        let end = pathinfo.iter().rposition(|byte| *byte != b'/');
+        let trimmed = end.map_or(b"/".as_slice(), |end| &pathinfo[..=end]);
+        let compiled = self.compile()?;
+        let static_prefix = compiled.static_prefix.trim_end_matches('/');
+        if !static_prefix.is_empty() && !trimmed.starts_with(static_prefix.as_bytes()) {
+            return Ok(None);
+        }
+        let position = compiled.regex.rfind('$').expect("anchored");
+        let has_trailing_slash = compiled.regex.as_bytes()[position - 1] == b'/';
+        let start = position - usize::from(has_trailing_slash);
+        let regex = format!(
+            "{}/?${}",
+            &compiled.regex[..start],
+            &compiled.regex[position + 1..]
+        );
+        let Ok(Some(mut found)) = pcre::preg_match(regex.as_bytes(), pathinfo) else {
+            return Ok(None);
+        };
+        let mut has_trailing_var =
+            trimmed != pathinfo && matches(r"#\{[\w\x80-\xFF]+\}/?$#", &self.path);
+        if has_trailing_var {
+            let last = found.get(compiled.path_variables.len());
+            let condition = has_trailing_slash
+                || last.is_none_or(|last| last.last().is_some_and(|byte| *byte != b'/'));
+            if condition
+                && let Ok(Some(trimmed_match)) = pcre::preg_match(regex.as_bytes(), trimmed)
+            {
+                if has_trailing_slash {
+                    found = trimmed_match;
+                } else {
+                    has_trailing_var = false;
+                }
+            }
+        }
+        let mismatch =
+            pathinfo != b"/" && !has_trailing_var && has_trailing_slash == (trimmed == pathinfo);
+        Ok((!mismatch).then_some(found))
+    }
+
     /// `compile()->getPathVariables()`.
     pub fn path_variables(&self) -> Result<Vec<String>, Error> {
         Ok(self.compile()?.path_variables.clone())
@@ -750,6 +791,85 @@ const QUERY_FRAGMENT_DECODED: [(&str, &str); 9] = [
     ("%2A", "*"),
 ];
 
+/// Why a value cannot be part of a path (`InvalidParameterException`).
+pub(crate) enum InvalidParameter {
+    Requirement {
+        name: String,
+        expected: String,
+        given: String,
+    },
+    DotSegment {
+        name: String,
+        given: String,
+    },
+}
+
+impl CompiledRoute {
+    /// The encoded path of `UrlGenerator::doGenerate()`.
+    pub fn path(&self, defaults: &Array, merged: &Array) -> Result<String, InvalidParameter> {
+        let mut url = String::new();
+        let mut optional = true;
+        for token in &self.tokens {
+            match token {
+                Token::Variable {
+                    separator,
+                    regex,
+                    name,
+                    utf8,
+                    important,
+                } => {
+                    let value = merged.get(name.as_str()).unwrap_or(&Value::Null);
+                    let differs = match defaults.get(name.as_str()) {
+                        None => true,
+                        Some(default) => {
+                            !value.is_null() && value.to_php_string() != default.to_php_string()
+                        }
+                    };
+                    if !optional || *important || differs {
+                        let string = value.to_php_string();
+                        if !requirement_matches(regex, &string, *utf8) {
+                            return Err(InvalidParameter::Requirement {
+                                name: name.clone(),
+                                expected: regex.clone(),
+                                given: string,
+                            });
+                        }
+                        if string.contains(['.', '/']) {
+                            let first_segment = url.split('/').next().unwrap_or_default();
+                            let candidate = format!("{separator}{string}{first_segment}");
+                            if matches(r"#(?:^|/)\.\.?(?:/|$)#D", &candidate) {
+                                return Err(InvalidParameter::DotSegment {
+                                    name: name.clone(),
+                                    given: string,
+                                });
+                            }
+                        }
+                        url = format!("{separator}{string}{url}");
+                        optional = false;
+                    }
+                }
+                Token::Text(text) => {
+                    url = format!("{text}{url}");
+                    optional = false;
+                }
+            }
+        }
+        if url.is_empty() {
+            url = "/".to_string();
+        }
+        let url = strtr(&rawurlencode(url.as_bytes()), &DECODED_CHARS);
+        if !url.contains("/.") {
+            return Ok(url);
+        }
+        let segments = url.split('/').map(|segment| match segment {
+            "." => "%2E",
+            ".." => "%2E%2E",
+            segment => segment,
+        });
+        Ok(segments.collect::<Vec<_>>().join("/"))
+    }
+}
+
 fn requirement_matches(regex: &str, value: &str, utf8: bool) -> bool {
     let stripped = pcre::preg_replace(
         br"/\(\?(?:=|<=|!|<!)((?:[^()\\\\]+|\\\\.|\((?1)\))*)\)/",
@@ -805,61 +925,9 @@ pub(crate) fn generate(
     {
         return Err(GenerateError::NoMatch);
     }
-    let mut url = String::new();
-    let mut optional = true;
-    for token in &compiled.tokens {
-        match token {
-            Token::Variable {
-                separator,
-                regex,
-                name,
-                utf8,
-                important,
-            } => {
-                let value = merged.get(name.as_str()).unwrap_or(&Value::Null);
-                let differs = match defaults.get(name.as_str()) {
-                    None => true,
-                    Some(default) => {
-                        !value.is_null() && value.to_php_string() != default.to_php_string()
-                    }
-                };
-                if !optional || *important || differs {
-                    let string = value.to_php_string();
-                    if !requirement_matches(regex, &string, *utf8) {
-                        return Err(GenerateError::NoMatch);
-                    }
-                    if string.contains(['.', '/']) {
-                        let first_segment = url.split('/').next().unwrap_or_default();
-                        let candidate = format!("{separator}{string}{first_segment}");
-                        if matches(r"#(?:^|/)\.\.?(?:/|$)#D", &candidate) {
-                            return Err(GenerateError::NoMatch);
-                        }
-                    }
-                    url = format!("{separator}{string}{url}");
-                    optional = false;
-                }
-            }
-            Token::Text(text) => {
-                url = format!("{text}{url}");
-                optional = false;
-            }
-        }
-    }
-    if url.is_empty() {
-        url = "/".to_string();
-    }
-    let mut url = strtr(&rawurlencode(url.as_bytes()), &DECODED_CHARS);
-    if url.contains("/.") {
-        url = url
-            .split('/')
-            .map(|segment| match segment {
-                "." => "%2E",
-                ".." => "%2E%2E",
-                segment => segment,
-            })
-            .collect::<Vec<_>>()
-            .join("/");
-    }
+    let mut url = compiled
+        .path(&defaults, &merged)
+        .map_err(|_| GenerateError::NoMatch)?;
     let mut reference_type = reference_type;
     let mut scheme = context.scheme.clone();
     let required = route.schemes();
