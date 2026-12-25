@@ -12,8 +12,8 @@ use typo3_configuration::listeners::{self, Listener};
 use typo3_configuration::uncalled::registrations_of;
 use typo3_configuration::{Value, from_json};
 
-use super::project::{PROJECT_FILE, extension_paths};
-use super::{canonical, failed};
+use typo3_project::files::{canonical, failed};
+use typo3_project::project::{PROJECT_FILE, extension_paths};
 
 const IMAGE: &str = "php:8.3-cli";
 

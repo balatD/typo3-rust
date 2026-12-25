@@ -4,8 +4,8 @@ use std::path::Path;
 
 use serde_json::{Value as Json, json};
 
-use super::project::{PROJECT_FILE, extension_paths, is_extension_key};
-use super::{canonical, failed};
+use typo3_project::files::{canonical, failed};
+use typo3_project::project::{PROJECT_FILE, extension_paths, is_extension_key};
 
 macro_rules! template {
     ($path:literal, $file:literal) => {
@@ -76,10 +76,5 @@ pub fn create(target: &Path, project: &Path, repository: &Path) -> Result<(), St
     extensions.push(listed.to_string_lossy().into_owned());
     let content: Json = json!({"extensions": extensions});
     std::fs::write(&project_file, format!("{content:#}\n")).map_err(failed(&project_file))?;
-    eprintln!(
-        "Created {} and listed it in {}.\nNext: typo3-rust dev",
-        target.display(),
-        project_file.display()
-    );
     Ok(())
 }
