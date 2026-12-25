@@ -102,6 +102,9 @@ final class PasswordResetOracleTest extends BackendModulesOracleTest
         $at = static fn(int $time, array $step): array => [$step[0], $step[1], ['time' => $time] + ($step[2] ?? [])];
         $in = static fn(string $session, array $step): array => [$step[0], $step[1], ['session' => $session] + ($step[2] ?? [])];
 
+        // With the links of the mail, whatever pages came after it
+        $mailed = static fn(array ...$steps): array => array_map(static fn(array $step): array => [$step[0], $step[1], ['session' => 'mailed', 'links' => ''] + ($step[2] ?? [])], $steps);
+
         yield 'reset' => [[
             $page,
             ['GET', $https . '{url:' . $reset . 'forget}'],
@@ -146,20 +149,28 @@ final class PasswordResetOracleTest extends BackendModulesOracleTest
         ] as $email) {
             yield 'address ' . json_encode($email) => [[$form, self::forget($email)]];
         }
+        yield 'deleted user with a password' => [[['GET', $https . $reset . 'forget', ['sql' => ["UPDATE be_users SET password = 'x' WHERE uid = 9"]]], self::forget('gone@example.com')]];
         yield 'user without a password' => [[['GET', $https . $reset . 'forget', ['sql' => ["UPDATE be_users SET password = '' WHERE uid = 12"]]], self::forget('without@example.com')]];
         yield 'address as array' => [[$form, ['POST', $https . $reset . 'initiate-reset', ['body' => ['email' => ['editor@example.com']]]], ['POST', $https . $reset . 'initiate-reset']]];
         yield 'forget with GET' => [[$form, ['GET', $https . $reset . 'initiate-reset?email=editor@example.com'], ['GET', $https . $reset . 'finish']]];
-        yield 'administrators' => [
-            [$form, self::forget('admin@example.com'), $link, self::finish('New.Password1')],
+        yield 'administrators' => [[$form, self::forget('admin@example.com'), $link, self::finish('New.Password1')]];
+        yield 'administrators not allowed' => [
+            [$form, self::forget('admin@example.com')],
             [],
-            ['BE' => ['passwordResetForAdmins' => true]],
+            ['BE' => ['passwordResetForAdmins' => false]],
         ];
-        yield 'no administrators any more' => [[
-            $form,
-            self::forget('editor@example.com'),
-            ['GET', $https . '{url:' . $reset . 'validate}', ['sql' => ['UPDATE be_users SET admin = 1 WHERE uid = 2']]],
-            self::finish('New.Password1', null, '{url:' . $reset . 'validate}'),
-        ]];
+        yield 'administrator in the meantime' => [
+            [
+                $form,
+                self::forget('editor@example.com'),
+                ...$mailed(
+                    ['GET', $https . '{url:' . $reset . 'validate}', ['sql' => ['UPDATE be_users SET admin = 1 WHERE uid = 2']]],
+                    self::finish('New.Password1', null, $reset . 'finish?{query:t,i,e:' . $reset . 'validate}'),
+                ),
+            ],
+            [],
+            ['BE' => ['passwordResetForAdmins' => false]],
+        ];
         yield 'switched off' => [
             [$page, $form, ['POST', $https . $reset . 'initiate-reset', ['body' => ['email' => 'editor@example.com']]], ['GET', $https . $reset . 'validate?t=a&i=b&e=4000000000'], ['POST', $https . $reset . 'finish?t=a&i=b&e=4000000000&redirect=main', ['body' => ['password' => 'x']]]],
             [],
@@ -206,40 +217,46 @@ final class PasswordResetOracleTest extends BackendModulesOracleTest
             ]]]]],
         ];
         yield 'no policy' => [
-            [$form, self::forget('editor@example.com'), $link, self::finish('x')],
+            [$form, self::forget('editor@example.com'), $link, self::finish(''), self::finish('x')],
             [],
             ['BE' => ['passwordPolicy' => '']],
         ];
         yield 'forged links' => [[
             $form,
             self::forget('editor@example.com'),
-            ['GET', $https . $reset . 'validate'],
-            ['GET', $https . $reset . 'validate?{query:t,i:' . $reset . 'validate}'],
-            ['GET', $https . $reset . 'validate?{query:t,e:' . $reset . 'validate}'],
-            ['GET', $https . $reset . 'validate?{query:i,e:' . $reset . 'validate}'],
-            ['GET', $https . $reset . 'validate?{query:t,i:' . $reset . 'validate}&e=4000000000'],
-            ['GET', $https . $reset . 'validate?{query:t,e:' . $reset . 'validate}&i=' . sha1('german@example.com3')],
-            ['GET', $https . $reset . 'validate?{query:i,e:' . $reset . 'validate}&t=' . str_repeat('a', 96)],
-            // the hash of the database is no token
-            self::finish('New.Password1', null, $reset . 'finish?{query:t,i:' . $reset . 'validate}&e=4000000000'),
-            self::finish('New.Password1', null, $reset . 'finish'),
-            // the parameters only count in the URL
-            ['POST', $https . $reset . 'finish', ['body' => ['password' => 'New.Password1', 'passwordrepeat' => 'New.Password1', 't' => 'a', 'i' => 'b', 'e' => '4000000000']]],
-            // and the passwords in the body
-            ['POST', $https . '{url:' . $reset . 'validate}&password=New.Password1&passwordrepeat=New.Password1'],
-            ['POST', $https . $reset . 'finish?{query:t,i,e:' . $reset . 'validate}&password=New.Password1&passwordrepeat=New.Password1'],
+            ...$mailed(
+                ['GET', $https . $reset . 'validate'],
+                ['GET', $https . $reset . 'validate?{query:t,i:' . $reset . 'validate}'],
+                ['GET', $https . $reset . 'validate?{query:t,e:' . $reset . 'validate}'],
+                ['GET', $https . $reset . 'validate?{query:i,e:' . $reset . 'validate}'],
+                ['GET', $https . $reset . 'validate?{query:t,i:' . $reset . 'validate}&e=4000000000'],
+                ['GET', $https . $reset . 'validate?{query:t,e:' . $reset . 'validate}&i=' . sha1('german@example.com3')],
+                ['GET', $https . $reset . 'validate?{query:i,e:' . $reset . 'validate}&t=' . str_repeat('a', 96)],
+                // the hash of the database is no token
+                self::finish('New.Password1', null, $reset . 'finish?{query:t,i:' . $reset . 'validate}&e=4000000000'),
+                self::finish('New.Password1', null, $reset . 'finish'),
+                // the parameters only count in the URL
+                ['POST', $https . $reset . 'finish', ['body' => ['password' => 'New.Password1', 'passwordrepeat' => 'New.Password1', 't' => 'a', 'i' => 'b', 'e' => '4000000000']]],
+                // and the passwords in the body
+                ['POST', $https . '{url:' . $reset . 'validate}&password=New.Password1&passwordrepeat=New.Password1'],
+                ['POST', $https . $reset . 'finish?{query:t,i,e:' . $reset . 'validate}&password=New.Password1&passwordrepeat=New.Password1'],
+            ),
         ]];
         yield 'changed address' => [[
             $form,
             self::forget('editor@example.com'),
-            ['GET', $https . '{url:' . $reset . 'validate}', ['sql' => ["UPDATE be_users SET email = 'changed@example.com' WHERE uid = 2"]]],
-            ['GET', $https . $reset . 'validate?{query:t,e:' . $reset . 'validate}&i=' . sha1('changed@example.com2')],
+            ...$mailed(
+                ['GET', $https . '{url:' . $reset . 'validate}', ['sql' => ["UPDATE be_users SET email = 'changed@example.com' WHERE uid = 2"]]],
+                ['GET', $https . $reset . 'validate?{query:t,e:' . $reset . 'validate}&i=' . sha1('changed@example.com2')],
+            ),
         ]];
         yield 'user is disabled later' => [[
             $form,
             self::forget('editor@example.com'),
-            ['GET', $https . '{url:' . $reset . 'validate}', ['sql' => ['UPDATE be_users SET disable = 1 WHERE uid = 2']]],
-            self::finish('New.Password1', null, $reset . 'finish?{query:t,i,e:' . $reset . 'validate}'),
+            ...$mailed(
+                ['GET', $https . '{url:' . $reset . 'validate}', ['sql' => ['UPDATE be_users SET disable = 1 WHERE uid = 2']]],
+                self::finish('New.Password1', null, $reset . 'finish?{query:t,i,e:' . $reset . 'validate}'),
+            ),
         ]];
         yield 'expiry' => [[
             $at(0, $form),
@@ -340,6 +357,11 @@ final class PasswordResetOracleTest extends BackendModulesOracleTest
             ...$wrong(8),
             $at(9, $page),
             $at(9, self::login('editor')),
+        ], [], $unlimited];
+        yield 'visitor after failed logins' => [[
+            ['GET', $https . '/typo3/login', ['sql' => array_fill(0, 5, "INSERT INTO sys_log (type, action, tstamp, details, log_data) VALUES (255, 3, 4000000000, 'x', '')")]],
+            ['POST', $https . '/typo3/login', ['body' => ['login_status' => 'login', 'username' => 'editor', 'userident' => 'wrong', '__RequestToken' => 'invalid']]],
+            self::login('editor', 'wrong'),
         ], [], $unlimited];
         yield 'failed logins over time' => [[
             ...$wrong(0),
