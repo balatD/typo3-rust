@@ -5,8 +5,10 @@ use serde_json::{Map, Value as Json, json};
 use typo3_database::{Row, Value as DbValue};
 pub use typo3_project::secrets::{HIDDEN, is_secret};
 
-/// Tables without TCA are never shown; of these only the columns here.
-const USER_TABLES: [(&str, &[&str]); 5] = [
+/// Tables without TCA are never shown; of these with secrets or personal data only these columns.
+const LIMITED_TABLES: [(&str, &[&str]); 6] = [
+    // Its TypoScript may have keys of services; the tool typoscript masks them
+    ("sys_template", &["uid", "pid", "title", "root", "hidden"]),
     ("be_users", &["uid", "username", "admin", "disable"]),
     ("be_groups", &["uid", "title", "hidden", "description"]),
     ("fe_groups", &["uid", "pid", "title", "hidden"]),
@@ -34,13 +36,13 @@ const SETTINGS: [&str; 14] = [
 
 /// Whether records of a table can be shown at all.
 pub fn is_readable(tca: &typo3_core::Tca, table: &str) -> bool {
-    let columns = USER_TABLES.iter().find(|(name, _)| *name == table);
+    let columns = LIMITED_TABLES.iter().find(|(name, _)| *name == table);
     tca.has(table) && columns.is_none_or(|(_, columns)| !columns.is_empty())
 }
 
 /// The fields of a record that may be shown and are not empty. Texts are cut after `length`.
 pub fn record(tca: &typo3_core::Tca, table: &str, row: &Row, length: usize) -> Json {
-    let allowed = USER_TABLES.iter().find(|(name, _)| *name == table);
+    let allowed = LIMITED_TABLES.iter().find(|(name, _)| *name == table);
     let definition = tca.table(table).unwrap_or(&Json::Null);
     let mut record = Map::new();
     for (name, value) in row {

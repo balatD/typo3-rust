@@ -14,8 +14,8 @@ editor with a group and the file mount "User uploads", the sitepackage
 `crates/server/demo/Extensions/rust_demo`. Another directory can be given as second argument.
 
 ```bash
-cargo run --release -p typo3-server -- demo demo
-cargo run --release -p typo3-server -- --instance var/demo-instance --listen 127.0.0.1:8080
+cargo run --release -p typo3-cli -- demo demo
+cargo run --release -p typo3-cli -- --instance var/demo-instance --listen 127.0.0.1:8080
 ```
 
 The records, files and settings are in `content/demo.json`, without passwords and keys, which each
@@ -104,8 +104,8 @@ below "Packing List" for the submenu, and German translations of the start page 
 List" for the language navigation. It is a demo of this port, not a site of the TYPO3 project.
 
 ```bash
-cargo run --release -p typo3-server -- demo camino
-cargo run --release -p typo3-server -- --instance var/camino-instance --listen 127.0.0.1:8080
+cargo run --release -p typo3-cli -- demo camino
+cargo run --release -p typo3-cli -- --instance var/camino-instance --listen 127.0.0.1:8080
 ```
 
 Its content is in `content/camino.json`, which `CaminoInstanceTest.php` writes.

@@ -9,10 +9,11 @@ use typo3_page::{Context, DateTimeAspect, Globals};
 use typo3_project::project::read;
 use typo3_project::{Error, Project, event, snapshots as saved, update};
 
+use typo3_server::environment::to_json;
+
 use crate::arguments::{Arguments, page};
 use crate::reader::{Links, Reader};
 use crate::redact::{self, cut};
-use crate::server;
 
 type Answer = Result<Json, Error>;
 
@@ -20,9 +21,15 @@ fn int(row: &Row, column: &str) -> i64 {
     row.get(column).map_or(0, typo3_database::Value::as_int)
 }
 
-pub fn check(project: &Project, _: &Arguments) -> Answer {
+pub fn check(project: &Project, arguments: &Arguments) -> Answer {
     let links = Links::new(project)?;
     let mut problems = Vec::new();
+    // The server leaves out a site with an invalid file
+    problems.extend(
+        sites(project, arguments)
+            .err()
+            .map(|error| error.to_string()),
+    );
     match links.environment() {
         Err(error) => problems.push(error.to_string()),
         Ok(_) => {
@@ -72,7 +79,7 @@ pub fn sites(project: &Project, _: &Arguments) -> Answer {
             // Placeholders such as %env(NAME)% stay as they are
             let value = typo3_site::yaml::parse(&read(&file)?, false)
                 .map_err(|error| Error::new(format!("{}: {}", file.display(), error.message)))?;
-            files.insert(name.into(), redact::file(server::site_json(&value)));
+            files.insert(name.into(), redact::file(to_json(&value)));
         }
         if !files.is_empty() {
             let name = site.file_name().unwrap_or_default().to_string_lossy();
@@ -393,9 +400,7 @@ pub fn configuration(project: &Project, arguments: &Arguments) -> Answer {
     };
     let default = typo3_configuration::load(&core, "Configuration/DefaultConfiguration")
         .map_err(|error| Error::new(error.message))?;
-    let default = default
-        .map(|value| server::site_json(&value))
-        .unwrap_or_default();
+    let default = default.map(|value| to_json(&value)).unwrap_or_default();
     let (mut defaults, mut settings) = (Vec::new(), Vec::new());
     flat(&default, "", &mut defaults);
     flat(&environment["confVars"], "", &mut settings);

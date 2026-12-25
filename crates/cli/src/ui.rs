@@ -397,7 +397,7 @@ impl Drop for Step {
     }
 }
 
-fn terminal_width() -> usize {
+pub fn terminal_width() -> usize {
     crossterm::terminal::size().map_or(80, |(columns, _)| columns.into())
 }
 

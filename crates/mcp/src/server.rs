@@ -47,23 +47,6 @@ pub struct Server {
     saved: Mutex<HashSet<PathBuf>>,
 }
 
-pub(crate) fn site_json(value: &typo3_site::Value) -> Json {
-    use typo3_site::Value;
-    match value {
-        Value::Null => Json::Null,
-        Value::Bool(value) => (*value).into(),
-        Value::Int(value) => (*value).into(),
-        Value::Float(value) => (*value).into(),
-        Value::String(value) => value.as_str().into(),
-        Value::Array(array) if array.is_list() => array.values().map(site_json).collect(),
-        Value::Array(array) | Value::Object(array) => array
-            .iter()
-            .map(|(key, value)| (key.to_php_string(), site_json(value)))
-            .collect::<Map<_, _>>()
-            .into(),
-    }
-}
-
 /// The name of a project, that of its directory.
 fn name(project: &Project) -> String {
     let name = project.directory.file_name().unwrap_or_default();
