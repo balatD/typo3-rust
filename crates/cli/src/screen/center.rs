@@ -479,21 +479,22 @@ impl Center {
                 word => word.to_string(),
             };
             let bars = match self.counts.get(&entry.name) {
-                Some(counts) if width >= 32 => super::bars::<8>(counts, now()),
-                _ => Span::raw(""),
+                Some(counts) if width >= 30 => super::bars::<8>(counts, now()),
+                _ => Vec::new(),
             };
-            let taken = right.chars().count() + bars.width() + 4;
+            let taken = right.chars().count() + bars.len() + 4;
             let room = width.saturating_sub(taken).max(1);
             let name = ui::clipped(&entry.name, room);
             let look = match index == position {
                 true => bold(Color::Highlight),
                 false => Style::new(),
             };
-            Line::from(vec![
+            let left = vec![
                 colored(Color::Orange, if index == position { "▌" } else { " " }),
                 colored(color, format!("{symbol} ")),
                 Span::styled(format!("{name:<room$}"), look),
-                bars,
+            ];
+            let right = vec![
                 Span::raw(" "),
                 colored(
                     if word == "running" {
@@ -503,7 +504,8 @@ impl Center {
                     },
                     right,
                 ),
-            ])
+            ];
+            Line::from([left, bars, right].concat())
         });
         frame.render_widget(Paragraph::new(lines.collect::<Vec<_>>()), inner);
     }
@@ -518,7 +520,7 @@ impl Center {
         let mut facts = facts(&entry, status.as_ref(), inner.width);
         if let (Some(requests), Some(counts)) = (facts.last_mut(), self.counts.get(&entry.name)) {
             requests.push_span(Span::raw("  "));
-            requests.push_span(super::bars::<20>(counts, now()));
+            requests.spans.extend(super::bars::<20>(counts, now()));
         }
         if let Some(contents) = self.contents.as_ref().filter(|_| inner.height >= 16) {
             facts.extend(contents.lines());

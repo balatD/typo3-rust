@@ -162,10 +162,9 @@ impl Screen {
             errors => format!("{} requests, {errors} failed", self.requests),
         };
         let now = Record::now(Event::State { state: self.state }).time;
-        let counts = Line::from(vec![
-            super::bars::<20>(&self.counts, now),
-            colored(Color::Muted, format!("  {counts}")),
-        ]);
+        let bars = super::bars::<20>(&self.counts, now);
+        let mut counts = Line::from(colored(Color::Muted, format!("  {counts}")));
+        counts.spans.splice(0..0, bars);
         header(frame, top, self.start, vec![self.state_line(), counts]);
         let address = |name: &str, url: String| {
             Line::from(vec![

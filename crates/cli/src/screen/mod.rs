@@ -155,7 +155,7 @@ fn keys(frame: &mut Frame, area: Rect, keys: &[(&str, &str)]) {
 
 /// The requests of the last minute as small bars, the present at the right. `counts` has the
 /// number of all requests at a time.
-fn bars<const N: usize>(counts: &[(i64, u64)], now: i64) -> Span<'static> {
+fn bars<const N: usize>(counts: &[(i64, u64)], now: i64) -> Vec<Span<'static>> {
     const BARS: [char; 8] = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
     let mut slots = [0_u64; N];
     for pair in counts.windows(2) {
@@ -172,10 +172,13 @@ fn bars<const N: usize>(counts: &[(i64, u64)], now: i64) -> Span<'static> {
         .unwrap_or(0)
         .max(BARS.len() as u64);
     let bars = slots.iter().map(|count| match count {
-        0 => ' ',
-        count => BARS[(count * BARS.len() as u64).div_ceil(most) as usize - 1],
+        0 => colored(Color::Muted, "▁"),
+        count => {
+            let bar = BARS[(count * BARS.len() as u64).div_ceil(most) as usize - 1];
+            colored(Color::Orange, bar.to_string())
+        }
     });
-    colored(Color::Orange, bars.collect::<String>())
+    bars.collect()
 }
 
 /// The color of a status of HTTP.
@@ -527,9 +530,8 @@ mod tests {
     #[test]
     fn requests_of_the_last_minute() {
         let counts = [(900, 5), (990, 7), (1000, 7 + 16)];
-        let bars = bars::<20>(&counts, 1000).content.into_owned();
-        assert_eq!(bars.chars().count(), 20);
-        assert_eq!(bars.trim_start(), "▁  █");
+        let bars = Line::from(bars::<20>(&counts, 1000)).to_string();
+        assert_eq!(bars, format!("{}▁▁█", "▁".repeat(17)));
     }
 
     #[test]
