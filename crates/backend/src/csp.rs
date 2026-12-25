@@ -98,12 +98,14 @@ pub(crate) fn backend_policy(
     if let Some(url) = reporting_url {
         policy.report(url);
     }
-    Ok(policy.compile(&Compilation {
+    let compilation = Compilation {
         nonce: &scope.globals.request_id.nonce,
         nonce_count: scope.nonce.borrow().count(),
         use_nonce: None,
         hashes: &[],
-    }))
+        contents: scope.instance,
+    };
+    policy.compile(&compilation).map_err(error)
 }
 
 /// `ContentSecurityPolicyReporter`: the response of the reporting endpoint, `None` for other

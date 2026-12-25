@@ -446,9 +446,6 @@ impl FormEngine<'_, '_, '_> {
             }
             None => data.string(&["effectivePid"]),
         };
-        if pid.starts_with("###") {
-            return Err(Error::unsupported("TSconfig markers as pid of addRecord"));
-        }
         let mut params = Array::new();
         params.insert("table", table.as_str());
         params.insert("pid", pid.as_str());

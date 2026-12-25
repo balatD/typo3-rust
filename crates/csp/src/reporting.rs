@@ -18,7 +18,7 @@ const DEPTH: usize = 16;
 pub const MAX_REPORT_SIZE: usize = 64 * 1024;
 
 /// `json_decode()` as PHP array.
-fn decode(json: &str) -> Option<Value> {
+pub(crate) fn decode(json: &str) -> Option<Value> {
     typo3_site::value::json_decode(json, DEPTH).map(php_value)
 }
 

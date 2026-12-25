@@ -60,6 +60,7 @@ final class RecordToolsOracleTest extends BackendModulesOracleTest
         // the logger of PHP, which the Rust port does not have, also writes to this table
         $tables['sys_log'] = array_values(array_filter($tables['sys_log'], static fn(array $entry): bool => $entry['component'] === ''));
         $tables['pages'] = $this->get(ConnectionPool::class)->getConnectionForTable('pages')->executeQuery('SELECT uid, pid, sorting FROM pages ORDER BY uid')->fetchAllAssociative();
+        $tables['tx_styleguide_elements_group'] = $this->get(ConnectionPool::class)->getConnectionForTable('pages')->executeQuery('SELECT uid, flex_1 FROM tx_styleguide_elements_group ORDER BY uid')->fetchAllAssociative();
         return $tables;
     }
 
@@ -156,6 +157,47 @@ final class RecordToolsOracleTest extends BackendModulesOracleTest
             ...$start('editor'),
             $suggest('pages', 'content_from_pid', 'e'),
         ], ['editor' => 'options.pageTree.altElementBrowserMountPoints = 14']];
+
+        $control = static fn(string $route, array $parameters, array $further = [], array $options = []): array => $get('wizard/' . $route, http_build_query(['P' => $parameters] + $further), $options);
+        $addToFlex = static fn(string $setValue, int $uid, string $path = 'data/sDb/lDEF/group_db_2/vDEF'): array => $control('add', ['params' => ['table' => 'tx_styleguide_staticdata', 'pid' => '14', 'setValue' => $setValue], 'table' => 'tx_styleguide_elements_group', 'field' => 'flex_1', 'uid' => '1', 'flexFormPath' => $path, 'returnUrl' => '/typo3/record/edit?a=b'], ['returnEditConf' => '{"tx_styleguide_staticdata":{"' . $uid . '":"edit"}}']);
+        $editFlex = static fn(string $path, array $further = []): array => $control('edit', ['table' => 'tx_styleguide_elements_group', 'field' => 'flex_1', 'flexFormDataStructureIdentifier' => $structure, 'flexFormDataStructurePath' => $path, 'currentSelectedValues' => 'tx_styleguide_staticdata_1,tx_styleguide_staticdata_3'] + $further);
+        $marker = static fn(string $route, string $marker, array $further = [], array $options = []): array => $control($route, ['params' => ['table' => 'tt_content', 'pid' => $marker, 'setValue' => 'append']] + $further + ['table' => 'tt_content', 'field' => 'records', 'uid' => '300', 'returnUrl' => '/typo3/record/edit?a=b'], [], $options);
+        $markerTsConfig = $tsConfig("TCEFORM.tt_content.records {\n PAGE_TSCONFIG_ID = 41\n PAGE_TSCONFIG_STR = text\n types.text.PAGE_TSCONFIG_ID = 42\n}\nTCEFORM.pages.content_from_pid.PAGE_TSCONFIG_ID = 43");
+        yield 'field controls' => [[
+            ...$start('admin'),
+            // the tokens of the routes of the controls
+            $get('record/edit', 'edit%5Btx_styleguide_elements_group%5D%5B1%5D=edit'),
+            $addToFlex('append', 1),
+            $addToFlex('append', 2),
+            $addToFlex('prepend', 3),
+            $addToFlex('', 1),
+            $addToFlex('set', 2),
+            $addToFlex('other', 1),
+            $addToFlex('append', 2),
+            $addToFlex('append', 2, 'data/sDb/lDEF/missing/vDEF'),
+            $editFlex('sheets/sDb/ROOT/el/group_db_2/config'),
+            $editFlex('sheets/sDb/ROOT/el/missing/config'),
+            $editFlex('sheets/sDb/ROOT/sheetTitle'),
+            $editFlex(''),
+            $marker('add', '###PAGE_TSCONFIG_ID###', [], $markerTsConfig),
+            $marker('add', '###PAGE_TSCONFIG_ID###', ['uid' => '1000']),
+            $marker('add', '###PAGE_TSCONFIG_ID###', ['uid' => 'NEW1']),
+            $marker('add', '###PAGE_TSCONFIG_ID###', ['table' => 'pages', 'field' => 'content_from_pid', 'uid' => '14']),
+            $marker('add', '###PAGE_TSCONFIG_STR###'),
+            $marker('add', '###PAGE_TSCONFIG_IDLIST###'),
+            $marker('add', '###CURRENT_PID###'),
+            $marker('add', '###THIS_UID###'),
+            $marker('add', '###SITEROOT###'),
+            $marker('add', '###'),
+            $marker('list', '###PAGE_TSCONFIG_ID###'),
+            $marker('list', '###PAGE_TSCONFIG_ID###', ['uid' => 'NEW1', 'pid' => '14']),
+            $marker('list', '###PAGE_TSCONFIG_ID###', ['uid' => 'NEW1', 'pid' => '-300']),
+            $marker('list', '###PAGE_TSCONFIG_ID###', ['uid' => 'NEW1', 'pid' => '-999']),
+            $marker('list', '###PAGE_TSCONFIG_ID###', ['uid' => 'NEW1', 'pid' => 'text']),
+            $marker('list', '###CURRENT_PID###', ['uid' => 'NEW1', 'pid' => '-300']),
+            $marker('list', '###CURRENT_PID###', ['uid' => 'NEW1', 'pid' => '-999']),
+            $marker('list', '###CURRENT_PID###', ['uid' => 'NEW1', 'pid' => 'text']),
+        ]];
 
         $sort = static fn(string $query, array $options = []): array => $get('pages/sort', $query, $options);
         $contextMenu = $get('ajax/context-menu', 'table=pages&uid=14');

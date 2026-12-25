@@ -381,10 +381,11 @@ fn apply(
         nonce_count: nonce.count(),
         use_nonce: bag.behavior.use_nonce,
         hashes: &hashes,
+        contents: scope.instance,
     };
     for (disposition, policy) in &bag.policies {
         if !policy.is_empty() {
-            let header = policy.compile(&compilation);
+            let header = policy.compile(&compilation).map_err(error)?;
             response = response.with_header(disposition.header(), &header);
         }
     }

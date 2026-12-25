@@ -34,6 +34,7 @@ mod debug;
 mod error_controller;
 mod extbase;
 mod fal;
+mod hash_contents;
 mod files;
 mod flexform;
 mod fluid;

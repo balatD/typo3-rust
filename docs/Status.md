@@ -31,8 +31,12 @@ status 501 ("Not supported by the Rust port yet").
 - Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work
 - Workspaces
 - Form functions of extensions
-- "Add" and "Edit" of relations in flex forms
 - QR codes of preview links
+- Live search: it opens, but finds nothing yet
+- Classes of extensions for suggestions in relation fields (`receiverClass`, `renderFunc`) and for
+  generated passwords
+- Listeners for the download of records
+- Return addresses with a scheme (`https://…`); local ones work
 
 ### Files
 - Uploading SVG files, because the SVG sanitizer is not ported
@@ -56,7 +60,11 @@ Browsers report violations to `@http-reporting`. Anybody can call it, so the Rus
   while 50,000 are stored (status 429). "Remove all" in the module makes room.
 
 A semicolon or a comma in an address is encoded in the header, because it would end the directive or the
-policy. The source `'hash-proxy-…'` and listeners of extensions are not supported.
+policy. Listeners of extensions are not supported yet.
+
+A source like `'hash-proxy-{"type":"sha256","glob":"EXT:site/Resources/Public/*.js"}'` stands for the hashes
+of files. With `urls` instead of `glob` the server requests these addresses itself, and uses their hashes for
+a week or until it restarts. `resources` takes `EXT:` and `PKG:` only.
 
 ## The status report
 
