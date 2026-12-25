@@ -3,6 +3,7 @@
 //! for these. Other transports answer `Unsupported`; attachments, signatures and spools are not
 //! ported.
 
+pub mod event;
 mod fluid_email;
 mod header;
 mod message;

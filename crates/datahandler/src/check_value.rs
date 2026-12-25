@@ -1,6 +1,7 @@
 //! `checkValue()` and the evaluation of each TCA field type: `eval` rules, ranges, required
 //! values, uniqueness, and the relations of group, select, category, inline and file fields.
 
+use typo3_authentication::event::EnrichPasswordValidationContextDataEvent;
 use typo3_authentication::password_hashing::PasswordHashFactory;
 use typo3_authentication::password_policy::{ContextData, PasswordPolicyValidator};
 use typo3_php::{Array, Key, Value};
@@ -224,7 +225,9 @@ impl<'c, 'a> Instance<'c, 'a> {
             "language" => self.check_language(php::int(value), table, field),
             "link" => self.check_link(&php::string(value), config, table, id, &check_field)?,
             "number" => check_number(value, config),
-            "password" => self.check_password(&php::string(value), config, table, id, real_pid)?,
+            "password" => {
+                self.check_password(&php::string(value), config, table, id, real_pid, &incoming)?
+            }
             "radio" => self.check_radio(value, config, table, real_pid, field)?,
             "slug" => self.check_slug(
                 &php::string(value),
@@ -472,6 +475,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         table: &str,
         id: &Value,
         real_pid: i64,
+        incoming: &Array,
     ) -> Result<Checked, Error> {
         let mut value = php::trim(value).to_string();
         if !validate_required(config, &Value::from(value.as_str())) {
@@ -523,7 +527,8 @@ impl<'c, 'a> Instance<'c, 'a> {
         if factory.get(&value, mode).is_ok() {
             return Ok(Some(Value::from(value)));
         }
-        let violations = self.password_policy_violations(&value, config, mode, &factory)?;
+        let violations =
+            self.password_policy_violations(&value, config, mode, &factory, incoming)?;
         if !violations.is_empty() {
             let message = self.ctx.env.labels.label(
                 "LLL:EXT:core/Resources/Private/Language/locallang_password_policy.xlf:dataHandler.passwordNotSaved",
@@ -563,6 +568,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         config: &Array,
         mode: &str,
         factory: &PasswordHashFactory<'_>,
+        incoming: &Array,
     ) -> Result<Vec<String>, Error> {
         let policy = match get(config, "passwordPolicy") {
             Some(Value::String(policy)) => String::from_utf8_lossy(policy).into_owned(),
@@ -571,8 +577,28 @@ impl<'c, 'a> Instance<'c, 'a> {
         let policies = &self.ctx.env.password_policies;
         let context = ContextData {
             login_mode: mode.to_owned(),
+            data: [
+                ("newUsername", "username"),
+                ("newUserFirstName", "first_name"),
+                ("newUserLastName", "last_name"),
+                ("newUserFullName", "realName"),
+            ]
+            .into_iter()
+            .map(|(name, field)| (name, string_at(incoming, field)))
+            .collect(),
             ..ContextData::default()
         };
+        let events = &self.ctx.env.events;
+        let event = events.dispatch(|| EnrichPasswordValidationContextDataEvent {
+            context_data: context.clone(),
+            user_data: incoming.clone(),
+            initiating_class: "TYPO3\\CMS\\Core\\DataHandling\\DataHandler".into(),
+        });
+        let event = event.map_err(|error| match error.into_exception() {
+            Ok((class, code, message)) => Error::exception(&class, code, message),
+            Err(what) => Error::unsupported(what),
+        })?;
+        let context = event.map_or(context, |event| event.context_data);
         let validator = PasswordPolicyValidator::new(policies, "newUserPassword", &policy)
             .map_err(policy_error)?;
         let violations = validator

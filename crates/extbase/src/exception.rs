@@ -123,6 +123,15 @@ impl From<Error> for typo3_core::EventError {
     }
 }
 
+impl From<typo3_core::EventError> for Error {
+    fn from(error: typo3_core::EventError) -> Self {
+        match error.into_exception() {
+            Ok((class, code, message)) => Error::new(class, code, message),
+            Err(what) => Error::unsupported(what),
+        }
+    }
+}
+
 impl From<typo3_authentication::Error> for Error {
     fn from(error: typo3_authentication::Error) -> Self {
         match error {

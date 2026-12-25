@@ -122,6 +122,7 @@ pub(super) fn update(
         page_caches: None,
         security: None,
         hooks: None,
+        events: Default::default(),
     };
     let user = BackendUser::from_state(
         Array::new(),

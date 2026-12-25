@@ -290,8 +290,8 @@ A listener takes the event by its Rust type. An extension registers it in one of
 
 | Method | Events | What the listener gets besides the event |
 |---|---|---|
-| `core_event_listener` | those in `typo3_server::event`: access to records and pages, logins, files, trees, modules, TSconfig, page cache | database, TCA, `TYPO3_CONF_VARS` |
-| `event_listener` | those of Extbase, mails, beuser and felogin | Extbase |
+| `core_event_listener` | those in `typo3_server::event`: access to records and pages, logins, passwords, mails, files, trees, modules, TSconfig, page cache | database, TCA, `TYPO3_CONF_VARS` |
+| `event_listener` | those of Extbase, beuser and felogin | Extbase |
 
 The wrong method for an event does not compile. This listener, `src/access.rs` of
 `make extension --sample`, answers with 403 for pages
@@ -319,7 +319,8 @@ pub fn deny_closed_pages(
 ```
 
 - Listeners run in the order the extensions load and register them. The first one that decides ends the search
-  where TYPO3 does so too. `before` and `after` of PHP do not exist.
+  where TYPO3 does so too. `before` and `after` of PHP do not exist. The mails the backend itself sends about
+  logins come after all listeners.
 - **An error never grants access**: the request ends with status 500.
 - **As in TYPO3, an event covers only its own place**, so test the page you want to protect.
   `RecordAccessGrantedEvent` is asked for the pages above the requested one, not for the page itself. The example

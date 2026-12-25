@@ -7,8 +7,6 @@
 use std::any::Any;
 use std::rc::Rc;
 
-use typo3_authentication::password_policy::ContextData;
-use typo3_mail::FluidEmail;
 use typo3_php::Array;
 
 use crate::domain_object::DomainObject;
@@ -116,38 +114,6 @@ events! {
         target_filename: String,
         configuration: FileUploadConfiguration,
     }
-}
-
-/// Dispatched before the password policy checks a new password.
-pub struct EnrichPasswordValidationContextDataEvent {
-    /// `getContextData()`, which listeners may change.
-    pub context_data: ContextData,
-    pub user_data: Array,
-    pub initiating_class: String,
-}
-
-impl Event for EnrichPasswordValidationContextDataEvent {
-    const CLASS: &'static str =
-        "TYPO3\\CMS\\Core\\PasswordPolicy\\Event\\EnrichPasswordValidationContextDataEvent";
-}
-
-/// Dispatched before a mail is rendered and sent.
-pub struct BeforeMailerSentMessageEvent {
-    /// `getMessage()`, `setMessage()`.
-    pub message: FluidEmail,
-}
-
-impl Event for BeforeMailerSentMessageEvent {
-    const CLASS: &'static str = "TYPO3\\CMS\\Core\\Mail\\Event\\BeforeMailerSentMessageEvent";
-}
-
-/// Dispatched when the transport has taken the mail.
-pub struct AfterMailerSentMessageEvent {
-    pub message: FluidEmail,
-}
-
-impl Event for AfterMailerSentMessageEvent {
-    const CLASS: &'static str = "TYPO3\\CMS\\Core\\Mail\\Event\\AfterMailerSentMessageEvent";
 }
 
 /// `Security\AuthorizationFailureReason`.

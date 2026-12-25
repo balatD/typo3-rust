@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracleListeners;
 
+use TYPO3\CMS\Backend\Authentication\Event\PasswordHasBeenResetEvent;
 use TYPO3\CMS\Backend\Authentication\Event\SwitchUserEvent;
 use TYPO3\CMS\Backend\Controller\Event\AfterFileStorageTreeItemsPreparedEvent;
 use TYPO3\CMS\Backend\Controller\Event\AfterPageTreeItemsPreparedEvent;
@@ -22,11 +23,15 @@ use TYPO3\CMS\Core\Authentication\Event\AfterUserLoggedInEvent;
 use TYPO3\CMS\Core\Authentication\Event\BeforeRequestTokenProcessedEvent;
 use TYPO3\CMS\Core\Authentication\Event\BeforeUserLogoutEvent;
 use TYPO3\CMS\Core\Authentication\Event\LoginAttemptFailedEvent;
+use TYPO3\CMS\Core\Authentication\Event\MfaVerificationFailedEvent;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Domain\Access\RecordAccessGrantedEvent;
 use TYPO3\CMS\Core\Domain\Event\BeforePageIsRetrievedEvent;
 use TYPO3\CMS\Core\Domain\Event\ModifyDefaultConstraintsForDatabaseQueryEvent;
 use TYPO3\CMS\Core\Http\HtmlResponse;
+use TYPO3\CMS\Core\Mail\Event\AfterMailerSentMessageEvent;
+use TYPO3\CMS\Core\Mail\Event\BeforeMailerSentMessageEvent;
+use TYPO3\CMS\Core\PasswordPolicy\Event\EnrichPasswordValidationContextDataEvent;
 use TYPO3\CMS\Core\Resource\Event\AfterFileAddedEvent;
 use TYPO3\CMS\Core\Resource\Event\BeforeFileAddedEvent;
 use TYPO3\CMS\Core\Resource\Event\BeforeFileContentsSetEvent;
@@ -369,6 +374,70 @@ final readonly class Listeners
     {
         $data = $event->getLoginData();
         $this->log('login failed: ' . ($event->isBackendAttempt() ? 'BE' : 'FE') . ' ' . $data['uname'] . ' ' . $data['uident']);
+    }
+
+    #[AsEventListener('oracle/mfa-failed')]
+    public function mfaFailed(MfaVerificationFailedEvent $event): void
+    {
+        $name = $event->getUser()->user['username'];
+        $properties = $event->getProviderProperties();
+        $this->log('second step failed: ' . $name . ' ' . $event->getProviderIdentifier() . ' ' . $properties['attempts'] . ($event->isProviderLocked() ? ' locked' : ''));
+        if ($name === 'broken second step') {
+            $this->fail();
+        }
+    }
+
+    #[AsEventListener('oracle/password-reset')]
+    public function passwordReset(PasswordHasBeenResetEvent $event): void
+    {
+        $this->log('password reset: ' . $event->userId);
+        if ($event->userId === 24) {
+            $this->fail();
+        }
+    }
+
+    #[AsEventListener('oracle/password-context')]
+    public function passwordContext(EnrichPasswordValidationContextDataEvent $event): void
+    {
+        $data = $event->getContextData();
+        $name = $event->getUserData()['username'] ?? '';
+        $this->log('password context: ' . json_encode([
+            $event->getInitiatingClass(),
+            $name,
+            array_keys($event->getUserData()),
+            $data->getLoginMode(),
+            $data->getCurrentPasswordHash() !== '',
+            $data->getNewUsername(),
+            $data->getNewUserFirstName(),
+            $data->getNewUserLastName(),
+            $data->getNewUserFullName(),
+            $data->getData('currentUsername'),
+            $data->getData('currentFullname'),
+        ]));
+        if ($name === 'reuse') {
+            $data->setData('currentPasswordHash', '');
+        }
+        if ($name === 'broken password') {
+            $this->fail();
+        }
+    }
+
+    #[AsEventListener('oracle/before-mail')]
+    public function beforeMail(BeforeMailerSentMessageEvent $event): void
+    {
+        $message = $event->getMessage();
+        $recipient = $message->getTo()[0]->getAddress();
+        $this->log('mail to ' . $recipient . ': ' . $message->getSubject());
+        $message->getHeaders()->addTextHeader('X-Oracle', 'listener');
+        if ($recipient === 'broken@example.com') {
+            $this->fail();
+        }
+    }
+
+    #[AsEventListener('oracle/after-mail')]
+    public function afterMail(AfterMailerSentMessageEvent $event): void
+    {
+        $this->log('mail sent');
     }
 
     #[AsEventListener('oracle/logout')]

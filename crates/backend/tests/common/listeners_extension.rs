@@ -7,6 +7,7 @@ use typo3_core::CoreEvent;
 use typo3_datahandler::{AccessListContext, Error as HookError, HookCommand, HookContext};
 use typo3_extbase::{CoreServices, Error, Extension, Result};
 use typo3_frontend::Response;
+use typo3_mail::event as mail;
 use typo3_frontend::event as frontend;
 use typo3_page::{Field, Record, event as page};
 use typo3_php::{Array, Key, Value};
@@ -73,7 +74,7 @@ fn on<E: CoreEvent>(
 
 pub fn extension() -> Extension {
     let extension = Extension::new("rust_oracle_listeners");
-    files(backend_views(users(pages(extension)))).data_handler_hook(
+    files(backend_views(passwords(users(pages(extension))))).data_handler_hook(
         "TYPO3\\CMS\\RustOracleListeners\\DataHandlerHook",
         DataHandlerHook,
     )
@@ -323,6 +324,101 @@ fn users(extension: Extension) -> Extension {
                 .push("options.hideModules = web_info".into());
             Ok(())
         },
+    )
+}
+
+fn passwords(extension: Extension) -> Extension {
+    let extension = on(
+        extension,
+        |event: &mut authentication::MfaVerificationFailedEvent, services| {
+            let user = event.user.user.as_ref();
+            let name = user.map(|user| text(user, "username")).unwrap_or_default();
+            let attempts = event.properties.get(event.provider, "attempts");
+            let Some(Value::Int(attempts)) = attempts else {
+                return fail();
+            };
+            log(
+                services,
+                format!(
+                    "second step failed: {name} {} {}{}",
+                    event.provider.identifier(),
+                    attempts,
+                    if event.is_provider_locked() {
+                        " locked"
+                    } else {
+                        ""
+                    }
+                ),
+            )?;
+            if name == "broken second step" {
+                return fail();
+            }
+            Ok(())
+        },
+    );
+    let extension = on(
+        extension,
+        |event: &mut backend::PasswordHasBeenResetEvent, services| {
+            log(services, format!("password reset: {}", event.user_id))?;
+            if event.user_id == 24 {
+                return fail();
+            }
+            Ok(())
+        },
+    );
+    let extension = on(
+        extension,
+        |event: &mut authentication::EnrichPasswordValidationContextDataEvent, services| {
+            let data = &mut event.context_data;
+            let name = text(&event.user_data, "username");
+            let fields: Array = event.user_data.keys().map(|key| key.to_value()).collect();
+            let mut detail: Array = [
+                Value::from(event.initiating_class.as_str()),
+                name.as_str().into(),
+                fields.into(),
+                data.login_mode.as_str().into(),
+                (!data.current_password_hash.is_empty()).into(),
+            ]
+            .into_iter()
+            .collect();
+            for field in [
+                "newUsername",
+                "newUserFirstName",
+                "newUserLastName",
+                "newUserFullName",
+                "currentUsername",
+                "currentFullname",
+            ] {
+                detail.push(text(&data.data, field));
+            }
+            let detail = typo3_php::format::json_encode(&detail.into(), 0).unwrap();
+            let detail = String::from_utf8(detail).unwrap();
+            log(services, format!("password context: {detail}"))?;
+            match name.as_str() {
+                "reuse" => data.current_password_hash.clear(),
+                "broken password" => return fail(),
+                _ => {}
+            }
+            Ok(())
+        },
+    );
+    let extension = on(
+        extension,
+        |event: &mut mail::BeforeMailerSentMessageEvent, services| {
+            let message = &mut event.message.email;
+            let recipient = message.addresses("To")[0].address().to_owned();
+            let subject = message.subject().unwrap_or_default();
+            log(services, format!("mail to {recipient}: {subject}"))?;
+            message.set_text_header("X-Oracle", "listener");
+            if recipient == "broken@example.com" {
+                return fail();
+            }
+            Ok(())
+        },
+    );
+    on(
+        extension,
+        |_: &mut mail::AfterMailerSentMessageEvent, services| log(services, "mail sent".into()),
     )
 }
 

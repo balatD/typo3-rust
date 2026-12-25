@@ -1,8 +1,8 @@
 //! `Authentication\PasswordReset` and `ResetPasswordController`: users reset their password with a
-//! link in a mail. `PasswordHasBeenResetEvent` and `EnrichPasswordValidationContextDataEvent` are
-//! not dispatched.
+//! link in a mail.
 
 use sha1::{Digest, Sha1};
+use typo3_authentication::event::EnrichPasswordValidationContextDataEvent;
 use typo3_authentication::password_hashing::constant_time_eq;
 use typo3_authentication::password_policy::{ContextData, PasswordPolicyValidator, PolicyMessage};
 use typo3_authentication::rate_limiter::RequestRateLimiter;
@@ -18,6 +18,7 @@ use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::authentication::BackendUser;
 use crate::controller::localization_error;
+use crate::event::PasswordHasBeenResetEvent;
 use crate::login_view;
 use crate::mail::Mail;
 use crate::page::{set_up_basic_page_renderer, sitename};
@@ -316,6 +317,13 @@ fn reset_password(scope: &Scope<'_>, request: &BackendRequest) -> Result<bool, E
         .into_iter()
         .collect(),
     };
+    let events = &scope.instance.events;
+    let event = events.dispatch(|| EnrichPasswordValidationContextDataEvent {
+        context_data: context.clone(),
+        user_data: user.clone(),
+        initiating_class: "TYPO3\\CMS\\Backend\\Authentication\\PasswordReset".into(),
+    })?;
+    let context = event.map_or(context, |event| event.context_data);
     let auth = scope.auth();
     let factory = auth.password_hash_factory();
     let violations = password_policy(scope)?.violations(password.as_bytes(), &context, &factory)?;
@@ -328,6 +336,7 @@ fn reset_password(scope: &Scope<'_>, request: &BackendRequest) -> Result<bool, E
         ("password", hashed(scope, &password)?),
     ];
     update_user(scope, uid, values)?;
+    events.dispatch(|| PasswordHasBeenResetEvent { user_id: uid })?;
     typo3_authentication::session::invalidate_all_sessions_by_user_id(
         &scope.database,
         "be_sessions",

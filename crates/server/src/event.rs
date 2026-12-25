@@ -42,6 +42,7 @@ pub use typo3_datahandler::{
 };
 pub use typo3_frontend::Response;
 pub use typo3_frontend::event::*;
+pub use typo3_mail::event::*;
 pub use typo3_page::event::*;
 pub use typo3_page::{Field, Record};
 pub use typo3_resource::event::*;

@@ -78,7 +78,8 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
 /// those of Extbase, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 79] = [
+pub const DISPATCHED_EVENTS: [&str; 81] = [
+    "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterPageTreeItemsPreparedEvent",
@@ -100,6 +101,7 @@ pub const DISPATCHED_EVENTS: [&str; 79] = [
     "TYPO3\\CMS\\Core\\Authentication\\Event\\BeforeRequestTokenProcessedEvent",
     "TYPO3\\CMS\\Core\\Authentication\\Event\\BeforeUserLogoutEvent",
     "TYPO3\\CMS\\Core\\Authentication\\Event\\LoginAttemptFailedEvent",
+    "TYPO3\\CMS\\Core\\Authentication\\Event\\MfaVerificationFailedEvent",
     "TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent",
     "TYPO3\\CMS\\Core\\Domain\\Event\\BeforePageIsRetrievedEvent",
     "TYPO3\\CMS\\Core\\Domain\\Event\\ModifyDefaultConstraintsForDatabaseQueryEvent",

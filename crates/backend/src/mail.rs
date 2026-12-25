@@ -1,5 +1,4 @@
 //! `MailerInterface` and `TemplatedEmailFactory::create()` for the mails the backend itself sends.
-//! `BeforeMailerSentMessageEvent` and `AfterMailerSentMessageEvent` are not dispatched for them.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -65,9 +64,12 @@ impl<'s, 'a> Mail<'s, 'a> {
     }
 
     /// `send()`; see [`is_transport_error`] for what callers may ignore.
-    pub fn send(&self, mut mail: FluidEmail) -> Result<(), Exception> {
-        self.mailer.enrich(&mut mail.email)?;
-        self.mailer.send(&mut mail, self.scope.globals.now)
+    pub fn send(&self, mail: FluidEmail) -> Result<(), Exception> {
+        let Scope {
+            globals, instance, ..
+        } = self.scope;
+        self.mailer
+            .dispatch_and_send(mail, globals.now, &instance.events)
     }
 }
 

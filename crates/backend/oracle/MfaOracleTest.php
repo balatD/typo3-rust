@@ -22,12 +22,12 @@ require_once __DIR__ . '/SudoModeRecording.php';
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/MfaOracleTest.php
  */
-final class MfaOracleTest extends BackendModulesOracleTest
+class MfaOracleTest extends BackendModulesOracleTest
 {
     protected const FIXTURE = 'mfa.json';
 
-    private const HTTPS = 'https://localhost';
-    private const SECRET = 'KRMVATZTJFZUC53FONXW2ZJBKRMVATZT';
+    protected const HTTPS = 'https://localhost';
+    protected const SECRET = 'KRMVATZTJFZUC53FONXW2ZJBKRMVATZT';
     private const OTHER_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
     private const CODES = ['11111111', '22222222'];
 

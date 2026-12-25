@@ -45,6 +45,10 @@ pub struct FileStorageTreeItem {
 }
 
 events! {
+    /// Dispatched when a user has a new password from the link in a mail.
+    PasswordHasBeenResetEvent("Authentication\\Event") {
+        user_id: i64,
+    }
     /// Dispatched when the regular checks have decided whether the user may edit a record.
     ModifyEditFormUserAccessEvent("Form\\Event") {
         /// `getAccessDeniedException()`.

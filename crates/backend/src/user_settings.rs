@@ -1,6 +1,7 @@
 //! The user settings (`user_setup`): `SetupModuleController` with the form of the
 //! `backendUserSettings` form data group, and `UserSettingsSchema`.
 
+use typo3_authentication::event::EnrichPasswordValidationContextDataEvent;
 use typo3_authentication::password_policy::{ContextData, PasswordPolicyValidator};
 use typo3_fluid_typo3::icon::IconSize;
 use typo3_fluid_typo3::messaging::Severity;
@@ -435,7 +436,8 @@ impl Controller<'_, '_, '_> {
         self.changes.password_submitted = !password.is_empty();
         let confirmed = self.changes.password_submitted
             && typo3_datahandler::php::identical(&Value::from(password.as_str()), &repeated);
-        let valid = !confirmed || self.is_valid_password(&password)?;
+        let context = self.password_context(&submission)?;
+        let valid = !confirmed || self.is_valid_password(&password, &context)?;
         for (name, length) in [("realName", 80), ("email", 255)] {
             let Some(value) = field(name) else {
                 continue;
@@ -460,7 +462,32 @@ impl Controller<'_, '_, '_> {
         self.set_avatar(uid, &avatar.unwrap_or_default(), records)
     }
 
-    fn is_valid_password(&self, password: &str) -> Result<bool, Error> {
+    /// What the password policy knows about the user, with the additions of extensions.
+    fn password_context(&self, submission: &Array) -> Result<ContextData, Error> {
+        let scope = self.shell.scope;
+        let full_name = submission.get(&Key::from("realName"));
+        let full_name = full_name.filter(|name| !name.is_null()).cloned();
+        let full_name = full_name.unwrap_or_else(|| user_value(scope, "realName"));
+        let context_data = ContextData {
+            login_mode: "BE".into(),
+            current_password_hash: to_string(&user_value(scope, "password")),
+            data: [
+                ("newUserFullName", to_string(&full_name)),
+                ("currentUsername", to_string(&user_value(scope, "username"))),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let events = &scope.instance.events;
+        let event = events.dispatch(|| EnrichPasswordValidationContextDataEvent {
+            context_data: context_data.clone(),
+            user_data: submission.clone(),
+            initiating_class: "TYPO3\\CMS\\Backend\\Controller\\SetupModuleController".into(),
+        })?;
+        Ok(event.map_or(context_data, |event| event.context_data))
+    }
+
+    fn is_valid_password(&self, password: &str, context: &ContextData) -> Result<bool, Error> {
         let scope = self.shell.scope;
         let ctx = scope.auth();
         let action = {
@@ -480,14 +507,9 @@ impl Controller<'_, '_, '_> {
             Some(Value::String(policy)) => String::from_utf8_lossy(policy).into_owned(),
             Some(_) => String::new(),
         };
-        let context = ContextData {
-            login_mode: "BE".into(),
-            current_password_hash: to_string(&user_value(scope, "password")),
-            data: Array::new(),
-        };
         let violations = PasswordPolicyValidator::new(&policies, action, &policy)?.violations(
             password.as_bytes(),
-            &context,
+            context,
             &ctx.password_hash_factory(),
         )?;
         Ok(violations.is_empty())

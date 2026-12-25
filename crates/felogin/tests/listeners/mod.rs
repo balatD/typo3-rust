@@ -1,12 +1,13 @@
 //! `EventRecorder` of the fixture extension "rust_oracle_felogin".
 
-use typo3_extbase::event::{
-    AfterMailerSentMessageEvent, BeforeMailerSentMessageEvent,
-    EnrichPasswordValidationContextDataEvent, Event,
-};
-use typo3_extbase::{Extbase, Extension, Result};
+use typo3_authentication::event::EnrichPasswordValidationContextDataEvent;
+use typo3_core::CoreEvent;
+use typo3_database::Connection;
+use typo3_extbase::event::Event;
+use typo3_extbase::{CoreServices, Extbase, Extension, Result};
 use typo3_felogin::event::*;
 use typo3_mail::Address;
+use typo3_mail::event::{AfterMailerSentMessageEvent, BeforeMailerSentMessageEvent};
 use typo3_php::array::ArrayPath;
 use typo3_php::format::{JSON_UNESCAPED_SLASHES, JSON_UNESCAPED_UNICODE, json_encode};
 use typo3_php::{Array, Value};
@@ -15,6 +16,24 @@ use typo3_php::{Array, Value};
 fn record<E: Event>(extbase: &Extbase, detail: impl IntoIterator<Item = Value>) -> Result<String> {
     let services = extbase.services();
     let variables = services.configuration_variables();
+    write(E::CLASS, &services.connection(), &variables, detail)
+}
+
+fn record_core<E: CoreEvent>(
+    services: &CoreServices,
+    detail: impl IntoIterator<Item = Value>,
+) -> Result<()> {
+    let variables = &services.configuration_variables;
+    write(E::CLASS, &services.connection, variables, detail)?;
+    Ok(())
+}
+
+fn write(
+    class: &str,
+    connection: &Connection,
+    variables: &Array,
+    detail: impl IntoIterator<Item = Value>,
+) -> Result<String> {
     let mode = variables.at(&["EXTCONF", "rust_oracle_felogin"]);
     let Some(mode) = mode.and_then(Value::as_str).filter(|mode| !mode.is_empty()) else {
         return Ok(String::new());
@@ -23,14 +42,13 @@ fn record<E: Event>(extbase: &Extbase, detail: impl IntoIterator<Item = Value>) 
     let flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
     let detail = json_encode(&detail.into(), flags).unwrap();
     let row = [
-        ("name", E::CLASS.rsplit('\\').next().unwrap().to_owned()),
+        ("name", class.rsplit('\\').next().unwrap().to_owned()),
         ("detail", String::from_utf8(detail).unwrap()),
     ];
     let row = row
         .into_iter()
         .map(|(column, value)| (column.to_owned(), value.into()))
         .collect();
-    let connection = services.connection();
     connection.insert("tx_rustoraclefelogin_event", &row)?;
     Ok(mode.to_owned())
 }
@@ -48,6 +66,13 @@ fn listen<E: Event>(
     listener: impl Fn(&mut E, &Extbase) -> Result<()> + 'static,
 ) -> Extension {
     extension.event_listener(E::CLASS, listener).unwrap()
+}
+
+fn listen_core<E: CoreEvent>(
+    extension: Extension,
+    listener: impl Fn(&mut E, &CoreServices) -> Result<()> + 'static,
+) -> Extension {
+    extension.core_event_listener(E::CLASS, listener).unwrap()
 }
 
 pub fn extension() -> Extension {
@@ -120,9 +145,9 @@ pub fn extension() -> Extension {
         record::<PasswordChangeEvent>(extbase, detail)?;
         Ok(())
     });
-    let extension = listen(
+    let extension = listen_core(
         extension,
-        |event: &mut EnrichPasswordValidationContextDataEvent, extbase| {
+        |event: &mut EnrichPasswordValidationContextDataEvent, services| {
             let data = |name: &str| event.context_data.data.at(&[name]).cloned().unwrap();
             let detail = [
                 text(&event.initiating_class),
@@ -133,7 +158,7 @@ pub fn extension() -> Extension {
                 data("currentFirstname"),
                 data("currentLastname"),
             ];
-            record::<EnrichPasswordValidationContextDataEvent>(extbase, detail)?;
+            record_core::<EnrichPasswordValidationContextDataEvent>(services, detail)?;
             Ok(())
         },
     );
@@ -153,16 +178,19 @@ pub fn extension() -> Extension {
         }
         Ok(())
     });
-    let extension = listen(
+    let extension = listen_core(
         extension,
-        |event: &mut BeforeMailerSentMessageEvent, extbase| {
+        |event: &mut BeforeMailerSentMessageEvent, services| {
             let subject = text(event.message.email.subject().unwrap());
-            record::<BeforeMailerSentMessageEvent>(extbase, [subject])?;
+            record_core::<BeforeMailerSentMessageEvent>(services, [subject])?;
             Ok(())
         },
     );
-    listen(extension, |_: &mut AfterMailerSentMessageEvent, extbase| {
-        record::<AfterMailerSentMessageEvent>(extbase, [])?;
-        Ok(())
-    })
+    listen_core(
+        extension,
+        |_: &mut AfterMailerSentMessageEvent, services| {
+            record_core::<AfterMailerSentMessageEvent>(services, [])?;
+            Ok(())
+        },
+    )
 }

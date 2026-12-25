@@ -3399,6 +3399,7 @@ dependencies = [
  "typo3-felogin",
  "typo3-fluid-typo3",
  "typo3-frontend",
+ "typo3-mail",
  "typo3-page",
  "typo3-php",
  "typo3-resource",

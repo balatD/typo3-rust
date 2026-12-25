@@ -527,6 +527,7 @@ pub(crate) fn with_environment<R>(
         page_caches: Some(&page_caches),
         security: Some(&security),
         hooks: Some(&hooks),
+        events: scope.instance.events.clone(),
     };
     f(&environment, &user)
 }

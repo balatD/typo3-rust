@@ -3,14 +3,15 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use typo3_core::Environment;
 use typo3_core::path::{DEFAULT_FILE_DENY_PATTERN, FileNameValidator};
+use typo3_core::{Environment, EventError, Events};
 use typo3_fluid::Exception;
 use typo3_fluid_typo3::php::{php_empty, php_trim, to_int, value_to_string};
 use typo3_php::array::ArrayPath;
 use typo3_php::url::{parse_str, parse_url, rawurldecode};
 use typo3_php::{Array, Value};
 
+use crate::event::{AfterMailerSentMessageEvent, BeforeMailerSentMessageEvent};
 use crate::smtp::{Sendmail, Smtp, mailer_error};
 use crate::stream::{TlsOptions, transport_error};
 use crate::{Address, Email, FluidEmail, Result};
@@ -307,6 +308,25 @@ impl Mailer {
         }
     }
 
+    /// `send()` with its events. An error of a listener is that of the mail.
+    pub fn dispatch_and_send(
+        &self,
+        mut message: FluidEmail,
+        now: i64,
+        events: &Events,
+    ) -> Result<()> {
+        self.enrich(&mut message.email)?;
+        let event = events.dispatch(|| BeforeMailerSentMessageEvent {
+            message: message.clone(),
+        });
+        let event = event.map_err(listener_error)?;
+        let mut message = event.map_or(message, |event| event.message);
+        self.send(&mut message, now)?;
+        let event = events.dispatch(|| AfterMailerSentMessageEvent { message });
+        event.map_err(listener_error)?;
+        Ok(())
+    }
+
     /// The headers `send()` adds before it dispatches `BeforeMailerSentMessageEvent`.
     pub fn enrich(&self, email: &mut Email) -> Result<()> {
         let valid = |address: &str| typo3_html::utility::valid_email(address.as_bytes());
@@ -369,6 +389,13 @@ impl Mailer {
             let _ = std::fs::set_permissions(file, std::fs::Permissions::from_mode(*mode));
         }
         Ok(())
+    }
+}
+
+fn listener_error(error: EventError) -> Exception {
+    match error.into_exception() {
+        Ok((class, code, message)) => Exception::new(class, message, code),
+        Err(what) => typo3_fluid_typo3::unsupported(what),
     }
 }
 
