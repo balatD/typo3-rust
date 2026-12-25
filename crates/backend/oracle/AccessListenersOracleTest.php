@@ -122,6 +122,10 @@ final class AccessListenersOracleTest extends BackendModulesOracleTest
         foreach (range(101, 105) as $file) {
             $page($file + 19, 'File ' . $file, ['abstract' => 't3://file?uid=' . $file]);
         }
+        // The preview of hidden pages: the editor may read the first one only
+        $page(130, 'Hidden', ['hidden' => 1]);
+        $page(131, 'Refused section', ['hidden' => 1, 'perms_group' => 0]);
+        $page(132, 'Hidden', ['hidden' => 1, 'perms_group' => 0]);
         $content = static fn(int $uid, string $header, array $more = []) => $connection->insert('tt_content', $more + [
             'uid' => $uid, 'pid' => 111, 'CType' => 'header', 'header' => $header, 'sorting' => $uid,
         ]);
@@ -279,6 +283,12 @@ final class AccessListenersOracleTest extends BackendModulesOracleTest
                 $backend('/typo3/module/content/records', 'id=111'),
             ]];
         }
+        yield 'preview' => [[
+            ...$start('editor'),
+            $page('/page-130'),
+            $page('/page-131'),
+            $page('/page-132'),
+        ]];
         yield 'logout' => [[
             ...$start('sticky'),
             $backend('/typo3/logout'),
@@ -301,6 +311,7 @@ final class AccessListenersOracleTest extends BackendModulesOracleTest
                 $backend('/typo3/module/content/records', 'id=9'),
                 $backend('/typo3/module/content/records', 'id=6'),
                 $backend('/typo3/module/web/layout', 'id=111'),
+                $backend('/typo3/module/web/layout', 'id=113'),
                 $edit(200),
                 $edit(201),
                 $edit(202),
@@ -311,8 +322,8 @@ final class AccessListenersOracleTest extends BackendModulesOracleTest
                 $backend('/typo3/ajax/page/tree/filterData', 'q=special'),
                 $backend('/typo3/ajax/page/tree/filterData', 'q=Home'),
                 $backend('/typo3/ajax/page/tree/filterData', 'q=section'),
-                ['GET', $https . '/typo3/module/changed?token={token:/typo3/module/changed}', ['ported' => $user !== 'admin']],
                 $backend('/typo3/module/listeners'),
+                ['GET', $https . '/typo3/module/changed?token={token:/typo3/module/changed}', ['ported' => $user !== 'admin']],
             ]];
         }
         $verify = static fn(string $password): array => ['POST', $https . '{url:/typo3/ajax/sudo-mode/verify}', [
