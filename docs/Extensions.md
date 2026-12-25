@@ -398,17 +398,24 @@ Other system extensions with own plugins or modules answer with status 501.
 
 ### Mails
 
-Mails go to a file (`mbox`) or nowhere (`null`); other transports answer with status 501. The settings
-belong in `settings.yaml`, and `/instance` is the directory of the instance. Do not put the file
-below `typo3temp/` or `fileadmin/`, which the server publishes: the mails have links to reset passwords.
+Mails go out by SMTP or sendmail, or for development to a file (`mbox`) or nowhere (`null`);
+[Configuration](Configuration.md) has the details. The settings belong in `settings.yaml`, a password in an
+environment variable:
 
 ```yaml
 MAIL:
-  transport: mbox
-  transport_mbox_file: /instance/mails.mbox
+  transport: smtp
+  transport_smtp_server: 'mail.example.com:465'
+  transport_smtp_encrypt: true
+  transport_smtp_username: me@example.com
+  transport_smtp_password: {$get: {env: MAIL_PASSWORD}}
   defaultMailFromAddress: me@example.com
   defaultMailFromName: My site
 ```
+
+With `mbox`, `transport_mbox_file: /instance/mails.mbox` is the file; `/instance` is the directory of the
+instance. Do not put it below `typo3temp/` or `fileadmin/`, which the server publishes: the mails have
+links to reset passwords.
 
 `crates/extbase/tests/blog_example/` shows more of the interface: relations, validation, forms and
 own model methods.
