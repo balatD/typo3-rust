@@ -7,8 +7,9 @@ use serde_json::json;
 use typo3_make::{Answers, Kind, Question, Skeleton, questions};
 use typo3_project::Error;
 
+use crate::ask;
 use crate::command::Context;
-use crate::ui;
+use crate::ui::{self, Color, ui};
 
 pub struct Make {
     skeleton: Skeleton,
@@ -55,17 +56,14 @@ fn argument(index: usize, question: Question) -> Arg {
 
 impl Subcommand for Make {
     fn augment_subcommands(command: Command) -> Command {
-        Skeleton::ALL
-            .iter()
-            .fold(command, |command, skeleton| {
-                let arguments = arguments(*skeleton).into_iter().enumerate();
-                command.subcommand(
-                    Command::new(skeleton.name())
-                        .about(skeleton.description())
-                        .args(arguments.map(|(index, question)| argument(index, question))),
-                )
-            })
-            .subcommand_required(true)
+        Skeleton::ALL.iter().fold(command, |command, skeleton| {
+            let arguments = arguments(*skeleton).into_iter().enumerate();
+            command.subcommand(
+                Command::new(skeleton.name())
+                    .about(skeleton.description())
+                    .args(arguments.map(|(index, question)| argument(index, question))),
+            )
+        })
     }
 
     fn augment_subcommands_for_update(command: Command) -> Command {
@@ -98,8 +96,67 @@ impl FromArgMatches for Make {
     }
 }
 
-pub fn run(make: Make, context: &Context) -> Result<(), Error> {
+/// Asks for the answers that are missing. The first answer is enough to ask nothing.
+fn ask_for(make: Option<Make>, project: &Path) -> Result<Make, Error> {
+    let is_asked = ui().interactive && !ui().yes;
+    let mut make = match make {
+        Some(make) if !make.answers.is_empty() || !is_asked => return Ok(make),
+        Some(make) => make,
+        None if !is_asked => {
+            let names = Skeleton::ALL.map(Skeleton::name).join(", ");
+            return Err(Error::new(format!("Say what to make: {names}."))
+                .next("`typo3-rust help make` explains them."));
+        }
+        None => {
+            let skeletons = Skeleton::ALL.iter().map(|skeleton| {
+                let name = skeleton.name();
+                let label = name[..1].to_uppercase() + &name[1..];
+                (*skeleton, label, skeleton.description().to_string())
+            });
+            Make {
+                skeleton: ask::select("What do you want to make?", skeletons.collect())?,
+                answers: Answers::new(),
+            }
+        }
+    };
+    loop {
+        // An answer can change the questions after it
+        let questions = questions(make.skeleton, project, &make.answers)?;
+        let next = questions
+            .into_iter()
+            .find(|question| !make.answers.contains_key(question.name));
+        let Some(question) = next else {
+            return Ok(make);
+        };
+        let default = question.default.clone().unwrap_or_default();
+        let answer = match &question.kind {
+            Kind::Flag => match ask::yes_or_no(question.text, default == "yes")? {
+                true => "yes".into(),
+                false => "no".into(),
+            },
+            Kind::Choice(choices) if !choices.is_empty() => {
+                let choices = choices
+                    .iter()
+                    .map(|choice| (choice.clone(), choice.clone(), String::new()));
+                ask::select(question.text, choices.collect())?
+            }
+            _ => {
+                let check = question.clone();
+                let text = format!(
+                    "{}\n{}",
+                    question.text,
+                    ui().err.paint(Color::Muted, question.help)
+                );
+                ask::text(&text, &default, move |answer| Ok(check.check(answer)?))?
+            }
+        };
+        make.answers.insert(question.name.into(), answer);
+    }
+}
+
+pub fn run(make: Option<Make>, context: &Context) -> Result<(), Error> {
     let project = context.root().unwrap_or_else(|| Path::new(".").into());
+    let make = ask_for(make, &project)?;
     let made = typo3_make::make(
         make.skeleton,
         &project,

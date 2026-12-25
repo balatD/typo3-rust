@@ -3,21 +3,32 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Parser, Subcommand, ValueEnum, ValueHint};
+use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
 use clap_complete::env::Shells;
 use serde_json::json;
-use typo3_project::Error;
+use typo3_project::event::Event;
 use typo3_project::files::canonical;
-use typo3_project::project::{Binary, Project};
+use typo3_project::project::Binary;
+use typo3_project::projects::{self, Entry};
 use typo3_project::update::{self, Admin};
+use typo3_project::{Error, Project, control, port};
 
-use crate::help::{STYLES, overview};
+use crate::help::{self, overview};
 use crate::make::{self, Make};
+use crate::new::{self, New};
+use crate::screen::center::{self, End};
 use crate::ui::{self, Step};
-use crate::{convert, demo, dev, package};
+use crate::{
+    ask, convert, demo, dev, doctor, inspect, package, projects as projects_commands, snapshot,
+    user::{self, User},
+};
+
+/// The version of the tool and of the TYPO3 it is based on.
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), " (TYPO3 14.3.13)");
 
 /// All TYPO3 Rust projects on this machine
 #[derive(Parser)]
-#[command(name = "typo3-rust", version, styles = STYLES, disable_help_subcommand = true)]
+#[command(name = "typo3-rust", version = VERSION, disable_help_subcommand = true)]
 pub struct Cli {
     #[command(flatten)]
     global: Global,
@@ -29,7 +40,7 @@ pub struct Cli {
 #[command(next_help_heading = "Every command")]
 struct Global {
     /// The directory of the project, instead of the current one
-    #[arg(long, global = true, value_hint = ValueHint::DirPath)]
+    #[arg(id = "project_directory", long = "project", value_name = "project", global = true, value_hint = ValueHint::DirPath)]
     project: Option<PathBuf>,
     /// Write the result as JSON
     #[arg(long, global = true)]
@@ -47,6 +58,72 @@ struct Global {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Create a project: empty site, demo or Camino, with an extension if you like
+    New(#[command(flatten)] New),
+    /// Show all projects with their state and address
+    List,
+    /// Start a project in the background
+    Start {
+        #[arg(add = ArgValueCandidates::new(names))]
+        project: Option<String>,
+        /// Use this port from now on
+        #[arg(long)]
+        port: Option<u16>,
+        /// Open the site in the browser
+        #[arg(long)]
+        open: bool,
+    },
+    /// Stop a project
+    Stop {
+        #[arg(add = ArgValueCandidates::new(names))]
+        project: Option<String>,
+        /// Stop all projects
+        #[arg(long, conflicts_with = "project")]
+        all: bool,
+    },
+    /// Stop a project and start it again
+    Restart {
+        #[arg(add = ArgValueCandidates::new(names))]
+        project: Option<String>,
+    },
+    /// Open the site in the browser, and start it if needed
+    Open {
+        #[arg(add = ArgValueCandidates::new(names))]
+        project: Option<String>,
+        /// Open the backend
+        #[arg(long, short)]
+        backend: bool,
+    },
+    /// Show the log of a project
+    Logs {
+        #[arg(add = ArgValueCandidates::new(names))]
+        project: Option<String>,
+        /// How many lines
+        #[arg(long, short = 'n', default_value_t = 50)]
+        lines: usize,
+        /// Show what follows until Ctrl+C
+        #[arg(long, short)]
+        follow: bool,
+    },
+    /// Put an existing project on the list
+    Add {
+        #[arg(default_value = ".", value_hint = ValueHint::DirPath)]
+        directory: PathBuf,
+        /// The name on the list (default: the name of the directory)
+        #[arg(long)]
+        name: Option<String>,
+        /// The port on 127.0.0.1 (default: the next free one)
+        #[arg(long)]
+        port: Option<u16>,
+    },
+    /// Take a project off the list; its files stay
+    Remove {
+        #[arg(add = ArgValueCandidates::new(names))]
+        project: Option<String>,
+    },
+    /// The hidden command that runs a project in the background
+    #[command(name = control::RUN, hide = true)]
+    Background { project: String },
     /// Run the project here: reload on changes, rebuild Rust code
     Dev {
         /// The port on 127.0.0.1
@@ -59,7 +136,7 @@ enum Command {
     /// Add an extension or parts of one to the project
     Make {
         #[command(subcommand)]
-        make: Make,
+        make: Option<Make>,
     },
     /// The old name of `make extension`
     #[command(hide = true)]
@@ -75,11 +152,33 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Save the site: database, settings and files; restore it later
+    Snapshot(#[command(flatten)] snapshot::Arguments),
     /// Create the instance, or bring its extensions and database up to date
     Update {
         /// An instance without a project
         #[arg(long, value_hint = ValueHint::DirPath)]
         instance: Option<PathBuf>,
+    },
+    /// Manage the backend users
+    User {
+        #[command(subcommand)]
+        user: User,
+    },
+    /// Check the machine and the project, and say how to repair what is wrong
+    Doctor,
+    /// Show the addresses of the backend and the sites
+    Routes {
+        /// Only those with this text
+        filter: Option<String>,
+        /// An instance without a project
+        #[arg(long, value_hint = ValueHint::DirPath)]
+        instance: Option<PathBuf>,
+    },
+    /// Show the active configuration, without secrets
+    Config {
+        #[command(subcommand)]
+        config: Config,
     },
     /// Write a directory and an archive that run without this tool
     Package {
@@ -121,6 +220,26 @@ Bash:  source <(typo3-rust completions bash)    in ~/.bashrc")]
     Help { command: Vec<String> },
 }
 
+#[derive(Subcommand)]
+enum Config {
+    /// Show the settings of the site, or any part of the configuration
+    Show {
+        /// The path of a part, such as SYS.sitename (default: what settings.yaml sets)
+        path: Option<String>,
+        /// An instance without a project
+        #[arg(long, value_hint = ValueHint::DirPath)]
+        instance: Option<PathBuf>,
+    },
+}
+
+/// The names of all projects for the completion.
+fn names() -> Vec<CompletionCandidate> {
+    let entries = projects::list().unwrap_or_default().into_iter();
+    entries
+        .map(|entry| CompletionCandidate::new(entry.name))
+        .collect()
+}
+
 #[derive(Clone, Copy, ValueEnum)]
 enum Shell {
     Fish,
@@ -142,9 +261,46 @@ impl Context {
     /// The directory of the project, if there is one.
     pub fn root(&self) -> Option<PathBuf> {
         match &self.project {
-            Some(directory) => Some(directory.clone()),
+            // The name of a project works, too
+            Some(project) => match projects::list()
+                .ok()?
+                .into_iter()
+                .find(|entry| project.as_os_str() == entry.name.as_str() && !project.is_dir())
+            {
+                Some(entry) => Some(entry.directory),
+                None => Some(project.clone()),
+            },
             None => typo3_project::project::root(Path::new(".")),
         }
+    }
+
+    /// The project with this name, or the one of the options. One that is not on the list yet is put
+    /// there.
+    pub fn entry(&self, project: Option<&str>, port: Option<u16>) -> Result<Entry, Error> {
+        let directory = match project {
+            Some(project) => projects::find(project)?.directory,
+            None => self.root().ok_or_else(|| {
+                Error::new("There is no project here.")
+                    .next("Name one from `typo3-rust list`, or create one with `typo3-rust new`.")
+            })?,
+        };
+        if directory.exists() {
+            return projects::add(&directory, None, port);
+        }
+        projects::find(project.unwrap_or_default())
+    }
+
+    /// Like `entry()`, for a project that has to be on the list already.
+    pub fn known(&self, project: Option<&str>) -> Result<Entry, Error> {
+        if let Some(project) = project {
+            return projects::find(project);
+        }
+        let root = self.root();
+        let entry = root.map(|root| projects::at(&root)).transpose()?.flatten();
+        entry.ok_or_else(|| {
+            Error::new("There is no project from the list here.")
+                .next("Name one from `typo3-rust list`.")
+        })
     }
 
     /// The project of the options, or an instance without one.
@@ -157,7 +313,7 @@ impl Context {
         }
         let root = self.root().ok_or_else(|| {
             Error::new("There is no project here.")
-                .next("`typo3-rust make extension packages/my_extension` starts one.")
+                .next("`typo3-rust new` creates one, `typo3-rust list` shows those you have.")
         })?;
         Ok(match instance {
             Some(_) => Project::load(&root, instance, repository)?,
@@ -172,8 +328,7 @@ pub fn run(cli: Cli) -> Result<(), Error> {
         repository: cli.global.repository,
     };
     let Some(command) = cli.command else {
-        println!("{}", overview(ui::ui().out));
-        return Ok(());
+        return nothing(&context);
     };
     match command {
         Command::Help { command } if command.is_empty() => {
@@ -182,10 +337,48 @@ pub fn run(cli: Cli) -> Result<(), Error> {
         }
         Command::Help { command } => explain(&command),
         Command::Make { make } => make::run(make, &context),
-        Command::NewExtension { directory } => make::run(Make::sample(&directory), &context),
+        Command::NewExtension { directory } => make::run(Some(Make::sample(&directory)), &context),
+        Command::New(new) => new::run(new, &context),
+        Command::List => projects_commands::list(),
+        Command::Start {
+            project,
+            port,
+            open,
+        } => projects_commands::run_start(&context.entry(project.as_deref(), port)?, open),
+        Command::Stop { all: true, .. } => projects_commands::run_stop(&projects::list()?),
+        Command::Stop { project, .. } => {
+            projects_commands::run_stop(&[context.known(project.as_deref())?])
+        }
+        Command::Restart { project } => {
+            let entry = context.entry(project.as_deref(), None)?;
+            entry.require()?;
+            control::stop(&entry.name)?;
+            projects_commands::run_start(&entry, false)
+        }
+        Command::Open { project, backend } => {
+            projects_commands::run_open(&context.entry(project.as_deref(), None)?, backend)
+        }
+        Command::Logs {
+            project,
+            lines,
+            follow,
+        } => projects_commands::run_logs(&context.known(project.as_deref())?, lines, follow),
+        Command::Add {
+            directory,
+            name,
+            port,
+        } => projects_commands::run_add(&directory, name.as_deref(), port),
+        Command::Remove { project } => {
+            projects_commands::run_remove(&context.known(project.as_deref())?)
+        }
+        Command::Background { project } => dev::background(&project),
         Command::Dev { port, instance } => {
-            let project = context.project(instance.as_deref())?;
-            dev::run(&project, port.unwrap_or(8080))
+            if instance.is_some() {
+                let project = context.project(instance.as_deref())?;
+                return dev::run(project, None, port.unwrap_or(port::FIRST));
+            }
+            let entry = context.entry(None, port)?;
+            dev::run(entry.open()?, Some(&entry), entry.port)
         }
         Command::Test => {
             let project = context.project(None)?;
@@ -201,7 +394,17 @@ pub fn run(cli: Cli) -> Result<(), Error> {
                 force,
             )?)
         }
+        Command::Snapshot(arguments) => snapshot::run(arguments, &context),
         Command::Update { instance } => update(&context.project(instance.as_deref())?),
+        Command::User { user } => user::run(user, &context),
+        Command::Doctor => doctor::run(&context),
+        Command::Routes { filter, instance } => {
+            let project = context.project(instance.as_deref())?;
+            inspect::routes(&project, filter.as_deref())
+        }
+        Command::Config {
+            config: Config::Show { path, instance },
+        } => inspect::config(&context.project(instance.as_deref())?, path.as_deref()),
         Command::Package {
             output,
             debug,
@@ -219,7 +422,15 @@ pub fn run(cli: Cli) -> Result<(), Error> {
                     "Remove it first, or choose another directory with `--output`. It may hold the data of a running instance.",
                 ));
             }
-            let binary = project.build(Binary::Site, !debug)?;
+            let step = Step::start("Building the server");
+            let binary = project.build(Binary::Site, !debug, &|event| match event {
+                Event::Compiling { name, done, total } => {
+                    step.update(&format!("{} `{name}`", ui::bar(done, total)));
+                }
+                Event::Note { text } => ui::note(&text),
+                _ => {}
+            })?;
+            step.done("Built the server");
             Ok(package::write(&project, &binary, &output)?)
         }
         Command::Demo { name, directory } => {
@@ -234,20 +445,40 @@ pub fn run(cli: Cli) -> Result<(), Error> {
     }
 }
 
-fn explain(names: &[String]) -> Result<(), Error> {
-    let mut command = <Cli as clap::CommandFactory>::command();
-    // The global options reach the commands only then
-    command.build();
-    let mut found = &mut command;
-    for name in names {
-        found = found.find_subcommand_mut(name).ok_or_else(|| {
-            Error::new(format!("There is no command `{name}`."))
-                .next("`typo3-rust help` lists all commands.")
-        })?;
+/// `typo3-rust` without a command: the control center, or a project in an empty directory.
+fn nothing(context: &Context) -> Result<(), Error> {
+    let is_empty = std::fs::read_dir(".").is_ok_and(|mut entries| entries.next().is_none());
+    if !dev::has_screen() {
+        println!("{}", overview(ui::ui().out));
+        if is_empty {
+            ui::next("`typo3-rust new .` creates a project in this empty directory.");
+        }
+        return Ok(());
     }
-    found
-        .print_help()
-        .map_err(|error| Error::new(error.to_string()))
+    if is_empty && ask::yes_or_no("This directory is empty. Create a project here?", true)? {
+        return new::run(New::default(), context);
+    }
+    let mut chosen = match context.root() {
+        Some(root) => projects::at(&root)?.map(|entry| entry.name),
+        None => None,
+    };
+    while let End::New = center::run(chosen.as_deref())? {
+        match new::run(New::default(), context) {
+            Ok(()) => {}
+            Err(error) if error.message == ask::CANCELLED => ui::note(ask::CANCELLED),
+            Err(error) => ui::error(&error),
+        }
+        // The generated password is above
+        ask::pause("Enter goes back to the control center");
+        chosen = None;
+    }
+    Ok(())
+}
+
+fn explain(names: &[String]) -> Result<(), Error> {
+    let text = help::command(ui::ui().out, names)?;
+    println!("{text}");
+    Ok(())
 }
 
 /// An error if the project cannot be used, a warning if its database is out of date.
@@ -258,27 +489,36 @@ fn check(project: &Project) -> Result<(), Error> {
     Ok(())
 }
 
-/// Creates or updates the instance and says so.
+/// Creates the instance, or updates it, and says so.
 pub fn update(project: &Project) -> Result<(), Error> {
-    let is_new = !project.has_instance();
-    let step = Step::start(match is_new {
-        true => "Creating the instance",
-        false => "Updating the instance",
-    });
-    let created = update::update(project, &ui::note)?;
-    match &created {
-        Some(admin) => {
-            step.done(&format!("Created `{}`", project.instance.display()));
-            show_login(admin);
+    let created = match project.has_instance() {
+        false => create_instance(project)?,
+        true => {
+            let step = Step::start("Updating the instance");
+            let created = update::update(project, &ui::note)?;
+            match ui::ui().animate {
+                true => step.done("The instance is up to date"),
+                // Without a change nothing is said
+                false => drop(step),
+            }
+            created
         }
-        // Without a change nothing is said
-        None if ui::ui().animate => step.done("The instance is up to date"),
-        None => drop(step),
+    };
+    if let Some(admin) = &created {
+        show_login(admin);
     }
     let login = created.map(|admin| json!({"user": admin.user, "password": admin.password}));
     let instance = &project.instance;
     ui::result(json!({"instance": instance, "created": login}), "");
     Ok(())
+}
+
+/// Creates the instance with a generated password. `None` if another command was faster.
+pub fn create_instance(project: &Project) -> Result<Option<Admin>, Error> {
+    let step = Step::start("Creating the instance");
+    let created = update::update(project, &ui::note)?;
+    step.done(&format!("Created `{}`", project.instance.display()));
+    Ok(created)
 }
 
 /// The only time the password can be read.

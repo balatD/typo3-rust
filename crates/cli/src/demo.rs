@@ -9,9 +9,11 @@ use serde_json::{Value as Json, json};
 
 use typo3_project::files::{canonical, failed};
 use typo3_project::project::{Project, read};
-use typo3_project::update::{create_instance, insert, password_hash};
+use typo3_project::update::{Admin, create_instance, insert, password_hash};
 
-use crate::ui;
+use typo3_project::Error;
+
+use crate::ui::{self, Step};
 
 /// The password of all users of a demo.
 const PASSWORD: &str = "password";
@@ -23,23 +25,50 @@ pub enum Name {
 }
 
 /// Creates a demo in a directory that is new or empty, `var/<name>-instance` without one.
-pub fn create(name: Name, directory: Option<PathBuf>, repository: PathBuf) -> Result<(), String> {
-    let name = match name {
-        Name::Demo => "demo",
-        Name::Camino => "camino",
-    };
-    let directory =
-        directory.unwrap_or_else(|| repository.join("var").join(format!("{name}-instance")));
+pub fn create(name: Name, directory: Option<PathBuf>, repository: PathBuf) -> Result<(), Error> {
+    let directory = directory.unwrap_or_else(|| {
+        repository
+            .join("var")
+            .join(format!("{}-instance", name.text()))
+    });
     if std::fs::read_dir(&directory).is_ok_and(|mut entries| entries.next().is_some()) {
-        return Err(format!("{} exists and is not empty", directory.display()));
+        return Err(Error::new(format!("{} is not empty.", directory.display()))
+            .next("Name a new directory for the demo."));
     }
     std::fs::create_dir_all(&directory).map_err(failed(&directory))?;
-    let directory = canonical(&directory)?;
-    let path = repository.join(format!("crates/server/demo/content/{name}.json"));
+    let project = Project::of_instance(&directory, repository)?;
+    let step = Step::start("Creating the demo");
+    let (_, users) = fill(name, &project, PASSWORD)?;
+    step.done(&format!(
+        "Created `{}` with the users {}, all with the password \"{PASSWORD}\"",
+        project.instance.display(),
+        users.join(", ")
+    ));
+    let instance = project.instance.display();
+    ui::next(&format!(
+        "`typo3-rust add {instance}` puts it on the list of your projects, to start it with `typo3-rust start`."
+    ));
+    ui::result(json!({"instance": project.instance, "users": users}), "");
+    Ok(())
+}
+
+impl Name {
+    fn text(self) -> &'static str {
+        match self {
+            Name::Demo => "demo",
+            Name::Camino => "camino",
+        }
+    }
+}
+
+/// Creates the instance of a project with the content of a demo and the extensions of the project.
+/// Returns the administrator and the names of all users, who have the same password.
+pub fn fill(name: Name, project: &Project, password: &str) -> Result<(Admin, Vec<String>), Error> {
+    let (directory, repository) = (&project.instance, &project.repository);
+    let path = repository.join(format!("crates/server/demo/content/{}.json", name.text()));
     let content: Json = serde_json::from_str(&read(&path)?)
         .map_err(|error| format!("{}: {error}", path.display()))?;
-
-    let project = Project::of_instance(&directory, repository.clone())?;
+    project.link_extensions()?;
     let mut keys = Vec::new();
     for key in content["extensions"].as_array().into_iter().flatten() {
         let key = key.as_str().unwrap_or_default();
@@ -52,9 +81,10 @@ pub fn create(name: Name, directory: Option<PathBuf>, repository: PathBuf) -> Re
         }
         keys.push(key.to_string());
     }
-    write_files(&content["files"], &repository, &directory)?;
-    create_instance(&project, &keys, &content["settings"], |connection, _| {
-        let password = password_hash(PASSWORD)?;
+    keys.extend(project.packages.iter().map(|package| package.key.clone()));
+    write_files(&content["files"], repository, directory)?;
+    create_instance(project, &keys, &content["settings"], |connection, _| {
+        let password = password_hash(password)?;
         for (table, rows) in content["records"].as_object().into_iter().flatten() {
             for row in rows.as_array().into_iter().flatten() {
                 let mut row = row.clone();
@@ -66,18 +96,17 @@ pub fn create(name: Name, directory: Option<PathBuf>, repository: PathBuf) -> Re
         }
         Ok(())
     })?;
-    let users: Vec<&str> = ["be_users", "fe_users"]
-        .iter()
-        .flat_map(|table| content["records"][table].as_array().into_iter().flatten())
-        .filter_map(|user| user["username"].as_str())
-        .collect();
-    ui::done(&format!(
-        "Created `{}` with the users {}, all with the password \"{PASSWORD}\"",
-        directory.display(),
-        users.join(", ")
-    ));
-    ui::result(json!({"instance": directory, "users": users}), "");
-    Ok(())
+    let users = |table: &str| {
+        let users = content["records"][table].as_array().into_iter().flatten();
+        users
+            .filter_map(|user| Some(user["username"].as_str()?.to_string()))
+            .collect::<Vec<_>>()
+    };
+    let admin = Admin {
+        user: users("be_users").into_iter().next().unwrap_or_default(),
+        password: password.into(),
+    };
+    Ok((admin, [users("be_users"), users("fe_users")].concat()))
 }
 
 fn write_files(files: &Json, repository: &Path, directory: &Path) -> Result<(), String> {

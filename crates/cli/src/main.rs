@@ -1,16 +1,26 @@
 //! `typo3-rust`: the console for all projects on this machine, and the server.
 
+mod ask;
 mod command;
 mod convert;
 mod demo;
 mod dev;
+mod doctor;
+mod engine;
 mod help;
+mod inspect;
 mod make;
+mod new;
 mod package;
+mod projects;
+mod screen;
+mod snapshot;
 mod ui;
+mod user;
 
 use std::process::ExitCode;
 
+use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches};
 use clap_complete::CompleteEnv;
 
@@ -21,6 +31,11 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if is_server(&arguments) {
         return typo3_server::run(arguments, |_| {});
+    }
+    if let Some((first, rest)) = arguments.split_first()
+        && first == engine::SERVER
+    {
+        return typo3_dev_server::run(rest.to_vec(), |_| {});
     }
     CompleteEnv::with_factory(command::Cli::command)
         .var(COMPLETE)
@@ -37,8 +52,12 @@ fn main() -> ExitCode {
     );
     let matches = match command::Cli::command().try_get_matches_from(std::env::args_os()) {
         Ok(matches) => matches,
-        Err(error) if !error.use_stderr() => {
-            let _ = error.print();
+        Err(error) if error.kind() == ErrorKind::DisplayVersion => {
+            println!("typo3-rust {}", command::VERSION);
+            return ExitCode::SUCCESS;
+        }
+        Err(error) if error.kind() == ErrorKind::DisplayHelp => {
+            println!("{}", help::requested(ui::ui().out, &arguments));
             return ExitCode::SUCCESS;
         }
         Err(error) => {
@@ -51,6 +70,10 @@ fn main() -> ExitCode {
         .and_then(command::run);
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.message == ask::CANCELLED => {
+            ui::note(ask::CANCELLED);
+            ExitCode::from(130)
+        }
         Err(error) => {
             ui::error(&error);
             ExitCode::FAILURE
