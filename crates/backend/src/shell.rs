@@ -1303,96 +1303,6 @@ fn php_format_to_luxon(format: &str) -> String {
     out
 }
 
-/// The bookmark groups of the user (`BookmarkService::getGroups()`).
-pub(crate) fn bookmark_groups(shell: &Shell<'_, '_>) -> Result<Vec<Value>, Error> {
-    let ts_config = shell.ts_config()?;
-    let is_admin = shell.is_admin();
-    let uid = shell
-        .scope
-        .user
-        .borrow()
-        .as_ref()
-        .and_then(typo3_authentication::BackendUser::user_id)
-        .unwrap_or(0);
-    let groups_of_user = shell
-        .scope
-        .instance
-        .connection
-        .fetch_all(
-            "SELECT * FROM \"sys_be_shortcuts_group\" WHERE \"userid\" = :uid ORDER BY \"sorting\" ASC",
-            &[(":uid".into(), typo3_database::Value::Int(uid))],
-        )
-        .unwrap_or_default();
-    if !groups_of_user.is_empty() {
-        return Err(Error::unsupported("user-created bookmark groups"));
-    }
-    let global = shell.sl("core.bookmarks:global")?;
-    let mut groups: Vec<(i64, i64, i64, Value)> = Vec::new();
-    let group = |id: i64,
-                 label: String,
-                 kind: &str,
-                 priority: i64,
-                 sorting: i64|
-     -> (i64, i64, i64, Value) {
-        let selectable = id >= 0 || is_admin;
-        let array: Array = [
-            ("id", Value::Int(id)),
-            ("label", Value::from(label)),
-            ("type", Value::from(kind)),
-            ("priority", Value::Int(priority)),
-            ("sorting", Value::Int(sorting)),
-            ("editable", Value::Bool(false)),
-            ("selectable", Value::Bool(selectable)),
-        ]
-        .into_iter()
-        .collect();
-        (priority, sorting, id, Value::Array(array))
-    };
-    if let Some(Value::Array(configured)) = path(&ts_config, &["options.", "bookmarkGroups."]) {
-        let mut index = 0;
-        for (key, label) in configured.iter() {
-            let id = crate::php::bytes_to_int(crate::php::key_string(key).as_bytes());
-            let label_text = to_string(label);
-            if id <= 0 || id == 100 || label.is_null() || label_text.is_empty() || label_text == "0"
-            {
-                continue;
-            }
-            if matches!(label, Value::Array(_)) {
-                continue;
-            }
-            let label = shell.sl(&label_text)?;
-            let sorting = index;
-            index += 1;
-            groups.push(group(id, label.clone(), "system", 1, sorting));
-            groups.push(group(
-                -id,
-                format!("{global}: {label}"),
-                "global",
-                2,
-                sorting,
-            ));
-        }
-    }
-    groups.push(group(
-        -100,
-        format!("{global}: {}", shell.sl("core.bookmarks:all")?),
-        "global",
-        2,
-        0,
-    ));
-    groups.push(group(
-        0,
-        shell.sl("core.bookmarks:group_default")?,
-        "system",
-        1,
-        100,
-    ));
-    // array_multisort() by priority and sorting; equal keys compare the group objects, whose
-    // first property is the id
-    groups.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-    Ok(groups.into_iter().map(|(_, _, _, value)| value).collect())
-}
-
 /// `BackendController::mainAction()`.
 pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result<Response, Error> {
     let shell = Shell::new(scope, request)?;
@@ -1446,8 +1356,9 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
     ]
     .into_iter()
     .collect();
-    let bookmark_groups = if bookmarks_enabled {
-        Some(bookmark_groups(&shell)?)
+    let bookmarks = if bookmarks_enabled {
+        let service = crate::bookmarks::Bookmarks::new(&shell);
+        Some((service.bookmarks()?, service.groups()?))
     } else {
         None
     };
@@ -1486,10 +1397,7 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
                 ))
                 .map_err(page_renderer_error)?;
         }
-        if let Some(groups) = bookmark_groups {
-            if bookmarks_of_user(scope)? {
-                return Err(Error::unsupported("bookmarks of the user"));
-            }
+        if let Some((bookmarks, groups)) = bookmarks {
             let mut instruction = JavaScriptModuleInstruction::create(
                 "@typo3/backend/bookmark/bookmark-store.js",
                 None,
@@ -1497,7 +1405,7 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
             instruction.invoke(
                 Some("initialize"),
                 vec![
-                    Value::Array(Array::new()),
+                    Value::Array(bookmarks.into_iter().collect()),
                     Value::Array(groups.into_iter().collect()),
                 ],
             );
@@ -1658,25 +1566,6 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
         *scope.nonce.borrow_mut() = nonce.clone();
     }
     Ok(Response::html(&html, 200, &[]))
-}
-
-/// Whether the user has bookmarks (`BookmarkRepository::findByUser()`).
-fn bookmarks_of_user(scope: &Scope<'_>) -> Result<bool, Error> {
-    let uid = scope
-        .user
-        .borrow()
-        .as_ref()
-        .and_then(typo3_authentication::BackendUser::user_id)
-        .unwrap_or(0);
-    let rows = scope
-        .instance
-        .connection
-        .fetch_all(
-            "SELECT \"uid\" FROM \"sys_be_shortcuts\" WHERE ((\"userid\" = :uid) AND (\"sc_group\" >= 0)) OR (\"sc_group\" < 0)",
-            &[(":uid".into(), typo3_database::Value::Int(uid))],
-        )
-        .map_err(typo3_authentication::database::database_error)?;
-    Ok(!rows.is_empty())
 }
 
 /// The listeners of `AfterBackendPageRenderEvent` of the active packages.

@@ -73,7 +73,7 @@ pub(crate) struct DatabaseRecordList<'h, 's, 'a> {
     pub click_title_mode: String,
     search_levels: i64,
     pub table_ts_config_over_tca: Array,
-    set_fields: Array,
+    pub set_fields: Array,
     page: i64,
     module_page_id: Option<i64>,
     pub search_string: String,
@@ -234,7 +234,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             .map_err(fluid_error)
     }
 
-    fn schema(&self, table: &str) -> Result<Rc<TcaSchema>, Error> {
+    pub fn schema(&self, table: &str) -> Result<Rc<TcaSchema>, Error> {
         self.utility.schema(table).ok_or_else(|| {
             Error::exception(
                 "TYPO3\\CMS\\Core\\Schema\\Exception\\UndefinedSchemaException",
@@ -631,7 +631,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
     }
 
     /// `getFieldsToSelect()`.
-    fn fields_to_select(&self, table: &str, columns: &[String]) -> Result<Vec<String>, Error> {
+    pub fn fields_to_select(&self, table: &str, columns: &[String]) -> Result<Vec<String>, Error> {
         let schema = self.schema(table)?;
         let mut fields: Vec<String> = columns.to_vec();
         fields.push("uid".into());
@@ -698,19 +698,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 fields.push(diff);
             }
         }
-        // getLabelFieldNamesOfAllRecordTypes()
-        let mut label_fields = schema.all_label_field_names();
-        if let Some(Value::Array(types)) = schema.definition().get(&Key::from("types")) {
-            for (record_type, _) in types.iter() {
-                if let Some(sub) = schema.sub_schema(&key_string(record_type)) {
-                    for name in sub.all_label_field_names() {
-                        if !label_fields.contains(&name) {
-                            label_fields.push(name);
-                        }
-                    }
-                }
-            }
-        }
+        let label_fields = label_fields_of_all_types(&schema);
         let mut unique: Vec<String> = Vec::new();
         for field in fields.into_iter().chain(label_fields) {
             if !unique.contains(&field) {
@@ -729,7 +717,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
     }
 
     /// `getQueryBuilder()`.
-    fn query_builder(
+    pub fn query_builder(
         &self,
         table: &str,
         fields: &[String],
@@ -903,65 +891,14 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         Ok(())
     }
 
-    /// `getSearchableWebmounts()` with `PageTreeRepository::getFlattenedPages()`.
+    /// `getSearchableWebmounts()`.
     fn searchable_webmounts(&self, id: i64, depth: i64) -> Result<Vec<i64>, Error> {
-        let mount_points = if !self.is_admin() && id == 0 {
+        let mut ids = if !self.is_admin() && id == 0 {
             self.user(|user| user.webmounts())
         } else {
             vec![id]
         };
-        let mut ids = mount_points.clone();
-        let fetch =
-            |condition: &dyn Fn(&mut QueryBuilder<'h>) -> String| -> Result<Vec<i64>, Error> {
-                let mut query = self
-                    .shell
-                    .scope
-                    .database
-                    .query_builder(translation::live_restrictions(self.shell));
-                query.select(&["uid"]).from("pages", None);
-                let language = query.expr().eq("sys_language_uid", 0);
-                query.and_where(language);
-                query
-                    .order_by("sorting", Order::Asc)
-                    .order_by("uid", Order::Asc);
-                let clause = typo3_backend_utility::record::strip_logical_operator_prefix(
-                    &self.perms_clause,
-                );
-                if !clause.is_empty() {
-                    query.and_where(clause);
-                }
-                let condition = condition(&mut query);
-                query.and_where(condition);
-                Ok(query
-                    .fetch_all()
-                    .map_err(typo3_authentication::database::database_error)?
-                    .iter()
-                    .map(|row| {
-                        row.get("uid")
-                            .map(typo3_database::Value::as_int)
-                            .unwrap_or(0)
-                    })
-                    .collect())
-            };
-        let mounts = mount_points.clone();
-        let mut pages = fetch(&|query| {
-            let placeholders = query.create_named_parameter_array(mounts.clone());
-            query.expr().in_list("uid", &placeholders)
-        })?;
-        let mut parents = mount_points;
-        for _ in 0..depth {
-            if parents.is_empty() {
-                break;
-            }
-            let current = parents.clone();
-            let children = fetch(&|query| {
-                let placeholders = query.create_named_parameter_array(current.clone());
-                query.expr().in_list("pid", &placeholders)
-            })?;
-            parents = children.clone();
-            pages.extend(children);
-        }
-        for page in pages {
+        for page in flattened_pages(self.shell, &ids, depth, &self.perms_clause)? {
             if !ids.contains(&page) {
                 ids.push(page);
             }
@@ -3867,6 +3804,67 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             htmlspecialchars(field).trim().trim_end_matches(':')
         ))
     }
+}
+
+/// `PageTreeRepository::getFlattenedPages()`: the pages and their subpages down to a depth.
+pub(crate) fn flattened_pages(
+    shell: &Shell<'_, '_>,
+    pages: &[i64],
+    depth: i64,
+    perms_clause: &str,
+) -> Result<Vec<i64>, Error> {
+    let fetch = |field: &str, pages: &[i64]| -> Result<Vec<i64>, Error> {
+        let restrictions = translation::live_restrictions(shell);
+        let mut query = shell.scope.database.query_builder(restrictions);
+        let placeholders = query.create_named_parameter_array(pages.to_vec());
+        let expr = query.expr();
+        let conditions = [
+            expr.eq("sys_language_uid", 0),
+            typo3_backend_utility::record::strip_logical_operator_prefix(perms_clause),
+            expr.in_list(field, &placeholders),
+        ];
+        query.select(&["uid"]).from("pages", None);
+        for condition in conditions {
+            if !condition.is_empty() {
+                query.and_where(condition);
+            }
+        }
+        query
+            .order_by("sorting", Order::Asc)
+            .order_by("uid", Order::Asc);
+        let rows = query
+            .fetch_all()
+            .map_err(typo3_authentication::database::database_error)?;
+        let uid = |row: &typo3_database::Row| row.get("uid").map_or(0, |uid| uid.as_int());
+        Ok(rows.iter().map(uid).collect())
+    };
+    let mut result = fetch("uid", pages)?;
+    let mut parents = pages.to_vec();
+    for _ in 0..depth {
+        if parents.is_empty() {
+            break;
+        }
+        parents = fetch("pid", &parents)?;
+        result.extend_from_slice(&parents);
+    }
+    Ok(result)
+}
+
+/// `LabelCapability::getLabelFieldNamesOfAllRecordTypes()`.
+pub(crate) fn label_fields_of_all_types(schema: &TcaSchema) -> Vec<String> {
+    let mut fields = schema.all_label_field_names();
+    if let Some(Value::Array(types)) = schema.definition().get(&Key::from("types")) {
+        for (record_type, _) in types.iter() {
+            if let Some(sub) = schema.sub_schema(&key_string(record_type)) {
+                for name in sub.all_label_field_names() {
+                    if !fields.contains(&name) {
+                        fields.push(name);
+                    }
+                }
+            }
+        }
+    }
+    fields
 }
 
 /// `TcaSchema` fields the search matches (`isSearchable()`).

@@ -14,7 +14,7 @@ use crate::data_handler::{data_handler_error, set_update_signal, with_data_handl
 use crate::php::{key_string, to_string};
 use crate::shell::Shell;
 use crate::simple_data_handler::to_array;
-use crate::template::{Breadcrumb, ModuleTemplate};
+use crate::template::{Breadcrumb, Button, ModuleTemplate};
 
 /// `mainAction()`.
 pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result<Response, Error> {
@@ -30,18 +30,7 @@ pub(crate) fn main_action(scope: &Scope<'_>, request: &BackendRequest) -> Result
     if get(&page, "uid").is_some() {
         view.doc_header.breadcrumb = Breadcrumb::Page(page.clone());
     }
-    let attributes = match crate::record_list::previewable_page(&shell, &page)? {
-        Some((page_id, language)) => {
-            let uri = crate::preview::page_uri(scope, page_id, language)?;
-            if uri.is_empty() {
-                Vec::new()
-            } else {
-                crate::record_list::dispatcher_attributes(&shell, &uri)?
-            }
-        }
-        None => Vec::new(),
-    };
-    let button = view.view_button(&attributes)?;
+    let button = view_button(&shell, &view, &page)?;
     view.doc_header.add_button(button, "left", 1);
     let permissions = |row: &Array| -> Result<i64, Error> {
         scope
@@ -155,6 +144,23 @@ fn create_pages(
     })?;
     set_update_signal(shell, "updatePageTree", Value::from(""))?;
     Ok(true)
+}
+
+/// `createViewButton()` with the preview link of the page.
+pub(crate) fn view_button(
+    shell: &Shell<'_, '_>,
+    view: &ModuleTemplate<'_, '_, '_>,
+    page: &Array,
+) -> Result<Button, Error> {
+    let uri = match crate::record_list::previewable_page(shell, page)? {
+        Some((page_id, language)) => crate::preview::page_uri(shell.scope, page_id, language)?,
+        None => String::new(),
+    };
+    let attributes = match uri.is_empty() {
+        true => Vec::new(),
+        false => crate::record_list::dispatcher_attributes(shell, &uri)?,
+    };
+    view.view_button(&attributes)
 }
 
 /// `getTypeSelectData()` and `filterTypesThatOnlyRequireTitle()`: the page types by the label of

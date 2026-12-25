@@ -8,6 +8,7 @@ use indexmap::IndexMap;
 use typo3_fluid_typo3::icon::IconSize;
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_frontend::Response;
+use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 use typo3_resource::factory::FileOrFolder;
 use typo3_resource::file_utility::{CommandResult, ExtendedFileUtility};
@@ -575,6 +576,59 @@ pub(crate) fn gather_information_action(
         &fal,
         resource.as_ref(),
     )?))
+}
+
+/// `ResourceController::replaceResourceAction()` (`resource_replace`): the uploaded file takes the
+/// place of another one.
+pub(crate) fn replace_resource_action(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+) -> Result<Response, Error> {
+    let shell = Shell::new(scope, request)?;
+    let fal = crate::fal::fal(&shell)?;
+    let label = |name: &str| shell.sl(&format!("{RESOURCE}ajax.error.message.{name}"));
+    let uploaded_files = scope.globals.uploaded_files.clone();
+    if uploaded_files.is_empty() {
+        let message = label("resourceNotAvailableToUpload")?;
+        return response_data(&shell, &fal, false, &message, None, None);
+    }
+    let parameter = |name: &str| {
+        let body = request.body.as_ref();
+        body.and_then(|body| body.get(&Key::from(name)).cloned())
+    };
+    let uid = parameter("uid").unwrap_or(Value::Null);
+    let origin =
+        typo3_resource::factory::retrieve_file_or_folder_object(&fal.fal, &to_string(&uid))
+            .map_err(fal_error)?;
+    let Some(origin) = origin else {
+        return response_data(&shell, &fal, false, &label("resourceNotFound")?, None, None);
+    };
+    let keep_name = parameter("keepFilename").is_some_and(|keep| keep.to_bool());
+    let mut commands = Array::new();
+    commands.set_at(&["replace", "1", "data"], 1);
+    commands.set_at(&["replace", "1", "uid"], uid);
+    commands.set_at(&["replace", "1", "keepFilename"], keep_name);
+    let mode = DuplicationBehavior::Replace;
+    let result = process_data(&shell, &fal, commands, uploaded_files, mode)?;
+    let messages = crate::data_handler::take_all_flash_messages(&shell, FLASH_MESSAGES)?;
+    let messages: Vec<String> = messages
+        .into_iter()
+        .map(|message| message.message)
+        .collect();
+    let messages = messages.join("\n");
+    let replacement = match result.get("replace").and_then(|results| results.first()) {
+        Some(CommandResult::Files(files)) => files.first().cloned().map(FileOrFolder::File),
+        _ => None,
+    };
+    let success = replacement.is_some();
+    response_data(
+        &shell,
+        &fal,
+        success,
+        &messages,
+        Some(&origin),
+        replacement.as_ref(),
+    )
 }
 
 /// `LinkController::resourceAction()` (`link_resource`): the link to a file or folder the user

@@ -31,13 +31,8 @@ status 501 ("Not supported by the Rust port yet").
 - Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work
 - Workspaces
 - Form functions of extensions
-- List module: downloading records as CSV or JSON
-- Bookmarks: creating, changing and sorting them (the list is shown)
-- Forms: the search while typing in relation fields, generating passwords, "Add" and "Edit" of relations
-  in flex forms
-- Media module: replacing a file
+- "Add" and "Edit" of relations in flex forms
 - QR codes of preview links
-- Sorting the subpages of a page (`pages_sort`)
 
 ### Files
 - Uploading SVG files, because the SVG sanitizer is not ported

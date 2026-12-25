@@ -155,6 +155,27 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Backend\\Controller\\Wizard\\ListController::mainAction" => {
             crate::wizard_redirects::list_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\RecordListDownloadController::downloadSettingsAction" => {
+            crate::record_list::download::download_settings_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\RecordListDownloadController::handleDownloadRequest" => {
+            crate::record_list::download::download_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Resource\\ResourceController::replaceResourceAction" => {
+            crate::file_controller::replace_resource_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Wizard\\SuggestWizardController::searchAction" => {
+            crate::suggest::search_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\Page\\SortSubPagesController::mainAction" => {
+            crate::sort_pages::main_action(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\DummyController::mainAction" => {
+            crate::sort_pages::dummy_action(scope, request)
+        }
+        "TYPO3\\CMS\\Core\\Controller\\PasswordGeneratorController::generate" => {
+            crate::password_generator::generate_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\LinkController::resourceAction" => {
             crate::file_controller::link_resource_action(scope, request)
         }
@@ -193,9 +214,6 @@ pub(crate) fn dispatch(
         }
         "TYPO3\\CMS\\Backend\\Controller\\UserSettingsController::processAjaxRequest" => {
             crate::ajax::user_settings_action(scope, request)
-        }
-        "TYPO3\\CMS\\Backend\\Controller\\BookmarkController::listAction" => {
-            crate::ajax::bookmark_list_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\LiveSearchController::searchAction" => {
             crate::ajax::live_search_action(scope, request)
@@ -456,6 +474,12 @@ pub(crate) fn dispatch(
         }
         "TYPO3\\CMS\\Viewpage\\Controller\\ViewModuleController::handleRequest" => {
             crate::page_preview::handle_request(scope, request)
+        }
+        target
+            if let Some(action) = target
+                .strip_prefix("TYPO3\\CMS\\Backend\\Controller\\BookmarkController::") =>
+        {
+            crate::bookmarks::dispatch(scope, request, action)
         }
         target
             if let Some(target) = target.strip_prefix("TYPO3\\CMS\\Tstemplate\\Controller\\") =>

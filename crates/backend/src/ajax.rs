@@ -1,6 +1,6 @@
 //! Small AJAX endpoints of the backend shell: `IconController::getIcon()`,
-//! `UserSettingsController` with `BackendUserConfiguration`, `BookmarkController::listAction()`
-//! and `LiveSearchController::formAction()`.
+//! `UserSettingsController` with `BackendUserConfiguration` and
+//! `LiveSearchController::formAction()`.
 
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
@@ -220,23 +220,6 @@ pub(crate) fn color_scheme_update_action(
     user.uc.insert("colorScheme", scheme.as_str());
     user.write_uc(&ctx)?;
     Ok(Response::new(200))
-}
-
-/// `BookmarkController::listAction()`.
-pub(crate) fn bookmark_list_action(
-    scope: &Scope<'_>,
-    request: &BackendRequest,
-) -> Result<Response, Error> {
-    let shell = Shell::new(scope, request)?;
-    let groups = crate::shell::bookmark_groups(&shell)?;
-    let body: Array = [
-        ("success", Value::Bool(true)),
-        ("bookmarks", Value::Array(Array::new())),
-        ("groups", Value::Array(groups.into_iter().collect())),
-    ]
-    .into_iter()
-    .collect();
-    Ok(json_response(&Value::Array(body)))
 }
 
 /// `LiveSearchController::formAction()`.
