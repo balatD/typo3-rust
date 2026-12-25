@@ -97,6 +97,9 @@ impl Drop for Home {
     }
 }
 
+/// macOS checks a new program at its first start, which takes long on a busy machine.
+const PATIENCE: Duration = Duration::from_secs(60);
+
 struct Terminal {
     master: Box<dyn MasterPty + Send>,
     writer: Box<dyn Write + Send>,
@@ -117,7 +120,7 @@ impl Terminal {
                 return shown;
             }
             assert!(
-                start.elapsed() < Duration::from_secs(20),
+                start.elapsed() < PATIENCE,
                 "no {text:?}:\n{shown}"
             );
             std::thread::sleep(Duration::from_millis(20));
@@ -133,7 +136,7 @@ impl Terminal {
     fn answer(&mut self, question: &str, keys: &str) {
         self.wait(question);
         // The question listens a moment after it is there
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(300));
         self.press(keys);
     }
 
@@ -163,7 +166,7 @@ impl Terminal {
                 return status.exit_code();
             }
             assert!(
-                start.elapsed() < Duration::from_secs(20),
+                start.elapsed() < PATIENCE,
                 "still there:\n{}",
                 self.text()
             );
@@ -235,7 +238,7 @@ fn options_answer_their_questions_and_escape_changes_nothing() {
     terminal.answer("What is the site called?", "\r");
     let text = terminal.wait("What should the site have");
     assert!(!text.contains("In which directory?"), "{text}");
-    terminal.press("\r");
+    terminal.answer("What should the site have", "\r");
     let text = terminal.wait("The password of the administrator");
     assert!(
         !text.contains("On which port?") && !text.contains("An extension"),
