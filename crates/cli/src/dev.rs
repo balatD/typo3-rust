@@ -11,8 +11,10 @@ use std::time::{Duration, SystemTime};
 use notify::{EventKind, RecursiveMode, Watcher};
 use typo3_server::environment::package_directories;
 
-use super::project::{Binary, Project};
-use super::snapshot;
+use typo3_project::project::{Binary, Project};
+use typo3_project::{Error, update};
+
+use crate::{command, ui};
 
 /// How long the files have to be quiet before something happens.
 const QUIET: Duration = Duration::from_millis(150);
@@ -260,9 +262,9 @@ impl Dev<'_> {
 
     /// Creates or updates the instance. The error is shown until it succeeds.
     fn update(&mut self) -> bool {
-        self.outdated_instance = snapshot::update(self.project).err().map(|error| {
-            eprintln!("{error}");
-            format!("{error}. This page shows the old state.")
+        self.outdated_instance = update::update(self.project, &ui::note).err().map(|error| {
+            ui::error(&error);
+            format!("{error} This page shows the old state.")
         });
         self.outdated_instance.is_none()
     }
@@ -304,7 +306,11 @@ impl Dev<'_> {
     }
 }
 
-pub fn run(project: &Project, port: u16) -> Result<(), String> {
+pub fn run(project: &Project, port: u16) -> Result<(), Error> {
+    typo3_project::port::require_free(port, "typo3-rust dev")?;
+    if !project.has_instance() {
+        command::update(project)?;
+    }
     let (sender, events) = mpsc::channel();
     let files = sender.clone();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
@@ -326,10 +332,7 @@ pub fn run(project: &Project, port: u16) -> Result<(), String> {
         failed: None,
         outdated_instance: None,
     };
-    if !dev.update() {
-        // Not without an instance
-        project.check_exists()?;
-    }
+    dev.update();
     let roots = roots(project);
     for (_, directory) in &roots {
         watcher

@@ -1,0 +1,21 @@
+[package]
+name = "typo3-project"
+description = "Projects of the TYPO3 Rust port on this machine: extensions, instance, generated crate"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+md-5 = "0.10"
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-authentication = { path = "../authentication" }
+typo3-configuration = { path = "../configuration" }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-php = { path = "../php" }
+typo3-schema = { path = "../schema" }
+typo3-server = { path = "../server" }
+typo3-site = { path = "../site" }
+
+[dev-dependencies]
+tempfile = "3"

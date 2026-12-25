@@ -6,13 +6,16 @@
 use std::path::Path;
 use std::process::Command;
 
+use serde_json::json;
 use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
 use typo3_database::Connection;
 use typo3_php::Array;
 use typo3_server::environment::{EXTENSIONS_FILE, load_environment};
 
-use super::project::{Project, run};
-use super::{copy_directory, failed};
+use typo3_project::files::{copy_directory, failed};
+use typo3_project::project::{Project, run};
+
+use crate::ui;
 
 /// Tables of an instance that a new installation has to start without.
 const EMPTY_TABLES: [&str; 3] = ["be_sessions", "fe_sessions", "sys_file_processedfile"];
@@ -48,7 +51,12 @@ pub fn write(project: &Project, binary: &Path, output: &Path) -> Result<(), Stri
             }
             _ => Path::new("extensions").join(key),
         };
-        copy_directory(source, &output.join(target), &|path| !is_needed(path))?;
+        copy_directory(
+            source,
+            &output.join(target),
+            &|path| !is_needed(path),
+            &ui::note,
+        )?;
     }
 
     let instance = output.join("instance");
@@ -62,21 +70,22 @@ pub fn write(project: &Project, binary: &Path, output: &Path) -> Result<(), Stri
     for name in ["typo3conf", "fileadmin"] {
         let source = project.instance.join(name);
         if source.is_dir() {
-            copy_directory(&source, &instance.join(name), &|path| {
+            let skip = |path: &Path| {
                 // Extensions are copied above
                 path.ends_with("_processed_") || name == "typo3conf" && path.starts_with("ext")
-            })?;
+            };
+            copy_directory(&source, &instance.join(name), &skip, &ui::note)?;
         }
     }
     let database = instance.join("database.sqlite");
     copy_database(&project.instance.join("database.sqlite"), &database)
         .map_err(|error| format!("database: {error:?}"))?;
     for warning in warnings(&database)? {
-        eprintln!("WARNING: {warning}");
+        ui::warning(&warning);
     }
     if environment["confVars"]["SYS"]["trustedHostsPattern"] == ".*" {
-        eprintln!(
-            "WARNING: the site answers to any host name, which can end up in the links of its mails. Set SYS.trustedHostsPattern to the name of the site."
+        ui::warning(
+            "the site answers to any host name, which can end up in the links of its mails. Set SYS.trustedHostsPattern to the name of the site.",
         );
     }
 
@@ -94,11 +103,12 @@ pub fn write(project: &Project, binary: &Path, output: &Path) -> Result<(), Stri
             parent
         })
         .arg(output.file_name().unwrap_or_default()))?;
-    eprintln!(
-        "Wrote {} and {archive}. Start it on any machine of this platform:\n  {}/typo3-rust --listen 127.0.0.1:8080",
-        output.display(),
+    ui::done(&format!("Wrote `{}` and `{archive}`", output.display()));
+    ui::next(&format!(
+        "Start it on any machine of this platform: `{}/typo3-rust --listen 127.0.0.1:8080`",
         output.display()
-    );
+    ));
+    ui::result(json!({"directory": output, "archive": archive}), "");
     Ok(())
 }
 

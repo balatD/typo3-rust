@@ -13,7 +13,7 @@ COPY --from=typo3-rust typo3 typo3
 ARG PACKAGE_OPTIONS=""
 COPY . /project
 RUN if [ -f /project/typo3conf/system/extensions.yaml ] || [ -f /project/instance.json ]; then source=--instance; else source=--project; fi; \
-    cargo run -p typo3-server -- package $source /project --output /package $PACKAGE_OPTIONS
+    cargo run -p typo3-cli -- package $source /project --output /package $PACKAGE_OPTIONS
 
 FROM debian:bookworm-slim
 RUN apt-get update \

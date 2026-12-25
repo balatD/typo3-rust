@@ -4,22 +4,30 @@
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
-use serde_json::Value as Json;
+use clap::ValueEnum;
+use serde_json::{Value as Json, json};
 
-use super::project::{Project, read};
-use super::snapshot::{PASSWORD, create_instance, insert, password_hash};
-use super::{canonical, failed};
+use typo3_project::files::{canonical, failed};
+use typo3_project::project::{Project, read};
+use typo3_project::update::{create_instance, insert, password_hash};
 
-const DEMOS: [&str; 2] = ["demo", "camino"];
+use crate::ui;
+
+/// The password of all users of a demo.
+const PASSWORD: &str = "password";
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum Name {
+    Demo,
+    Camino,
+}
 
 /// Creates a demo in a directory that is new or empty, `var/<name>-instance` without one.
-pub fn create(name: &str, directory: Option<PathBuf>, repository: PathBuf) -> Result<(), String> {
-    if !DEMOS.contains(&name) {
-        return Err(format!(
-            "There is no demo {name}, only {}.",
-            DEMOS.join(" and ")
-        ));
-    }
+pub fn create(name: Name, directory: Option<PathBuf>, repository: PathBuf) -> Result<(), String> {
+    let name = match name {
+        Name::Demo => "demo",
+        Name::Camino => "camino",
+    };
     let directory =
         directory.unwrap_or_else(|| repository.join("var").join(format!("{name}-instance")));
     if std::fs::read_dir(&directory).is_ok_and(|mut entries| entries.next().is_some()) {
@@ -46,7 +54,7 @@ pub fn create(name: &str, directory: Option<PathBuf>, repository: PathBuf) -> Re
     }
     write_files(&content["files"], &repository, &directory)?;
     create_instance(&project, &keys, &content["settings"], |connection, _| {
-        let password = password_hash()?;
+        let password = password_hash(PASSWORD)?;
         for (table, rows) in content["records"].as_object().into_iter().flatten() {
             for row in rows.as_array().into_iter().flatten() {
                 let mut row = row.clone();
@@ -63,11 +71,12 @@ pub fn create(name: &str, directory: Option<PathBuf>, repository: PathBuf) -> Re
         .flat_map(|table| content["records"][table].as_array().into_iter().flatten())
         .filter_map(|user| user["username"].as_str())
         .collect();
-    eprintln!(
-        "Created {} with the users {}, all with the password \"{PASSWORD}\".",
+    ui::done(&format!(
+        "Created `{}` with the users {}, all with the password \"{PASSWORD}\"",
         directory.display(),
         users.join(", ")
-    );
+    ));
+    ui::result(json!({"instance": directory, "users": users}), "");
     Ok(())
 }
 

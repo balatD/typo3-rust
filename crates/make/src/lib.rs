@@ -1,24 +1,24 @@
-//! `typo3-rust make …`: adds an extension, a sitepackage, a plugin, a backend module or a content
+//! Skeletons: adds an extension, a sitepackage, a plugin, a backend module or a content
 //! element with a test to a project. The questions are data, so that the wizard, the options of the
 //! command line and the tools for AI assistants use the same ones:
 //!
 //! ```text
-//! let questions = make::questions(skeleton, &project, &answers)?;   // defaults follow the answers
-//! let made = make::make(skeleton, &project, &repository, &answers)?;
+//! let questions = questions(skeleton, project, &answers)?; // defaults follow from the answers
+//! let made = make(skeleton, project, repository, &answers)?;
 //! ```
 
 mod files;
 mod plan;
 
 use std::collections::BTreeMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 use serde_json::{Value as Json, json};
 
-pub use plan::Made;
-
-use super::failed;
-use super::project::{PROJECT_FILE, Package, extension_paths, is_extension_key};
+pub use plan::{ByHand, Made, below};
+use typo3_project::Error;
+use typo3_project::files::{canonical, failed};
+use typo3_project::project::{PROJECT_FILE, Package, extension_paths, is_extension_key};
 
 /// The answers by the name of the question.
 pub type Answers = BTreeMap<String, String>;
@@ -54,17 +54,17 @@ impl Skeleton {
     pub fn description(self) -> &'static str {
         match self {
             Self::Extension => {
-                "a small extension with a Rust crate, configuration, icon and labels"
+                "A small extension with a Rust crate, configuration, icon and labels"
             }
             Self::Sitepackage => {
-                "the theme of a site: templates, menus, page layouts, CSS and settings, without Rust code"
+                "The theme of a site: templates, menus, page layouts, CSS and settings, without Rust code"
             }
             Self::Plugin => {
-                "a plugin in an extension: controller, model, repository, table and templates"
+                "A plugin in an extension: controller, model, repository, table and templates"
             }
-            Self::Module => "a backend module in an extension",
+            Self::Module => "A backend module in an extension",
             Self::Content => {
-                "a content element in an extension: fields, template, preview and icon, without Rust code"
+                "A content element in an extension: fields, template, preview and icon, without Rust code"
             }
         }
     }
@@ -134,7 +134,7 @@ fn check_name(what: &str, name: &str) -> Result<(), String> {
 fn check_key(key: &str) -> Result<(), String> {
     if !is_extension_key(key) || key.ends_with('_') || key.contains("__") {
         return Err(
-            "The extension key has lower case letters, digits and underscores and starts with a letter, such as book_list."
+            "The name of the directory becomes the extension key: lower case letters, digits and underscores, starting with a letter, such as packages/book_list."
                 .into(),
         );
     }
@@ -158,12 +158,14 @@ fn check_vendor(vendor: &str) -> Result<(), String> {
         .ok_or_else(|| "The vendor starts with an upper case letter and has only letters and digits, such as Acme.".into())
 }
 
+/// The extension key, the last part of a directory.
+fn directory_key(directory: &str) -> String {
+    let name = Path::new(directory).file_name().unwrap_or_default();
+    name.to_string_lossy().into_owned()
+}
+
 fn check_directory(directory: &str) -> Result<(), String> {
-    let mut parts = Path::new(directory).components();
-    match !directory.is_empty() && parts.all(|part| matches!(part, Component::Normal(_))) {
-        true => Ok(()),
-        false => Err("The directory lies in the project, such as packages/book_list.".into()),
-    }
+    check_key(&directory_key(directory))
 }
 
 fn check_element(name: &str) -> Result<(), String> {
@@ -276,29 +278,22 @@ pub fn questions(
         question(
             "directory",
             "Directory",
-            "Where the extension lies in the project",
+            "The new directory, such as packages/book_list; its name becomes the extension key",
             filled(key).map(|key| format!("packages/{key}")),
             check_directory,
         )
     };
     Ok(match skeleton {
         Skeleton::Extension => vec![
-            question(
-                "key",
-                "Extension key",
-                "Lower case letters, digits and underscores, such as book_list",
-                None,
-                check_key,
-            ),
+            directory(String::new()),
             question(
                 "title",
                 "Title",
                 "A name for people, such as Book list",
-                filled(title_of(&answer("key"))),
+                filled(title_of(&directory_key(&answer("directory")))),
                 check_title,
             ),
             vendor,
-            directory(answer("key")),
             Question {
                 kind: Kind::Flag,
                 ..question(
@@ -312,7 +307,6 @@ pub fn questions(
         ],
         Skeleton::Sitepackage => {
             let title = filled(answer("title")).unwrap_or_else(|| "My site".into());
-            let key = filled(answer("key")).unwrap_or_else(|| key_of(&title));
             let sites = sites(project);
             let mut questions = vec![
                 question(
@@ -322,15 +316,8 @@ pub fn questions(
                     Some("My site".into()),
                     check_title,
                 ),
-                question(
-                    "key",
-                    "Extension key",
-                    "Lower case letters, digits and underscores, such as my_site",
-                    filled(key_of(&title)),
-                    check_key,
-                ),
+                directory(key_of(&title)),
                 vendor,
-                directory(key),
             ];
             // A new instance uses all sets by itself
             if !sites.is_empty() {
@@ -424,7 +411,7 @@ pub fn complete(skeleton: Skeleton, project: &Path, answers: &Answers) -> Result
         .collect();
     if let Some(name) = answers.keys().find(|name| !names.contains(&name.as_str())) {
         return Err(format!(
-            "make {} has no option \"{name}\", only: {}",
+            "`make {}` has no option `{name}`, only: {}",
             skeleton.name(),
             names.join(", ")
         ));
@@ -450,7 +437,7 @@ pub fn complete(skeleton: Skeleton, project: &Path, answers: &Answers) -> Result
                     _ => String::new(),
                 };
                 return Err(format!(
-                    "make {} needs --{name}: {}{choices}",
+                    "`make {}` needs `{name}`: {}{choices}",
                     skeleton.name(),
                     question.help
                 ));
@@ -458,7 +445,7 @@ pub fn complete(skeleton: Skeleton, project: &Path, answers: &Answers) -> Result
         };
         question
             .check(&answer)
-            .map_err(|error| format!("--{name}: {error}"))?;
+            .map_err(|error| format!("{name}: {error}"))?;
         complete.insert(name.into(), answer);
     }
     Ok(complete)
@@ -470,17 +457,42 @@ pub fn make(
     project: &Path,
     repository: &Path,
     answers: &Answers,
-) -> Result<Made, String> {
+) -> Result<Made, Error> {
     let answers = complete(skeleton, project, answers)?;
-    match skeleton {
-        Skeleton::Extension => files::extension(project, repository, &answers),
-        Skeleton::Sitepackage => files::sitepackage(project, repository, &answers),
-        _ => files::element(skeleton, project, &answers),
-    }
+    Ok(match skeleton {
+        Skeleton::Extension => files::extension(project, repository, &answers)?,
+        Skeleton::Sitepackage => files::sitepackage(project, repository, &answers)?,
+        _ => files::element(skeleton, project, &answers)?,
+    })
+}
+
+/// A small extension without a plugin, in `target`, which is relative to the project or absolute.
+pub fn extension(target: &Path, project: &Path, repository: &Path) -> Result<Made, Error> {
+    let directory = ("directory".into(), target.to_string_lossy().into_owned());
+    make(
+        Skeleton::Extension,
+        project,
+        repository,
+        &Answers::from([directory]),
+    )
+}
+
+/// The theme of a site with this name. If there is one site already, it uses the theme.
+pub fn sitepackage(
+    target: &Path,
+    project: &Path,
+    repository: &Path,
+    title: &str,
+) -> Result<Made, Error> {
+    let answers = Answers::from([
+        ("directory".into(), target.to_string_lossy().into_owned()),
+        ("title".into(), title.into()),
+    ]);
+    make(Skeleton::Sitepackage, project, repository, &answers)
 }
 
 /// Lists an extension in the project file, which it creates if there is none.
-pub(super) fn list_extension(project: &Path, directory: &Path) -> Result<PathBuf, String> {
+fn list_extension(project: &Path, directory: &Path) -> Result<(), String> {
     let file = project.join(PROJECT_FILE);
     let mut content: Json = match file.exists() {
         true => {
@@ -491,18 +503,17 @@ pub(super) fn list_extension(project: &Path, directory: &Path) -> Result<PathBuf
         false => json!({"extensions": []}),
     };
     // Relative if it is below the project, so that the project can move
-    let root = super::canonical(project)?;
-    let directory = super::canonical(directory)?;
+    let root = canonical(project)?;
+    let directory = canonical(directory)?;
     let listed = directory.strip_prefix(&root).unwrap_or(&directory);
     if let Some(extensions) = content["extensions"].as_array_mut() {
         extensions.push(listed.to_string_lossy().into());
     }
-    std::fs::write(&file, format!("{content:#}\n")).map_err(failed(&file))?;
-    Ok(file)
+    std::fs::write(&file, format!("{content:#}\n")).map_err(failed(&file))
 }
 
 /// A new extension may have the key of no other one.
-pub(super) fn check_new_key(key: &str, project: &Path, repository: &Path) -> Result<(), String> {
+fn check_new_key(key: &str, project: &Path, repository: &Path) -> Result<(), String> {
     if repository.join("typo3/sysext").join(key).exists() {
         return Err(format!("TYPO3 has an extension {key}, choose another key."));
     }
@@ -542,22 +553,23 @@ mod tests {
         let complete = |skeleton, list: &[(&str, &str)]| {
             super::complete(skeleton, project.path(), &answers(list))
         };
-        let extension = complete(Skeleton::Extension, &[("key", "book_list")]).unwrap();
+        let answer = ("directory", "packages/book_list");
+        let extension = complete(Skeleton::Extension, &[answer]).unwrap();
         assert_eq!(extension["title"], "Book list");
-        assert_eq!(extension["directory"], "packages/book_list");
         let site = complete(Skeleton::Sitepackage, &[("title", "Our Club")]).unwrap();
-        assert_eq!(site["key"], "our_club");
         assert_eq!(site["directory"], "packages/our_club");
         for (list, message) in [
-            (&[][..], "needs --key"),
-            (&[("key", "Book")], "lower case"),
-            (&[("key", "type")], "word of Rust"),
-            (&[("key", "a"), ("title", "a\"; evil")], "without"),
-            (&[("key", "a"), ("vendor", "a\\b")], "vendor"),
-            (&[("key", "a"), ("directory", "../a")], "in the project"),
-            (&[("key", "a"), ("directory", "/a")], "in the project"),
-            (&[("key", "a"), ("sample", "maybe")], "yes, no"),
-            (&[("key", "a"), ("nothing", "a")], "no option \"nothing\""),
+            (&[][..], "needs `directory`"),
+            (&[("directory", "a/Book")], "lower case"),
+            (&[("directory", "type")], "word of Rust"),
+            (&[("directory", "a/..")], "lower case"),
+            (&[("directory", "a"), ("title", "a\"; evil")], "without"),
+            (&[("directory", "a"), ("vendor", "a\\b")], "vendor"),
+            (&[("directory", "a"), ("sample", "maybe")], "yes, no"),
+            (
+                &[("directory", "a"), ("nothing", "a")],
+                "no option `nothing`",
+            ),
         ] {
             let error = complete(Skeleton::Extension, list).unwrap_err();
             assert!(error.contains(message), "{error}");

@@ -11,7 +11,8 @@ use serde_json::Value as Json;
 use typo3_server::Config;
 use typo3_server::environment::{EXTENSIONS_FILE, extension_keys};
 
-use super::{canonical, failed};
+use crate::files::{canonical, failed};
+use crate::{Error, Notes};
 
 pub const PROJECT_FILE: &str = "typo3-rust.json";
 
@@ -62,11 +63,19 @@ impl Project {
         })
     }
 
+    /// The project of a directory `root()` found: one with a project file, or an instance alone.
+    pub fn open(root: &Path, repository: PathBuf) -> Result<Self, String> {
+        match root.join(PROJECT_FILE).is_file() {
+            true => Self::load(root, None, repository),
+            false => Self::of_instance(root, repository),
+        }
+    }
+
     /// An instance without extensions outside of the checkout.
     pub fn of_instance(instance: &Path, repository: PathBuf) -> Result<Self, String> {
         let instance = canonical(instance)?;
         Ok(Self {
-            directory: canonical(Path::new("."))?,
+            directory: instance.clone(),
             build: repository.join("var/build").join(hash(&instance)),
             instance,
             repository,
@@ -89,21 +98,21 @@ impl Project {
         }
     }
 
-    pub fn check_exists(&self) -> Result<(), String> {
-        let exists = [EXTENSIONS_FILE, "instance.json"]
-            .iter()
-            .any(|file| self.instance.join(file).is_file());
-        exists.then_some(()).ok_or_else(|| {
-            format!(
-                "There is no instance in {}. Run `typo3-rust snapshot` to create it.",
-                self.instance.display()
-            )
-        })
+    pub fn has_instance(&self) -> bool {
+        is_instance(&self.instance)
+    }
+
+    pub fn check_exists(&self) -> Result<(), Error> {
+        if self.has_instance() {
+            return Ok(());
+        }
+        let message = format!("There is no instance in {}.", self.instance.display());
+        Err(Error::new(message).next("`typo3-rust update` creates it."))
     }
 
     /// An error if there is no instance or it does not have the extensions, a message if its
     /// database is out of date.
-    pub fn check(&self) -> Result<Option<String>, String> {
+    pub fn check(&self) -> Result<Option<String>, Error> {
         self.check_exists()?;
         self.link_extensions()?;
         let known = match extension_keys(&self.instance).map_err(|error| error.to_string())? {
@@ -123,12 +132,10 @@ impl Project {
             .iter()
             .find(|package| !known.contains(&package.key))
         {
-            return Err(format!(
-                "The instance does not know the extension {}. Run `typo3-rust snapshot`.",
-                package.key
-            ));
+            let message = format!("The instance does not know the extension {}.", package.key);
+            return Err(Error::new(message).next("`typo3-rust update` adds it."));
         }
-        super::snapshot::check(self)
+        Ok(crate::update::check(self)?)
     }
 
     fn name(&self) -> String {
@@ -176,7 +183,7 @@ impl Project {
         Ok(())
     }
 
-    fn crates(&self) -> impl Iterator<Item = (&Package, &str)> {
+    pub fn crates(&self) -> impl Iterator<Item = (&Package, &str)> {
         self.packages
             .iter()
             .filter_map(|package| Some((package, package.crate_name.as_deref()?)))
@@ -274,7 +281,7 @@ typo3-dev-server = {{ workspace = true, optional = true }}
         )
     }
 
-    fn cargo(&self, command: &str) -> Command {
+    pub fn cargo(&self, command: &str) -> Command {
         let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from);
         let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
         cargo
@@ -315,10 +322,11 @@ typo3-dev-server = {{ workspace = true, optional = true }}
         )
     }
 
-    /// Runs the tests of the extensions on a copy of the instance.
-    pub fn test(&self) -> Result<(), String> {
+    /// Runs the tests of the extensions on copies of the instance: the requests of
+    /// `tests/requests.yaml`, then the Rust code.
+    pub fn test(&self, notes: Notes<'_>) -> Result<(), String> {
         self.link_extensions()?;
-        let requests = super::requests::run(self)?;
+        let requests = crate::requests::run(self, notes)?;
         if self.crates().next().is_none() {
             return requests.map(|_| ()).ok_or_else(|| {
                 "No extension of the project has Rust code or tests/requests.yaml.".into()
@@ -334,6 +342,23 @@ typo3-dev-server = {{ workspace = true, optional = true }}
             .env("TYPO3_RUST_REPOSITORY", &self.repository)
             .env("TYPO3_RUST_EXTENSIONS", self.extensions()))
     }
+}
+
+/// The next directory above that is a project, or an instance alone.
+pub fn root(directory: &Path) -> Option<PathBuf> {
+    let directory = directory.canonicalize().ok()?;
+    let is_root = |path: &&Path| path.join(PROJECT_FILE).is_file();
+    let mut above = directory.ancestors();
+    let root = above.clone().find(is_root);
+    let root = root.or_else(|| above.find(|path| is_instance(path)));
+    root.map(Path::to_path_buf)
+}
+
+/// Whether a directory has the files of an instance.
+pub fn is_instance(directory: &Path) -> bool {
+    [EXTENSIONS_FILE, "instance.json"]
+        .iter()
+        .any(|file| directory.join(file).is_file())
 }
 
 impl Package {

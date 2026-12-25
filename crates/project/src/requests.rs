@@ -7,13 +7,14 @@ use typo3_configuration::{Array, Value};
 use typo3_database::{Connection, Value as DbValue};
 use typo3_server::testing::TestInstance;
 
-use super::failed;
-use super::project::{Project, read};
+use crate::Notes;
+use crate::files::failed;
+use crate::project::{Project, read};
 
 pub const FILE: &str = "tests/requests.yaml";
 
 /// Runs the requests of all extensions; `None` if there are none.
-pub fn run(project: &Project) -> Result<Option<usize>, String> {
+pub fn run(project: &Project, notes: Notes<'_>) -> Result<Option<usize>, String> {
     let mut count = 0;
     let mut errors = Vec::new();
     for package in &project.packages {
@@ -25,9 +26,9 @@ pub fn run(project: &Project) -> Result<Option<usize>, String> {
             count += 1;
             let name = text(&test, "name");
             match check(project, &test) {
-                Ok(()) => println!("{}: {name} ... ok", package.key),
+                Ok(()) => notes(&format!("{}: {name} ... ok", package.key)),
                 Err(error) => {
-                    println!("{}: {name} ... FAILED", package.key);
+                    notes(&format!("{}: {name} ... FAILED", package.key));
                     errors.push(format!("{}: {name}: {error}", path.display()));
                 }
             }

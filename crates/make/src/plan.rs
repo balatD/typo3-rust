@@ -6,9 +6,8 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
 use typo3_configuration::{Array, Value};
+use typo3_project::files::failed;
 use typo3_site::yaml::parse;
-
-use super::super::failed;
 
 /// An addition the author has to make.
 #[derive(Debug, Clone, PartialEq)]

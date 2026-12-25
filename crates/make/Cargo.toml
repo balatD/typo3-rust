@@ -1,0 +1,15 @@
+[package]
+name = "typo3-make"
+description = "Skeletons of the TYPO3 Rust port: extension, sitepackage, plugin, backend module, content element"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-configuration = { path = "../configuration" }
+typo3-project = { path = "../project" }
+typo3-site = { path = "../site" }
+
+[dev-dependencies]
+tempfile = "3"

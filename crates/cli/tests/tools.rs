@@ -3,6 +3,7 @@
 
 #[path = "../../extbase/tests/oracle_extension/mod.rs"]
 mod oracle_extension;
+#[path = "../../server/tests/support/mod.rs"]
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value as Json;
 use support::{get, repository, snapshot, start, try_get};
 use tempfile::TempDir;
+use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
 use typo3_database::Connection;
 use typo3_server::{Config, Registration};
 
@@ -56,9 +58,9 @@ struct Project {
 impl Project {
     fn new() -> Self {
         let project = Self::empty();
-        let created = project.run(&["new-extension", "packages/book_list"]);
+        let created = project.run(&["make", "extension", "packages/book_list", "--sample"]);
         assert!(created.status.success(), "{created:?}");
-        let created = project.run(&["snapshot"]);
+        let created = project.run(&["update"]);
         assert!(created.status.success(), "{created:?}");
         project
     }
@@ -83,6 +85,7 @@ impl Project {
         command
             .args(arguments)
             .current_dir(self.root.path())
+            .env("TYPO3_RUST_HOME", self.path("home"))
             .env("CARGO", self.path("cargo"))
             .env("CARGO_TARGET_DIR", self.path("target"))
             .env("PROJECT", self.root.path())
@@ -371,16 +374,18 @@ fn development_server_is_for_this_machine_only() {
 
 #[test]
 fn normal_server_has_no_reload_script() {
-    let contains = |file: &Path| {
-        let bytes = std::fs::read(file).unwrap();
-        bytes
-            .windows(RELOAD.len())
-            .any(|part| part == RELOAD.as_bytes())
-    };
-    // This test has it, as it runs the development server
-    assert!(contains(&std::env::current_exe().unwrap()));
-    assert!(!contains(Path::new(TOOL)));
+    // Only the crates of the tool and the second binary of a project link it
     let project = Project::new();
+    assert!(project.run(&["test"]).status.success());
+    let has = |file: PathBuf| {
+        let content = std::fs::read_to_string(file).unwrap();
+        content.contains("dev-server") || content.contains("dev_server")
+    };
+    let manifest = |name: &str| repository().join("crates").join(name).join("Cargo.toml");
+    assert!(has(project.path("build/src/dev.rs")));
+    assert!(!has(project.path("build/src/main.rs")));
+    assert!(has(manifest("cli")));
+    assert!(!has(manifest("server")));
     let (_runtime, port) = start(Config {
         instance: project.path("instance"),
         repository: repository(),
@@ -462,11 +467,20 @@ fn new_extension_and_generated_crate() {
     assert_eq!(files, 11);
 
     for (arguments, message) in [
-        (["new-extension", "packages/book_list"], "exists"),
-        (["new-extension", "packages/BookList"], "extension key"),
-        (["new-extension", "packages/9"], "extension key"),
         (
-            ["new-extension", "packages/felogin"],
+            ["make", "extension", "packages/book_list", "--sample"],
+            "exists",
+        ),
+        (
+            ["make", "extension", "packages/BookList", "--sample"],
+            "extension key",
+        ),
+        (
+            ["make", "extension", "packages/9", "--sample"],
+            "extension key",
+        ),
+        (
+            ["make", "extension", "packages/felogin", "--sample"],
             "TYPO3 has an extension",
         ),
     ] {
@@ -489,7 +503,7 @@ fn new_extension_and_generated_crate() {
         errors(&output).contains("does not know the extension my_theme"),
         "{output:?}"
     );
-    let output = project.run(&["snapshot"]);
+    let output = project.run(&["update"]);
     assert!(output.status.success(), "{output:?}");
     let output = project.run(&["test"]);
     assert!(output.status.success(), "{output:?}");
@@ -537,8 +551,11 @@ fn package_has_all_the_server_needs_and_nothing_else() {
             "DELETE FROM be_sessions; INSERT INTO be_sessions (ses_id) VALUES ('secret')",
         )
         .unwrap();
-    let users = database.fetch_all("SELECT uid FROM be_users", &[]).unwrap();
-    assert!(!users.is_empty());
+    let hash = PasswordHash::new(Algorithm::Argon2i, &typo3_php::Array::new()).unwrap();
+    let hash = hash.hashed_password(b"password").unwrap().unwrap();
+    database
+        .execute_batch(&format!("UPDATE be_users SET password = '{hash}'"))
+        .unwrap();
     let extension = "packages/book_list";
     project.write("outside.txt", "secret");
     project.write(&format!("{extension}/.env"), "secret");
@@ -701,8 +718,8 @@ fn package_has_all_the_server_needs_and_nothing_else() {
 fn a_new_extension_works() {
     let root = TempDir::new().unwrap();
     for arguments in [
-        &["new-extension", "packages/book_list"][..],
-        &["snapshot"],
+        &["make", "extension", "packages/book_list", "--sample"][..],
+        &["update"],
         &["test"],
     ] {
         let status = Command::new(TOOL)
@@ -762,15 +779,15 @@ fn an_update_keeps_everything() {
     let contents = files.map(state);
 
     // Nothing to do, no copy of the database
-    let output = project.run(&["snapshot"]);
+    let output = project.run(&["update"]);
     assert!(output.status.success(), "{output:?}");
     assert_eq!(errors(&output), "");
     assert_eq!(records(&instance), before);
 
     // A new extension
-    let output = project.run(&["new-extension", "packages/films"]);
+    let output = project.run(&["make", "extension", "packages/films", "--sample"]);
     assert!(output.status.success(), "{output:?}");
-    let output = project.run(&["snapshot"]);
+    let output = project.run(&["update"]);
     let log = errors(&output);
     assert!(output.status.success(), "{log}");
     assert!(
@@ -792,7 +809,7 @@ fn an_update_keeps_everything() {
         "typo3-rust.json",
         r#"{"extensions": ["packages/book_list"]}"#,
     );
-    let output = project.run(&["snapshot"]);
+    let output = project.run(&["update"]);
     let log = errors(&output);
     assert!(output.status.success(), "{log}");
     assert!(log.contains("The extension films is gone."), "{log}");
@@ -810,7 +827,7 @@ fn an_update_keeps_everything() {
         r#"{"extensions": ["packages/book_list", "packages/films"]}"#,
     );
     project.write("packages/films/ext_localconf.yaml", "- nothing: {}");
-    let output = project.run(&["snapshot"]);
+    let output = project.run(&["update"]);
     assert!(!output.status.success());
     assert!(
         errors(&output).contains("EXT:films/ext_localconf.yaml"),
@@ -835,7 +852,7 @@ fn an_instance_of_php_is_taken_over() {
     let recorded = std::fs::read_to_string(&path).unwrap();
     let before = records(directory.path());
     let instance = directory.path().to_string_lossy().into_owned();
-    let output = project.run(&["snapshot", "--instance", &instance]);
+    let output = project.run(&["update", "--instance", &instance]);
     assert!(output.status.success(), "{output:?}");
     assert!(errors(&output).contains("files of its own"), "{output:?}");
     assert_eq!(std::fs::read_to_string(&path).unwrap(), recorded);
@@ -892,7 +909,7 @@ fn demo_instances() {
         let (_, _, body) = get(port, "/");
         assert!(body.contains(text), "{body}");
         // The records are complete: nothing to add, nothing that has no table
-        let output = project.run(&["snapshot", "--instance", name]);
+        let output = project.run(&["update", "--instance", name]);
         assert!(output.status.success(), "{output:?}");
         assert_eq!(errors(&output), "", "{name}");
 

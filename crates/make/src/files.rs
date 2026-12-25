@@ -4,22 +4,52 @@ use std::path::Path;
 
 use serde_json::Value as Json;
 
-use super::super::project::{Package, read};
-use super::super::snapshot::{SIMPLE_PAGE, defines_page};
-use super::super::{new_extension, requests};
-use super::plan::{self, Made, Plan};
-use super::{
-    Answers, Skeleton, camel_case, check_new_key, list_extension, packages, title_of, words,
+use typo3_project::files::failed;
+use typo3_project::project::{Package, read};
+use typo3_project::requests;
+use typo3_project::update::{SIMPLE_PAGE, defines_page};
+
+use crate::plan::{self, Made, Plan};
+use crate::{
+    Answers, Skeleton, camel_case, check_new_key, directory_key, list_extension, packages,
+    title_of, words,
 };
 
 macro_rules! template {
     ($path:literal) => {
-        include_str!(concat!("../template/", $path))
+        include_str!(concat!("template/", $path))
     };
 }
 
 const SVG: &str = template!("Extension.svg");
 const CARGO: &str = template!("plugin/Cargo.toml");
+
+/// The extension with a plugin that lists and shows records.
+const SAMPLE: [(&str, &str); 11] = [
+    ("composer.json", template!("composer.json")),
+    ("Cargo.toml", template!("Cargo.toml")),
+    ("ext_localconf.yaml", template!("ext_localconf.yaml")),
+    (
+        "Configuration/TCA/Overrides/tt_content.yaml",
+        template!("tt_content.yaml"),
+    ),
+    (
+        "Configuration/TCA/tx___name___domain_model_item.yaml",
+        template!("item.yaml"),
+    ),
+    (LABELS, template!("locallang.xlf")),
+    (
+        "Resources/Private/Templates/Item/List.html",
+        template!("List.html"),
+    ),
+    (
+        "Resources/Private/Templates/Item/Show.html",
+        template!("Show.html"),
+    ),
+    ("Resources/Public/Icons/Extension.svg", SVG),
+    ("src/lib.rs", template!("lib.rs")),
+    ("tests/plugin.rs", template!("plugin.rs")),
+];
 
 const EXTENSION: [(&str, &str); 8] = [
     ("composer.json", template!("extension/composer.json")),
@@ -133,6 +163,8 @@ const SITEPACKAGE: [(&str, &str); 26] = [
     (requests::FILE, template!("sitepackage/requests.yaml")),
 ];
 
+const DEV: &str = "`typo3-rust dev` starts the project.";
+const TEST: &str = "`typo3-rust test` runs the tests.";
 const LABELS: &str = "Resources/Private/Language/locallang.xlf";
 
 /// The names of an extension in the templates.
@@ -168,54 +200,55 @@ fn add_labels(plan: &mut Plan, root: &Path, names: &Names, labels: &str) -> Resu
     plan.extend(root, LABELS, &start, &names.fill(labels), plan::labels)
 }
 
-/// Creates a new extension: the plan is written into its directory, then it is listed.
+/// Creates a new extension, then lists it in the project.
 fn create(
     project: &Path,
-    answers: &Answers,
+    target: &Path,
     files: &[(&str, &str)],
     names: &Names,
 ) -> Result<Made, String> {
-    let directory = plan::below(project, &answers["directory"])?;
-    if directory.symlink_metadata().is_ok() {
-        return Err(format!("{} exists", directory.display()));
+    if target.symlink_metadata().is_ok() {
+        return Err(format!("{} exists", target.display()));
     }
+    std::fs::create_dir_all(target).map_err(failed(target))?;
     let mut plan = Plan::default();
     for (path, content) in files {
-        let path = format!("{}/{}", answers["directory"], names.fill(path));
-        plan.create(project, &path, names.fill(content))?;
+        plan.create(target, &names.fill(path), names.fill(content))?;
     }
     let made = plan.write()?;
-    list_extension(project, &directory)?;
+    list_extension(project, target)?;
     Ok(made)
 }
 
 pub fn extension(project: &Path, repository: &Path, answers: &Answers) -> Result<Made, String> {
-    let key = &answers["key"];
+    let target = project.join(&answers["directory"]);
+    let key = &directory_key(&answers["directory"]);
     check_new_key(key, project, repository)?;
     let mut names = Names::new(key, &answers["vendor"], &answers["title"]);
     let is_sample = answers["sample"] == "yes";
     let mut made = if is_sample {
-        // The template of `new-extension` has a fixed vendor
+        // The sample has a fixed vendor
         names
             .0
             .push(("Vendor\\", format!("{}\\", answers["vendor"])));
         names
             .0
             .push(("\"vendor/", format!("\"{}/", names.fill("__vendor__"))));
-        create(project, answers, &new_extension::FILES, &names)?
+        create(project, &target, &SAMPLE, &names)?
     } else {
-        create(project, answers, &EXTENSION, &names)?
+        create(project, &target, &EXTENSION, &names)?
     };
-    made.next = vec!["typo3-rust dev".into(), "typo3-rust test".into()];
+    made.next = vec![DEV.into(), TEST.into()];
     if !is_sample {
         made.next
-            .push("typo3-rust make plugin, make module or make content adds parts to it".into());
+            .push("`typo3-rust make plugin`, `make module` and `make content` add parts to the extension.".into());
     }
     Ok(made)
 }
 
 pub fn sitepackage(project: &Path, repository: &Path, answers: &Answers) -> Result<Made, String> {
-    let key = &answers["key"];
+    let target = project.join(&answers["directory"]);
+    let key = &directory_key(&answers["directory"]);
     check_new_key(key, project, repository)?;
     let names = Names::new(key, &answers["vendor"], &answers["title"]);
     let labels = plan::labels(
@@ -245,15 +278,15 @@ pub fn sitepackage(project: &Path, repository: &Path, answers: &Answers) -> Resu
             &names.fill("__vendor__/__crate__"),
         )?;
     }
-    let mut made = create(project, answers, &files, &names)?;
+    let mut made = create(project, &target, &files, &names)?;
     let used = site.write()?;
     made.changed = used.changed;
     made.removed = used.removed;
     made.by_hand = used.by_hand;
     made.next = vec![
-        "typo3-rust dev".into(),
-        "Choose \"Start page\" as backend layout of the start page and \"Page\" for its subpages, in the page properties below Appearance".into(),
-        "Change name and colors of the site in the module Setup, below Settings".into(),
+        DEV.into(),
+        "Choose \"Start page\" as backend layout of the start page and \"Page\" for its subpages, in the page properties below Appearance.".into(),
+        "Change name and colors of the site in the module Setup, below Settings.".into(),
     ];
     Ok(made)
 }
@@ -392,8 +425,8 @@ fn plugin(
     plan.extend(root, path, "", &overrides, plan::yaml_list)?;
     add_labels(plan, root, names, template!("plugin/labels.txt"))?;
     Ok(vec![
-        "typo3-rust test".into(),
-        names.fill("Add the plugin \"__title__\" to a page in the module Layout, and create records in the module Records"),
+        TEST.into(),
+        names.fill("Add the plugin \"__title__\" to a page in the module Layout, and create records in the module Records."),
     ])
 }
 
@@ -441,8 +474,8 @@ fn module(
         plan.extend(root, path, "", &names.fill(addition), plan::yaml_mapping)?;
     }
     Ok(vec![
-        "typo3-rust test".into(),
-        names.fill("Open the module \"__title__\" in the backend; editors need it in the access list of their group"),
+        TEST.into(),
+        names.fill("Open the module \"__title__\" in the backend; editors need it in the access list of their group."),
     ])
 }
 
@@ -498,7 +531,7 @@ fn content(plan: &mut Plan, root: &Path, names: &Names) -> Result<Vec<String>, S
     )?;
     add_labels(plan, root, names, template!("content/labels.txt"))?;
     Ok(vec![
-        "typo3-rust test".into(),
-        names.fill("Add the content element \"__title__\" to a page in the module Layout"),
+        TEST.into(),
+        names.fill("Add the content element \"__title__\" to a page in the module Layout."),
     ])
 }

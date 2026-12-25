@@ -1,11 +1,11 @@
-//! `typo3-rust snapshot`: creates the instance of a project, or brings its list of extensions and
-//! its database up to date. `dev` does the same when the configuration of an extension changes.
+//! `typo3-rust update`: creates the instance of a project, or brings its list of extensions and its
+//! database up to date. `start` and `dev` do the same.
 
 use std::path::Path;
 
 use serde_json::{Value as Json, json};
 use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
-use typo3_authentication::php::{gmdate, random_hex};
+use typo3_authentication::php::{gmdate, random_bytes, random_hex};
 use typo3_configuration::{Array, Key, Value, from_json, settings};
 use typo3_core::Tca;
 use typo3_database::{Connection, Row};
@@ -16,8 +16,9 @@ use typo3_server::environment::{
     write_extension_keys,
 };
 
-use super::failed;
-use super::project::{Project, read};
+use crate::files::failed;
+use crate::project::{Project, read};
+use crate::{Error, Notes};
 
 const DATABASE: &str = "database.sqlite";
 
@@ -33,35 +34,46 @@ const EXTENSIONS: [&str; 8] = [
     "viewpage",
 ];
 
-/// The password of the users in new instances, which every command that creates one says.
-pub const PASSWORD: &str = "password";
+/// The administrator of a new instance, whose password nobody can read afterwards.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Admin {
+    pub user: String,
+    pub password: String,
+}
+
+/// What an instance starts with.
+pub struct NewInstance<'a> {
+    pub site_name: &'a str,
+    pub password: &'a str,
+}
 
 pub fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-fn database_error(error: typo3_database::Error) -> String {
+pub fn database_error(error: typo3_database::Error) -> String {
     format!("database: {}", error.message)
 }
 
-/// Creates the instance of the project, or updates it and keeps its content.
-pub fn update(project: &Project) -> Result<(), String> {
+/// Updates the instance of the project and keeps its content, or creates it with a generated
+/// password.
+pub fn update(project: &Project, notes: Notes<'_>) -> Result<Option<Admin>, Error> {
     project.link_extensions()?;
-    let config = project.config();
-    let known: Vec<String> = project
-        .packages
-        .iter()
-        .map(|package| package.key.clone())
-        .collect();
-    let has_files = extension_keys(&project.instance).map_err(text)?.is_some();
-    if !has_files && !project.instance.join("instance.json").exists() {
-        return create(project, &known);
+    if !project.has_instance() {
+        let password = generated_password();
+        let new = NewInstance {
+            site_name: "TYPO3 Rust project",
+            password: &password,
+        };
+        return create(project, &new).map(Some);
     }
+    let config = project.config();
+    let known = extension_keys_of(project);
     if migrate(&config, &known).map_err(text)? {
-        eprintln!(
+        notes(&format!(
             "{} has files of its own now, see typo3conf/system/. instance.json is not used any more and stays.",
             project.instance.display()
-        );
+        ));
     }
 
     let current = extension_keys(&project.instance)
@@ -71,7 +83,7 @@ pub fn update(project: &Project) -> Result<(), String> {
     keys.retain(|key| {
         let exists = extension_directory(&config, key).is_some();
         if !exists {
-            eprintln!("The extension {key} is gone.");
+            notes(&format!("The extension {key} is gone."));
         }
         exists
     });
@@ -81,11 +93,16 @@ pub fn update(project: &Project) -> Result<(), String> {
         }
     }
     let environment = assemble_with(&config, &keys).map_err(text)?;
-    update_database(&project.instance, &environment)?;
+    update_database(&project.instance, &environment, notes)?;
     if keys != current {
         write_extension_keys(&project.instance, &keys).map_err(text)?;
     }
-    Ok(())
+    Ok(None)
+}
+
+fn extension_keys_of(project: &Project) -> Vec<String> {
+    let packages = project.packages.iter();
+    packages.map(|package| package.key.clone()).collect()
 }
 
 /// What the instance lacks for the extensions as they are now.
@@ -98,11 +115,11 @@ pub fn check(project: &Project) -> Result<Option<String>, String> {
     let connection = open(&project.instance)?;
     let plan = plan(&connection, &tables(&environment)?).map_err(database_error)?;
     Ok(plan.changes.first().map(|(change, _)| {
-        format!("The database is out of date ({change}). Run `typo3-rust snapshot`.")
+        format!("The database is out of date ({change}). Run `typo3-rust update`.")
     }))
 }
 
-fn open(instance: &Path) -> Result<Connection, String> {
+pub fn open(instance: &Path) -> Result<Connection, String> {
     Connection::open(&instance.join(DATABASE).to_string_lossy()).map_err(database_error)
 }
 
@@ -116,21 +133,21 @@ fn tables(environment: &Json) -> Result<Vec<Table>, String> {
 }
 
 /// Adds what is missing in the database. One with content is copied before.
-fn update_database(instance: &Path, environment: &Json) -> Result<(), String> {
+fn update_database(instance: &Path, environment: &Json, notes: Notes<'_>) -> Result<(), String> {
     let tables = tables(environment)?;
     let connection = open(instance)?;
     let Plan { changes, pending } = plan(&connection, &tables).map_err(database_error)?;
     if !changes.is_empty() {
         if let Some(copy) = back_up(instance, &connection)? {
-            eprintln!("Copy of the database: {copy}");
+            notes(&format!("Copy of the database: {copy}"));
         }
         typo3_schema::update(&connection, &tables).map_err(database_error)?;
     }
     for (change, _) in changes {
-        eprintln!("database: {change}");
+        notes(&format!("database: {change}"));
     }
     for difference in pending {
-        eprintln!("database, not changed: {difference}");
+        notes(&format!("database, not changed: {difference}"));
     }
     Ok(())
 }
@@ -240,10 +257,34 @@ fn merge(target: &mut Array, values: &Json) {
     }
 }
 
-/// A new hash of the well-known password.
-pub fn password_hash() -> Result<String, String> {
+/// A password with 100 random bits, in groups that can be typed. It has what the default password
+/// policy requires.
+pub fn generated_password() -> String {
+    // Without characters that look alike
+    const CHARACTERS: &[u8] = b"abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let limit = 256 - 256 % CHARACTERS.len();
+    loop {
+        let bytes = random_bytes(64);
+        let usable = bytes
+            .iter()
+            .filter(|byte| usize::from(**byte) < limit)
+            .map(|byte| char::from(CHARACTERS[usize::from(*byte) % CHARACTERS.len()]));
+        let characters: Vec<char> = usable.take(20).collect();
+        let has = |check: fn(&char) -> bool| characters.iter().any(check);
+        if characters.len() == 20
+            && has(char::is_ascii_uppercase)
+            && has(char::is_ascii_lowercase)
+            && has(char::is_ascii_digit)
+        {
+            let groups: Vec<String> = characters.chunks(5).map(String::from_iter).collect();
+            return groups.join("-");
+        }
+    }
+}
+
+pub fn password_hash(password: &str) -> Result<String, String> {
     PasswordHash::new(Algorithm::Argon2i, &typo3_php::Array::new())
-        .and_then(|algorithm| algorithm.hashed_password(PASSWORD.as_bytes()))
+        .and_then(|algorithm| algorithm.hashed_password(password.as_bytes()))
         .map_err(text)?
         .ok_or_else(|| "The password cannot be hashed.".into())
 }
@@ -274,13 +315,13 @@ pub fn insert(connection: &Connection, table: &str, values: &Json) -> Result<i64
 
 /// The instance of a project: the page "Home", a page with each plugin of the extensions and the
 /// administrator "admin". The site uses the site sets of the extensions.
-fn create(project: &Project, extensions: &[String]) -> Result<(), String> {
+pub fn create(project: &Project, new: &NewInstance<'_>) -> Result<Admin, Error> {
+    project.link_extensions()?;
     let mut keys: Vec<String> = EXTENSIONS.map(str::to_string).to_vec();
-    keys.extend(extensions.iter().cloned());
-    let additional = json!({"SYS": {"sitename": "TYPO3 Rust project"}});
+    keys.extend(extension_keys_of(project));
+    let additional = json!({"SYS": {"sitename": new.site_name}});
     create_instance(project, &keys, &additional, |connection, environment| {
-        let admin =
-            json!({"username": "admin", "password": password_hash()?, "admin": 1, "options": 3});
+        let admin = json!({"username": "admin", "password": password_hash(new.password)?, "admin": 1, "options": 3});
         insert(connection, "be_users", &admin)?;
         // StorageRepository would otherwise create one and probe the file system
         insert(
@@ -322,11 +363,10 @@ fn create(project: &Project, extensions: &[String]) -> Result<(), String> {
         }
         write_site(project, home)
     })?;
-    eprintln!(
-        "Created {} with the backend user \"admin\", password \"{PASSWORD}\".",
-        project.instance.display()
-    );
-    Ok(())
+    Ok(Admin {
+        user: "admin".into(),
+        password: new.password.into(),
+    })
 }
 
 const STORAGE: &str = "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\" ?><T3FlexForms><data><sheet index=\"sDEF\"><language index=\"lDEF\">\
@@ -444,6 +484,23 @@ mod tests {
             let copy = Connection::open(&directory.path().join(name).to_string_lossy()).unwrap();
             let rows = copy.fetch_all("SELECT b FROM a", &[]).unwrap();
             assert_eq!(rows[0]["b"].as_string(), "kept");
+        }
+    }
+
+    #[test]
+    fn generated_passwords_differ_and_meet_the_default_policy() {
+        let passwords = [0; 50].map(|_| generated_password());
+        for (index, password) in passwords.iter().enumerate() {
+            assert_eq!(password.len(), 23, "{password}");
+            assert!(!passwords[..index].contains(password));
+            for check in [
+                char::is_ascii_uppercase,
+                char::is_ascii_lowercase,
+                char::is_ascii_digit,
+                char::is_ascii_punctuation,
+            ] {
+                assert!(password.chars().any(|c| check(&c)), "{password}");
+            }
         }
     }
 
