@@ -119,10 +119,7 @@ impl Terminal {
             if shown.contains(text) {
                 return shown;
             }
-            assert!(
-                start.elapsed() < PATIENCE,
-                "no {text:?}:\n{shown}"
-            );
+            assert!(start.elapsed() < PATIENCE, "no {text:?}:\n{shown}");
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -135,8 +132,6 @@ impl Terminal {
     /// Waits for the question and answers it.
     fn answer(&mut self, question: &str, keys: &str) {
         self.wait(question);
-        // The question listens a moment after it is there
-        std::thread::sleep(Duration::from_millis(300));
         self.press(keys);
     }
 
@@ -165,11 +160,7 @@ impl Terminal {
                 assert!(!parser.screen().hide_cursor());
                 return status.exit_code();
             }
-            assert!(
-                start.elapsed() < PATIENCE,
-                "still there:\n{}",
-                self.text()
-            );
+            assert!(start.elapsed() < PATIENCE, "still there:\n{}", self.text());
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -214,10 +205,7 @@ fn a_project_question_by_question() {
     terminal.answer("empty to generate one", "typed-one\r");
     terminal.answer("Once more", "typed-two\r");
     terminal.wait("The two passwords differ");
-    std::thread::sleep(Duration::from_millis(200));
-    terminal.press("typed-one\r");
-    std::thread::sleep(Duration::from_millis(300));
-    terminal.press("typed-one\r");
+    terminal.press("typed-one\rtyped-one\r");
     let text = terminal.wait("Your files are in");
     assert_eq!(terminal.end(), 0);
     assert!(!text.contains("typed-one"), "{text}");
@@ -318,7 +306,11 @@ fn the_control_center() {
     terminal.press("s");
     terminal.wait("Saved the snapshot");
     terminal.press("3");
-    terminal.wait("kB");
+    // The row in the list has the date with dashes
+    let saved = std::fs::read_dir(home.path("shop/snapshots")).unwrap();
+    let mut names = saved.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+    let name = names.find(|name| name.starts_with("20")).unwrap();
+    terminal.wait(&format!("{}-{}-{} ", &name[..4], &name[4..6], &name[6..8]));
     terminal.press(RIGHT);
     terminal.press("\r");
     terminal.wait("The present state is saved before");
@@ -346,4 +338,37 @@ fn a_terminal_without_colors_and_animations() {
         !formatted.contains("38;5;") && !formatted.contains("38;2;"),
         "{formatted}"
     );
+}
+
+#[test]
+fn pasted_and_early_keys_are_not_lost() {
+    let title = "A long title that somebody pastes at once from another window äöü 日本";
+    // As keys, and as terminals mark it since programs can ask for that
+    for paste in [title.to_string(), format!("\x1b[200~{title}\n\x1b[201~")] {
+        let home = Home::new();
+        let port = free_port().to_string();
+        let mut terminal = home.terminal("", &["new", "shop", "--port", &port, "--no-start"]);
+        terminal.wait("What is the site called?");
+        terminal.press(&paste);
+        terminal.wait(title);
+        terminal.press("\r");
+        // Three answers before their questions are there
+        terminal.press(&format!("{DOWN}\r{DOWN}{DOWN}{DOWN}\rearly_bird\r\r"));
+        let text = terminal.wait("Created the project");
+        for answer in [title, "Demo", "Sitepackage", "early_bird", "Generate one"] {
+            assert!(text.contains(answer), "no {answer}:\n{text}");
+        }
+        assert_eq!(terminal.end(), 0);
+        assert!(home.path("shop/packages/early_bird").is_dir());
+    }
+}
+
+#[test]
+fn keys_typed_before_the_program_is_there() {
+    let home = Home::new();
+    let mut terminal = home.terminal("", &["new", "shop", "--no-start"]);
+    // The terminal is not in raw mode yet
+    terminal.press("Too early\r");
+    terminal.wait("What should the site have");
+    assert!(terminal.text().contains("Too early"), "{}", terminal.text());
 }

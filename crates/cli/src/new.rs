@@ -81,10 +81,21 @@ pub fn run(new: New, context: &Context) -> Result<(), Error> {
     let repository = context.repository()?;
     let is_asked = ui().interactive && !ui().yes && !new.password_stdin;
     let plan = match is_asked {
-        true => wizard(new, &repository)?,
+        true => wizard(new, &repository, ask::Session::start()?)?,
         false => options(new, &repository)?,
     };
-    let (entry, admin) = build(&plan, &repository)?;
+    create_project(&plan, &repository)
+}
+
+/// `run()` after a question that was asked already, whose session goes on.
+pub fn run_in(session: ask::Session, new: New, context: &Context) -> Result<(), Error> {
+    let repository = context.repository()?;
+    let plan = wizard(new, &repository, session)?;
+    create_project(&plan, &repository)
+}
+
+fn create_project(plan: &Plan, repository: &Path) -> Result<(), Error> {
+    let (entry, admin) = build(plan, repository)?;
     ui::done(&format!("Created the project `{}`", entry.name));
     if plan.start {
         commands::start(&entry)?;
@@ -238,9 +249,12 @@ enum PasswordChoice {
     Type,
 }
 
-fn wizard(new: New, repository: &Path) -> Result<Plan, Error> {
+/// The terminal is as before when the session ends with the last question.
+fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, Error> {
     let depth = ui().err;
-    eprintln!("\n{}\n", depth.logotype());
+    // Lines need a carriage return in raw mode
+    let logotype = format!("\n{}\n\n", depth.logotype()).replace('\n', "\r\n");
+    eprint!("{logotype}");
     ask::intro("A new project")?;
     let directory = match new.directory {
         Some(directory) => {
@@ -307,7 +321,6 @@ fn wizard(new: New, repository: &Path) -> Result<Plan, Error> {
         }
     };
     ask::outro("Here we go")?;
-    eprintln!();
     Ok(Plan {
         directory,
         title,

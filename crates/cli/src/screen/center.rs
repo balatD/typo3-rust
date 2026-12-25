@@ -523,7 +523,7 @@ impl Center {
             requests.spans.extend(super::bars::<20>(counts, now()));
         }
         if let Some(contents) = self.contents.as_ref().filter(|_| inner.height >= 16) {
-            facts.extend(contents.lines());
+            facts.extend(contents.lines(inner.width));
         }
         // The addresses matter most on a small screen
         let height = match inner.height {
@@ -773,7 +773,7 @@ impl Contents {
         })
     }
 
-    fn lines(&self) -> [Line<'static>; 2] {
+    fn lines(&self, width: u16) -> [Line<'static>; 2] {
         let count = |number: i64, one: &str, many: &str| match number {
             1 => format!("1 {one}"),
             number => format!("{number} {many}"),
@@ -790,6 +790,13 @@ impl Contents {
                 "own extensions",
             ));
         }
+        // Whole parts, as many as fit
+        let mut text = parts.remove(0);
+        for part in parts {
+            if text.chars().count() + part.len() + 3 + 11 <= usize::from(width) {
+                text += &format!(" · {part}");
+            }
+        }
         let snapshot = match &self.snapshot {
             Some(snapshot) => vec![
                 Span::raw(snapshot.label().to_string()),
@@ -801,7 +808,7 @@ impl Contents {
             None => vec![colored(Color::Muted, "none yet, s saves one")],
         };
         [
-            fact("Content", vec![Span::raw(parts.join(" · "))]),
+            fact("Content", vec![Span::raw(text)]),
             fact("Snapshot", snapshot),
         ]
     }
@@ -1248,6 +1255,27 @@ mod tests {
         assert!(render(80, 24, |frame| center.draw(frame)).contains("only-now"));
         press(&mut center, KeyCode::Enter);
         assert!(center.created.is_none());
+    }
+
+    #[test]
+    fn the_contents_are_not_cut() {
+        let contents = Contents {
+            pages: 20,
+            elements: 25,
+            extensions: 2,
+            database: 614_000,
+            snapshot: None,
+        };
+        for (width, text) in [
+            (
+                80,
+                "Content    20 pages · 25 content elements · 614 kB · 2 own extensions",
+            ),
+            (55, "Content    20 pages · 25 content elements · 614 kB"),
+            (30, "Content    20 pages · 614 kB"),
+        ] {
+            assert_eq!(contents.lines(width)[0].to_string(), text);
+        }
     }
 
     #[test]
