@@ -12,7 +12,6 @@ mod tca;
 mod user_settings;
 
 pub(crate) use items::{backend_layout_items, col_pos_list_items};
-pub(crate) use user_settings::has_active_mfa_provider;
 
 use std::rc::Rc;
 

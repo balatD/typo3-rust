@@ -228,6 +228,13 @@ impl Normalizer {
     fn normalize(&mut self, text: &str) -> String {
         let patterns = [
             ("reset-token", r"\bt=[0-9a-f]{96}"),
+            ("mfa-secret", r"\b[A-Z2-7]{32}\b"),
+            ("recovery-codes", r"\b\d{8}(?:(?:\s|\\n)\d{8}){7}\b"),
+            // QR codes with a secret
+            (
+                "qr-code",
+                r#"fill-rule=\\?"evenodd\\?" d=\\?"[MLZ0-9 ]{2000,}"#,
+            ),
             ("jwt", r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"),
             ("nonce", r"(?:__Secure-)?typo3nonce_[A-Za-z0-9_-]{22}"),
             (
@@ -279,7 +286,10 @@ impl Normalizer {
                 r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
             ),
             ("uniqid", r"(?:NEW|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
-            ("md5", r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}"),
+            (
+                "md5",
+                r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}",
+            ),
             // the name of the popup window of "new"
             ("popup", r"true,&amp;quot;[0-9a-f]{32}"),
         ];
@@ -357,8 +367,38 @@ fn update_jar(jar: &mut IndexMap<String, String>, headers: &[(String, Vec<String
     }
 }
 
+/// The codes of `MfaOracleTest`: `{totp:<secret>:<periods>}`, `{recoveryCode:<number>}` and
+/// `{recoveryCodes}`.
+fn resolve_mfa(template: &str, bodies: &[String], now: i64) -> String {
+    let totp = Regex::new(r"\{totp:([^:}]+):(-?\d+)\}").unwrap();
+    let template = totp.replace_all(template, |found: &regex::Captures| {
+        let secret = match &found[1] {
+            "form" => resolve("{field:secret}", bodies, now),
+            secret => secret.to_string(),
+        };
+        let periods: i64 = found[2].parse().unwrap();
+        let totp = typo3_authentication::mfa::Totp::new(&secret);
+        totp.code(now / 30 + periods).unwrap()
+    });
+    let recovery = Regex::new(r"\{recoveryCode(?:s|:(\d+))\}").unwrap();
+    let shown = Regex::new(r"\d{8}(?:\s\d{8}){7}").unwrap();
+    let template = recovery.replace_all(&template, |found: &regex::Captures| {
+        let codes = bodies.iter().rev().find_map(|body| shown.find(body));
+        let codes: Vec<&str> = codes
+            .map_or("", |codes| codes.as_str())
+            .split_whitespace()
+            .collect();
+        match found.get(1) {
+            Some(number) => codes[number.as_str().parse::<usize>().unwrap()].to_string(),
+            None => codes.join("\n"),
+        }
+    });
+    template.into_owned()
+}
+
 /// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
-fn resolve(template: &str, bodies: &[String]) -> String {
+fn resolve(template: &str, bodies: &[String], now: i64) -> String {
+    let template = &resolve_mfa(template, bodies, now);
     let placeholder = Regex::new(
         r"\{(requestToken|formToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+|(?:context|wrongContext|tamperedContext):[^}]+)\}",
     )
@@ -454,8 +494,8 @@ fn inline_context(kind: &str, object_group: &str, bodies: &[String]) -> String {
     context.to_string()
 }
 
-fn form_body(body: &Json, bodies: &[String]) -> String {
-    fn fields(prefix: &str, value: &Json, bodies: &[String], out: &mut Vec<String>) {
+fn form_body(body: &Json, bodies: &[String], now: i64) -> String {
+    fn fields(prefix: &str, value: &Json, resolve: &dyn Fn(&str) -> String, out: &mut Vec<String>) {
         match value {
             Json::Object(object) => {
                 for (name, value) in object {
@@ -464,16 +504,16 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
                     } else {
                         format!("{prefix}[{name}]")
                     };
-                    fields(&name, value, bodies, out);
+                    fields(&name, value, resolve, out);
                 }
             }
             Json::Array(items) => {
                 for (index, value) in items.iter().enumerate() {
-                    fields(&format!("{prefix}[{index}]"), value, bodies, out);
+                    fields(&format!("{prefix}[{index}]"), value, resolve, out);
                 }
             }
             other => {
-                let value = resolve(other.as_str().unwrap_or_default(), bodies);
+                let value = resolve(other.as_str().unwrap_or_default());
                 out.push(format!(
                     "{}={}",
                     typo3_routing::php::rawurlencode(prefix.as_bytes()),
@@ -483,7 +523,7 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
         }
     }
     let mut out = Vec::new();
-    fields("", body, bodies, &mut out);
+    fields("", body, &|text| resolve(text, bodies, now), &mut out);
     out.join("&")
 }
 
@@ -639,6 +679,7 @@ fn run_scenario(
             .flatten()
             .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
             .collect();
+        let now = step["response"]["globals"]["execTime"].as_i64().unwrap();
         let incoming = IncomingRequest {
             method: request["method"].as_str().unwrap().to_string(),
             url: resolve(
@@ -649,12 +690,13 @@ fn run_scenario(
                         .unwrap_or_default(),
                 ),
                 &links,
+                now,
             ),
             headers,
             cookies: jar.clone(),
             body: template["body"]
                 .is_object()
-                .then(|| form_body(&template["body"], &links)),
+                .then(|| form_body(&template["body"], &links, now)),
             remote_address: request["server"]["REMOTE_ADDR"]
                 .as_str()
                 .unwrap_or("127.0.0.1")

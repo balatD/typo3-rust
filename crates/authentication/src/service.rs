@@ -119,18 +119,6 @@ pub(crate) fn mimic_auth_user(ctx: &Context<'_>, login_type: &str) {
     }
 }
 
-/// `evaluateMfaRequirements()`: users with an active MFA provider are not supported.
-pub(crate) fn require_no_mfa_provider(user: Option<&Array>) -> Result<(), Error> {
-    let mfa = user
-        .and_then(|user| field(user, "mfa"))
-        .map(to_string)
-        .unwrap_or_default();
-    if mfa.contains("\"active\":true") {
-        return Err(Error::unsupported("multi-factor authentication"));
-    }
-    Ok(())
-}
-
 /// `GroupResolver::fetchGroupsRecursive()`: the groups with their subgroups before them.
 pub(crate) fn resolve_groups(
     ctx: &Context<'_>,

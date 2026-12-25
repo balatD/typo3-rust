@@ -367,7 +367,11 @@ fn initialize_backend_user(
         ),
     };
     let mut user = typo3_authentication::BackendUser::for_frontend(&ctx);
-    user.start(&ctx, &login).map_err(authentication_error)?;
+    match user.start(&ctx, &login) {
+        // The second step of the login is part of the backend.
+        Err(error) if error.is_mfa_required() => return Ok(None),
+        result => result.map_err(authentication_error)?,
+    }
     if user.is_logged_in() {
         user.fetch_group_data(&ctx).map_err(authentication_error)?;
     }

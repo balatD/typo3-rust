@@ -23,10 +23,11 @@ status 501 ("Not supported by the Rust port yet").
 ### Frontend
 - Mails with attachments, mail spools, and mail services other than SMTP and sendmail
 - GIFBUILDER and the SVG content object
-- Multi-factor login of website users, and the login form on error pages
+- The login form on error pages. Website users with an active MFA provider cannot log in; TYPO3 has
+  no second step for them either
 
 ### Backend
-- Multi-factor login and its setup
+- MFA providers of extensions, and the command `backend:resetpassword`
 - The [status report](#the-status-report)
 - The Content Security Policy module
 - Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work

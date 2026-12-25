@@ -241,6 +241,17 @@ pub(crate) fn create_backend_view_keeping_icons(
     Ok(TemplateView::new(Some(context)))
 }
 
+/// `ViewFactoryInterface::create()` for a part of the page of the request.
+pub(crate) fn create_view_of_paths(
+    shell: &crate::shell::Shell<'_, '_>,
+    paths: &TemplatePathsArray,
+) -> TemplateView {
+    let services = view_services(shell, shell.renderer.clone(), shell.flash_messages.clone());
+    let factory = view_factory(shell, services);
+    let request = Some(fluid_request(shell.request));
+    TemplateView::new(Some(factory.create(paths, request)))
+}
+
 /// `ViewFactoryInterface::create()` without template paths, for a view with links to content.
 pub(crate) fn create_content_view(
     shell: &crate::shell::Shell<'_, '_>,

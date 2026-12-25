@@ -10,9 +10,11 @@
 pub mod database;
 pub mod form_protection;
 pub mod frontend;
+pub mod mfa;
 pub mod password_hashing;
 pub mod password_policy;
 pub mod php;
+pub mod qr_code;
 pub mod rate_limiter;
 pub mod request_token;
 pub mod security;

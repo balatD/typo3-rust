@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use typo3_database::{Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
+use crate::mfa::{Properties, Provider};
 use crate::php::{path, to_int, to_string};
 use crate::security::ReceivedRequestToken;
 use crate::service::{self, AuthResult};
@@ -286,9 +287,12 @@ impl BackendUser {
             &request.cookie_scope,
             &ctx.hash.encryption_key,
         )?;
-        self.check_authentication(ctx, request)?;
-        self.set_cookie = SetCookieBehavior::Send;
-        Ok(())
+        let result = self.check_authentication(ctx, request);
+        // The session of the first step lasts until the second one.
+        if result.is_ok() || result.as_ref().is_err_and(Error::is_mfa_required) {
+            self.set_cookie = SetCookieBehavior::Send;
+        }
+        result
     }
 
     fn check_authentication(
@@ -360,6 +364,7 @@ impl BackendUser {
             };
             if token.as_ref().map(|token| token.scope.as_str()) != Some("core/user-auth/be") {
                 active_login = false;
+                self.login_failed = true;
             } else if let Some(identifier) = token.and_then(|token| token.signing_secret_identifier)
                 && identifier.type_ == "nonce"
             {
@@ -446,8 +451,8 @@ impl BackendUser {
                 )?;
             }
             self.evaluate_mfa_requirements()?;
-        } else {
-            self.login_failed = active_login;
+        } else if active_login {
+            self.login_failed = true;
         }
         Ok(())
     }
@@ -624,12 +629,20 @@ impl BackendUser {
         }
     }
 
-    /// `evaluateMfaRequirements()`: users with active MFA providers are not supported yet.
+    /// `evaluateMfaRequirements()`: an error for which [`Error::is_mfa_required`] is true until the
+    /// user has passed the second step.
     fn evaluate_mfa_requirements(&self) -> Result<(), Error> {
-        if self.session.get("mfa").is_some_and(Value::to_bool) {
-            return Ok(());
+        let has_passed = self.session.get("mfa").is_some_and(Value::to_bool);
+        if !has_passed && self.first_mfa_provider().is_some() {
+            return Err(crate::mfa::required());
         }
-        service::require_no_mfa_provider(self.user.as_ref())
+        Ok(())
+    }
+
+    /// The provider to ask for the second step.
+    pub fn first_mfa_provider(&self) -> Option<Provider> {
+        let user = self.user.as_ref()?;
+        Provider::first_authentication_aware(&Properties::of(user), &self.uc)
     }
 
     /// `logoff()` (backend variant): form protection token, locked records, the session.
@@ -1375,10 +1388,12 @@ impl BackendUser {
         if global <= 1 {
             return Ok(global != 0);
         }
-        if global == 4 {
-            return Err(Error::unsupported("BE.requireMfa for system maintainers"));
-        }
-        Ok((global == 2 && !self.is_admin()) || (global == 3 && self.is_admin()))
+        Ok(match global {
+            2 => !self.is_admin(),
+            3 => self.is_admin(),
+            4 => self.is_system_maintainer(ctx),
+            _ => false,
+        })
     }
 }
 

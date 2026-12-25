@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 use typo3_database::{Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
+use crate::mfa::{Properties, Provider};
 use crate::php::{path, to_int, to_string};
 use crate::security::ReceivedRequestToken;
 use crate::service::{self, AuthResult};
@@ -258,7 +259,11 @@ impl FrontendUser {
         }
         self.unpack_uc();
         if !self.session.get("mfa").is_some_and(Value::to_bool) {
-            service::require_no_mfa_provider(self.user.as_ref())?;
+            // As upstream, which has no second step for website users: nobody catches it.
+            let user = self.user.as_ref();
+            if user.is_some_and(|user| !Provider::active(&Properties::of(user)).is_empty()) {
+                return Err(crate::mfa::required());
+            }
         }
         Ok(())
     }

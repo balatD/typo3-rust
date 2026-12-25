@@ -1,7 +1,8 @@
 //! The mails about logins: `Security\EmailLoginNotification` for `AfterUserLoggedInEvent` and
-//! `EventListener\FailedLoginAttemptNotification` for `LoginAttemptFailedEvent`. Extensions cannot
-//! listen to these events.
+//! `EventListener\FailedLoginAttemptNotification` for `LoginAttemptFailedEvent`, and both listeners
+//! of `MfaVerificationFailedEvent`. Extensions cannot listen to these events.
 
+use typo3_authentication::mfa::{Properties, Provider};
 use typo3_authentication::user::row_to_array;
 use typo3_database::{Order, Restrictions};
 use typo3_html::utility::valid_email;
@@ -125,6 +126,30 @@ pub(crate) fn login_failed(scope: &Scope<'_>, request: &BackendRequest) -> Resul
             recipient.into(),
         ],
     )
+}
+
+/// `FailedMfaAttemptNotification`: tells users that somebody knows their password.
+pub(crate) fn mfa_failed(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    provider: Provider,
+) -> Result<(), Error> {
+    let user = crate::login_view::user_record(scope).unwrap_or_default();
+    let field = |name: &str| {
+        let value = user.get(&Key::from(name));
+        value.map(to_string).unwrap_or_default()
+    };
+    let address = field("email");
+    if !valid_email(address.as_bytes()) {
+        return Ok(());
+    }
+    let mail = Mail::new(scope, request)?;
+    let mut message = mail.create("Mfa/FailedMfaNotification")?;
+    let address = Address::new(&address, &field("realName")).map_err(fluid_error)?;
+    message.email.set_addresses("To", vec![address]);
+    let provider = crate::mfa::provider_object(provider, Properties::of(&user));
+    message.assign("provider", provider).map_err(fluid_error)?;
+    mail.send(message).map_err(fluid_error)
 }
 
 /// The entries of `sys_log` about an action, by time.

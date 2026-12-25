@@ -7,7 +7,7 @@ use typo3_php::{Array, Key, Value};
 use crate::Error;
 use crate::form_engine::{FormData, FormEngine, key_string};
 use crate::items_processor::ItemsProcessorContext;
-use crate::php::{path, to_int, to_string};
+use crate::php::{to_int, to_string};
 use crate::user_settings::{Schema, TABLE, avatar_file_uid, disabled_fields};
 
 const LABELS: &str = "LLL:EXT:backend/Resources/Private/Language/user_profile.xlf:";
@@ -222,19 +222,4 @@ fn weekday_names(locale: &str) -> Option<impl Iterator<Item = &'static str>> {
         })
     };
     find(locale).or_else(|| find(language))
-}
-
-/// `$user['mfa']`: whether a provider of multi-factor authentication is active.
-pub(crate) fn has_active_mfa_provider(record: &Array) -> bool {
-    let providers = record
-        .get(&Key::from("mfa"))
-        .map(to_string)
-        .and_then(|mfa| crate::shell::json_decode(&mfa));
-    let Some(Value::Array(providers)) = providers else {
-        return false;
-    };
-    providers.values().any(|provider| {
-        matches!(provider, Value::Array(provider)
-            if path(provider, &["active"]).is_some_and(Value::to_bool))
-    })
 }

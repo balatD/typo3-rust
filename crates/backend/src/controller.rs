@@ -72,10 +72,22 @@ pub(crate) fn dispatch(
             ajax_is_timed_out_action(scope)
         }
         target
-            if let Some(action) =
-                target.strip_prefix("TYPO3\\CMS\\Backend\\Controller\\ResetPasswordController::") =>
+            if let Some(action) = target
+                .strip_prefix("TYPO3\\CMS\\Backend\\Controller\\ResetPasswordController::") =>
         {
             crate::password_reset::dispatch(scope, request, action)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaController::handleRequest" => {
+            crate::mfa::authenticate(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaSetupController::handleRequest" => {
+            crate::mfa::set_up(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaConfigurationController::handleRequest" => {
+            crate::mfa::configure(scope, request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\MfaAjaxController::handleRequest" => {
+            crate::mfa::administrate(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\BackendController::mainAction" => {
             crate::shell::main_action(scope, request)
@@ -730,10 +742,7 @@ fn login_form(
         ),
         ("loginUrl", Value::from(request.server.uri.to_string())),
         ("loginProviderIdentifier", Value::from(provider.as_str())),
-        (
-            "backendUser",
-            user_record.map_or(Value::Null, Value::Array),
-        ),
+        ("backendUser", user_record.map_or(Value::Null, Value::Array)),
         ("hasLoginError", Value::Bool(is_login_in_progress(request))),
         ("action", Value::from(action)),
         ("formActionUrl", Value::from(form_action_url)),

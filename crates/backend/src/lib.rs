@@ -40,6 +40,7 @@ mod localization;
 mod login_notification;
 mod login_view;
 mod mail;
+mod mfa;
 mod middleware;
 pub mod module;
 mod module_overview;
