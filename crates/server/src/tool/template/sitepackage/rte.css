@@ -1,0 +1,26 @@
+/* The text editor of the backend, similar to site.css */
+.ck-content {
+    font: 1.0625rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.ck-content h2 {
+    font-size: 1.75rem;
+    line-height: 1.2;
+}
+
+.ck-content h3 {
+    font-size: 1.25rem;
+}
+
+.ck-content .lead {
+    font-size: 1.25rem;
+    line-height: 1.5;
+}
+
+.ck-content .button {
+    padding: 0.4rem 1rem;
+    border-radius: 0.5rem;
+    background: #0b6652;
+    color: #fff;
+    text-decoration: none;
+}

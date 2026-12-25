@@ -1,0 +1,11 @@
+- name: the content element __Element__ is rendered
+  records:
+    pages:
+      - {uid: 1, pid: 0, title: Home, slug: /, doktype: 1, is_siteroot: 1}
+    tt_content:
+      - {uid: 1, pid: 1, colPos: 0, CType: __signature__, header: 'A & B', bodytext: '<p>Some <strong>text</strong></p>'}
+      - {uid: 2, pid: 1, colPos: 0, CType: __signature__, header: Not visible, hidden: 1}
+  get: /
+  status: 200
+  contains: ['frame-type-__signature__', 'A &amp; B', '<strong>text</strong>']
+  excludes: [Not visible]

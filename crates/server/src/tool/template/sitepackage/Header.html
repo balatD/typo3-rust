@@ -1,0 +1,29 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<header class="site-header">
+    <div class="wrap">
+        <a class="brand" href="{breadcrumb.0.link}">{settings.__camel__.name}</a>
+        <button class="menu-button" type="button" popovertarget="menu">{f:translate(key: 'menu', domain: '__key__.messages')}</button>
+        <div id="menu" class="menu" popover="auto">
+            <f:if condition="{mainMenu}">
+                <nav class="main-menu" aria-label="{f:translate(key: 'menu.main', domain: '__key__.messages')}">
+                    <f:render partial="Menu" arguments="{items: mainMenu}" />
+                </nav>
+            </f:if>
+            <f:if condition="{languageMenu -> f:count()} > 1">
+                <nav class="language-menu" aria-label="{f:translate(key: 'menu.language', domain: '__key__.messages')}">
+                    <ul>
+                        <f:for each="{languageMenu}" as="item">
+                            <li>
+                                <f:if condition="{item.available}">
+                                    <f:then><a href="{item.link}" hreflang="{item.hreflang}" lang="{item.hreflang}"{f:if(condition: item.active, then: ' aria-current="true"')}>{item.navigationTitle}</a></f:then>
+                                    <f:else><span class="unavailable" lang="{item.hreflang}">{item.navigationTitle}</span></f:else>
+                                </f:if>
+                            </li>
+                        </f:for>
+                    </ul>
+                </nav>
+            </f:if>
+        </div>
+    </div>
+</header>
+</html>

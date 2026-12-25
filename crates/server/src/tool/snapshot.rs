@@ -408,16 +408,16 @@ fn write_site(project: &Project, root_page: i64) -> Result<(), String> {
     let yaml = typo3_site::yaml_dump::dump(&configuration, false);
     write("config.yaml", &yaml)?;
     if !has_page {
-        write(
-            "setup.typoscript",
-            "page = PAGE\npage.10 < styles.content.get\n",
-        )?;
+        write("setup.typoscript", SIMPLE_PAGE)?;
     }
     Ok(())
 }
 
+/// The page of a site whose extensions define none.
+pub const SIMPLE_PAGE: &str = "page = PAGE\npage.10 < styles.content.get\n";
+
 /// Whether TypoScript has a line such as `page = PAGE`.
-fn defines_page(typoscript: &str) -> bool {
+pub fn defines_page(typoscript: &str) -> bool {
     typoscript.lines().any(|line| {
         line.split_once('=')
             .is_some_and(|(_, value)| value.split_whitespace().next() == Some("PAGE"))

@@ -1,0 +1,25 @@
+mod.web_layout.BackendLayouts.__Name__Start {
+    title = Start page
+    config.backend_layout {
+        colCount = 1
+        rowCount = 3
+        rows {
+            1.columns.1 {
+                name = Introduction
+                colPos = 1
+                identifier = stage
+            }
+            2.columns.1 {
+                name = Content
+                colPos = 0
+                identifier = main
+            }
+            3.columns.1 {
+                name = Footer, on all pages
+                colPos = 10
+                identifier = footer
+                slideMode = slide
+            }
+        }
+    }
+}

@@ -1,0 +1,31 @@
+categories:
+  __camel__:
+    label: '__title__'
+
+settings:
+  __camel__.name:
+    label: Name of the site
+    description: Shown in the header and the footer of each page
+    category: __camel__
+    type: string
+    default: '__title__'
+  __camel__.accentColor:
+    label: Accent color
+    description: Links, buttons and markers. It needs enough contrast to white.
+    category: __camel__
+    type: color
+    default: '#0b6652'
+  __camel__.colorScheme:
+    label: Light or dark
+    category: __camel__
+    type: string
+    default: light dark
+    enum:
+      light dark: As the device of the visitor
+      light: Always light
+      dark: Always dark
+  __camel__.footerText:
+    label: Text in the footer
+    category: __camel__
+    type: string
+    default: ''

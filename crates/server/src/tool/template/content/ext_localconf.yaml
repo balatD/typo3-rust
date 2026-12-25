@@ -1,0 +1,5 @@
+- addTypoScript:
+    key: __key__
+    type: setup
+    content: "@import 'EXT:__key__/Configuration/TypoScript/__Element__.typoscript'"
+    afterStaticUid: defaultContentRendering

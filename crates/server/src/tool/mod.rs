@@ -3,9 +3,11 @@
 mod convert;
 mod demo;
 mod dev;
+mod make;
 mod new_extension;
 mod package;
 mod project;
+mod requests;
 mod snapshot;
 
 use std::path::{Path, PathBuf};
@@ -17,6 +19,8 @@ const USAGE: &str = "\
 usage: typo3-rust <command> [options]
 
   new-extension <directory>   create an extension with a plugin and add it to typo3-rust.json
+  make <extension|sitepackage|plugin|module|content> [<name>] [--<question> <answer>]
+                              add files with a test to the project; `make <what> --help` lists the questions
   convert <directory> [--force]
                               translate the PHP configuration of an extension to YAML (in Docker);
                               --force replaces YAML files that exist
@@ -87,6 +91,7 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
     }
     if ![
         "new-extension",
+        "make",
         "convert",
         "snapshot",
         "dev",
@@ -97,6 +102,9 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
     .contains(&command)
     {
         return Err(USAGE.into());
+    }
+    if command == "make" {
+        return run_make(arguments);
     }
     let arguments = Arguments::parse(command, arguments)?;
     let repository = canonical(
@@ -149,6 +157,84 @@ pub fn run(command: &str, arguments: Vec<String>) -> Result<(), String> {
             package::write(&project, &binary, &output)
         }
     }
+}
+
+/// `make <what> [<answer to the first question>] [--<question> <answer>]`.
+fn run_make(arguments: Vec<String>) -> Result<(), String> {
+    let mut arguments = arguments.into_iter();
+    let what = arguments.next().unwrap_or_default();
+    let skeleton = make::Skeleton::parse(&what).ok_or_else(|| {
+        let list = make::Skeleton::ALL
+            .map(|skeleton| format!("  make {:12} {}", skeleton.name(), skeleton.description()));
+        format!("What to make:\n{}", list.join("\n"))
+    })?;
+    let mut project = PathBuf::from(".");
+    let mut repository = Config::default_repository();
+    let mut answers = make::Answers::new();
+    let mut is_help = false;
+    let mut first = None;
+    while let Some(argument) = arguments.next() {
+        if argument == "--help" {
+            is_help = true;
+            continue;
+        }
+        let Some(name) = argument.strip_prefix("--") else {
+            if first.replace(argument.clone()).is_some() {
+                return Err(format!(
+                    "make {what} takes one name, not also \"{argument}\"."
+                ));
+            }
+            continue;
+        };
+        let value = arguments.next().ok_or(format!("--{name} needs a value."))?;
+        match name {
+            "project" => project = value.into(),
+            "repository" => repository = value.into(),
+            _ => {
+                answers.insert(name.into(), value);
+            }
+        }
+    }
+    let questions = make::questions(skeleton, &project, &answers)?;
+    if is_help {
+        println!("make {what}: {}\n", skeleton.description());
+        for question in questions {
+            let default = question.default.map(|text| format!(" (default: {text})"));
+            println!(
+                "  --{:10} {}{}",
+                question.name,
+                question.help,
+                default.unwrap_or_default()
+            );
+        }
+        return Ok(());
+    }
+    if let Some(answer) = first {
+        answers.insert(questions[0].name.into(), answer);
+    }
+    let made = make::make(skeleton, &project, &canonical(&repository)?, &answers)?;
+    for (what, files) in [
+        ("created", &made.created),
+        ("changed", &made.changed),
+        ("removed", &made.removed),
+    ] {
+        for file in files {
+            println!("{what} {}", file.display());
+        }
+    }
+    for addition in &made.by_hand {
+        println!(
+            "\nTo do by hand in {}, because {}:\n\n{}",
+            addition.file.display(),
+            addition.reason,
+            addition.text
+        );
+    }
+    println!("\nNext:");
+    for step in &made.next {
+        println!("- {step}");
+    }
+    Ok(())
 }
 
 fn canonical(path: &Path) -> Result<PathBuf, String> {

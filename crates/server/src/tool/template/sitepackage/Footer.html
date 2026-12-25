@@ -1,0 +1,10 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<footer class="site-footer">
+    <div class="wrap flow">
+        <f:if condition="{content.footer}">
+            <f:render.contentArea contentArea="{content.footer}" />
+        </f:if>
+        <p>{settings.__camel__.name}<f:if condition="{settings.__camel__.footerText}"> · {settings.__camel__.footerText}</f:if></p>
+    </div>
+</footer>
+</html>

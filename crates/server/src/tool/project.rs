@@ -317,13 +317,17 @@ typo3-dev-server = {{ workspace = true, optional = true }}
 
     /// Runs the tests of the extensions on a copy of the instance.
     pub fn test(&self) -> Result<(), String> {
+        self.link_extensions()?;
+        let requests = super::requests::run(self)?;
+        if self.crates().next().is_none() {
+            return requests.map(|_| ()).ok_or_else(|| {
+                "No extension of the project has Rust code or tests/requests.yaml.".into()
+            });
+        }
         self.generate()?;
         let mut cargo = self.cargo("test");
         for (_, name) in self.crates() {
             cargo.args(["-p", name]);
-        }
-        if self.crates().next().is_none() {
-            return Err("No extension of the project has Rust code.".into());
         }
         run(cargo
             .env("TYPO3_RUST_INSTANCE", &self.instance)
@@ -333,7 +337,7 @@ typo3-dev-server = {{ workspace = true, optional = true }}
 }
 
 impl Package {
-    fn load(directory: &Path) -> Result<Self, String> {
+    pub fn load(directory: &Path) -> Result<Self, String> {
         let directory = canonical(directory)?;
         let path = directory.join("composer.json");
         let composer: Json = serde_json::from_str(&read(&path)?)

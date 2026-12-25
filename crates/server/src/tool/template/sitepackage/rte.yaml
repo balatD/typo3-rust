@@ -1,0 +1,46 @@
+imports:
+  - { resource: 'EXT:rte_ckeditor/Configuration/RTE/Processing.yaml' }
+  - { resource: 'EXT:rte_ckeditor/Configuration/RTE/Editor/Base.yaml' }
+  - { resource: 'EXT:rte_ckeditor/Configuration/RTE/Editor/Plugins.yaml' }
+
+editor:
+  config:
+    contentsCss:
+      - EXT:__key__/Resources/Public/Css/rte.css
+    toolbar:
+      items:
+        - style
+        - heading
+        - '|'
+        - bold
+        - italic
+        - link
+        - '|'
+        - bulletedList
+        - numberedList
+        - blockQuote
+        - insertTable
+        - '|'
+        - removeFormat
+        - undo
+        - redo
+        - '|'
+        - specialCharacters
+        - softhyphen
+        - sourceEditing
+    heading:
+      options:
+        - { model: paragraph, title: Paragraph }
+        - { model: heading2, view: h2, title: Heading 2 }
+        - { model: heading3, view: h3, title: Heading 3 }
+    style:
+      definitions:
+        - { name: Lead, element: p, classes: [lead] }
+        - { name: Button, element: a, classes: [button] }
+    table:
+      defaultHeadings: { rows: 1 }
+      contentToolbar:
+        - tableColumn
+        - tableRow
+        - mergeTableCells
+        - toggleTableCaption

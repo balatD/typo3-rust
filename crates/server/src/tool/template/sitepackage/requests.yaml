@@ -1,0 +1,24 @@
+- name: the page has the theme and only visible content
+  records:
+    pages:
+      - {uid: 1, pid: 0, title: Home, slug: /, doktype: 1, is_siteroot: 1, backend_layout: pagets____Name__Start}
+      - {uid: 2, pid: 1, title: About & more, slug: /about, doktype: 1, backend_layout: pagets____Name__Sidebar}
+    tt_content:
+      - {uid: 1, pid: 1, colPos: 1, CType: text, header: Welcome}
+      - {uid: 2, pid: 1, colPos: 10, CType: text, header: In the footer}
+      - {uid: 3, pid: 1, colPos: 0, CType: text, header: Not visible, hidden: 1}
+  get: /
+  status: 200
+  contains: [Css/site.css, 'href="#main"', 'id="main"', About &amp; more, Welcome, In the footer]
+  excludes: [Not visible]
+- name: a page below has the sidebar and the footer of the start page
+  records:
+    pages:
+      - {uid: 1, pid: 0, title: Home, slug: /, doktype: 1, is_siteroot: 1, backend_layout: pagets____Name__Start}
+      - {uid: 2, pid: 1, title: About, slug: /about, doktype: 1, backend_layout: pagets____Name__Sidebar}
+    tt_content:
+      - {uid: 1, pid: 1, colPos: 10, CType: text, header: In the footer}
+      - {uid: 2, pid: 2, colPos: 2, CType: text, header: In the sidebar}
+  get: /about
+  status: 200
+  contains: [<aside, In the sidebar, In the footer, You are here]

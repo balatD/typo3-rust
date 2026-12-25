@@ -13,6 +13,7 @@
 pub mod environment;
 mod http_client;
 mod run;
+pub mod session;
 pub mod testing;
 
 use environment::load_environment;

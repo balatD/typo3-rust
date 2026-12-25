@@ -1,0 +1,6 @@
+skip	Skip to content
+menu	Menu
+menu.main	Main menu
+menu.section	Pages of this section
+menu.language	Language
+menu.breadcrumb	You are here

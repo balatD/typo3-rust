@@ -1,6 +1,7 @@
 //! The instance of a project for the tests of its extensions, which `typo3-rust test` runs.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use indexmap::IndexMap;
 use typo3_backend::Backend;
@@ -9,6 +10,7 @@ use typo3_database::Connection;
 use typo3_frontend::{Instance, Response};
 
 use crate::environment::load_environment;
+use crate::session::BackendSession;
 use crate::{Config, Error, Registration, boot, handle};
 
 /// A copy of the instance, removed when it is dropped.
@@ -39,17 +41,30 @@ impl TestInstance {
         let path = |name: &str| {
             PathBuf::from(std::env::var_os(name).expect("run the tests with `typo3-rust test`"))
         };
-        let source = path("TYPO3_RUST_INSTANCE");
-        let directory = Copy(std::env::temp_dir().join(format!(
-            "typo3-rust-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        )));
-        let config = Config {
-            instance: directory.0.clone(),
+        let project = Config {
+            instance: path("TYPO3_RUST_INSTANCE"),
             repository: path("TYPO3_RUST_REPOSITORY"),
             extensions: path("TYPO3_RUST_EXTENSIONS"),
             register,
+        };
+        Self::boot_copy(&project, prepare)
+    }
+
+    /// `boot()` for the instance of a configuration.
+    pub fn boot_copy(
+        project: &Config,
+        prepare: impl FnOnce(&Connection) -> Result<(), typo3_database::Error>,
+    ) -> Result<Self, Error> {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let source = &project.instance;
+        let directory = Copy(std::env::temp_dir().join(format!(
+            "typo3-rust-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::Relaxed)
+        )));
+        let config = Config {
+            instance: directory.0.clone(),
+            ..project.clone()
         };
         let io = |error: std::io::Error| Error(error.to_string());
         std::fs::create_dir_all(directory.0.join("typo3temp")).map_err(io)?;
@@ -112,6 +127,14 @@ impl TestInstance {
             server: IndexMap::new(),
         };
         handle(&self.instance, &self.backend, &request, Vec::new())
+    }
+
+    /// The response to a GET request for a backend module or route, by its identifier, with the
+    /// rights of a backend user. `query` is empty or starts with "&", e.g. "&id=1".
+    pub fn get_backend(&self, user: &str, route: &str, query: &str) -> Result<Response, Error> {
+        let session = BackendSession::open(&self.instance, &self.backend, user, "localhost")?;
+        let request = session.request(&session.url(route, query)?, None);
+        Ok(handle(&self.instance, &self.backend, &request, Vec::new()))
     }
 }
 

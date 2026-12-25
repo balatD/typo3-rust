@@ -1,0 +1,3 @@
+__crate__-content-__dashed__:
+  provider: TYPO3\CMS\Core\Imaging\IconProvider\SvgIconProvider
+  source: EXT:__key__/Resources/Public/Icons/Content__Element__.svg

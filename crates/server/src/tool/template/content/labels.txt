@@ -1,0 +1,2 @@
+content.__element__	__title__
+content.__element__.description	Header, text and an image

@@ -1,0 +1,17 @@
+{
+	"name": "__vendor__/__crate__",
+	"type": "typo3-cms-extension",
+	"description": "The theme of the site: __title__",
+	"version": "0.1.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "^14.3",
+		"typo3/cms-fluid-styled-content": "^14.3",
+		"typo3/cms-rte-ckeditor": "^14.3"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "__key__"
+		}
+	}
+}

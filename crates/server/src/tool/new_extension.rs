@@ -2,10 +2,9 @@
 
 use std::path::Path;
 
-use serde_json::{Value as Json, json};
-
+use super::failed;
+use super::make::list_extension;
 use super::project::{PROJECT_FILE, extension_paths, is_extension_key};
-use super::{canonical, failed};
 
 macro_rules! template {
     ($path:literal, $file:literal) => {
@@ -13,7 +12,7 @@ macro_rules! template {
     };
 }
 
-const FILES: [(&str, &str); 11] = [
+pub(super) const FILES: [(&str, &str); 11] = [
     template!("composer.json", "composer.json"),
     template!("Cargo.toml", "Cargo.toml"),
     template!("ext_localconf.yaml", "ext_localconf.yaml"),
@@ -45,12 +44,9 @@ pub fn create(target: &Path, project: &Path, repository: &Path) -> Result<(), St
     if repository.join("typo3/sysext").join(key).exists() {
         return Err(format!("TYPO3 has an extension {key}, choose another key."));
     }
-    let project_file = project.join(PROJECT_FILE);
-    let mut extensions = if project_file.exists() {
-        extension_paths(project)?
-    } else {
-        Vec::new()
-    };
+    if project.join(PROJECT_FILE).exists() {
+        extension_paths(project)?;
+    }
 
     let camel_case: String = key
         .split('_')
@@ -70,12 +66,7 @@ pub fn create(target: &Path, project: &Path, repository: &Path) -> Result<(), St
         std::fs::write(&path, fill(content)).map_err(failed(&path))?;
     }
 
-    // Relative if it is below the project, so that the project can move
-    let (directory, root) = (canonical(target)?, canonical(project)?);
-    let listed = directory.strip_prefix(&root).unwrap_or(&directory);
-    extensions.push(listed.to_string_lossy().into_owned());
-    let content: Json = json!({"extensions": extensions});
-    std::fs::write(&project_file, format!("{content:#}\n")).map_err(failed(&project_file))?;
+    let project_file = list_extension(project, target)?;
     eprintln!(
         "Created {} and listed it in {}.\nNext: typo3-rust dev",
         target.display(),

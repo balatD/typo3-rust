@@ -1,0 +1,42 @@
+config {
+    spamProtectEmailAddresses = 2
+    spamProtectEmailAddresses_atSubst = (at)
+}
+
+page = PAGE
+page {
+    shortcutIcon = EXT:__key__/Resources/Public/Icons/Favicon.svg
+    includeCSS.site = EXT:__key__/Resources/Public/Css/site.css
+    cssInline.10 = TEXT
+    cssInline.10.value = :root { --accent: {$__camel__.accentColor}; color-scheme: {$__camel__.colorScheme}; }
+
+    10 = PAGEVIEW
+    10 {
+        paths.10 = EXT:__key__/Resources/Private/Templates/
+        dataProcessing {
+            10 = menu
+            10 {
+                levels = 2
+                expandAll = 1
+                as = mainMenu
+            }
+            20 = language-menu
+            20 {
+                languages = auto
+                as = languageMenu
+            }
+            30 = menu
+            30 {
+                special = rootline
+                special.range = 0|-1
+                as = breadcrumb
+            }
+            40 = menu
+            40 {
+                entryLevel = 1
+                levels = 2
+                as = sectionMenu
+            }
+        }
+    }
+}

@@ -1,0 +1,6 @@
+@import 'EXT:__key__/Configuration/BackendLayouts/*.tsconfig'
+
+RTE.default.preset = __key__
+
+TCEFORM.pages.backend_layout.removeItems = -1
+TCEFORM.pages.backend_layout_next_level.removeItems = -1

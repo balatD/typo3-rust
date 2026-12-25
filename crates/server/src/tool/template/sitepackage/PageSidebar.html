@@ -1,0 +1,19 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" data-namespace-typo3-fluid="true">
+<f:layout name="Site" />
+<f:section name="Main">
+    <f:render partial="Breadcrumb" arguments="{_all}" />
+    <div class="wrap columns">
+        <main id="main" class="flow">
+            <f:render.contentArea contentArea="{content.main}" />
+        </main>
+        <aside class="flow">
+            <f:if condition="{sectionMenu}">
+                <nav class="section-menu" aria-label="{f:translate(key: 'menu.section', domain: '__key__.messages')}">
+                    <f:render partial="Menu" arguments="{items: sectionMenu}" />
+                </nav>
+            </f:if>
+            <f:render.contentArea contentArea="{content.sidebar}" />
+        </aside>
+    </div>
+</f:section>
+</html>
