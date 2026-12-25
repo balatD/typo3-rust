@@ -24,9 +24,9 @@ impl LocalInstance {
         handle(&self.instance, &self.backend, request, Vec::new())
     }
 
-    /// The response to a GET request of a visitor; `host` is a name with an optional port.
-    pub fn get(&self, scheme: &str, host: &str, path: &str) -> Response {
-        self.request(&IncomingRequest {
+    /// The GET request of a visitor; `host` is a name with an optional port.
+    pub fn visit(scheme: &str, host: &str, path: &str) -> IncomingRequest {
+        IncomingRequest {
             method: "GET".into(),
             url: format!("{scheme}://{host}{path}"),
             headers: vec![("Host".into(), host.into())],
@@ -34,7 +34,11 @@ impl LocalInstance {
             body: None,
             remote_address: "127.0.0.1".into(),
             server: IndexMap::new(),
-        })
+        }
+    }
+
+    pub fn get(&self, scheme: &str, host: &str, path: &str) -> Response {
+        self.request(&Self::visit(scheme, host, path))
     }
 
     /// Requests with the rights of a backend user.

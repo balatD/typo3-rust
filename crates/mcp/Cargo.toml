@@ -21,6 +21,7 @@ typo3-php = { path = "../php" }
 typo3-project = { path = "../project" }
 typo3-server = { path = "../server" }
 typo3-site = { path = "../site" }
+ureq = "3"
 
 [dev-dependencies]
 tempfile = "3"

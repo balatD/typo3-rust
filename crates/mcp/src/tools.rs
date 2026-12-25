@@ -5,7 +5,7 @@ use typo3_make::Skeleton;
 use typo3_project::{Error, Project};
 
 use crate::arguments::{Arguments, Parameter, paging};
-use crate::{changing, reading, rendering};
+use crate::{changing, reading, rendering, running};
 
 /// What a tool may do.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -76,7 +76,15 @@ pub fn tools(allow_write: bool, has_user: bool, has_several_projects: bool) -> V
     let text = Parameter::text;
     let integer = Parameter::integer;
     let mut tools = vec![
-        tool("projects", "Projects", "The projects this server works on: name, directory, extensions, whether there is an instance.", Run::Projects),
+        tool("projects", "Projects", "The projects this server works on: name, directory, extensions, and whether the server runs, with its address.", Run::Projects),
+        tool("log", "Log", "The end of the log of the server: starts, errors of the compiler and of the configuration, requests.", Run::Project(running::log))
+            .with([text("search", "Only lines that contain this text"), integer("lines", "At most so many lines, up to 500 (default: 100)", 1)])
+            .content(),
+        tool("requests", "Last requests", "The last requests of the running server with status and duration, the newest first. For status 501 the missing feature, for 500 the error.", Run::Project(running::requests))
+            .with([Parameter::choice("only", "problems: only requests with a status from 400", &["problems"])])
+            .with(paging())
+            .content(),
+        tool("snapshots", "Snapshots", "The saved states of the project, the newest first. The user restores one with `typo3-rust snapshot restore <name>`.", Run::Project(reading::snapshots)),
         tool("check", "Check the configuration", "Reads all configuration files (YAML, TCA, sites) as the server does at its start and names the first error with file and entry. Also says if the database is out of date. Use it after changing files.", Run::Project(reading::check)),
         tool("sites", "Sites", "The sites with their address, languages, site sets and settings.", Run::Project(reading::sites)).content(),
         tool("page_tree", "Page tree", "The pages with uid, title, slug, type (1 page, 3 link, 4 shortcut, 254 folder) and level, hidden ones included.", Run::Project(reading::page_tree))
@@ -145,6 +153,11 @@ pub fn tools(allow_write: bool, has_user: bool, has_several_projects: bool) -> V
                 .effect(Effect::Adds),
             );
         }
+        tools.push(
+            tool("snapshot", "Take a snapshot", "Saves database, files and settings of the project. The first change of a session does this by itself.", Run::Project(changing::snapshot))
+                .with([text("name", "Lower case letters, digits and hyphens (default: the time)")])
+                .effect(Effect::Adds),
+        );
         tools.push(
             tool("update", "Update the instance", "Brings the list of extensions and the database up to date after changes of extensions or TCA. Adds tables and fields, removes nothing.", Run::Project(changing::update)).effect(Effect::Adds),
         );

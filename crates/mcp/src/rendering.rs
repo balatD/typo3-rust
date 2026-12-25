@@ -2,20 +2,15 @@
 
 use serde_json::{Value as Json, json};
 use typo3_project::{Error, Project};
+use typo3_server::local::LocalInstance;
 
 use crate::arguments::Arguments;
 use crate::reader::Reader;
 use crate::redact;
+use crate::running::{self, Answer};
 
 /// The characters of one answer.
 const LENGTH: usize = 20_000;
-
-struct Page {
-    status: u16,
-    content_type: String,
-    location: Option<String>,
-    body: String,
-}
 
 /// The path of a request: no other host, and not the backend.
 fn check_path(path: &str) -> Result<(), Error> {
@@ -67,9 +62,18 @@ pub fn render(project: &Project, arguments: &Arguments) -> Result<Json, Error> {
     check_path(path)?;
     let reader = Reader::new(project)?;
     let (scheme, host) = address(project, &reader, arguments.text("site"))?;
+    if let Some(port) = running::port(project)? {
+        // A site without host answers to the address of the server
+        let host = match host.as_str() {
+            "localhost" => format!("127.0.0.1:{port}"),
+            _ => host,
+        };
+        let request = LocalInstance::visit(&scheme, &host, path);
+        return Ok(describe(&running::send(port, &request)?, arguments));
+    }
     let response = reader.site().get(&scheme, &host, path);
     let header = |name: &str| response.headers.line(name);
-    let page = Page {
+    let page = Answer {
         status: response.status,
         content_type: header("Content-Type"),
         location: Some(header("Location")).filter(|location| !location.is_empty()),
@@ -77,12 +81,12 @@ pub fn render(project: &Project, arguments: &Arguments) -> Result<Json, Error> {
     };
     let mut answer = describe(&page, arguments);
     if project.crates().next().is_some() {
-        answer["note"] = "The project is not running, so this comes from a copy without the Rust code of its extensions: their plugins answer with status 501. Ask the user to run `typo3-rust dev`.".into();
+        answer["note"] = "The project is not running, so this comes from a copy without the Rust code of its extensions: their plugins answer with status 501. Ask the user to run `typo3-rust start`.".into();
     }
     Ok(answer)
 }
 
-fn describe(page: &Page, arguments: &Arguments) -> Json {
+fn describe(page: &Answer, arguments: &Arguments) -> Json {
     let mut answer = json!({
         "status": page.status,
         "contentType": page.content_type,

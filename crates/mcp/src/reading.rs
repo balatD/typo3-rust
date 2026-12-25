@@ -7,7 +7,7 @@ use typo3_database::Row;
 use typo3_frontend::{NormalizedParams, ProxyConfiguration};
 use typo3_page::{Context, DateTimeAspect, Globals};
 use typo3_project::project::read;
-use typo3_project::{Error, Project, update};
+use typo3_project::{Error, Project, event, snapshots as saved, update};
 
 use crate::arguments::{Arguments, page};
 use crate::reader::{Links, Reader};
@@ -37,6 +37,15 @@ pub fn check(project: &Project, _: &Arguments) -> Answer {
     }
     let problems: Vec<String> = problems.iter().map(|text| redact::line(text)).collect();
     Ok(json!({"valid": problems.is_empty(), "problems": problems}))
+}
+
+pub fn snapshots(project: &Project, _: &Arguments) -> Answer {
+    let snapshots = saved::list(project)?;
+    let describe = |snapshot: &saved::Snapshot| {
+        let created = event::local(snapshot.created, "%Y-%m-%d %H:%M");
+        json!({"name": snapshot.name, "created": created, "reason": snapshot.reason})
+    };
+    Ok(snapshots.iter().map(describe).collect())
 }
 
 pub fn uncalled(project: &Project, arguments: &Arguments) -> Answer {

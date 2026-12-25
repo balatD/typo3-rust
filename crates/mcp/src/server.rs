@@ -117,6 +117,7 @@ impl Server {
                 "directory": project.directory,
                 "extensions": extensions,
                 "hasInstance": project.has_instance(),
+                "server": crate::running::describe(&project),
             })
         };
         self.options.projects.iter().map(describe).collect()
@@ -138,7 +139,8 @@ impl Server {
             _ => {
                 let mut saved = self.saved.lock().unwrap_or_else(PoisonError::into_inner);
                 if project.has_instance() && !saved.contains(&project.directory) {
-                    crate::snapshot(&project)?;
+                    let reason = "Before changes of an AI assistant";
+                    typo3_project::snapshots::create(&project, None, Some(reason))?;
                     saved.insert(project.directory.clone());
                 }
                 Some(saved)
@@ -160,7 +162,11 @@ impl Server {
         }
     }
 
-    fn definitions(&self) -> Vec<rmcp::model::Tool> {
+    pub fn tool_names(&self) -> Vec<String> {
+        self.tools.iter().map(|tool| tool.name.clone()).collect()
+    }
+
+    pub fn definitions(&self) -> Vec<rmcp::model::Tool> {
         self.tools
             .iter()
             .map(|tool| {

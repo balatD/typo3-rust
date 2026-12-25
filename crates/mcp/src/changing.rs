@@ -6,11 +6,11 @@ use std::process::{Command, Stdio};
 use serde_json::{Map, Value as Json, json};
 use typo3_core::Tca;
 use typo3_make::{Answers, Kind, Skeleton, below};
-use typo3_project::{Error, Project, update};
+use typo3_project::{Error, Project, snapshots, update};
 use typo3_server::local::LocalInstance;
 
 use crate::arguments::{Arguments, Parameter};
-use crate::redact;
+use crate::{redact, running};
 
 /// The parameters of a skeleton are the questions of the console.
 pub fn make_parameters(skeleton: Skeleton) -> Vec<Parameter> {
@@ -87,6 +87,11 @@ pub fn make(skeleton: Skeleton, project: &Project, arguments: &Arguments) -> Res
         "toDoByHand": by_hand,
         "next": made.next,
     }))
+}
+
+pub fn snapshot(project: &Project, arguments: &Arguments) -> Result<Json, Error> {
+    let snapshot = snapshots::create(project, arguments.text("name"), None)?;
+    Ok(json!({"name": snapshot.name}))
 }
 
 pub fn update(project: &Project, _: &Arguments) -> Result<Json, Error> {
@@ -188,6 +193,8 @@ fn text(value: &Json) -> String {
 /// Sends commands to the DataHandler as the backend does it for the user.
 struct Editor<'p> {
     site: LocalInstance,
+    /// That of the running server, whose page cache has to notice the change.
+    port: Option<u16>,
     user: &'p str,
 }
 
@@ -195,7 +202,8 @@ impl<'p> Editor<'p> {
     fn new(project: &Project, user: &'p str) -> Result<Self, Error> {
         project.check()?;
         let site = LocalInstance::boot(&project.config()).map_err(|error| Error::new(error.0))?;
-        Ok(Self { site, user })
+        let port = running::port(project)?;
+        Ok(Self { site, port, user })
     }
 
     fn process(&self, form: &[(String, String)]) -> Result<Vec<String>, Error> {
@@ -205,17 +213,26 @@ impl<'p> Editor<'p> {
             .map(|(name, value)| format!("{}={}", encode(name), encode(value)))
             .collect();
         let failed = |error: typo3_server::Error| Error::new(error.0);
-        let session = self.site.log_in(self.user, "localhost").map_err(failed)?;
+        let host = match self.port {
+            Some(port) => format!("127.0.0.1:{port}"),
+            None => "localhost".into(),
+        };
+        let session = self.site.log_in(self.user, &host).map_err(failed)?;
         let url = session.url("ajax_record_process", "").map_err(failed)?;
-        let response = self
-            .site
-            .request(&session.request(&url, Some(form.join("&"))));
-        let answer: Json = serde_json::from_str(&response.body).map_err(|_| {
-            let title = redact::cut(&redact::line(&response.body), 500);
-            Error::new(format!(
-                "The backend answered with status {}: {title}",
-                response.status
-            ))
+        let request = session.request(&url, Some(form.join("&")));
+        let (status, body) = match self.port {
+            Some(port) => {
+                let answer = running::send(port, &request)?;
+                (answer.status, answer.body)
+            }
+            None => {
+                let response = self.site.request(&request);
+                (response.status, response.body)
+            }
+        };
+        let answer: Json = serde_json::from_str(&body).map_err(|_| {
+            let title = redact::cut(&redact::line(&body), 500);
+            Error::new(format!("The backend answered with status {status}: {title}"))
         })?;
         let messages: Vec<String> = answer["messages"]
             .as_array()

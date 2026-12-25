@@ -10,19 +10,16 @@ mod reader;
 mod reading;
 mod redact;
 mod rendering;
+mod running;
 mod server;
 mod tools;
 
 use std::sync::Arc;
 
 use rmcp::ServiceExt;
-use typo3_project::{Error, Project};
+use typo3_project::Error;
 
 pub use server::{Options, Server};
-
-fn snapshot(_project: &Project) -> Result<(), Error> {
-    Err(Error::new("snapshots are missing"))
-}
 
 /// Answers until the input ends.
 pub fn serve(options: Options) -> Result<(), Error> {
