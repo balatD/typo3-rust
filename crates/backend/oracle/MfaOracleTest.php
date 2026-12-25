@@ -239,6 +239,7 @@ final class MfaOracleTest extends BackendModulesOracleTest
         yield 'preview' => [[...$start('totp'), $auth, $sql(['GET', $https . '/two-columns'], 'UPDATE pages SET hidden = 1 WHERE uid = 2'), $verify($totp()), ['GET', $https . '/two-columns']]];
         yield 'ajax login' => [[$loginPage, ['POST', $https . '/typo3/ajax/login', $login('totp')[2]], ['GET', $https . '/typo3/main']]];
         yield 'second step without the first' => [[$loginPage, ['GET', $https . '/typo3/auth/mfa?identifier=totp'], ['POST', $https . '/typo3/auth/mfa?action=verify', ['body' => ['identifier' => 'totp', 'totp' => '1']]], ['GET', $https . '/typo3/setup/mfa']]];
+        yield 'second step with an inactive provider' => [[...$start('totp'), $auth, $page('/typo3/auth/mfa', 'identifier=recovery-codes')]];
         yield 'second step after the second step' => [[...$signedIn('totp'), $page('/typo3/auth/mfa', 'identifier=totp'), $verify($totp()), $page('/typo3/setup/mfa')]];
         yield 'redirect' => [[
             ['GET', $https . '/typo3/login?redirect=web_layout&redirectParams=id%3D1'],
@@ -356,12 +357,12 @@ final class MfaOracleTest extends BackendModulesOracleTest
             $mfa('action=edit&identifier=recovery-codes'),
             $mfa('action=unlock&identifier=totp'),
             // locked in the meantime
-            $sql($mfa('action=overview'), 'UPDATE be_users SET mfa = replace(mfa, \'"secret"\', \'"attempts":3,"secret"\') WHERE uid = 4'),
+            $sql($mfa('action=overview'), 'UPDATE be_users SET mfa = json_set(mfa, \'$.totp.attempts\', 3) WHERE uid = 4'),
             $mfa('action=edit&identifier=totp'),
             $mfa('action=save', ['identifier' => 'totp', 'name' => 'Not now']),
             $mfa('action=unlock&identifier=totp'),
             $mfa('action=overview'),
-            $sql($mfa('action=overview'), 'UPDATE be_users SET mfa = replace(mfa, \'"codes":[\', \'"attempts":4,"codes":[],"old":[\') WHERE uid = 4'),
+            $sql($mfa('action=overview'), 'UPDATE be_users SET mfa = json_set(mfa, \'$."recovery-codes".attempts\', 4) WHERE uid = 4'),
             $mfa('action=unlock&identifier=recovery-codes'),
             $mfa('action=overview'),
             $mfa('action=other'),
@@ -419,6 +420,16 @@ final class MfaOracleTest extends BackendModulesOracleTest
         yield 'required by TSconfig' => [[...$required('editor')], ['editor' => 'auth.mfa.required = 1']];
         yield 'not required by TSconfig' => [[$loginPage, $login('editor')], ['editor' => 'auth.mfa.required = 0'], ['BE' => ['requireMfa' => 1]]];
         yield 'required of a user with a provider' => [[$loginPage, $login('totp'), $setup, $auth, $verify($totp()), $afterLogin, $main], [], ['BE' => ['requireMfa' => 1]]];
+        yield 'setup after the second step' => [
+            [$loginPage, $login('totp'), $setup, $auth, $verify($totp()), $sql($page('/typo3/setup/mfa'), "UPDATE be_users SET mfa = '' WHERE username = 'totp'")],
+            [],
+            ['BE' => ['requireMfa' => 1]],
+        ];
+        yield 'setup not required anymore' => [
+            [$loginPage, $login('editor'), $setup, $sql($page('/typo3/setup/mfa'), "UPDATE be_users SET TSconfig = 'auth.mfa.required = 0' WHERE username = 'editor'")],
+            [],
+            ['BE' => ['requireMfa' => 1]],
+        ];
         yield 'required without allowed providers' => [[$sql($loginPage, $forbid), $login('editor'), $setup, $page('/typo3/setup/mfa', 'identifier=totp')], [], ['BE' => ['requireMfa' => 1]]];
         yield 'required with other recommendation' => [[...$required('editor')], ['editor' => 'auth.mfa.recommendedProvider = unknown'], ['BE' => ['requireMfa' => 1, 'recommendedMfaProvider' => '']]];
         yield 'required when switching users' => [[
@@ -448,6 +459,7 @@ final class MfaOracleTest extends BackendModulesOracleTest
             $ajax(['userId' => '4', 'tableName' => 'be_users', 'provider' => 'recovery-codes']),
             $ajax(['userId' => '4', 'tableName' => 'be_users', 'provider' => 'recovery-codes']),
             $ajax(['userId' => '4', 'tableName' => 'be_users', 'provider' => 'unknown']),
+            $ajax(['userId' => '5', 'tableName' => 'be_users', 'provider' => 'recovery-codes']),
             $ajax(['userId' => '4', 'tableName' => 'be_users', 'provider' => 'totp']),
             $ajax(['userId' => '4', 'tableName' => 'be_users']),
             $ajax(['userId' => '6', 'tableName' => 'be_users']),
