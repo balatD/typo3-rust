@@ -166,10 +166,18 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
     })
     .map_err(failed)?;
     localconf.check_authentication_services().map_err(failed)?;
-    let uncalled: Vec<String> = uncalled::registrations(packages, &localconf)
+    let uncalled: Vec<Json> = uncalled::registrations(packages, &localconf)
         .map_err(failed)?
         .iter()
-        .map(ToString::to_string)
+        .map(|registration| {
+            let class = registration.is_data_handler_hook();
+            let class = class.then_some(registration.class.as_str());
+            json!({ "text": registration.to_string(), "dataHandlerHook": class })
+        })
+        .collect();
+    let hooks: Map<String, Json> = uncalled::data_handler_hooks(&localconf.conf)
+        .into_iter()
+        .map(|(hook, classes)| (hook.to_string(), classes.into()))
         .collect();
     let conf = localconf.conf;
     require_encryption_key(&conf, &config_path)?;
@@ -246,6 +254,7 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
         "maxUploadFileSize": max_request_size(&conf)? / 1024,
         "maxRequestSize": max_request_size(&conf)?,
         "uncalled": uncalled,
+        "dataHandlerHooks": hooks,
     }))
 }
 

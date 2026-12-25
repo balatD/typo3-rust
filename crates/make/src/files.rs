@@ -24,11 +24,15 @@ macro_rules! template {
 const SVG: &str = template!("Extension.svg");
 const CARGO: &str = template!("plugin/Cargo.toml");
 
-/// The extension with a plugin that lists and shows records.
-const SAMPLE: [(&str, &str); 11] = [
+/// The extension with a plugin that lists and shows records, and a listener that denies access.
+const SAMPLE: [(&str, &str); 14] = [
     ("composer.json", template!("composer.json")),
     ("Cargo.toml", template!("Cargo.toml")),
     ("ext_localconf.yaml", template!("ext_localconf.yaml")),
+    (
+        "Configuration/TCA/Overrides/pages.yaml",
+        template!("pages.yaml"),
+    ),
     (
         "Configuration/TCA/Overrides/tt_content.yaml",
         template!("tt_content.yaml"),
@@ -47,7 +51,9 @@ const SAMPLE: [(&str, &str); 11] = [
         template!("Show.html"),
     ),
     ("Resources/Public/Icons/Extension.svg", SVG),
+    ("src/access.rs", template!("access.rs")),
     ("src/lib.rs", template!("lib.rs")),
+    ("tests/access.rs", template!("access_test.rs")),
     ("tests/plugin.rs", template!("plugin.rs")),
 ];
 

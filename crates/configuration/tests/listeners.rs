@@ -44,7 +44,7 @@ fn events_exist_and_the_dispatched_ones_are_those_of_the_rust_code() {
             sources(&path, "rs", &mut rust);
         }
     }
-    let pattern = regex::Regex::new(r"\bdispatch\(\s*\|\|\s*(?:\w+::)*(\w+Event) \{").unwrap();
+    let pattern = regex::Regex::new(r"\|\|\s*(?:\w+::)*(\w+Event) \{").unwrap();
     let dispatched: BTreeSet<&str> = rust
         .iter()
         .flat_map(|source| pattern.captures_iter(source))
@@ -70,7 +70,11 @@ fn listeners_of_access_events_come_first() {
     let mut listeners = [
         listener("Frontend\\Event\\ModifyHrefLangTagsEvent", "a, b", "c"),
         listener("Core\\Mail\\Event\\BeforeMailerSentMessageEvent", "", ""),
-        listener("Core\\Domain\\Access\\RecordAccessGrantedEvent", "", "x"),
+        listener(
+            "Backend\\Search\\Event\\ModifyQueryForLiveSearchEvent",
+            "",
+            "x",
+        ),
         listener("Extbase\\Event\\Mvc\\BeforeActionCallEvent", "", ""),
     ];
     sort(&mut listeners);
@@ -78,7 +82,7 @@ fn listeners_of_access_events_come_first() {
     assert_eq!(
         lines,
         [
-            "my_ext: TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent: My\\Listener::run, after x: this check does not take place (the Rust code does not dispatch this event yet)",
+            "my_ext: TYPO3\\CMS\\Backend\\Search\\Event\\ModifyQueryForLiveSearchEvent: My\\Listener::run, after x: this check does not take place (the Rust code does not dispatch this event yet)",
             "my_ext: TYPO3\\CMS\\Extbase\\Event\\Mvc\\BeforeActionCallEvent: My\\Listener::run: this check does not take place (possible in Rust now)",
             "my_ext: TYPO3\\CMS\\Frontend\\Event\\ModifyHrefLangTagsEvent: My\\Listener::run, before a, b, after c (the Rust code does not dispatch this event yet)",
             "my_ext: TYPO3\\CMS\\Core\\Mail\\Event\\BeforeMailerSentMessageEvent: My\\Listener::run (possible in Rust now)",

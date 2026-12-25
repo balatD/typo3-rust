@@ -963,6 +963,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
                 .to_string(),
             page_caches: None,
             security: None,
+            hooks: None,
         };
         let user = user_of(&run["user"]);
         let mut handler = DataHandler::new(&env, &user);

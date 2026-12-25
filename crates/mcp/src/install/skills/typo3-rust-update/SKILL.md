@@ -31,5 +31,7 @@ typo3-rust snapshot list
 typo3-rust snapshot restore before-redesign
 ```
 
-Everything editors changed since then is lost. Ask the user before you restore or delete a snapshot,
-and say from when it is. The server for AI assistants takes one before its first change of a session.
+This replaces everything editors changed since then. The state before is saved as another snapshot, whose
+name the command prints. Ask the user before you restore or delete a snapshot, and say from when it is;
+only then answer the question of the command with `--yes`. The server for AI assistants takes a snapshot
+before its first change of a session.

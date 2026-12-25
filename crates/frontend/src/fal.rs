@@ -212,6 +212,7 @@ impl FrontendFal {
             self.settings.configuration.clone(),
             self.exec_time,
         );
+        fal.events = self.context.events.clone();
         fal.add_cache_tag = Some(Box::new(|tag: &str| {
             self.cache_collector.borrow_mut().add_unlimited_tag(tag);
         }));

@@ -356,14 +356,21 @@ fn authentication<'a>(
     *scope.user.borrow_mut() = Some(BackendUser::new(&scope.auth()));
     let rate_limiter = ensure_login_rate_limit(scope, &request)?;
     let login_required = !PUBLIC_ROUTES.contains(&route.path.as_str());
-    let pending_provider = {
+    let (started, failed_login) = {
         let mut user = scope.user.borrow_mut();
         let user = user.as_mut().expect("user set above");
         let login = crate::authentication::login_request(scope, &request);
-        match user.start(&scope.auth(), &login) {
-            Err(error) if error.is_mfa_required() => user.first_mfa_provider(),
-            result => result.map(|()| None)?,
-        }
+        let started = user.start(&scope.auth(), &login);
+        let started = started.map_err(|error| (error, user.first_mfa_provider()));
+        (started, user.take_failed_login())
+    };
+    if let Some(user) = failed_login {
+        crate::login_notification::warn_about_failures(scope, &request, &user)?;
+    }
+    let pending_provider = match started {
+        Ok(()) => None,
+        Err((error, provider)) if error.is_mfa_required() => provider,
+        Err((error, _)) => return Err(error),
     };
     let is_second_step = route.identifier == "auth_mfa";
     if let Some(provider) = pending_provider
@@ -372,10 +379,6 @@ fn authentication<'a>(
     {
         let parameters = [("identifier", provider.identifier())];
         return redirect_to_mfa(scope, &request, "auth_mfa", &parameters);
-    }
-    let login_failed = |user: &BackendUser| user.login_failed;
-    if scope.user.borrow().as_ref().is_some_and(login_failed) {
-        crate::login_notification::login_failed(scope, &request)?;
     }
     let logged_in = scope
         .user
@@ -424,12 +427,13 @@ fn authentication<'a>(
             let user = user.as_mut().expect("user set above");
             let is_new = user.initialize_backend_login(&scope.auth())?;
             if is_new {
-                user.handle_user_logged_in(&scope.auth())?;
+                let login = crate::authentication::login_request(scope, &request);
+                user.handle_user_logged_in(&scope.auth(), &login)?;
             }
             is_new
         };
         if is_new {
-            crate::login_notification::user_logged_in(scope, &request)?;
+            crate::login_notification::email_at_login(scope, &request)?;
         }
         let mut user = scope.user.borrow_mut();
         let user = user.as_mut().expect("user set above");

@@ -268,6 +268,7 @@ pub(crate) fn context(scope: &Scope<'_>) -> Context {
         workspace: WorkspaceAspect {
             id: user.as_ref().map_or(0, |user| user.workspace),
         },
+        events: scope.instance.events.clone(),
         ..Context::default()
     }
 }

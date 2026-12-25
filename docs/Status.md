@@ -30,7 +30,7 @@ status 501 ("Not supported by the Rust port yet").
 - MFA providers of extensions, and the command `backend:resetpassword`
 - The [status report](#the-status-report)
 - The Content Security Policy module
-- Routes of extensions in `Configuration/Backend/Routes.yaml` and `AjaxRoutes.yaml`; those of their modules work
+- The live search, and downloading records from the record list
 - Workspaces
 - Some form fields, such as the country select, and form functions of extensions
 
@@ -41,6 +41,18 @@ status 501 ("Not supported by the Rust port yet").
 ### Whole areas
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+
+## What extensions can do
+
+[Backend pages, listeners of 79 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+Without an interface are:
+
+- 10 of the 69 events that decide about access: those of the live search, downloads of records, the Content
+  Security Policy, a failed second factor, and of form, indexed_search and lowlevel
+- Other hooks, middlewares, scheduler tasks, FormEngine nodes and login services
+- `before` and `after` of listeners
+
+The server names hooks and middlewares it does not call when it starts, `typo3-rust convert` also listeners.
 
 ## The status report
 

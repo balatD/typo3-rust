@@ -503,8 +503,11 @@ fn nothing(context: &Context) -> Result<(), Error> {
         }
         return Ok(());
     }
-    if is_empty && ask::yes_or_no("This directory is empty. Create a project here?", true)? {
-        return new::run(New::default(), context);
+    if is_empty {
+        let session = ask::Session::start()?;
+        if ask::yes_or_no("This directory is empty. Create a project here?", true)? {
+            return new::run_in(session, New::default(), context);
+        }
     }
     let mut chosen = match context.root() {
         Some(root) => projects::at(&root)?.map(|entry| entry.name),
@@ -517,7 +520,7 @@ fn nothing(context: &Context) -> Result<(), Error> {
             Err(error) => ui::error(&error),
         }
         // The generated password is above
-        ask::pause("Enter goes back to the control center");
+        ask::pause("Enter goes back to the control center")?;
         chosen = None;
     }
     Ok(())

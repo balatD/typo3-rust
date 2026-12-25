@@ -1,7 +1,8 @@
 //! The mails about logins: `Security\EmailLoginNotification` for `AfterUserLoggedInEvent` and
 //! `EventListener\FailedLoginAttemptNotification` for `LoginAttemptFailedEvent`, and both listeners
-//! of `MfaVerificationFailedEvent`. Extensions cannot listen to these events.
+//! of `MfaVerificationFailedEvent`. The listeners of extensions come before those of the core.
 
+use typo3_authentication::event::{EventRequest, MfaVerificationFailedEvent};
 use typo3_authentication::mfa::{Properties, Provider};
 use typo3_authentication::user::row_to_array;
 use typo3_database::{Order, Restrictions};
@@ -11,7 +12,7 @@ use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
-use crate::authentication::BackendUser;
+use crate::authentication::{BackendUser, login_request};
 use crate::mail::{Mail, is_transport_error};
 use crate::php::{to_int, to_string};
 use crate::view::fluid_error;
@@ -24,8 +25,28 @@ const LOG_LOGIN: i64 = 255;
 const ATTEMPT: i64 = 3;
 const SEND_FAILURE_WARNING_EMAIL: i64 = 4;
 
+/// `MfaVerificationFailedEvent`.
+pub(crate) fn mfa_failed(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    provider: Provider,
+) -> Result<(), Error> {
+    let user = scope.user.borrow().clone();
+    let user = user.expect("the user of the first step");
+    let ctx = scope.auth();
+    let login = login_request(scope, request);
+    ctx.events.dispatch(|| MfaVerificationFailedEvent {
+        properties: user.user.as_ref().map(Properties::of).unwrap_or_default(),
+        user: user.clone(),
+        request: EventRequest::new(&login, ctx.remote_address),
+        provider,
+    })?;
+    send_mfa_mail(scope, request, provider)?;
+    warn_about_failures(scope, request, &user)
+}
+
 /// `EmailLoginNotification::emailAtLogin()`.
-pub(crate) fn user_logged_in(scope: &Scope<'_>, request: &BackendRequest) -> Result<(), Error> {
+pub(crate) fn email_at_login(scope: &Scope<'_>, request: &BackendRequest) -> Result<(), Error> {
     let mode = scope.backend.be_int(&["warning_mode"]);
     let warning_address = scope.backend.be_string(&["warning_email_addr"]);
     let has_warning = mode > 0 && !warning_address.is_empty() && warning_address != "0";
@@ -87,7 +108,11 @@ fn send_login_mail(
 }
 
 /// `FailedLoginAttemptNotification`: a mail after more than three failures within an hour.
-pub(crate) fn login_failed(scope: &Scope<'_>, request: &BackendRequest) -> Result<(), Error> {
+pub(crate) fn warn_about_failures(
+    scope: &Scope<'_>,
+    request: &BackendRequest,
+    user: &BackendUser,
+) -> Result<(), Error> {
     let recipient = scope.backend.be_string(&["warning_email_addr"]);
     if !valid_email(recipient.as_bytes()) {
         return Ok(());
@@ -112,8 +137,6 @@ pub(crate) fn login_failed(scope: &Scope<'_>, request: &BackendRequest) -> Resul
         Err(error) if !is_transport_error(&error) => return Err(fluid_error(error)),
         _ => {}
     }
-    let user = scope.user.borrow();
-    let user = user.as_ref().expect("the user who did not log in");
     user.writelog(
         &scope.auth(),
         LOG_LOGIN,
@@ -129,7 +152,7 @@ pub(crate) fn login_failed(scope: &Scope<'_>, request: &BackendRequest) -> Resul
 }
 
 /// `FailedMfaAttemptNotification`: tells users that somebody knows their password.
-pub(crate) fn mfa_failed(
+fn send_mfa_mail(
     scope: &Scope<'_>,
     request: &BackendRequest,
     provider: Provider,

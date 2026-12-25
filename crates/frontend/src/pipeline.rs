@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use typo3_authentication::FrontendUser;
-use typo3_page::{Globals, PageRepository, Record};
+use typo3_page::{Globals, PageRepository};
 use typo3_page_renderer::PageRenderer;
 use typo3_routing::PageArguments;
 use typo3_site::uri::Uri;
@@ -14,6 +14,7 @@ use typo3_typoscript::FrontendTypoScript;
 
 use crate::NormalizedParams;
 use crate::application::RequestGlobals;
+pub(crate) use crate::event::PageInformation;
 use crate::http::ServerRequest;
 use crate::instance::Instance;
 use crate::page_cache::{CacheDataCollector, CacheInstruction, CachedPage};
@@ -24,21 +25,6 @@ pub(crate) struct SiteRoute {
     pub uri: Uri,
     pub language: Option<SiteLanguage>,
     pub tail: String,
-}
-
-/// `frontend.page.information`. Root lines are vectors in PHP iteration order: `root_line`
-/// from the page up to the tree root, `local_root_line` from the local root down to the page.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct PageInformation {
-    pub id: i64,
-    pub mount_point: String,
-    pub content_from_pid: i64,
-    pub page_record: Record,
-    pub original_shortcut_page_record: Record,
-    pub original_mount_point_page_record: Record,
-    pub root_line: Vec<Record>,
-    pub local_root_line: Vec<Record>,
-    pub sys_template_rows: Vec<typo3_database::Row>,
 }
 
 /// A server request with the attributes the middlewares add.
@@ -129,6 +115,7 @@ impl<'a> Scope<'a> {
             log_ip: String::new(),
             security: &self.security,
             form_protection_token: &self.form_protection_token,
+            events: &instance.events,
         }
     }
 

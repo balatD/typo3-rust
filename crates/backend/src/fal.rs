@@ -272,6 +272,7 @@ pub(crate) fn fal<'s>(shell: &'s Shell<'_, '_>) -> Result<BackendFal<'s>, Error>
         scope.globals.exec_time,
     );
     fal.clock = clock;
+    fal.events = instance.events.clone();
     fal.case_sensitive_file_system = scope.backend.configuration.case_sensitive_file_system;
     fal.http_client = scope.backend.configuration.http_client.clone();
     let params = &shell.request.normalized_params;
@@ -307,6 +308,7 @@ pub(crate) fn fal<'s>(shell: &'s Shell<'_, '_>) -> Result<BackendFal<'s>, Error>
 
 /// The FAL of the templates of a request (`f:media`), which outlives the borrow of the shell.
 struct TemplateFiles {
+    events: typo3_core::Events,
     connection: Rc<typo3_database::Connection>,
     tca: Rc<typo3_core::tca::Tca>,
     environment: typo3_core::Environment,
@@ -331,6 +333,7 @@ impl typo3_fluid_typo3::resource::FalProvider for TemplateFiles {
             self.exec_time,
         );
         fal.clock = clock;
+        fal.events = self.events.clone();
         fal.case_sensitive_file_system = self.case_sensitive_file_system;
         fal.request = Some(typo3_resource::Request {
             application: ApplicationType::Backend,
@@ -362,6 +365,7 @@ fn files(shell: &Shell<'_, '_>, user: Option<typo3_resource::User>) -> TemplateF
     let scope = shell.scope;
     let params = &shell.request.normalized_params;
     TemplateFiles {
+        events: scope.instance.events.clone(),
         connection: scope.instance.connection.clone(),
         tca: scope.backend.tca.clone(),
         environment: scope.instance.environment.clone(),

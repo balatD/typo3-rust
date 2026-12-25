@@ -21,6 +21,7 @@ use typo3_php::{Array, Key, Value};
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::element_browser::{self, Browser, RecordListOptions, ResourceBrowser};
+use crate::event::ModifyAllowedItemsEvent;
 use crate::fal::{BackendFal, fal_error};
 use crate::file_list::Resource;
 use crate::form_engine::render::rich_text::{html_error, richtext_configuration};
@@ -716,7 +717,7 @@ impl LinkBrowser<'_, '_, '_> {
 
     /// `buildMenuArray()`: the tabs; determines the displayed handler.
     fn build_menu(&mut self) -> Result<Array, Error> {
-        let allowed = self.allowed_items();
+        let allowed = self.allowed_items()?;
         if !allowed.contains(&self.displayed_id) {
             self.displayed_id = String::new();
         }
@@ -780,12 +781,20 @@ impl LinkBrowser<'_, '_, '_> {
     }
 
     /// `getAllowedItems()`.
-    fn allowed_items(&self) -> Vec<String> {
+    fn allowed_items(&self) -> Result<Vec<String>, Error> {
         let mut items: Vec<String> = self
             .handlers
             .iter()
             .map(|handler| handler.identifier.clone())
             .collect();
+        let events = &self.shell.scope.instance.events;
+        let event = events.dispatch(|| ModifyAllowedItemsEvent {
+            allowed_items: items.clone(),
+            current_link_parts: self.current_link_parts.clone(),
+        })?;
+        if let Some(event) = event {
+            items = event.allowed_items;
+        }
         let options = array_at(&self.parameters, &["params"]);
         restrict(&mut items, &options, "allowedTypes", "blindLinkOptions");
         if let Some(rich_text) = &self.rich_text {
@@ -799,7 +808,7 @@ impl LinkBrowser<'_, '_, '_> {
             let removed = trim_explode(",", &removed, true);
             items.retain(|item| !removed.contains(item));
         }
-        items
+        Ok(items)
     }
 
     /// `initLinkAttributeDefaults()`.

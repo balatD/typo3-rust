@@ -247,7 +247,10 @@ fn merged_templates(scope: &Scope<'_>, page_id: i64) -> Result<Array, Error> {
         "",
         &instance.connection,
         &instance.tca,
-        typo3_page::Context::default(),
+        typo3_page::Context {
+            events: instance.events.clone(),
+            ..Default::default()
+        },
         globals,
     )
     .and_then(|utility| utility.get())

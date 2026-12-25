@@ -110,6 +110,19 @@ impl From<typo3_database::Error> for Error {
     }
 }
 
+impl From<Error> for typo3_core::EventError {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Exception(exception) => Self::Exception {
+                class: exception.class.into_owned(),
+                code: exception.code,
+                message: exception.message,
+            },
+            Error::Unsupported(what) => Self::Unsupported(what),
+        }
+    }
+}
+
 impl From<typo3_authentication::Error> for Error {
     fn from(error: typo3_authentication::Error) -> Self {
         match error {

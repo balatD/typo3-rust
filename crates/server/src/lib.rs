@@ -11,6 +11,7 @@
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
 pub mod environment;
+pub mod event;
 mod http_client;
 pub mod local;
 mod run;
@@ -142,10 +143,7 @@ impl Booted {
         let max_request_size = environment["maxRequestSize"]
             .as_u64()
             .map_or(MAX_REQUEST_SIZE, |size| size as usize);
-        let uncalled = environment["uncalled"].as_array().into_iter().flatten();
-        let uncalled = uncalled
-            .filter_map(|entry| Some(entry.as_str()?.to_string()))
-            .collect();
+        let uncalled = uncalled(&environment, &registration(config, &environment))?;
         Ok(Self {
             uncalled,
             max_request_size,
@@ -153,6 +151,51 @@ impl Booted {
             public_directories,
         })
     }
+}
+
+/// The Rust code of the active system extensions and the extensions of the project.
+fn registration(config: &Config, environment: &Json) -> Registration {
+    let mut registration = Registration {
+        extensions: system_extensions(environment),
+        user_functions: UserFunctions::default(),
+        items_processors: HashMap::new(),
+    };
+    (config.register)(&mut registration);
+    registration
+}
+
+/// The registrations without Rust code. Fails for a hook in Rust that no configuration registers,
+/// as it would never run.
+fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<String>, Error> {
+    let same = |a: &str, b: &str| a.trim_start_matches('\\').eq_ignore_ascii_case(b);
+    let hooks: Vec<&str> = registration
+        .extensions
+        .iter()
+        .flat_map(Extension::data_handler_hook_classes)
+        .collect();
+    for hook in &hooks {
+        let lists = environment["dataHandlerHooks"].as_object();
+        let mut classes = lists
+            .into_iter()
+            .flatten()
+            .flat_map(|(_, list)| list.as_array());
+        if !classes.any(|list| {
+            list.iter()
+                .any(|class| same(class.as_str().unwrap_or(""), hook))
+        }) {
+            return Err(Error(format!(
+                "the DataHandler hook {hook} would never run: register it in ext_localconf.yaml"
+            )));
+        }
+    }
+    let uncalled = environment["uncalled"].as_array().into_iter().flatten();
+    Ok(uncalled
+        .filter(|entry| {
+            let class = entry["dataHandlerHook"].as_str();
+            !class.is_some_and(|class| hooks.iter().any(|hook| same(class, hook)))
+        })
+        .filter_map(|entry| Some(entry["text"].as_str()?.to_string()))
+        .collect())
 }
 
 /// Says which registrations of extensions have no effect: a missing check is a security problem.
@@ -201,7 +244,8 @@ impl Site {
     }
 }
 
-fn now() -> i64 {
+/// Seconds since 1970.
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs() as i64)
@@ -262,12 +306,7 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
     instance.env = std::env::vars_os()
         .filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)))
         .collect();
-    let mut registration = Registration {
-        extensions: system_extensions(environment),
-        user_functions: UserFunctions::default(),
-        items_processors: HashMap::new(),
-    };
-    (config.register)(&mut registration);
+    let registration = registration(config, environment);
     backend.items_processors = registration.items_processors;
     backend.http_client = Some(Rc::new(http_client::UreqClient::default()));
     find_processor(&mut backend.graphics);
@@ -280,7 +319,7 @@ fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Erro
         case_sensitive_file_system: backend.case_sensitive_file_system,
         http_client: backend.http_client.clone(),
     };
-    let instance = Instance::boot(instance)
+    let mut instance = Instance::boot(instance)
         .map_err(|error| Error(format!("instance does not boot: {error}")))?;
     instance.set_fal(fal);
     instance.set_user_functions(registration.user_functions);
@@ -858,6 +897,9 @@ fn http_response(response: Response) -> HttpResponse {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+    use typo3_datahandler::DataHandlerHook;
+
     use super::*;
 
     #[test]
@@ -908,5 +950,36 @@ mod tests {
             ["felogin"]
         );
         assert_eq!(keys(vec![package("beuser")].into()), ["beuser"]);
+    }
+
+    struct Guard;
+
+    impl DataHandlerHook for Guard {}
+
+    #[test]
+    fn a_hook_with_rust_code_is_no_longer_uncalled() {
+        let environment = json!({
+            "uncalled": [
+                {"text": "guard", "dataHandlerHook": "\\My\\Guard"},
+                {"text": "other", "dataHandlerHook": "My\\Other"},
+                {"text": "middleware", "dataHandlerHook": null},
+            ],
+            "dataHandlerHooks": {"processCmdmapClass": ["\\My\\Guard", "My\\Other"]},
+        });
+        let registration = |class: &str| Registration {
+            extensions: vec![Extension::new("my_ext").data_handler_hook(class, Guard)],
+            user_functions: UserFunctions::default(),
+            items_processors: HashMap::new(),
+        };
+        assert_eq!(
+            uncalled(&environment, &registration("my\\guard")).unwrap(),
+            ["other", "middleware"]
+        );
+        let error = uncalled(&environment, &registration("My\\Missing")).unwrap_err();
+        assert!(
+            error.0.contains("My\\Missing would never run"),
+            "{}",
+            error.0
+        );
     }
 }

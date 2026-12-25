@@ -13,6 +13,7 @@ use typo3_php::{Array, Key, Value};
 
 use super::trim_explode;
 use crate::Error;
+use crate::event::ModifyEditFormUserAccessEvent;
 use crate::form_engine::{
     FormData, FormEngine, array_of, exception, filled, int_of, key_string, string_of, unique_id,
 };
@@ -344,8 +345,26 @@ impl FormEngine<'_, '_, '_> {
                 }
             }
         }
-        if let Some(exception) = exception {
-            return Err(exception);
+        let events = &self.shell.scope.instance.events;
+        let event = events.dispatch(|| ModifyEditFormUserAccessEvent {
+            access_denied_exception: exception.clone(),
+            table_name: table.clone(),
+            command: r.command(),
+            database_row: r.array(&["databaseRow"]),
+            user_has_access: exception.is_none(),
+        })?;
+        match (event.map(|event| event.user_has_access), exception) {
+            (None | Some(false), Some(exception)) => return Err(exception),
+            (Some(false), None) => {
+                return Err(Error::exception(
+                    &exception::access_denied("Listener"),
+                    1662727149,
+                    format!(
+                        "Access to table {table} for user {user_uid} was denied by a ModifyRecordEditUserAccessEvent listener"
+                    ),
+                ));
+            }
+            _ => {}
         }
         r.set(&["userPermissionOnPage"], permission);
         Ok(())

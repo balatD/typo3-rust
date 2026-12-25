@@ -102,8 +102,10 @@ curl -fsSL https://raw.githubusercontent.com/balatD/typo3-rust/main/install.sh |
 | `typo3-rust dev` | shows requests live, reloads on changes and rebuilds Rust code |
 | `typo3-rust make` | adds an extension, sitepackage, plugin, backend module or content element |
 | `typo3-rust snapshot` | saves database, settings and files; `snapshot restore` brings them back |
+| `typo3-rust ai install` | connects AI assistants such as Claude Code, Cursor or Codex with the project |
 
-[All commands](docs/Console.md)
+[All commands](docs/Console.md). Assistants can only read until you allow more, and never see passwords, keys or
+data of website users; [AI assistants](docs/AI.md) explains what they can do and what this does not protect against.
 
 ## Try it
 
@@ -134,6 +136,7 @@ These logins are for the local demos only. Keep the server on `127.0.0.1`.
 ## Documentation
 
 - [Console](docs/Console.md): all commands, snapshots, installation
+- [AI assistants](docs/AI.md): MCP server, skills, limits
 - [Status](docs/Status.md): what is open and what is limited
 - [Configuration](docs/Configuration.md): the YAML files that replace PHP configuration
 - [PHP emulation](docs/PhpEmulation.md): which parts of PHP are rebuilt, and where

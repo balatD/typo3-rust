@@ -15,6 +15,9 @@
 			<trans-unit id="item.description">
 				<source>Description</source>
 			</trans-unit>
+			<trans-unit id="closed">
+				<source>Closed for visitors</source>
+			</trans-unit>
 			<trans-unit id="list.empty">
 				<source>There are no items yet. Create some in the backend on this page.</source>
 			</trans-unit>

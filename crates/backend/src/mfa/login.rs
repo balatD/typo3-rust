@@ -98,7 +98,6 @@ impl Controller<'_, '_> {
                 },
             )?;
             crate::login_notification::mfa_failed(self.scope, self.request, provider)?;
-            crate::login_notification::login_failed(self.scope, self.request)?;
             let parameters = [("identifier", identifier), ("failure", "1")];
             let url = self.url("auth_mfa", &parameters)?;
             return Ok(Response::redirect(&url, 302, &[]));
@@ -108,8 +107,9 @@ impl Controller<'_, '_> {
         })?;
         self.set_passed()?;
         let ctx = self.scope.auth();
-        self.with_user(|user| user.handle_user_logged_in(&ctx))?;
-        crate::login_notification::user_logged_in(self.scope, self.request)?;
+        let login = crate::authentication::login_request(self.scope, self.request);
+        self.with_user(|user| user.handle_user_logged_in(&ctx, &login))?;
+        crate::login_notification::email_at_login(self.scope, self.request)?;
         Ok(Response::redirect(&self.url("login", &[])?, 302, &[]))
     }
 

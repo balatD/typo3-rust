@@ -498,6 +498,7 @@ pub(crate) fn with_environment<R>(
         has_template_hook: scope.instance.packages.is_active("tstemplate"),
     };
     let security = crate::sudo_mode::Hooks { shell };
+    let hooks = scope.instance.extbase().data_handler_hooks.clone();
     let environment = Environment {
         connection: &scope.instance.connection,
         tca: &scope.instance.tca,
@@ -525,6 +526,7 @@ pub(crate) fn with_environment<R>(
             .clone(),
         page_caches: Some(&page_caches),
         security: Some(&security),
+        hooks: Some(&hooks),
     };
     f(&environment, &user)
 }

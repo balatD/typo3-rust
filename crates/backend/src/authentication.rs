@@ -26,6 +26,7 @@ impl<'a> Scope<'a> {
             log_ip: self.log_ip(),
             security: &self.security,
             form_protection_token: &self.form_protection_token,
+            events: &self.instance.events,
         }
     }
 }

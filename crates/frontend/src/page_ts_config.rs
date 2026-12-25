@@ -7,7 +7,7 @@ use std::rc::Rc;
 use typo3_condition::objects::record;
 use typo3_core::path::{DEFAULT_FILE_DENY_PATTERN, FileNameValidator, get_file_abs_file_name};
 use typo3_core::php::{trim, trim_explode};
-use typo3_core::{Environment, PackageManager};
+use typo3_core::{Environment, Events, PackageManager};
 use typo3_page::{Field, Record};
 use typo3_php::Array;
 use typo3_site::site::Sites;
@@ -16,6 +16,7 @@ use typo3_typoscript::include_tree::{Context, IncludeKind, IncludeTree, ts_confi
 use typo3_typoscript::{TypoScriptArray, lossless, page_ts_config};
 
 use crate::bridge::{php_path, php_string, typoscript_to_php};
+use crate::event::{BeforeLoadedPageTsConfigEvent, ModifyLoadedPageTsConfigEvent, listener_error};
 use crate::services::{Services, page_error};
 use crate::{Error, Instance, conditions};
 
@@ -66,6 +67,7 @@ impl Services {
             packages: &self.packages,
             sites: &self.sites,
             set_registry: &self.set_registry,
+            events: &self.context.events,
         };
         factory
             .create(
@@ -96,6 +98,7 @@ pub fn backend_page_ts_config(
         packages: &instance.packages,
         sites: instance.sites(),
         set_registry: &instance.set_registry,
+        events: &instance.events,
     };
     factory
         .create(
@@ -120,8 +123,9 @@ pub fn backend_page_ts_config_tree(
         packages: &instance.packages,
         sites: instance.sites(),
         set_registry: &instance.set_registry,
+        events: &instance.events,
     };
-    let sources = factory.page_ts_config_sources(root_line);
+    let sources = factory.page_ts_config_sources(root_line)?;
     ts_config_tree(&factory.context(), &sources, lossless::tokenize)
         .and_then(|mut tree| {
             if !overrides.is_empty() {
@@ -135,6 +139,7 @@ pub fn backend_page_ts_config_tree(
 const USER_OVERRIDES: &str = "pageTsConfig-overrides-by-userTsConfig";
 
 struct Factory<'a> {
+    events: &'a Events,
     environment: &'a Environment,
     packages: &'a PackageManager,
     sites: &'a Sites,
@@ -157,7 +162,7 @@ impl Factory<'_> {
         let settings = site
             .map(|site| site.typoscript_site(self.set_registry).settings)
             .unwrap_or_default();
-        let mut sources = self.page_ts_config_sources(root_line);
+        let mut sources = self.page_ts_config_sources(root_line)?;
         if !overrides.is_empty() {
             sources.push((USER_OVERRIDES.into(), String::new(), overrides.into()));
         }
@@ -180,8 +185,17 @@ impl Factory<'_> {
     }
 
     /// `getPagesTsConfigTree()`.
-    fn page_ts_config_sources(&self, root_line: &[Array]) -> Vec<Source> {
-        let mut sources = Vec::new();
+    fn page_ts_config_sources(&self, root_line: &[Array]) -> Result<Vec<Source>, Error> {
+        let event = self.events.dispatch(|| BeforeLoadedPageTsConfigEvent {
+            ts_config: Vec::new(),
+        });
+        let mut sources: Vec<Source> = event
+            .map_err(listener_error)?
+            .into_iter()
+            .flat_map(|event| event.ts_config)
+            .enumerate()
+            .map(|(key, content)| (key.to_string(), String::new(), content))
+            .collect();
         for package in &self.packages.active {
             let file = ["page.tsconfig", "Page.tsconfig"]
                 .map(|name| format!("{}Configuration/{name}", package.path))
@@ -231,7 +245,22 @@ impl Factory<'_> {
                 sources.push((name, String::new(), ts_config));
             }
         }
-        sources
+        let event = self.events.dispatch(|| ModifyLoadedPageTsConfigEvent {
+            ts_config: sources
+                .iter()
+                .map(|(name, _, content)| (name.clone(), content.clone()))
+                .collect(),
+            root_line: root_line.to_vec(),
+        });
+        // As upstream, what the listener leaves out stays
+        let changed = event.map_err(listener_error)?;
+        for (name, content) in changed.into_iter().flat_map(|event| event.ts_config) {
+            match sources.iter_mut().find(|(other, ..)| *other == name) {
+                Some(source) => source.2 = content,
+                None => sources.push((name, String::new(), content)),
+            }
+        }
+        Ok(sources)
     }
 
     /// `getSitePageTsConfigTree()`.

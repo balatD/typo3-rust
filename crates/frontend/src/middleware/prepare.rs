@@ -8,6 +8,7 @@ use typo3_typoscript::{FrontendTypoScriptFactory, sys_template_repository};
 
 use crate::application::Next;
 use crate::error_controller::{self, reasons};
+use crate::event::{ShouldUseCachedPageDataIfAvailableEvent, listener_error};
 use crate::http::Response;
 use crate::page_information::{self, Failure};
 use crate::pipeline::{FrontendRequest, Scope};
@@ -76,6 +77,16 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
         .create(&rows, site.as_ref(), &page_type, &mut matcher.evaluator())
         .map_err(|error| Error::exception(error.code, error.message))?;
 
+    let event = instance
+        .events
+        .dispatch(|| ShouldUseCachedPageDataIfAvailableEvent {
+            request: request.server.clone(),
+            should_use_cached_page_data: is_caching_allowed,
+        });
+    let is_caching_allowed = match event.map_err(listener_error)? {
+        Some(event) => event.should_use_cached_page_data,
+        None => is_caching_allowed,
+    };
     request.page_cache_identifier =
         page_cache::identifier(scope, &request, &information, &typoscript)?;
     if is_caching_allowed

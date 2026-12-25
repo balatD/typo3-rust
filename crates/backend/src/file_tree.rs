@@ -12,6 +12,7 @@ use typo3_resource::{FilterMode, Folder, class, folder_role};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
+use crate::event::{AfterFileStorageTreeItemsPreparedEvent, FileStorageTreeItem};
 use crate::fal::{BackendFal, fal_error};
 use crate::php::{path, to_int, to_string};
 use crate::shell::Shell;
@@ -342,7 +343,7 @@ fn prepared_items(
         Some(Value::Array(labels)) => labels.clone(),
         _ => Array::new(),
     };
-    let mut output = Array::new();
+    let mut output = Vec::new();
     for item in items {
         let folder = &item.resource;
         let is_storage = item.record_type != "sys_file";
@@ -390,8 +391,9 @@ fn prepared_items(
                 ));
             }
         }
-        output.push(Value::Array(
-            [
+        output.push(FileStorageTreeItem {
+            folder: folder.clone(),
+            values: [
                 ("type", Value::from("FileTreeItem")),
                 ("identifier", Value::from(item.identifier.as_str())),
                 (
@@ -429,9 +431,17 @@ fn prepared_items(
             ]
             .into_iter()
             .collect(),
-        ));
+        });
     }
-    Ok(Value::Array(output))
+    let events = &shell.scope.instance.events;
+    let event = events.dispatch(|| AfterFileStorageTreeItemsPreparedEvent {
+        query: shell.request.query.clone(),
+        items: output.clone(),
+    })?;
+    let output = event.map_or(output, |event| event.items);
+    Ok(Value::Array(
+        output.into_iter().map(|item| item.values).collect(),
+    ))
 }
 
 /// `TreeController::fetchDataAction()`.
