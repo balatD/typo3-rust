@@ -162,6 +162,14 @@ pub fn add(directory: &Path, name: Option<&str>, port: Option<u16>) -> Result<En
         check_name(name)?;
     }
     change(|list| {
+        let of_other = |entry: &&Entry| Some(entry.port) == port && entry.directory != directory;
+        if let Some(other) = list.iter().find(of_other).filter(|entry| entry.exists()) {
+            let message = format!(
+                "Port {} belongs to the project `{}`.",
+                other.port, other.name
+            );
+            return Err(Error::new(message).next("Choose another one."));
+        }
         if let Some(entry) = list.iter_mut().find(|entry| entry.directory == directory) {
             entry.port = port.unwrap_or(entry.port);
             return Ok(entry.clone());

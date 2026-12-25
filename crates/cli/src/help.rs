@@ -22,7 +22,7 @@ const GROUPS: [(&str, &[&str]); 4] = [
             "snapshot", "user", "routes", "config", "update", "package", "serve",
         ],
     ),
-    ("This tool", &["doctor", "completions", "help"]),
+    ("This tool", &["doctor", "self", "completions", "help"]),
 ];
 
 /// The overview.

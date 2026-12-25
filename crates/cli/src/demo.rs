@@ -11,8 +11,9 @@ use typo3_project::files::{canonical, failed};
 use typo3_project::project::{Project, read};
 use typo3_project::update::{Admin, create_instance, insert, password_hash};
 
-use typo3_project::Error;
+use typo3_project::{Error, projects};
 
+use crate::projects as commands;
 use crate::ui::{self, Step};
 
 /// The password of all users of a demo.
@@ -25,7 +26,16 @@ pub enum Name {
 }
 
 /// Creates a demo in a directory that is new or empty, `var/<name>-instance` without one.
-pub fn create(name: Name, directory: Option<PathBuf>, repository: PathBuf) -> Result<(), Error> {
+pub fn create(
+    name: Name,
+    directory: Option<PathBuf>,
+    repository: PathBuf,
+    port: Option<u16>,
+    is_started: bool,
+) -> Result<(), Error> {
+    if let Some(port) = port {
+        typo3_project::port::require_free(port, "typo3-rust demo")?;
+    }
     let directory = directory.unwrap_or_else(|| {
         repository
             .join("var")
@@ -38,17 +48,23 @@ pub fn create(name: Name, directory: Option<PathBuf>, repository: PathBuf) -> Re
     std::fs::create_dir_all(&directory).map_err(failed(&directory))?;
     let project = Project::of_instance(&directory, repository)?;
     let step = Step::start("Creating the demo");
-    let (_, users) = fill(name, &project, PASSWORD)?;
+    let (_, users) = fill(name, &project, PASSWORD, None)?;
     step.done(&format!(
         "Created `{}` with the users {}, all with the password \"{PASSWORD}\"",
         project.instance.display(),
         users.join(", ")
     ));
-    let instance = project.instance.display();
-    ui::next(&format!(
-        "`typo3-rust add {instance}` puts it on the list of your projects, to start it with `typo3-rust start`."
-    ));
-    ui::result(json!({"instance": project.instance, "users": users}), "");
+    let entry = projects::add(&project.instance, None, port)?;
+    if is_started {
+        commands::start(&entry)?;
+        commands::addresses(&entry);
+    } else {
+        ui::next(&format!("`typo3-rust start {}` starts it.", entry.name));
+    }
+    ui::result(
+        json!({"instance": project.instance, "users": users, "name": entry.name, "url": entry.url()}),
+        "",
+    );
     Ok(())
 }
 
@@ -63,7 +79,12 @@ impl Name {
 
 /// Creates the instance of a project with the content of a demo and the extensions of the project.
 /// Returns the administrator and the names of all users, who have the same password.
-pub fn fill(name: Name, project: &Project, password: &str) -> Result<(Admin, Vec<String>), Error> {
+pub fn fill(
+    name: Name,
+    project: &Project,
+    password: &str,
+    title: Option<&str>,
+) -> Result<(Admin, Vec<String>), Error> {
     let (directory, repository) = (&project.instance, &project.repository);
     let path = repository.join(format!("crates/server/demo/content/{}.json", name.text()));
     let content: Json = serde_json::from_str(&read(&path)?)
@@ -83,7 +104,11 @@ pub fn fill(name: Name, project: &Project, password: &str) -> Result<(Admin, Vec
     }
     keys.extend(project.packages.iter().map(|package| package.key.clone()));
     write_files(&content["files"], repository, directory)?;
-    create_instance(project, &keys, &content["settings"], |connection, _| {
+    let mut settings = content["settings"].clone();
+    if let Some(title) = title {
+        settings["SYS"]["sitename"] = title.into();
+    }
+    create_instance(project, &keys, &settings, |connection, _| {
         let password = password_hash(password)?;
         for (table, rows) in content["records"].as_object().into_iter().flatten() {
             for row in rows.as_array().into_iter().flatten() {

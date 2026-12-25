@@ -44,6 +44,25 @@ impl Theme for Look {
         }
     }
 
+    /// All explanations are there to compare, not only the one of the chosen value.
+    fn radio_item(&self, state: &ThemeState, selected: bool, label: &str, hint: &str) -> String {
+        if !matches!(state, ThemeState::Active | ThemeState::Error(_)) {
+            return if selected {
+                self.input_style(state).apply_to(label).to_string()
+            } else {
+                String::new()
+            };
+        }
+        let radio = self.radio_symbol(state, selected);
+        let label = if selected {
+            style(Color::Highlight).bold().apply_to(label)
+        } else {
+            Style::new().apply_to(label)
+        };
+        let hint = style(Color::Muted).apply_to(hint);
+        format!("{radio} {label}  {hint}").trim_end().to_string()
+    }
+
     fn placeholder_style(&self, state: &ThemeState) -> Style {
         match state {
             ThemeState::Cancel => Style::new().hidden(),
