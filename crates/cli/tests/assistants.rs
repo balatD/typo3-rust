@@ -239,7 +239,15 @@ fn a_running_project_shows_changes_at_once() {
     );
 
     client.call("render_page", json!({"path": "/nowhere?token=topsecret"}));
-    let requests = client.call("requests", json!({"only": "problems"}));
+    // The report of a request comes shortly after its response
+    let mut requests = Json::Null;
+    for _ in 0..100 {
+        requests = client.call("requests", json!({"only": "problems"}));
+        if requests["content"]["total"] != 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     let request = &requests["content"]["items"][0];
     assert_eq!(
         (&request["path"], &request["status"]),

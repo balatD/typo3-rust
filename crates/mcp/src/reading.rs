@@ -21,9 +21,15 @@ fn int(row: &Row, column: &str) -> i64 {
     row.get(column).map_or(0, typo3_database::Value::as_int)
 }
 
-pub fn check(project: &Project, _: &Arguments) -> Answer {
+pub fn check(project: &Project, arguments: &Arguments) -> Answer {
     let links = Links::new(project)?;
     let mut problems = Vec::new();
+    // The server leaves out a site with an invalid file
+    problems.extend(
+        sites(project, arguments)
+            .err()
+            .map(|error| error.to_string()),
+    );
     match links.environment() {
         Err(error) => problems.push(error.to_string()),
         Ok(_) => {

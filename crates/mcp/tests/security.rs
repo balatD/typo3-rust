@@ -269,6 +269,8 @@ fn errors_have_no_secrets() {
 #[test]
 fn reading_changes_nothing() {
     let site = Site::new();
+    // Reading needs links to the extensions, which must not appear in the project
+    std::fs::remove_dir_all(site.root.path().join("build")).unwrap();
     let before = site.files();
     let server = site.server(false, None);
     for (tool, arguments) in reading() {
@@ -694,4 +696,40 @@ fn content_is_marked() {
         6,
         "a code that is known could be written into a page"
     );
+}
+
+#[test]
+fn check_names_a_broken_site() {
+    let site = Site::new();
+    let server = site.server(false, None);
+    let check = |server: &Server| call(server, "check", json!({})).structured_content.unwrap();
+    assert_eq!(check(&server)["valid"], true, "{}", check(&server));
+    site.append("instance/typo3conf/sites/main/config.yaml", "a: [\n");
+    let broken = check(&server);
+    assert_eq!(broken["valid"], false);
+    assert!(
+        broken["problems"][0]
+            .as_str()
+            .unwrap()
+            .contains("main/config.yaml"),
+        "{broken}"
+    );
+}
+
+#[test]
+fn an_error_repeats_no_secret() {
+    let site = Site::new();
+    let server = site.server(false, None);
+    for (table, secret) in [
+        ("jo@example.com", "jo@"),
+        ("password=topsecret", "topsecret"),
+    ] {
+        let answer = call(&server, "records", json!({"table": table}));
+        assert!(
+            is_error(&answer) && !all(&answer).contains(secret),
+            "{}",
+            all(&answer)
+        );
+        assert!(all(&answer).contains("not available"), "{}", all(&answer));
+    }
 }
