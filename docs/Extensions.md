@@ -17,25 +17,18 @@ crate that depends on the server and your extensions, and builds one binary from
 
 ## First extension
 
-You need Rust and, once, the tool:
+You need Rust and, once, [the console](Console.md#installation). Then:
 
 ```bash
-cargo build -p typo3-server
-export PATH="$PWD/target/debug:$PATH"
-```
-
-Then, in any empty directory:
-
-```bash
-typo3-rust new-extension packages/book_list
-typo3-rust snapshot        # creates the instance
+typo3-rust new library --extension plugin --extension-key book_list
+cd library
 typo3-rust test
 typo3-rust dev
 ```
 
-Open <http://127.0.0.1:8080/booklist-items>. The list is empty. Log in at
-<http://127.0.0.1:8080/typo3/> as `admin` with the password `password`, open the page
-"BookList Items" in the module Records, create an item, and it appears on the page.
+Open the page `/booklist-items` of the site, whose address `dev` shows. The list is empty. Log in at `/typo3/`
+as `admin` with the password `new` has shown, open the page "BookList Items" in the module Records,
+create an item, and it appears on the page.
 
 The project now has this structure:
 
@@ -55,7 +48,7 @@ The project now has this structure:
 ```
 
 Paths are relative to the file or absolute. An extension without `Cargo.toml`, such as a theme, is
-only listed. After a change of the list start `typo3-rust dev` again.
+only listed. A running project follows changes of the list.
 
 ## Converting an extension
 
@@ -141,13 +134,12 @@ write it.
 
 ## Creating and updating the instance
 
-`typo3-rust snapshot` creates the instance or brings it up to date. It needs neither PHP nor Docker.
-`typo3-rust dev` does the same at its start and when a file changes, so you need the command only
-before `typo3-rust test` and `typo3-rust package`. (It is named after the recording of PHP it once
-wrote.)
+`typo3-rust update` creates the instance or brings it up to date. It needs neither PHP nor Docker.
+`typo3-rust start` and `typo3-rust dev` do the same at their start and when a file changes, so you need the command only
+before `typo3-rust test` and `typo3-rust package`.
 
 - **The first time** it creates a page "Home", one page for each plugin, the administrator `admin`
-  with the password `password` and an own encryption key. The site uses the site sets of the
+  with a generated password that is shown once, and an own encryption key. The site uses the site sets of the
   extensions; if none defines a `PAGE`, `instance/typo3conf/sites/main/setup.typoscript` has a simple
   one.
 - **Later** it adds new extensions to the list, removes those that are gone, and adds new tables,
