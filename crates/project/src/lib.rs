@@ -1,12 +1,17 @@
 //! The projects of the TYPO3 Rust port on this machine, without any output of its own: what the
 //! console and the server for AI assistants share.
 
+pub mod control;
 mod error;
+pub mod event;
 pub mod files;
 pub mod port;
 pub mod project;
+pub mod projects;
 pub mod requests;
+pub mod snapshots;
 pub mod update;
+pub mod users;
 
 pub use error::Error;
 pub use project::Project;

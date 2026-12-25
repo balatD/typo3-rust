@@ -23,7 +23,7 @@ use typo3_project::project::{PROJECT_FILE, Package, extension_paths, is_extensio
 /// The answers by the name of the question.
 pub type Answers = BTreeMap<String, String>;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Skeleton {
     Extension,
     Sitepackage,
