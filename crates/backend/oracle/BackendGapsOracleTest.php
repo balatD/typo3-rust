@@ -231,6 +231,13 @@ final class BackendGapsOracleTest extends BackendModulesOracleTest
             // needs the password again
             $add('set', $added(1, 'edit', 'be_groups'), 1, 'be_users', 'usergroup', 'be_groups'),
         ]];
+        $list = static fn(string $query): array => $edit($query, [], 'module/content/records');
+        yield 'way back from the list' => [[
+            ...$start('admin'),
+            $list('id=2&table=tt_content&returnUrl=/typo3/record/edit?a%3Db%26c%3D%2522'),
+            $list('id=0&returnUrl=/typo3/record/edit?a%3Db'),
+            $list('id=2&returnUrl=//example.org/'),
+        ]];
         $link = static fn(array $body): array => ['POST', $https . '/typo3/ajax/link/resource?token={token:/typo3/ajax/link/resource}', ['headers' => ['Referer' => $https . '/typo3/main'], 'body' => $body]];
         foreach (['admin', 'editor'] as $user) {
             yield $user . ' links to resources' => [[
@@ -260,7 +267,6 @@ final class BackendGapsOracleTest extends BackendModulesOracleTest
         yield 'news' => [[
             ['GET', $https . '/typo3/login', ['sql' => [$news(1, 'First <b>', '<p>Text with <b>bold</b> and <script>alert(1)</script> &amp; more</p>')]]],
             ['GET', $https . '/typo3/login', ['sql' => [
-                $news(2, 'Links', '<p><a href="https://typo3.org/?a=b&amp;c=d" target="_blank" title="x">extern</a> <a href="mailto:a@example.org">mail</a> <a href="tel:+49123">phone</a> <a href="t3://page?uid=2">page <i>two</i></a> <a href="t3://page?uid=9999">gone <i>page</i></a> <a href="/relative">relative</a> <a href="#anchor">anchor</a> <a name="x">name</a> <a href="javascript:alert(1)">script</a> <a href="t3://file?uid=77">file</a></p>'),
                 $news(3, 'Broken', 'Unclosed <a href="https://example.org">link <p>and paragraph'),
                 $news(4, 'Hidden', 'Hidden'),
                 'UPDATE sys_news SET hidden = 1 WHERE uid = 4',

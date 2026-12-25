@@ -83,9 +83,7 @@ pub(crate) fn main_action(
     let return_url = parameter(request, "returnUrl")
         .map(|v| to_string(&v))
         .unwrap_or_default();
-    if !return_url.is_empty() {
-        return Err(Error::unsupported("the return URL of the record list"));
-    }
+    let return_url = crate::edit_document::sanitize_local_url(scope, request, &return_url)?;
     let cmd = parameter(request, "cmd")
         .map(|v| to_string(&v))
         .unwrap_or_default();
@@ -713,6 +711,16 @@ fn doc_header_buttons(
     }
     let shortcut_title = shortcut_title(shell, page_context, &arguments)?;
     view.set_shortcut_context("records", &shortcut_title, &arguments)?;
+    if !list.return_url.is_empty() {
+        let button = LinkButton {
+            href: list.return_url.clone(),
+            title: shell.sl(&format!("{CORE}labels.goBack"))?,
+            show_label_text: true,
+            icon: Some(view.icon("actions-view-go-back", IconSize::Small)?),
+            ..Default::default()
+        };
+        view.doc_header.add_button(Button::Link(button), "left", 1);
+    }
     Ok(())
 }
 
