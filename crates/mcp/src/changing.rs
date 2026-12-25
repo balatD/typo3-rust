@@ -5,6 +5,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Map, Value as Json, json};
 use typo3_core::Tca;
+use typo3_database::Row;
 use typo3_make::{Answers, Kind, Skeleton, below};
 use typo3_project::{Error, Project, snapshots, update};
 use typo3_server::local::LocalInstance;
@@ -190,6 +191,10 @@ fn text(value: &Json) -> String {
     }
 }
 
+fn int(record: &Row, column: &str) -> i64 {
+    record.get(column).map_or(0, typo3_database::Value::as_int)
+}
+
 /// Sends commands to the DataHandler as the backend does it for the user.
 struct Editor<'p> {
     site: LocalInstance,
@@ -272,6 +277,34 @@ impl<'p> Editor<'p> {
         count(">") == 0 && count("<=") > 0
     }
 
+    /// A record as it is in the database, `None` if there is none.
+    fn record(&self, table: &str, uid: i64) -> Result<Option<Row>, Error> {
+        let connection = &self.site.instance.connection;
+        let table = connection.quote_identifier(table);
+        let sql = format!("SELECT * FROM {table} WHERE uid = {uid}");
+        let rows = connection
+            .fetch_all(&sql, &[])
+            .map_err(|error| Error::new(error.message))?;
+        Ok(rows.into_iter().next())
+    }
+
+    /// Whether a record is on the page `target`, or behind the record `-target` on its page.
+    fn is_at(&self, table: &str, uid: i64, target: i64) -> Result<bool, Error> {
+        let Some(record) = self.record(table, uid)? else {
+            return Ok(false);
+        };
+        if target >= 0 {
+            return Ok(int(&record, "pid") == target);
+        }
+        let Some(before) = self.record(table, -target)? else {
+            return Ok(false);
+        };
+        let ctrl = self.site.instance.tca.ctrl(table);
+        let sorting = ctrl.and_then(|ctrl| ctrl.get("sortby")?.as_str());
+        let is_behind = sorting.is_none_or(|name| int(&record, name) > int(&before, name));
+        Ok(int(&record, "pid") == int(&before, "pid") && is_behind)
+    }
+
     /// The fields of a record that do not have the given values.
     fn stored_otherwise(
         &self,
@@ -279,13 +312,7 @@ impl<'p> Editor<'p> {
         uid: i64,
         fields: &Map<String, Json>,
     ) -> Result<Map<String, Json>, Error> {
-        let connection = &self.site.instance.connection;
-        let table = connection.quote_identifier(table);
-        let sql = format!("SELECT * FROM {table} WHERE uid = {uid}");
-        let rows = connection
-            .fetch_all(&sql, &[])
-            .map_err(|error| Error::new(error.message))?;
-        let row = rows.first().ok_or("The record is gone.")?;
+        let row = self.record(table, uid)?.ok_or("The record is gone.")?;
         Ok(fields
             .iter()
             .filter_map(|(field, value)| {
@@ -386,6 +413,11 @@ pub fn record_command(project: &Project, user: &str, arguments: &Arguments) -> R
     let tca = &editor.site.instance.tca;
     check_table(tca, table)?;
     let target = target(arguments)?;
+    if editor.record(table, uid)?.is_none() {
+        return Err(Error::new(format!(
+            "There is no record {uid} in \"{table}\"."
+        )));
+    }
     let needs = |what: &str| Error::new(format!("\"{command}\" needs {what}."));
     let form = match command {
         "hide" | "show" => {
@@ -414,9 +446,43 @@ pub fn record_command(project: &Project, user: &str, arguments: &Arguments) -> R
     };
     let entry = editor.last_history();
     let messages = editor.process(&[form])?;
+    // Not every refusal is an error for the DataHandler, some it only ignores
+    let created = editor.created_since(entry, table);
+    let is_done = match command {
+        "hide" | "show" => {
+            let field = tca.disabled_field(table).unwrap_or_default();
+            let record = editor.record(table, uid)?;
+            record.is_some_and(|record| int(&record, &field) == i64::from(command == "hide"))
+        }
+        "delete" => {
+            let field = tca.soft_delete_field(table).unwrap_or_default();
+            let record = editor.record(table, uid)?;
+            record.is_none_or(|record| int(&record, &field) == 1)
+        }
+        "move" => editor.is_at(table, uid, target.unwrap_or(0))?,
+        "copy" => match created {
+            Some(created) => editor.is_at(table, created, target.unwrap_or(0))?,
+            None => false,
+        },
+        _ => match created {
+            Some(created) => {
+                let field = tca.language_field(table).unwrap_or_default();
+                let record = editor.record(table, created)?;
+                record.is_some_and(|record| {
+                    Some(int(&record, &field)) == arguments.integer("language")
+                })
+            }
+            None => false,
+        },
+    };
+    if !is_done {
+        let message = format!("\"{command}\" had no effect on record {uid} of \"{table}\".");
+        return Err(Error::new(message)
+            .next("The user probably has no right for it, or the record cannot be there."));
+    }
     let mut answer = json!({"table": table, "uid": uid, "command": command, "messages": messages});
     if ["copy", "translate"].contains(&command) {
-        answer["createdUid"] = editor.created_since(entry, table).into();
+        answer["createdUid"] = created.into();
     }
     Ok(answer)
 }

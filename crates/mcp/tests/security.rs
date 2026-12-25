@@ -733,3 +733,45 @@ fn an_error_repeats_no_secret() {
         assert!(all(&answer).contains("not available"), "{}", all(&answer));
     }
 }
+
+/// The DataHandler ignores fields without permission, and there is no error in its log.
+#[test]
+fn a_command_without_effect_is_no_success() {
+    let site = Site::new();
+    let server = site.server(true, Some("editor"));
+    let command = |name: &str, more: Json| {
+        let mut arguments = json!({"table": "tt_content", "uid": 1, "command": name});
+        for (key, value) in more.as_object().unwrap() {
+            arguments[key] = value.clone();
+        }
+        call(&server, "record_command", arguments)
+    };
+    let sql = "UPDATE be_groups SET non_exclude_fields = ''";
+    site.database().execute_batch(sql).unwrap();
+    refused(&command("hide", json!({})), "had no effect");
+    assert_eq!(site.count("sys_log WHERE error > 0"), 0);
+    assert_eq!(site.count("tt_content WHERE uid = 1 AND hidden = 0"), 1);
+    refused(
+        &command("delete", json!({"uid": 99})),
+        "There is no record 99",
+    );
+
+    // Moving is seen in both ways, also the order
+    let sql = "INSERT INTO tt_content (uid, pid, CType, header, sorting) VALUES (3, 2, 'text', 'Last', 512);
+        UPDATE tt_content SET sorting = 256 WHERE uid = 1";
+    site.database().execute_batch(sql).unwrap();
+    let moved = command("move", json!({"after": 3}));
+    assert!(!is_error(&moved), "{}", all(&moved));
+    let order =
+        "tt_content a JOIN tt_content b ON a.uid = 1 AND b.uid = 3 AND a.sorting > b.sorting";
+    assert_eq!(site.count(order), 1);
+    let moved = command("move", json!({"page": 2}));
+    assert!(!is_error(&moved), "{}", all(&moved));
+    assert_eq!(site.count(order), 0);
+    // To the page the user may not change
+    assert!(is_error(&command("move", json!({"page": 3}))));
+    assert!(is_error(&command("copy", json!({"page": 3}))));
+    // There is no such language
+    assert!(is_error(&command("translate", json!({"language": 7}))));
+    assert_eq!(site.count("tt_content"), 3);
+}

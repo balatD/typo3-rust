@@ -90,7 +90,8 @@ Without options it only reads:
 The user is one of the backend. Create one for assistants, in a group with only the pages and content
 types it needs. With an administrator every page can be changed.
 
-A field the user has no right for keeps its value, and the answer names it. Changes go through the running
+A field the user has no right for keeps its value, and the answer names it. A command that had no effect
+is an error, also when the backend gives no reason. Changes go through the running
 server, so that its pages show them at once.
 
 The same options work with `ai install`, which writes them into the configuration of the client.
