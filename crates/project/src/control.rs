@@ -306,12 +306,18 @@ pub const RUN: &str = "__run";
 /// ran already.
 pub fn start(entry: &Entry, progress: &dyn Fn(&Event)) -> Result<bool, Error> {
     entry.require()?;
+    // One after another: looking whether the port is free takes it for a moment
+    let path = Files::of(&entry.name)?.directory.join("start.lock");
+    let lock = private_file(&path)?;
+    lock.lock().map_err(failed(&path))?;
     let is_running = status(&entry.name)?.is_some();
     if !is_running {
         port::require_free(entry.port, &format!("typo3-rust start {}", entry.name))?;
         spawn(entry)?;
     }
-    let result = wait_until_running(entry, progress);
+    let events = first_events(&entry.name);
+    drop(lock);
+    let result = events.and_then(|events| wait_until_running(&entry.name, events, progress));
     if result.is_err() && !is_running {
         stop(&entry.name)?;
     }
@@ -336,19 +342,26 @@ fn spawn(entry: &Entry) -> Result<(), Error> {
     Ok(())
 }
 
-fn wait_until_running(entry: &Entry, progress: &dyn Fn(&Event)) -> Result<(), Error> {
-    let name = &entry.name;
-    let see_log = || format!("`typo3-rust logs {name}` shows more.");
-    let deadline = Instant::now() + Duration::from_secs(10);
-    let events = loop {
+fn see_log(name: &str) -> String {
+    format!("`typo3-rust logs {name}` shows more.")
+}
+
+/// Waits until a project that was just started answers.
+fn first_events(name: &str) -> Result<Events, Error> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
         if let Some(events) = events(name)? {
-            break events;
+            return Ok(events);
         }
         if Instant::now() > deadline {
-            return Err(Error::new(format!("The project `{name}` does not start.")).next(see_log()));
+            let message = format!("The project `{name}` does not start.");
+            return Err(Error::new(message).next(see_log(name)));
         }
         std::thread::sleep(Duration::from_millis(10));
-    };
+    }
+}
+
+fn wait_until_running(name: &str, events: Events, progress: &dyn Fn(&Event)) -> Result<(), Error> {
     let mut reason = None;
     for record in events.flatten() {
         match &record.event {
@@ -366,7 +379,7 @@ fn wait_until_running(entry: &Entry, progress: &dyn Fn(&Event)) -> Result<(), Er
         }
     }
     let reason = reason.unwrap_or_else(|| format!("The project `{name}` ended while it started."));
-    Err(Error::new(reason).next(see_log()))
+    Err(Error::new(reason).next(see_log(name)))
 }
 
 /// The last lines of the log.

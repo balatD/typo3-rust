@@ -119,6 +119,7 @@ fn ask_for(make: Option<Make>, project: &Path) -> Result<Make, Error> {
             }
         }
     };
+    let _session = ask::Session::start()?;
     loop {
         // An answer can change the questions after it
         let questions = questions(make.skeleton, project, &make.answers)?;
