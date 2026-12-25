@@ -27,6 +27,7 @@ description: Finds and fixes errors of a TYPO3 Rust site - status 500, status 50
 3. Show the reasons that TYPO3 hides from visitors. Only on this machine:
 
    ```bash
+   TYPO3_CONTEXT=Development typo3-rust test
    TYPO3_CONTEXT=Development typo3-rust dev
    ```
 

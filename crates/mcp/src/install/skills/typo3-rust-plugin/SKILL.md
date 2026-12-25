@@ -37,7 +37,8 @@ the usual TYPO3 files, with YAML instead of PHP.
 
 4. A new action needs a method in `schema()`, a branch in `call_action()`, its name in
    `controllerActions` and a template. Actions that must not be cached, such as forms, also go into
-   `nonCacheableControllerActions`, with the same form.
+   `nonCacheableControllerActions`, with the same form. Link to it with `f:link.action`: an address written
+   by hand has no `cHash` and answers with 404. Tests take the link from the page, as in `tests/books.rs`.
 
 5. Then:
 

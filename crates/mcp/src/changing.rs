@@ -217,6 +217,7 @@ impl<'p> Editor<'p> {
             Some(port) => format!("127.0.0.1:{port}"),
             None => "localhost".into(),
         };
+        let last_log = self.history("SELECT MAX(uid) AS uid FROM sys_log", &[]);
         let session = self.site.log_in(self.user, &host).map_err(failed)?;
         let url = session.url("ajax_record_process", "").map_err(failed)?;
         let request = session.request(&url, Some(form.join("&")));
@@ -249,9 +250,26 @@ impl<'p> Editor<'p> {
             })
             .collect();
         match answer["hasErrors"] == true {
+            true if self.are_old_errors(last_log) => Ok(Vec::new()),
             true => Err(Error::new(messages.join(" "))),
             false => Ok(messages),
         }
+    }
+
+    /// The backend shows all errors the user got in the same second, also those of the command
+    /// before. They are old if the log has no new one.
+    fn are_old_errors(&self, last_log: i64) -> bool {
+        let count = |comparison: &str| {
+            let sql = format!(
+                "SELECT COUNT(*) AS uid FROM sys_log WHERE error > 0 AND uid {comparison} :last AND tstamp > :since"
+            );
+            let since = typo3_server::now() - 5;
+            let parameters = [("last", last_log), ("since", since)];
+            let parameters = parameters
+                .map(|(name, value)| (format!(":{name}"), typo3_database::Value::Int(value)));
+            self.history(&sql, &parameters)
+        };
+        count(">") == 0 && count("<=") > 0
     }
 
     /// The fields of a record that do not have the given values.

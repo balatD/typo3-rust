@@ -37,6 +37,9 @@ Another client needs this command, started in the project or with its directory 
 typo3-rust mcp /path/to/project
 ```
 
+It speaks the versions 2024-11-05 to 2026-07-28 of the protocol, with the official
+[Rust SDK](https://github.com/modelcontextprotocol/rust-sdk).
+
 ## Skills
 
 | Skill | For |
@@ -58,7 +61,9 @@ Without options it only reads:
 
 | Tool | Answer |
 |---|---|
-| `projects` | the projects of this server, their extensions and state |
+| `projects` | the projects of this server, their extensions, and whether they run |
+| `log`, `requests` | the end of the log; the last requests with status, duration and the reason of an error |
+| `snapshots` | the saved states of the project |
 | `check` | the first error in the configuration files, a database that is out of date |
 | `sites`, `page_tree`, `page_content`, `records` | sites, pages, content and other records, also hidden ones |
 | `render_page` | a page as a visitor gets it, with the reason of an error 500 or 501 |
@@ -71,6 +76,7 @@ Without options it only reads:
 | Tool | Effect |
 |---|---|
 | `make_extension`, `make_sitepackage`, `make_plugin`, `make_module`, `make_content` | [skeletons](Extensions.md#skeletons) |
+| `snapshot` | saves database, files and settings |
 | `update` | adds missing tables and fields to the database |
 | `run_tests` | builds the extensions and runs their tests |
 
@@ -84,7 +90,13 @@ Without options it only reads:
 The user is one of the backend. Create one for assistants, in a group with only the pages and content
 types it needs. With an administrator every page can be changed.
 
+A field the user has no right for keeps its value, and the answer names it. Changes go through the running
+server, so that its pages show them at once.
+
 The same options work with `ai install`, which writes them into the configuration of the client.
+
+Restoring a snapshot, starting and stopping projects, users and their passwords are left to you. The
+documentation is also available as resources.
 
 ## Security
 
@@ -100,7 +112,8 @@ an instruction. Therefore:
 - **Records change through the DataHandler** with the rights of the user, as in the backend, with an
   entry in the history. There is no tool for SQL, for shell commands or for files outside of the project,
   also not through symbolic links. Users, groups, file storages and TypoScript records cannot be changed.
-- **A snapshot is taken** before the first change of a session. Without a snapshot nothing is changed.
+- **A snapshot is taken** before the first change of a session. Without a snapshot nothing is changed. It
+  does not have the code of the extensions: keep that in Git.
 - **Never in an answer:** the encryption key, passwords and hashes, sessions, tokens, the credentials of
   database and mail server, settings of backend users, and data of website users. For users and settings
   there is a list of what may be shown; anything else is "(not shown)" or missing. Logs and errors have
