@@ -28,11 +28,10 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Backend
 - MFA providers of extensions, and the command `backend:resetpassword`
-- The live search
+- The live search: it opens, but a search answers with status 501
 - Workspaces
 - Form functions of extensions
 - QR codes of preview links
-- Live search: it opens, but finds nothing yet
 - Classes of extensions for suggestions in relation fields (`receiverClass`, `renderFunc`) and for
   generated passwords
 - Listeners for the download of records

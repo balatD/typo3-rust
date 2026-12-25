@@ -486,39 +486,14 @@ fn clear_cache_command(scope: &Scope<'_>, command: Value) -> Result<(), Error> {
     )
 }
 
-/// `LiveSearchController::searchAction()` without search providers: the record, page and
-/// module searches are not ported, every query finds nothing.
+/// `LiveSearchController::searchAction()`, which is not ported.
 pub(crate) fn live_search_action(
     _scope: &Scope<'_>,
     request: &BackendRequest,
 ) -> Result<Response, Error> {
-    let query = parameter(request, "query")
-        .map(|query| to_string(&query))
-        .unwrap_or_default();
-    if query.is_empty() {
+    let query = parameter(request, "query").map(|query| to_string(&query));
+    if query.is_none_or(|query| query.is_empty()) {
         return Ok(Response::new(400));
     }
-    let pagination: Array = [
-        ("itemsPerPage", Value::Int(20)),
-        ("currentPage", Value::Int(1)),
-        ("firstPage", Value::Int(1)),
-        ("lastPage", Value::Int(1)),
-        (
-            "allPageNumbers",
-            Value::Array([(1, Value::Int(1))].into_iter().collect()),
-        ),
-        ("previousPageNumber", Value::Null),
-        ("nextPageNumber", Value::Null),
-        ("hasMorePages", Value::Bool(false)),
-        ("hasLessPages", Value::Bool(false)),
-    ]
-    .into_iter()
-    .collect();
-    let body: Array = [
-        ("pagination", Value::Array(pagination)),
-        ("results", Value::Array(Array::new())),
-    ]
-    .into_iter()
-    .collect();
-    Ok(json_response(&Value::Array(body)))
+    Err(Error::unsupported("the live search"))
 }
