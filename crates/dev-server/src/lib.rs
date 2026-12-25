@@ -3,9 +3,10 @@
 //! this crate.
 //!
 //! Commands come as lines on the standard input: `reload` boots the site again, `message <text>`
-//! shows a text on the pages. The server ends when the input closes.
+//! shows a text on the pages. The server ends when the input closes. What happens goes as JSON to the
+//! standard output, each on a line after a record separator, for the tool that started the server.
 
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -19,9 +20,9 @@ use axum::http::header::{
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::get;
-use serde_json::json;
+use serde_json::{Value as Json, json};
 use tokio::sync::watch;
-use typo3_server::{Options, Registration, Site};
+use typo3_server::{Options, Problem, PublicFile, Registration, Site};
 
 const SCRIPT: &str = include_str!("reload.js");
 
@@ -46,6 +47,12 @@ impl Status {
 fn new_id() -> String {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     now.unwrap_or_default().as_nanos().to_string()
+}
+
+/// Tells the tool about something.
+fn report(event: &Json) {
+    // Nobody may listen any more
+    let _ = writeln!(std::io::stdout(), "\u{1e}{event}");
 }
 
 /// `main()` of a development server with the extensions `register` adds.
@@ -85,7 +92,7 @@ fn start(
         let listener = tokio::net::TcpListener::bind(address)
             .await
             .map_err(|error| format!("cannot listen on {listen}: {error}"))?;
-        eprintln!("Development server on http://{listen}/ - backend at http://{listen}/typo3/");
+        report(&json!({"event": "state", "state": "running"}));
         let application = router(&site, receiver);
         std::thread::spawn(move || {
             follow(std::io::stdin().lock(), &site, &sender);
@@ -108,12 +115,13 @@ fn follow(commands: impl BufRead, site: &Site, status: &watch::Sender<Status>) {
             let result = site.reboot();
             status.send_modify(|status| match result {
                 Ok(()) => {
-                    eprintln!("Reloaded in {} ms", start.elapsed().as_millis());
+                    let millis = start.elapsed().as_millis() as u64;
+                    report(&json!({"event": "reloaded", "millis": millis}));
                     status.id = new_id();
                     status.error.clear();
                 }
                 Err(error) => {
-                    eprintln!("{error}");
+                    report(&json!({"event": "failed", "message": error.to_string()}));
                     status.error = format!("{error}. This page shows the old state.");
                     status.revision += 1;
                 }
@@ -136,8 +144,62 @@ fn router(site: &Site, status: watch::Receiver<Status>) -> Router {
             status.clone(),
             add_script,
         ))
+        .layer(axum::middleware::from_fn(report_request))
         .route("/_typo3-rust/reload.js", get(script))
         .route("/_typo3-rust/state", get(state).with_state(status))
+}
+
+/// Reports a request to TYPO3, or to a file that is missing.
+async fn report_request(request: Request, next: Next) -> Response {
+    let (method, uri) = (request.method().to_string(), request.uri().clone());
+    let start = Instant::now();
+    let response = next.run(request).await;
+    let extensions = response.extensions();
+    if extensions.get::<PublicFile>().is_none() {
+        let problem = extensions.get::<Problem>().map(|problem| &problem.0);
+        report(&json!({
+            "event": "request",
+            "method": method,
+            "path": shown_address(uri.path(), uri.query()),
+            "status": response.status().as_u16(),
+            "millis": start.elapsed().as_millis() as u64,
+            "problem": problem,
+        }));
+    }
+    response
+}
+
+/// Path and query of an address without what can be secret: the query keeps its names, and only the
+/// numbers of pages and languages as values. Long random parts of the path are left out.
+fn shown_address(path: &str, query: Option<&str>) -> String {
+    let is_random = |part: &str| {
+        part.len() >= 32
+            && part.bytes().any(|byte| byte.is_ascii_digit())
+            && !part.contains(['-', '.'])
+    };
+    let parts: Vec<&str> = path
+        .split('/')
+        .map(|part| if is_random(part) { "…" } else { part })
+        .collect();
+    let mut address = parts.join("/");
+    for (index, field) in query
+        .into_iter()
+        .flat_map(|query| query.split('&'))
+        .enumerate()
+    {
+        let (name, value) = field.split_once('=').unwrap_or((field, ""));
+        address.push(if index == 0 { '?' } else { '&' });
+        let is_number = !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit());
+        // Without a value the name can be the secret
+        if is_random(name) || !field.contains('=') {
+            address.push('…');
+        } else if ["id", "type", "L"].contains(&name) && is_number {
+            address += field;
+        } else {
+            address += &format!("{name}=…");
+        }
+    }
+    address
 }
 
 async fn script() -> ([(axum::http::HeaderName, &'static str); 1], &'static str) {
@@ -231,6 +293,32 @@ mod tests {
             b"<body></body> <pre></body></pre>X</body>"
         );
         assert_eq!(with_script(b"<p>fragment</p>", "X"), b"<p>fragment</p>");
+    }
+
+    #[test]
+    fn addresses_are_shown_without_secrets() {
+        for (address, shown) in [
+            ("/", "/"),
+            ("/a?id=12&L=1&type=0", "/a?id=12&L=1&type=0"),
+            (
+                "/typo3/module/web/layout?token=ab12&id=1",
+                "/typo3/module/web/layout?token=…&id=1",
+            ),
+            ("/a?id=secret&otp=123456", "/a?id=…&otp=…"),
+            ("/a?q=max%40example.com", "/a?q=…"),
+            ("/a?secret", "/a?…"),
+            ("/reset/0123456789abcdef0123456789abcdef", "/reset/…"),
+            (
+                "/a-page-with-a-long-name-about-something-in-2026",
+                "/a-page-with-a-long-name-about-something-in-2026",
+            ),
+        ] {
+            let (path, query) = match address.split_once('?') {
+                Some((path, query)) => (path, Some(query)),
+                None => (address, None),
+            };
+            assert_eq!(shown_address(path, query), shown);
+        }
     }
 
     #[test]

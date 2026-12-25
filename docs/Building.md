@@ -15,7 +15,7 @@ There is no Cargo feature to choose and no database server to set up: SQLite is 
 ## Build
 
 ```bash
-cargo build --release -p typo3-server                        # target/release/typo3-rust
+cargo build --release -p typo3-cli                           # target/release/typo3-rust
 Build/Scripts/runTests.sh -b docker -s composer -- install   # once: vendor/, needed by some tests
 ```
 

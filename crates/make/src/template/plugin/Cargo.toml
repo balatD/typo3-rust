@@ -1,0 +1,10 @@
+[package]
+name = "__crate__"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+
+# `typo3-rust` builds the extension in a workspace that knows the crates of TYPO3 Rust.
+[dependencies]
+typo3-extbase.workspace = true
+typo3-server.workspace = true

@@ -5,16 +5,11 @@ edition.workspace = true
 license.workspace = true
 version.workspace = true
 
-[[bin]]
-name = "typo3-rust"
-path = "src/main.rs"
-
 [dependencies]
 axum = "0.8"
 http-body-util = "0.1"
 indexmap = "2"
 md-5 = "0.10"
-notify = "8"
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "fs", "signal", "time"] }
 typo3-authentication = { path = "../authentication" }
@@ -30,12 +25,10 @@ typo3-frontend = { path = "../frontend" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource" }
 typo3-routing = { path = "../routing" }
-typo3-schema = { path = "../schema" }
 typo3-site = { path = "../site" }
 ureq = "3"
 
 [dev-dependencies]
 tempfile = "3"
-typo3-dev-server = { path = "../dev-server" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-php = { path = "../php" }

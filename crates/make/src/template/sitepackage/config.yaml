@@ -1,0 +1,4 @@
+name: __vendor__/__crate__
+label: '__title__'
+dependencies:
+  - typo3/fluid-styled-content

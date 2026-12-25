@@ -63,7 +63,6 @@ impl FluidInstance {
             &instance.packages,
             &tca,
             &tca.table_names(),
-            &[],
         )
         .map_err(fluid_error)?;
         let icon_factory = Rc::new(typo3_fluid_typo3::icon::IconFactory::new(

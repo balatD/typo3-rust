@@ -53,6 +53,27 @@ impl Options {
             listen,
         })
     }
+
+    /// Serves until it fails.
+    pub fn serve(self) -> Result<(), String> {
+        let Self { config, listen } = self;
+        if !config.instance.join(EXTENSIONS_FILE).is_file() {
+            eprintln!(
+                "{} has only the recording of PHP (instance.json). `typo3-rust update` gives it files of its own.",
+                config.instance.display()
+            );
+        }
+        let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
+        runtime.block_on(async {
+            let listener = tokio::net::TcpListener::bind(&listen)
+                .await
+                .map_err(|error| format!("cannot listen on {listen}: {error}"))?;
+            eprintln!("TYPO3 (Rust) on http://{listen}/ - backend at http://{listen}/typo3/");
+            serve(listener, config)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
 }
 
 /// `main()` of a server with the extensions `register` adds.
@@ -73,21 +94,5 @@ fn start(
     arguments: impl IntoIterator<Item = String>,
     register: fn(&mut Registration),
 ) -> Result<(), String> {
-    let Options { config, listen } = Options::parse(arguments, register)?;
-    if !config.instance.join(EXTENSIONS_FILE).is_file() {
-        eprintln!(
-            "{} has only the recording of PHP (instance.json). `typo3-rust snapshot` gives it files of its own.",
-            config.instance.display()
-        );
-    }
-    let runtime = tokio::runtime::Runtime::new().map_err(|error| error.to_string())?;
-    runtime.block_on(async {
-        let listener = tokio::net::TcpListener::bind(&listen)
-            .await
-            .map_err(|error| format!("cannot listen on {listen}: {error}"))?;
-        eprintln!("TYPO3 (Rust) on http://{listen}/ - backend at http://{listen}/typo3/");
-        serve(listener, config)
-            .await
-            .map_err(|error| error.to_string())
-    })
+    Options::parse(arguments, register)?.serve()
 }
