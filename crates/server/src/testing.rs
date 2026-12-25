@@ -126,7 +126,7 @@ impl TestInstance {
             remote_address: "127.0.0.1".into(),
             server: IndexMap::new(),
         };
-        handle(&self.instance, &self.backend, &request, Vec::new())
+        handle(&self.instance, &self.backend, &request, Vec::new()).0
     }
 
     /// The response to a GET request for a backend module or route, by its identifier, with the
@@ -134,7 +134,8 @@ impl TestInstance {
     pub fn get_backend(&self, user: &str, route: &str, query: &str) -> Result<Response, Error> {
         let session = BackendSession::open(&self.instance, &self.backend, user, "localhost")?;
         let request = session.request(&session.url(route, query)?, None);
-        Ok(handle(&self.instance, &self.backend, &request, Vec::new()))
+        let (response, _) = handle(&self.instance, &self.backend, &request, Vec::new());
+        Ok(response)
     }
 }
 

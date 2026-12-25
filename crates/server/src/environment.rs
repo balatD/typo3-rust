@@ -342,7 +342,8 @@ fn conf_vars(conf: &Array) -> Json {
         .into()
 }
 
-fn to_json(value: &Value) -> Json {
+/// A value of the configuration as JSON.
+pub fn to_json(value: &Value) -> Json {
     match value {
         Value::Null => Json::Null,
         Value::Bool(value) => (*value).into(),
