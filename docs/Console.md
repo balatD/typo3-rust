@@ -55,7 +55,7 @@ number that may belong to another program by now. Snapshots are in the project, 
 
 ## Look
 
-The colors of the banner: orange `#ff8700` for TYPO3, rust `#e4572e` as accent, `#ffb066` for
+The colors of the banner: orange `#ff8a4c` as main color, rust `#e4572e` as accent, `#ffb066` for
 highlights; green, yellow and red only for states. An own logotype in text, no logo of TYPO3.
 Animations are short, never delay a command and are off without a terminal, with `NO_COLOR`,
 `--no-animation` or `TYPO3_RUST_ANIMATION=0`.
