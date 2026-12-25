@@ -19,6 +19,7 @@ typo3-authentication = { path = "../authentication" }
 typo3-configuration = { path = "../configuration" }
 typo3-database = { path = "../database" }
 typo3-make = { path = "../make" }
+typo3-mcp = { path = "../mcp" }
 typo3-php = { path = "../php" }
 typo3-project = { path = "../project" }
 typo3-server = { path = "../server" }

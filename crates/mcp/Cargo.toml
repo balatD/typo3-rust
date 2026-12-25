@@ -1,0 +1,26 @@
+[package]
+name = "typo3-mcp"
+description = "Server for AI assistants: projects of the TYPO3 Rust port over the Model Context Protocol"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+rmcp = { version = "3.17", default-features = false, features = ["server", "transport-io"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["io-std", "macros", "rt-multi-thread"] }
+typo3-authentication = { path = "../authentication" }
+typo3-backend = { path = "../backend" }
+typo3-configuration = { path = "../configuration" }
+typo3-core = { path = "../core" }
+typo3-database = { path = "../database" }
+typo3-frontend = { path = "../frontend" }
+typo3-make = { path = "../make" }
+typo3-page = { path = "../page" }
+typo3-php = { path = "../php" }
+typo3-project = { path = "../project" }
+typo3-server = { path = "../server" }
+typo3-site = { path = "../site" }
+
+[dev-dependencies]
+tempfile = "3"

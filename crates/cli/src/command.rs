@@ -10,6 +10,7 @@ use typo3_project::files::canonical;
 use typo3_project::project::{Binary, Project};
 use typo3_project::update::{self, Admin};
 
+use crate::ai::{self, Ai, Mcp};
 use crate::help::{STYLES, overview};
 use crate::make::{self, Make};
 use crate::ui::{self, Step};
@@ -99,6 +100,13 @@ enum Command {
         /// The new directory (default: var/<name>-instance of the checkout)
         #[arg(value_hint = ValueHint::DirPath)]
         directory: Option<PathBuf>,
+    },
+    /// The server for AI assistants, on standard input and output
+    Mcp(Mcp),
+    /// Set up AI assistants for this project
+    Ai {
+        #[command(subcommand)]
+        ai: Ai,
     },
     /// Run the plain server for one instance
     Serve {
@@ -225,6 +233,8 @@ pub fn run(cli: Cli) -> Result<(), Error> {
         Command::Demo { name, directory } => {
             Ok(demo::create(name, directory, context.repository()?)?)
         }
+        Command::Mcp(options) => ai::mcp(options, &context),
+        Command::Ai { ai } => ai::run(ai, &context),
         Command::Serve {
             instance,
             listen,
