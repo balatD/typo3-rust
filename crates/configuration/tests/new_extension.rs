@@ -12,7 +12,7 @@ use typo3_core::PackageManager;
 
 macro_rules! template {
     ($file:literal) => {
-        include_str!(concat!("../../server/src/tool/template/", $file))
+        include_str!(concat!("../../make/src/template/", $file))
     };
 }
 

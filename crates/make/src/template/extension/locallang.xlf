@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="EXT:__key__/Resources/Private/Language/locallang.xlf" date="2026-01-01T00:00:00Z" product-name="__key__">
+		<header/>
+		<body>
+			<trans-unit id="extension.title">
+				<source>__title__</source>
+			</trans-unit>
+		</body>
+	</file>
+</xliff>

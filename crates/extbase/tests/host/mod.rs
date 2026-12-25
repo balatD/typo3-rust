@@ -211,7 +211,7 @@ fn fluid(environment: &Environment, packages: &PackageManager, tca: &Rc<Tca>) ->
             backend: false,
         },
     });
-    let icons = IconRegistry::new(environment, packages, tca, &[], &[]).unwrap();
+    let icons = IconRegistry::new(environment, packages, tca, &[]).unwrap();
     let icon_configuration = IconFactoryConfiguration {
         record_status_mapping: Default::default(),
         overlay_priorities: Vec::new(),

@@ -57,7 +57,7 @@ An instance has its settings next to its sites, in `typo3conf/system/`:
 - An extension is the directory with its key in `typo3/sysext/`, in the directory of the option
   `--extensions` (the extensions of a project) or in `typo3conf/ext/` of the instance.
 - The [tools](Extensions.md#creating-and-updating-the-instance) add and remove the extensions of a
-  project. Tables of an extension you add by hand come with the next `typo3-rust snapshot`.
+  project. Tables of an extension you add by hand come with the next `typo3-rust update`.
 - The server never publishes these files. `settings.yaml` has the encryption key and is readable only
   for its owner.
 - `TYPO3_CONTEXT` in the environment sets the application context, `Production` without it.
@@ -79,7 +79,7 @@ EXTENSIONS: {backend: {loginLogo: 'EXT:my_site/Resources/Public/logo.svg'}}
 ### An instance that PHP recorded
 
 Before these files existed, PHP recorded the whole configuration in `instance.json`. A server still
-starts from it when there is no `extensions.yaml`. `typo3-rust snapshot --instance <directory>`, or
+starts from it when there is no `extensions.yaml`. `typo3-rust update --instance <directory>`, or
 `typo3-rust dev`, gives such an instance its files. Afterwards `instance.json` is not used any more. It
 is neither changed nor deleted; remove it yourself, because it has the encryption key, too.
 

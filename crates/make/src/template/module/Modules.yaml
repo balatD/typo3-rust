@@ -1,0 +1,10 @@
+__signature__:
+  parent: __parent__
+  access: __access__
+  iconIdentifier: __crate__-module-__dashed__
+  labels: __key__.module___element__
+  path: /module/__crate__/__dashed__
+  # The Rust code of the target is in src/__element__.rs
+  routes:
+    _default:
+      target: __Vendor__\__Name__\Controller\__Element__Controller::index

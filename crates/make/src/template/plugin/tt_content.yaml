@@ -1,0 +1,4 @@
+- registerPlugin:
+    extensionName: __Name__
+    pluginName: __Element__
+    pluginTitle: LLL:EXT:__key__/Resources/Private/Language/locallang.xlf:plugin.__element__
