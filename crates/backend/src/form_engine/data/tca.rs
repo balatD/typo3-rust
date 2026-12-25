@@ -922,7 +922,16 @@ impl FormEngine<'_, '_, '_> {
                 }
             },
             "input" | "number" | "uuid" => to_string(&raw),
-            "country" => return Err(Error::unsupported("record titles of country fields")),
+            "country" => {
+                let configuration = r.array(&["processedTca", "columns", field]);
+                let items = self.country_items(r, field, &configuration)?;
+                let raw = to_string(&raw);
+                let item = items.values().find_map(|item| match item {
+                    Value::Array(item) if string_of(item, "value") == raw => Some(item),
+                    _ => None,
+                });
+                item.map_or(raw, |item| string_of(item, "label"))
+            }
             "text" | "email" | "link" | "color" => match &raw {
                 Value::String(text) => {
                     let stripped = typo3_php::string::strip_tags(text, None);

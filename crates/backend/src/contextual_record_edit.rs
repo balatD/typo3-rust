@@ -204,7 +204,7 @@ fn enqueue_save_notification(shell: &Shell<'_, '_>, table: &str, uid: i64) -> Re
         row = typo3_php::array::array_merge(&[&row, &record]);
     }
     let title =
-        typo3_backend_utility::record::get_record_title(&utility, table, &row, false, false)?;
+        typo3_backend_utility::record::get_record_title(&utility, table, &row, false, true)?;
     let length = to_int(
         &shell
             .uc()
@@ -360,18 +360,9 @@ fn render_action(shell: &Shell<'_, '_>, request: &BackendRequest) -> Result<Resp
             if table == "tt_content" { pid } else { 0 },
         )?;
         if !columns_only.is_empty() {
-            if columns_only.iter().any(|field| {
-                engine
-                    .tca(&table)
-                    .and_then(|tca| tca.at(&["columns", field, "config", "type"]).map(to_string))
-                    .as_deref()
-                    == Some("slug")
-            }) {
-                return Err(Error::unsupported(
-                    "slug fields in columnsOnly (hidden generator fields)",
-                ));
-            }
             form_data.set(&["fieldListToRender"], columns_only.join(","));
+            let hidden = engine.hidden_generator_fields(&table, &columns_only);
+            form_data.set(&["hiddenFieldListToRender"], hidden.join(","));
         }
         form_data.set(&["renderType"], "formWrapContainer");
         let title = form_data.string(&["recordTitle"]);

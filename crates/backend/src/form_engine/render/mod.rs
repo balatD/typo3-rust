@@ -209,15 +209,15 @@ impl FormEngine<'_, '_, '_> {
             "flexFormNoTabsContainer" => self.flex_form_no_tabs_container(data),
             "flexFormSectionContainer" => self.flex_form_section_container(data),
             "flexFormTabsContainer" => self.flex_form_tabs_container(data),
+            "country" => self.select_country_element(data),
             "siteLanguage" => self.site_language_container(data),
             "outerWrapContainer"
             | "textTable"
             | "user"
-            | "userSysFileStorageIsPublic"
-            | "country"
             | "belayoutwizard" => Err(Error::unsupported(format!(
                 "the FormEngine node {render_type}"
             ))),
+            "userSysFileStorageIsPublic" => self.storage_is_public_element(data),
             "avatar" => self.avatar_element(data),
             "mfaInfo" => self.mfa_info_element(data),
             "file" => self.files_control_container(data),

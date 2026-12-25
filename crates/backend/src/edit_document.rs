@@ -538,26 +538,11 @@ impl Controller<'_, '_, '_> {
             if fields.is_empty() || !self.engine.has_table(&table) {
                 continue;
             }
-            let Some(tca) = self.engine.tca(&table) else {
-                continue;
-            };
-            for field in fields.values() {
-                let field = to_string(field);
-                let Some(Value::Array(configuration)) =
-                    tca.at(&["columns", &field, "config"]).cloned()
-                else {
-                    continue;
-                };
-                if configuration
-                    .get(&Key::from("type"))
-                    .map(to_string)
-                    .as_deref()
-                    == Some("slug")
-                {
-                    return Err(Error::unsupported(
-                        "slug fields in columnsOnly (hidden generator fields)",
-                    ));
-                }
+            let names: Vec<String> = fields.values().map(to_string).collect();
+            let hidden = self.engine.hidden_generator_fields(&table, &names);
+            if !hidden.is_empty() {
+                let hidden: Array = hidden.into_iter().map(Value::from).collect();
+                result.set_at(&["__hiddenGeneratorFields", &table], hidden);
             }
         }
         Ok(result)
@@ -1462,6 +1447,11 @@ impl Controller<'_, '_, '_> {
         {
             let list: Vec<String> = fields.values().map(to_string).collect();
             form_data.set(&["fieldListToRender"], list.join(","));
+            let hidden = self.columns_only.at(&["__hiddenGeneratorFields", table]);
+            if let Some(Value::Array(hidden)) = hidden {
+                let hidden: Vec<String> = hidden.values().map(to_string).collect();
+                form_data.set(&["hiddenFieldListToRender"], hidden.join(","));
+            }
         }
         form_data.set(&["renderType"], "formWrapContainer");
         let mut result = self.engine.render(&form_data)?;
@@ -1924,7 +1914,7 @@ impl Controller<'_, '_, '_> {
             .get_icon_for_record(table, record, IconSize::Small)
             .map_err(crate::view::fluid_error)?;
         let title =
-            typo3_backend_utility::record::get_record_title(&utility, table, record, false, false)?;
+            typo3_backend_utility::record::get_record_title(&utility, table, record, false, true)?;
         let uid = record
             .get(&Key::from("uid"))
             .map(to_string)

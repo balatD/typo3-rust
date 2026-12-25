@@ -122,6 +122,10 @@ impl<'s, 'a> Shell<'s, 'a> {
                     .map(|language| language.title.clone()),
             )
         }));
+        context.hooks.country_label = Some(|code| {
+            let country = typo3_extbase::domain::Country::by_iso_code(code)?;
+            Some(country.localized_name_label())
+        });
         context.hooks.items_processor = Some(Box::new(|table, field, row, items| {
             crate::items_processors::process(self, table, field, row, items)
         }));

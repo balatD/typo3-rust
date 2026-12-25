@@ -26,6 +26,13 @@ impl Country {
             .map(Self)
     }
 
+    /// `CountryProvider::getByIsoCode()`: by alpha-2 or alpha-3 code.
+    pub fn by_iso_code(iso_code: &str) -> Option<Self> {
+        Self::by_alpha2_iso_code(iso_code).or_else(|| {
+            Self::all().find(|country| country.0.1.eq_ignore_ascii_case(iso_code))
+        })
+    }
+
     /// `CountryProvider::getAll()`.
     pub fn all() -> impl Iterator<Item = Self> {
         COUNTRIES.iter().map(Self)
@@ -39,6 +46,26 @@ impl Country {
     /// `getAlpha2IsoCode()`.
     pub fn alpha2_iso_code(&self) -> &'static str {
         self.0.0
+    }
+
+    /// `getAlpha3IsoCode()`.
+    pub fn alpha3_iso_code(&self) -> &'static str {
+        self.0.1
+    }
+
+    /// `getOfficialName()`.
+    pub fn official_name(&self) -> Option<&'static str> {
+        self.0.5
+    }
+
+    /// `getLocalizedNameLabel()`.
+    pub fn localized_name_label(&self) -> String {
+        self.label("name")
+    }
+
+    /// `getLocalizedOfficialNameLabel()`.
+    pub fn localized_official_name_label(&self) -> String {
+        self.label("official_name")
     }
 
     fn label(&self, kind: &str) -> String {

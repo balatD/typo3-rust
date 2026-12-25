@@ -11,6 +11,7 @@ use typo3_database::{Restriction, Restrictions};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
 
+mod country;
 mod processors;
 mod sites;
 mod tree;
@@ -1274,9 +1275,9 @@ impl FormEngine<'_, '_, '_> {
     fn sort_items(&self, mut items: Vec<Array>, orders: &Array) -> Result<Vec<Array>, Error> {
         for (order, direction) in orders.iter() {
             let order = key_string(order);
-            if !["label", "value"].contains(&order.as_str())
-                || !to_string(direction).eq_ignore_ascii_case("asc")
-            {
+            let is_descending = to_string(direction).eq_ignore_ascii_case("desc");
+            // the original compares values in descending order in a way that does not sort them
+            if order != "label" && (order != "value" || is_descending) {
                 return Err(Error::unsupported(format!("sortItems by {order}")));
             }
             let collator = typo3_php::collator::Collator::new(self.shell.locale.name(), false);
@@ -1287,7 +1288,16 @@ impl FormEngine<'_, '_, '_> {
                     self.shell.locale.name()
                 )));
             }
-            items.sort_by(|a, b| collator.compare(&string_of(a, &order), &string_of(b, &order)));
+            let compare = |a: &Array, b: &Array| {
+                collator.compare(&string_of(a, &order), &string_of(b, &order))
+            };
+            items.sort_by(compare);
+            if is_descending {
+                if items.windows(2).any(|pair| compare(&pair[0], &pair[1]).is_eq()) {
+                    return Err(Error::unsupported("sortItems of equal labels"));
+                }
+                items.reverse();
+            }
         }
         Ok(items)
     }
@@ -1884,22 +1894,6 @@ impl FormEngine<'_, '_, '_> {
             let list = self.add_icon_from_alt_icons(r, list, &field);
             field_config.set_at(&["config", "items"], list);
             r.set(&["processedTca", "columns", &field], field_config);
-        }
-        Ok(())
-    }
-
-    /// `TcaCountry`.
-    pub(super) fn tca_country(&self, r: &mut FormData) -> Result<(), Error> {
-        for (_, configuration) in r.array(&["processedTca", "columns"]).iter() {
-            if let Value::Array(configuration) = configuration
-                && configuration
-                    .at(&["config", "type"])
-                    .map(to_string)
-                    .as_deref()
-                    == Some("country")
-            {
-                return Err(Error::unsupported("country fields"));
-            }
         }
         Ok(())
     }

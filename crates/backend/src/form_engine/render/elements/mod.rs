@@ -2,8 +2,10 @@
 
 mod check;
 mod controls;
+mod country;
 mod group;
 mod image_manipulation;
+mod storage_is_public;
 mod input;
 mod typed;
 mod user_settings;
