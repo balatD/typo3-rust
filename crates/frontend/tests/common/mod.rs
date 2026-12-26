@@ -56,27 +56,45 @@ pub fn php_array(object: &serde_json::Map<String, Json>) -> typo3_php::Array {
         .collect()
 }
 
-/// A fixture extension's files get the modification time the oracle gave them.
-pub fn touch_fixture_files(extension: &str, mtime: u64) {
-    fn walk(path: &Path, time: std::time::SystemTime) {
+/// Names the modification time the oracle gave the files of a fixture extension in
+/// `environment.mtimes`, by their paths below `/repository/`.
+pub fn record_fixture_mtimes(fixture: &mut Json, extension: &str) {
+    fn walk(path: &Path, root: &Path, mtime: u64, mtimes: &mut Json) {
         for entry in std::fs::read_dir(path).expect("fixture directory") {
             let path = entry.expect("entry").path();
             if path.is_dir() {
-                walk(&path, time);
+                walk(&path, root, mtime, mtimes);
             } else {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .open(&path)
-                    .expect("writable fixture file")
-                    .set_modified(time)
-                    .expect("set mtime");
+                let relative = path.strip_prefix(root).expect("below the repository");
+                mtimes[format!("/repository/{}", relative.display())] = mtime.into();
             }
         }
     }
     let extension = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("oracle/Extensions")
-        .join(extension);
-    walk(&extension, UNIX_EPOCH + Duration::from_secs(mtime));
+        .join(extension)
+        .canonicalize()
+        .expect("fixture extension");
+    let environment = &mut fixture["environment"];
+    let mtime = environment["mtime"].as_u64().expect("mtime");
+    if !environment["mtimes"].is_object() {
+        environment["mtimes"] = Json::Object(Default::default());
+    }
+    walk(&extension, &repository_root(), mtime, &mut environment["mtimes"]);
+}
+
+/// The modification times `environment.mtimes` names for files of the repository; they stand
+/// for those of the checkout, which no test may change.
+fn recorded_mtimes(environment: &Json) -> std::sync::Arc<HashMap<PathBuf, u64>> {
+    let root = repository_root();
+    let mtimes = environment["mtimes"].as_object().into_iter().flatten();
+    std::sync::Arc::new(
+        mtimes
+            .filter_map(|(path, mtime)| {
+                Some((root.join(path.strip_prefix("/repository/")?), mtime.as_u64()?))
+            })
+            .collect(),
+    )
 }
 
 pub fn database(environment: &Json, scenario: &Json) -> Connection {
@@ -264,6 +282,7 @@ pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instan
             project_path: string(&environment["projectPath"]),
             public_path: string(&environment["publicPath"]),
             mounts,
+            mtimes: recorded_mtimes(environment),
         },
         application_context: string(&environment["context"]),
         packages,

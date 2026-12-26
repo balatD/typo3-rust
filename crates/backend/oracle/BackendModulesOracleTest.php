@@ -32,6 +32,7 @@ use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestCon
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 /**
  * Records the content of the Page module (`web_layout`) and the List module (`records`), the
@@ -43,6 +44,8 @@ require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
  */
 class BackendModulesOracleTest extends FunctionalTestCase
 {
+    use \TYPO3\CMS\RustOracle\Schema\DataSetsOfTheSystem;
+
     use SiteBasedTestTrait;
 
     protected const LANGUAGE_PRESETS = [
@@ -576,7 +579,9 @@ class BackendModulesOracleTest extends FunctionalTestCase
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];
-        foreach (['be_sessions' => 'rowid', 'sys_log' => 'uid', 'be_users' => 'uid', 'sys_registry' => 'uid'] as $table => $order) {
+        // Only SQLite keeps the order in which sessions were created
+        $sessions = $connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\SQLitePlatform ? 'rowid' : 'ses_id';
+        foreach (['be_sessions' => $sessions, 'sys_log' => 'uid', 'be_users' => 'uid', 'sys_registry' => 'uid'] as $table => $order) {
             $queryBuilder = $connection->createQueryBuilder();
             $queryBuilder->getRestrictions()->removeAll();
             $columns = $table === 'be_users' ? ['uid', 'username', 'lastlogin', 'uc', 'user_settings'] : ['*'];

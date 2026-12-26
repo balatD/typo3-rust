@@ -40,6 +40,7 @@ use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestCon
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 // The autoloader of the repository does not know the classes of the fixture extension.
 require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/PageCacheIdentifier.php';
@@ -55,6 +56,8 @@ require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/UserFunctions.php'
  */
 class FrontendLoginOracleTest extends FunctionalTestCase
 {
+    use \TYPO3\CMS\RustOracle\Schema\DataSetsOfTheSystem;
+
     use SiteBasedTestTrait;
 
     protected const LANGUAGE_PRESETS = [

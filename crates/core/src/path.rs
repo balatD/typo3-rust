@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn file_abs_file_name_stays_inside_the_project() {
-        let environment = Environment { project_path: "/proj".into(), public_path: "/proj/public".into(), mounts: vec![] };
+        let environment = Environment { project_path: "/proj".into(), public_path: "/proj/public".into(), ..Default::default() };
         let packages = packages();
         assert_eq!(get_file_abs_file_name(&environment, &packages, "a/b"), "/proj/public/a/b");
         assert_eq!(get_file_abs_file_name(&environment, &packages, "/proj/x"), "/proj/x");

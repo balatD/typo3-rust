@@ -27,11 +27,7 @@ fn fixture(name: &str) -> Json {
         .join("tests/fixtures")
         .join(name);
     let recording = std::fs::read_to_string(path).expect("fixture exists");
-    super::common::restore_recorded_mtimes(
-        &recording,
-        &[("typo3/sysext/", repository_root().join("typo3/sysext"))],
-    );
-    serde_json::from_str(&recording).expect("valid JSON")
+    super::common::recording(&recording)
 }
 
 fn repository_root() -> PathBuf {

@@ -14,6 +14,7 @@ use typo3_localization::{Configuration, Error, Locale, Locales, domain, factory,
 fn environment() -> Environment {
     Environment {
         mounts: vec![(String::new(), PathBuf::from(repository_root()))],
+        mtimes: Default::default(),
         ..Default::default()
     }
 }

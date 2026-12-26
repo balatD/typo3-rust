@@ -50,6 +50,7 @@ fn written_files_match_upstream() {
                 project_path: "/instance".into(),
                 public_path: "/instance".into(),
                 mounts: vec![("/instance/".into(), PathBuf::from(directory.path()))],
+                mtimes: Default::default(),
             },
             packages: PackageManager::default(),
             sites_path: "/instance/sites".into(),

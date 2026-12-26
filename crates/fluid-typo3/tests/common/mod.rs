@@ -38,29 +38,28 @@ pub fn repository_root() -> String {
         .into_owned()
 }
 
-/// Loads a recording and gives the files it links with a `?<mtime>` version suffix the
-/// modification time they had when it was made; a fresh checkout has other times.
 pub fn fixture(name: &str) -> Json {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let recording = std::fs::read_to_string(manifest.join("tests/fixtures").join(name))
         .expect("fixture exists");
-    restore_recorded_mtimes(
-        &recording,
-        &[
-            (
-                "typo3/sysext/",
-                PathBuf::from(repository_root()).join("typo3/sysext"),
-            ),
-            (
-                "typo3conf/ext/rust_oracle_fluid/",
-                manifest.join("oracle/Extensions/rust_oracle_fluid"),
-            ),
-        ],
-    );
-    serde_json::from_str(&recording).expect("JSON")
+    let mut fixture: Json = serde_json::from_str(&recording).expect("JSON");
+    fixture["environment"]["mtimes"] = recorded_mtimes(&recording);
+    fixture
 }
 
-fn restore_recorded_mtimes(recording: &str, directories: &[(&str, PathBuf)]) {
+/// The files a recording links with a `?<mtime>` version suffix and the modification time
+/// they had when it was made; a checkout has other times, and no test may change them.
+fn recorded_mtimes(recording: &str) -> Json {
+    let directories = [
+        (
+            "typo3/sysext/",
+            PathBuf::from(repository_root()).join("typo3/sysext"),
+        ),
+        (
+            "typo3conf/ext/rust_oracle_fluid/",
+            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("oracle/Extensions/rust_oracle_fluid"),
+        ),
+    ];
     let mut recording = recording.to_string();
     while recording.contains("\\/") {
         recording = recording.replace("\\/", "/");
@@ -68,24 +67,17 @@ fn restore_recorded_mtimes(recording: &str, directories: &[(&str, PathBuf)]) {
     let link =
         regex::Regex::new(r"((?:typo3/sysext|typo3conf/ext)/[A-Za-z0-9_./-]+)\?([0-9]{10})\b")
             .expect("valid pattern");
-    let mtimes: std::collections::BTreeMap<&str, u64> = link
-        .captures_iter(&recording)
-        .map(|captures| {
-            let path = captures.get(1).expect("path").as_str();
-            (path, captures[2].parse().expect("mtime"))
-        })
-        .collect();
-    for (path, mtime) in mtimes {
-        let Some(file) = directories.iter().find_map(|(prefix, directory)| {
-            path.strip_prefix(prefix).map(|rest| directory.join(rest))
-        }) else {
-            continue;
-        };
-        if let Ok(file) = std::fs::OpenOptions::new().write(true).open(file) {
-            file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(mtime))
-                .expect("set mtime");
+    let mut mtimes = serde_json::Map::new();
+    for captures in link.captures_iter(&recording) {
+        let file = directories.iter().find_map(|(prefix, directory)| {
+            captures[1].strip_prefix(prefix).map(|rest| directory.join(rest))
+        });
+        if let Some(file) = file {
+            let mtime: u64 = captures[2].parse().expect("mtime");
+            mtimes.insert(file.to_string_lossy().into_owned(), mtime.into());
         }
     }
+    Json::Object(mtimes)
 }
 
 pub fn string(value: &Json) -> String {
@@ -308,6 +300,14 @@ impl Instance {
             project_path: string(&environment_json["projectPath"]),
             public_path: string(&environment_json["publicPath"]),
             mounts,
+            mtimes: std::sync::Arc::new(
+                environment_json["mtimes"]
+                    .as_object()
+                    .into_iter()
+                    .flatten()
+                    .map(|(path, mtime)| (PathBuf::from(path), mtime.as_u64().expect("mtime")))
+                    .collect(),
+            ),
         };
         let packages = PackageManager { active };
         let tca = Rc::new(Tca::new(

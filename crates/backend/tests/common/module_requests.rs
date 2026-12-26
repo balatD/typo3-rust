@@ -18,18 +18,14 @@ use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
 use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_frontend::{Instance, Response};
 
-pub type Prepare<'a> = &'a dyn Fn(&Json, &mut Instance);
+pub type Prepare<'a> = &'a (dyn Fn(&Json, &mut Instance) + Sync);
 
 pub fn fixture(name: &str) -> Json {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name);
     let recording = std::fs::read_to_string(path).expect("fixture exists");
-    super::common::restore_recorded_mtimes(
-        &recording,
-        &[("typo3/sysext/", repository_root().join("typo3/sysext"))],
-    );
-    serde_json::from_str(&recording).expect("valid JSON")
+    super::common::recording(&recording)
 }
 
 fn repository_root() -> PathBuf {
@@ -1073,23 +1069,37 @@ pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
         .ok()
         .and_then(|steps| steps.parse().ok())
         .unwrap_or(usize::MAX);
-    let mut failures = Vec::new();
-    let mut steps = 0;
     let scenarios = fixture["scenarios"].as_object().unwrap();
-    for (name, scenario) in scenarios {
-        if filter.as_deref().is_some_and(|filter| name != filter) {
-            continue;
+    let selected: Vec<(&String, &Json)> = scenarios
+        .iter()
+        .filter(|(name, _)| filter.as_deref().is_none_or(|filter| *name == filter))
+        .collect();
+    let steps: usize = selected
+        .iter()
+        .map(|(_, scenario)| scenario["steps"].as_array().unwrap().len().min(limit))
+        .sum();
+    // Scenarios are independent of each other: each has its own instance and database.
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results = std::sync::Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(selected.len()) {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((name, scenario)) = selected.get(index) else {
+                        break;
+                    };
+                    let failures =
+                        run_scenario(environment, name, scenario, limit, prepare, &mut |_| {});
+                    results.lock().unwrap().push((index, failures));
+                }
+            });
         }
-        steps += scenario["steps"].as_array().unwrap().len().min(limit);
-        failures.extend(run_scenario(
-            environment,
-            name,
-            scenario,
-            limit,
-            prepare,
-            &mut |_| {},
-        ));
-    }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|(index, _)| *index);
+    let failures: Vec<String> = results.into_iter().flat_map(|(_, failures)| failures).collect();
     assert!(
         failures.is_empty(),
         "{} differences in {} scenarios ({steps} requests):\n{}",

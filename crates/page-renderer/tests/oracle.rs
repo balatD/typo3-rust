@@ -2,9 +2,10 @@
 //! system resource results recorded on a real instance by
 //! `Build/Scripts/rustFunctionalOracle.sh crates/page-renderer/oracle/PageRendererOracleTest.php`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde_json::Value as Json;
@@ -89,32 +90,37 @@ fn php_string(value: Option<&Value>) -> String {
         .unwrap_or_default()
 }
 
-/// The fixture files get the modification time the PHP test gave them.
-fn touch_fixture_files(mtime: u64) {
-    let oracle = Path::new(env!("CARGO_MANIFEST_DIR")).join("oracle");
-    fn walk(path: &Path, time: std::time::SystemTime) {
+/// The modification time the PHP test gave the fixture files, by their paths through the
+/// mounts of `setup()`.
+fn fixture_mtimes(mtime: u64) -> Mtimes {
+    fn walk(path: &Path, mtime: u64, mtimes: &mut HashMap<PathBuf, u64>) {
         for entry in std::fs::read_dir(path).expect("fixture directory") {
             let path = entry.expect("entry").path();
             if path.is_dir() {
-                walk(&path, time);
+                walk(&path, mtime, mtimes);
             } else {
-                let file = std::fs::OpenOptions::new()
-                    .write(true)
-                    .open(&path)
-                    .expect("writable fixture file");
-                file.set_modified(time).expect("set mtime");
+                mtimes.insert(path, mtime);
             }
         }
     }
-    let time = UNIX_EPOCH + Duration::from_secs(mtime);
-    walk(&oracle.join("Fixtures/public"), time);
-    walk(&oracle.join("Extensions"), time);
+    let oracle = Path::new(env!("CARGO_MANIFEST_DIR")).join("oracle");
+    let mut mtimes = HashMap::new();
+    walk(&oracle.join("Fixtures/public"), mtime, &mut mtimes);
+    walk(
+        &root().join("crates/page-renderer/oracle/Extensions"),
+        mtime,
+        &mut mtimes,
+    );
+    Arc::new(mtimes)
 }
+
+type Mtimes = Arc<HashMap<PathBuf, u64>>;
 
 struct Setup {
     environment: Json,
     packages: Vec<Package>,
     mounts: Vec<(String, PathBuf)>,
+    mtimes: Mtimes,
     import_maps: ImportMaps,
     labels: Rc<Labels>,
 }
@@ -226,6 +232,7 @@ fn setup(fixture: &Json) -> Setup {
         environment,
         packages,
         mounts,
+        mtimes: fixture_mtimes(fixture["environment"]["mtime"].as_u64().expect("mtime")),
         import_maps: Rc::new(import_maps),
         labels: Rc::new(Labels(labels)),
     }
@@ -244,6 +251,7 @@ fn resources(setup: &Setup, case: &Json) -> SystemResources {
             project_path,
             public_path,
             mounts: setup.mounts.clone(),
+            mtimes: setup.mtimes.clone(),
         },
         packages: setup.packages.clone(),
         storages: setup.environment["storages"]
@@ -1042,7 +1050,6 @@ fn php_key(key: &Key) -> String {
 #[test]
 fn page_renderer_matches_the_oracle() {
     let fixture = fixture();
-    touch_fixture_files(fixture["environment"]["mtime"].as_u64().expect("mtime"));
     let setup = setup(&fixture);
     let mut failures: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut counts: BTreeMap<String, (usize, usize)> = BTreeMap::new();

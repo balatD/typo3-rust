@@ -20,11 +20,9 @@ use tempfile::TempDir;
 use typo3_frontend::Application;
 
 fn fixture() -> Json {
-    common::fixture("page-rendering.json")
-}
-
-fn touch_fixture_files(mtime: u64) {
-    common::touch_fixture_files("rust_oracle_page", mtime);
+    let mut fixture = common::fixture("page-rendering.json");
+    common::record_fixture_mtimes(&mut fixture, "rust_oracle_page");
+    fixture
 }
 
 #[test]
@@ -48,7 +46,6 @@ fn middleware_stack_matches_upstream_order() {
 fn renders_recorded_responses() {
     let fixture = fixture();
     let environment = &fixture["environment"];
-    touch_fixture_files(environment["mtime"].as_u64().expect("mtime"));
     let scenarios = fixture["scenarios"].as_object().expect("scenarios");
     let mut failures = Vec::new();
     for (name, scenario) in scenarios {
@@ -97,7 +94,6 @@ fn renders_recorded_responses() {
 fn temporary_files_carry_their_modification_time() {
     let fixture = fixture();
     let environment = &fixture["environment"];
-    touch_fixture_files(environment["mtime"].as_u64().expect("mtime"));
     let scenario = &fixture["scenarios"]["full root"];
     let directory = TempDir::new().unwrap();
     let response = run(environment, scenario, directory.path()).expect("renders");
