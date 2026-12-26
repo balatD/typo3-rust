@@ -2,11 +2,20 @@
 
 [Back to the README](../README.md)
 
-**State: being built.** Connection, schema and console work on MariaDB, MySQL and PostgreSQL besides
-SQLite; the import of an existing project is missing. This page is the plan the work follows.
+A project uses a SQLite file unless you choose a server: MariaDB from 10.4.3, MySQL from 8.0.17 or
+PostgreSQL from 10, the versions TYPO3 v14 supports.
 
-The goal is that an existing TYPO3 site runs with the database it has: MariaDB, MySQL or PostgreSQL, in
-the versions TYPO3 v14 supports, besides SQLite.
+```bash
+export TYPO3_DB_PASSWORD=...
+typo3-rust new shop --database mariadb --database-user root
+```
+
+The tool creates the database when it is missing, and the settings only name the variable with the
+password. [Console](Console.md#on-a-database-server) has all options, [Settings](#settings) the
+configuration by hand.
+
+**Missing:** the import of an existing TYPO3 project. The sections below describe how it works and what
+is tested.
 
 ## Principles
 
