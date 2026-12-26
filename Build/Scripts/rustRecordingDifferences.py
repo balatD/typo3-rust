@@ -43,7 +43,8 @@ SHAPES = [
     ("uuid", r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"),
     ("recovery_codes", r"\b\d{8}(?:(?:\s|\\n)\d{8}){7}\b"),
     ("qr_code", r'fill-rule=\\?"evenodd\\?" d=\\?"[MLZ0-9 ]{2000,}'),
-    ("uniqid", r"[0-9a-f]{14}\.[0-9]{8}"),
+    ("uniqid", r"[0-9a-f]{14}\.[0-9]{8}|\bNEW[0-9a-f]{13}[0-9]{9}"),
+    ("correlation", r"\b[0-9]{4}\$[A-Za-z0-9_-]{32}:"),
     ("base64", r"[A-Za-z0-9+/_-]{43,}={0,2}"),
 ]
 SHAPE = re.compile("|".join("(?P<%s>%s)" % shape for shape in SHAPES))
@@ -213,7 +214,7 @@ def load(path):
     """A recording and the first time it names."""
     with open(path, encoding="utf-8") as file:
         text = file.read()
-    found = re.search(r'"(?:execTime|timeAfter|time|tstamp)": ?(1[0-9]{9})\b', text)
+    found = re.search(r'"execTime": ?(1[0-9]{9})\b', text) or re.search(r'"(?:time|tstamp)": ?(1[0-9]{9})\b', text)
     return json.loads(text), int(found.group(1)) if found else 0
 
 
@@ -239,16 +240,22 @@ def is_recorded(path):
 
 
 def recorded(fixtures):
-    """The fixtures with a SQLite recording below var/recordings."""
-    found = []
-    control = os.path.join(RECORDINGS, "sqlite")
-    for directory, _, files in os.walk(control):
-        for name in files:
-            relative = os.path.relpath(os.path.join(directory, name), control)
-            if name.endswith(".json") and is_recorded(os.path.join(directory, name)):
-                if not fixtures or relative in fixtures:
-                    found.append(relative)
+    """The fixtures with a recording of another system below var/recordings."""
+    found = set()
+    for server in SERVERS:
+        for directory, _, files in os.walk(os.path.join(RECORDINGS, server)):
+            for name in files:
+                relative = os.path.relpath(os.path.join(directory, name), os.path.join(RECORDINGS, server))
+                if name.endswith(".json") and is_recorded(os.path.join(directory, name)):
+                    if not fixtures or relative in fixtures:
+                        found.add(relative)
     return sorted(found)
+
+
+def sqlite(relative):
+    """The SQLite recording of the run: the one kept below var/recordings (-k), else the fixture."""
+    kept = os.path.join(RECORDINGS, "sqlite", relative)
+    return kept if is_recorded(kept) else os.path.join(ROOT, relative)
 
 
 def compare(relative, server):
@@ -256,7 +263,7 @@ def compare(relative, server):
     path = os.path.join(RECORDINGS, server, relative)
     if not is_recorded(path):
         return None
-    base, base_clock = load(os.path.join(RECORDINGS, "sqlite", relative))
+    base, base_clock = load(sqlite(relative))
     other, other_clock = load(path)
     comparison = Comparison(other_clock - base_clock)
     comparison.schema = None
@@ -271,7 +278,7 @@ def compare(relative, server):
 
 def report(fixtures):
     for relative in recorded(fixtures):
-        print("== %s (%d bytes)" % (relative, os.path.getsize(os.path.join(RECORDINGS, "sqlite", relative))))
+        print("== %s (%d bytes)" % (relative, os.path.getsize(sqlite(relative))))
         for server in SERVERS:
             comparison = compare(relative, server)
             if comparison is None:
@@ -326,6 +333,10 @@ def changes(a, b, path, out):
 def store(fixtures):
     schemas = os.path.join(ROOT, "crates", "schema", "tests", "fixtures", "systems")
     for relative in recorded(fixtures):
+        with open(sqlite(relative), "rb") as kept, open(os.path.join(ROOT, relative), "rb") as fixture:
+            if kept.read() != fixture.read():
+                print("%s: skipped, the fixture is not the SQLite recording of this run" % relative)
+                continue
         entries = collections.OrderedDict()
         for server in SERVERS:
             comparison = compare(relative, server)

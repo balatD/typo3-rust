@@ -1073,7 +1073,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             'fe_sessions' => $rows('SELECT * FROM fe_sessions ORDER BY ses_id'),
             'fe_users' => $rows('SELECT uid, password, lastlogin, is_online, uc FROM fe_users ORDER BY uid'),
             'sys_log' => $rows('SELECT * FROM sys_log WHERE type NOT IN (1, 2) ORDER BY uid'),
-            'pages' => $rows('SELECT uid, SYS_LASTCHANGED FROM pages ORDER BY uid'),
+            'pages' => $rows('SELECT uid, ' . $connection->quoteIdentifier('SYS_LASTCHANGED') . ' FROM pages ORDER BY uid'),
             'cache' => array_map(static fn(array $entry): array => $entry + [
                 'tags' => array_column(
                     $connection->executeQuery('SELECT tag FROM cache_pages_tags WHERE identifier = ? ORDER BY tag', [$entry['identifier']])->fetchAllAssociative(),

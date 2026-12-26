@@ -50,7 +50,10 @@ fn apply(recording: &mut Json, difference: &Json) {
     }
     if difference["remove"] == true {
         let key = last.as_str().expect("key");
-        target.as_object_mut().expect("object").retain(|name, _| name != key);
+        target
+            .as_object_mut()
+            .expect("object")
+            .retain(|name, _| name != key);
         return;
     }
     let target = match last {
@@ -65,7 +68,10 @@ fn apply(recording: &mut Json, difference: &Json) {
     for edit in edits {
         let offset = edit[0].as_u64().expect("offset") as usize;
         let removed = edit[1].as_u64().expect("length") as usize;
-        text.splice(offset..offset + removed, edit[2].as_str().expect("text").chars());
+        text.splice(
+            offset..offset + removed,
+            edit[2].as_str().expect("text").chars(),
+        );
     }
     *target = Json::String(text.into_iter().collect());
 }

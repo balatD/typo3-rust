@@ -6,7 +6,8 @@ use serde_json::Value as Json;
 /// made. A checkout has other times, and no test may change them.
 pub fn recording(text: &str) -> Json {
     let mut recording: Json = serde_json::from_str(text).expect("valid JSON");
-    recording["environment"]["mtimes"] = recorded_mtimes(text, &[("typo3/sysext/", "/repository/")]);
+    recording["environment"]["mtimes"] =
+        recorded_mtimes(text, &[("typo3/sysext/", "/repository/")]);
     recording
 }
 
@@ -22,7 +23,9 @@ pub fn recorded_mtimes(recording: &str, directories: &[(&str, &str)]) -> Json {
     let mut mtimes = serde_json::Map::new();
     for captures in link.captures_iter(&recording) {
         let path = &captures[1];
-        let directory = directories.iter().find(|(prefix, _)| path.starts_with(prefix));
+        let directory = directories
+            .iter()
+            .find(|(prefix, _)| path.starts_with(prefix));
         if let Some((_, directory)) = directory {
             let mtime: u64 = captures[2].parse().expect("mtime");
             mtimes.insert(format!("{directory}{path}"), mtime.into());
