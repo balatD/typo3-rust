@@ -37,6 +37,7 @@ use TYPO3\TestingFramework\Core\Functional\Framework\FrameworkState;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 /**
  * Records backend requests (login screen, login, logout) through TYPO3's `Core\Http\Application`
@@ -46,6 +47,8 @@ require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
  */
 final class BackendLoginOracleTest extends FunctionalTestCase
 {
+    use \TYPO3\CMS\RustOracle\Schema\DataSetsOfTheSystem;
+
     protected array $configurationToUseInTestInstance = [
         'SYS' => [
             'sitename' => 'Rust & "Oracle"',

@@ -34,6 +34,7 @@ use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestCon
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 /**
  * Records the backend pages around single records, for an administrator and an editor with
@@ -55,6 +56,8 @@ require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
  */
 final class RecordPagesOracleTest extends FunctionalTestCase
 {
+    use \TYPO3\CMS\RustOracle\Schema\DataSetsOfTheSystem;
+
     use SiteBasedTestTrait;
 
     protected const LANGUAGE_PRESETS = [

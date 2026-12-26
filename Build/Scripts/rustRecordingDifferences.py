@@ -47,6 +47,8 @@ SHAPES = [
     ("uniqid", r"[0-9a-f]{14}\.[0-9]{8}|\bNEW[0-9a-f]{13}[0-9]{9}"),
     ("correlation", r"\b[0-9]{4}\$[A-Za-z0-9_-]{32}:"),
     ("random", r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9]*[_-])(?=[a-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])"),
+    # seconds until a session ends: they depend on how long the recording took
+    ("remaining", r'(?<=expires_in":)[0-9]+|(?<=expires_in\\":)[0-9]+|(?<=[Mm]ax-[Aa]ge=)[0-9]+|(?<=s-maxage=)[0-9]+'),
     ("base64", r"[A-Za-z0-9+/_-]{43,}={0,2}"),
 ]
 SHAPE = re.compile("|".join("(?P<%s>%s)" % shape for shape in SHAPES))
@@ -222,6 +224,17 @@ class Comparison:
                 self.differences.append((path, "key order", list(a), names))
             return out
         if isinstance(a, list):
+            if len(a) != len(b) and path[-1:] == ["Set-Cookie"]:
+                # how many nonces of open forms a response withdraws depends on the seconds
+                # between the requests of a recording
+                kept = [cookie for cookie in b if "typo3nonce_" not in cookie]
+                if len(kept) == sum("typo3nonce_" not in cookie for cookie in a):
+                    self.noise["nonce cookies"] += 1
+                    others = iter(kept)
+                    return [
+                        cookie if "typo3nonce_" in cookie else self.value(cookie, next(others), path + [index])
+                        for index, cookie in enumerate(a)
+                    ]
             if len(a) != len(b):
                 self.differences.append((path, "length", a, b))
                 return b
@@ -259,7 +272,7 @@ def row_key(row):
     long numbers, which may be times."""
     if isinstance(row.get("uid"), int):
         return (0, row["uid"], "")
-    return (1, 0, re.sub(r"[0-9]{9,}", "", json.dumps(row, sort_keys=True)))
+    return (1, 0, re.sub(r"[0-9]{9,}|[0-9a-f]{32,}", "", json.dumps(row, sort_keys=True)))
 
 
 def load(path):
