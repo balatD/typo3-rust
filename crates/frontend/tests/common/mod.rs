@@ -21,37 +21,18 @@ pub mod recordings;
 #[path = "../../../database/tests/services/mod.rs"]
 pub mod services;
 
-use services::TestDatabase;
-
-/// The recordings of a fixture on the servers `TYPO3_RUST_TEST_DATABASES` selects, each with
-/// the name of its server in `environment.server`. Says so where a server has no recording;
-/// `Build/Scripts/rustTest.sh` counts it.
-pub fn server_recordings(name: &str, sqlite: &Json) -> Vec<Json> {
-    use std::io::Write;
+/// Replays a fixture on SQLite and, side by side, as the servers `TYPO3_RUST_TEST_DATABASES`
+/// selects recorded it (the name of the server is in `environment.server` then); fails with
+/// what `replay` reports.
+pub fn replay_on_all(name: &str, replay: impl Fn(&Json) -> Option<String> + Sync) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(name);
-    let mut recordings = Vec::new();
-    for server in services::selected() {
-        match recordings::of_server(&path, sqlite, &server.name()) {
-            Some(mut recording) => {
-                recording["environment"]["server"] = server.name().into();
-                recordings.push(recording);
-            }
-            // not through the capture of the test, which hides the output of a passing test
-            None => std::io::stderr()
-                .write_all(
-                    format!(
-                        "{name}: not recorded on {}
-",
-                        server.name()
-                    )
-                    .as_bytes(),
-                )
-                .unwrap(),
-        }
-    }
-    recordings
+    let servers = services::selected();
+    let names: Vec<String> = servers.iter().map(|server| server.name()).collect();
+    let names = names.iter().map(String::as_str);
+    let failures = recordings::replayed(&path, &fixture(name), names, replay);
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 pub fn fixture(name: &str) -> Json {
@@ -143,25 +124,13 @@ fn recorded_mtimes(environment: &Json) -> std::sync::Arc<HashMap<PathBuf, u64>> 
     )
 }
 
-/// The database of a scenario: in memory, or a database of its own on the server
-/// `environment.server` names, which is dropped with the returned value.
-pub fn database(environment: &Json, scenario: &Json) -> (Connection, Option<TestDatabase>) {
-    let server = environment["server"].as_str().map(|name| {
-        let mut servers = services::SERVERS.iter();
-        servers
-            .find(|server| server.name() == name)
-            .expect("server")
-    });
-    let own = server.map(services::Server::create);
-    let connection = match &own {
-        Some(own) => own.connect(),
-        None => Connection::open_in_memory().expect("SQLite"),
-    };
-    for statement in environment["schema"].as_array().expect("schema") {
-        connection
-            .execute_batch(statement.as_str().expect("statement"))
-            .expect("schema statement");
-    }
+/// The database of a scenario: in memory, or one on the server `environment.server` names.
+pub fn database(environment: &Json, scenario: &Json) -> Connection {
+    let statements = environment["schema"].as_array().expect("schema").iter();
+    let statements: Vec<&str> = statements
+        .map(|statement| statement.as_str().expect("statement"))
+        .collect();
+    let connection = services::connection(environment["server"].as_str(), &statements);
     for (table, rows) in scenario["database"].as_object().expect("tables") {
         for row in rows.as_array().expect("rows") {
             let row: Row = row
@@ -185,7 +154,7 @@ pub fn database(environment: &Json, scenario: &Json) -> (Connection, Option<Test
     let tables = scenario["database"].as_object().expect("tables").iter();
     let with_uid = tables.filter(|(_, rows)| rows[0]["uid"].is_number());
     services::advance_sequences(&connection, with_uid.map(|(table, _)| table.as_str()));
-    (connection, own)
+    connection
 }
 
 /// Fake image processing binaries: they log their arguments and write the output (and print
@@ -299,15 +268,6 @@ pub fn fake_executions(directory: &Path) -> Vec<Vec<String>> {
 /// An instance of the oracle's environment with the scenario's database and site files; the
 /// instance directory (sites, `typo3temp/`, `fileadmin/`) lives in `directory`.
 pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instance {
-    instance_with_database(environment, scenario, directory).1
-}
-
-/// The instance and, on a server, its database; the caller keeps it as long as the instance.
-pub fn instance_with_database(
-    environment: &Json,
-    scenario: &Json,
-    directory: &Path,
-) -> (Option<TestDatabase>, Instance) {
     let root = repository_root().to_string_lossy().into_owned();
     provide_files(scenario, directory);
     let host_binary_path = fake_binaries(scenario, directory);
@@ -347,7 +307,7 @@ pub fn instance_with_database(
         http_client: None,
     };
     fal.configuration.graphics.host_binary_path = host_binary_path;
-    let (connection, own) = database(environment, scenario);
+    let connection = database(environment, scenario);
     let instance = Instance::boot(InstanceConfiguration {
         environment: Environment {
             project_path: string(&environment["projectPath"]),
@@ -370,7 +330,7 @@ pub fn instance_with_database(
     })
     .expect("instance boots");
     instance.set_fal(fal);
-    (own, instance)
+    instance
 }
 
 /// The random parts of a request (`RequestId`), as far as the recorded response shows them.
@@ -430,8 +390,7 @@ pub fn run(
     scenario: &Json,
     directory: &Path,
 ) -> Result<Response, typo3_frontend::Error> {
-    // declared before the instance, so that the database is dropped after its connection
-    let (_database, instance) = instance_with_database(environment, scenario, directory);
+    let instance = instance(environment, scenario, directory);
     let globals = RequestGlobals {
         exec_time: scenario["execTime"].as_i64().unwrap(),
         sim_access_time: scenario["simAccessTime"].as_i64().unwrap(),

@@ -6,6 +6,7 @@
 
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 
 use typo3_database::{Connection, ConnectionParameters, Platform};
 
@@ -90,6 +91,11 @@ impl Server {
 
     /// A new, empty database on this server; it is dropped with the returned value.
     pub fn create(&'static self) -> TestDatabase {
+        self.create_as("ENCODING 'UTF8' TEMPLATE template0")
+    }
+
+    /// A new database; `options` are those of PostgreSQL's `CREATE DATABASE`.
+    fn create_as(&'static self, options: &str) -> TestDatabase {
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let nanoseconds = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -100,12 +106,119 @@ impl Server {
             COUNTER.fetch_add(1, Ordering::Relaxed)
         );
         let create = match self.system {
-            "postgres" => format!("CREATE DATABASE {name} ENCODING 'UTF8' TEMPLATE template0"),
+            "postgres" => format!("CREATE DATABASE {name} {options}"),
             _ => format!("CREATE DATABASE {name} CHARACTER SET utf8mb4"),
         };
         self.administer(&create)
             .unwrap_or_else(|error| panic!("{error}"));
-        TestDatabase { server: self, name }
+        TestDatabase {
+            server: self,
+            name,
+            pool: None,
+        }
+    }
+
+    /// The databases of the scenarios of one recording: all with the tables of `statements`.
+    pub fn databases(&'static self, statements: Vec<String>) -> Databases {
+        Databases(Arc::new(Pool {
+            server: self,
+            statements,
+            idle: Mutex::new(Vec::new()),
+            template: Mutex::new(None),
+        }))
+    }
+}
+
+/// Databases with the same tables on one server. Creating some hundred tables for every
+/// scenario takes most of the time of a replay, so the tables are created once: PostgreSQL
+/// copies that database as a template, MariaDB and MySQL get a database back whose tables
+/// are emptied before the next scenario. `TYPO3_RUST_TEST_FRESH_DATABASES=1` creates the
+/// tables every time instead.
+#[derive(Clone)]
+pub struct Databases(Arc<Pool>);
+
+#[derive(Debug)]
+struct Pool {
+    server: &'static Server,
+    statements: Vec<String>,
+    /// Databases of MariaDB and MySQL that a scenario has given back.
+    idle: Mutex<Vec<TestDatabase>>,
+    /// The database PostgreSQL copies.
+    template: Mutex<Option<TestDatabase>>,
+}
+
+impl Databases {
+    /// A database with empty tables and fresh counters, and a connection to it. It goes
+    /// back to these databases or is dropped with the returned value.
+    pub fn open(&self) -> (Connection, TestDatabase) {
+        let pool = &self.0;
+        let fresh = std::env::var_os("TYPO3_RUST_TEST_FRESH_DATABASES").is_some();
+        if !fresh && pool.server.system == "postgres" {
+            let mut template = pool.template.lock().unwrap();
+            if template.is_none() {
+                let database = pool.server.create();
+                // closed again before the first copy: PostgreSQL copies no database in use
+                pool.create_tables(&database.connect());
+                *template = Some(database);
+            }
+            let mut database = pool
+                .server
+                .create_as(&format!("TEMPLATE {}", template.as_ref().unwrap().name));
+            database.pool = None;
+            return (database.connect(), database);
+        }
+        let idle = pool.idle.lock().unwrap().pop();
+        let (mut database, reused) = match idle {
+            Some(database) if !fresh => (database, true),
+            _ => (pool.server.create(), false),
+        };
+        let connection = database.connect();
+        match reused {
+            true => empty_tables(&connection),
+            false => pool.create_tables(&connection),
+        }
+        if !fresh {
+            database.pool = Some(self.0.clone());
+        }
+        (connection, database)
+    }
+}
+
+impl Pool {
+    fn create_tables(&self, connection: &Connection) {
+        for statement in &self.statements {
+            connection
+                .execute_batch(statement)
+                .unwrap_or_else(|error| panic!("{}: {statement}: {error}", self.server.name()));
+        }
+    }
+}
+
+/// Empties the tables of a database of MariaDB or MySQL that have rows or a counter that
+/// has moved, so that the next scenario finds it as new. A scenario that failed halfway
+/// leaves nothing else behind: its connection is closed, which ends its transaction.
+fn empty_tables(connection: &Connection) {
+    // MySQL 8 answers from a cache otherwise; MariaDB does not know the setting
+    let _ = connection.execute_batch("SET SESSION information_schema_stats_expiry = 0");
+    let tables = connection
+        .fetch_all(
+            "SELECT TABLE_NAME AS name, COALESCE(AUTO_INCREMENT, 1) AS counter \
+             FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()",
+            &[],
+        )
+        .expect("tables");
+    for table in tables {
+        let name = connection.quote_identifier(&table["name"].as_string());
+        let moved = table["counter"].as_int() > 1;
+        let has_rows = || {
+            let rows = connection.fetch_all(&format!("SELECT 1 FROM {name} LIMIT 1"), &[]);
+            !rows.expect("rows").is_empty()
+        };
+        if moved || has_rows() {
+            connection
+                .execute_batch(&format!("TRUNCATE TABLE {name}"))
+                .expect("truncate");
+        }
     }
 }
 
@@ -114,6 +227,8 @@ impl Server {
 pub struct TestDatabase {
     pub server: &'static Server,
     pub name: String,
+    /// The databases this one goes back to instead of being dropped.
+    pool: Option<Arc<Pool>>,
 }
 
 impl TestDatabase {
@@ -137,6 +252,18 @@ impl TestDatabase {
 
 impl Drop for TestDatabase {
     fn drop(&mut self) {
+        if let Some(pool) = self.pool.take() {
+            let database = TestDatabase {
+                server: self.server,
+                name: std::mem::take(&mut self.name),
+                pool: None,
+            };
+            pool.idle.lock().unwrap().push(database);
+            return;
+        }
+        if self.name.is_empty() {
+            return;
+        }
         // PostgreSQL refuses while a connection is open; `rustDatabases.sh clean` removes the rest
         let force = match (self.server.system, self.server.version) {
             ("postgres", "10") => "",
@@ -167,21 +294,42 @@ pub fn advance_sequences<'a>(connection: &Connection, tables: impl Iterator<Item
     }
 }
 
-/// The connection of a replay: SQLite in memory, or a database of its own on the server of
-/// that name (as `Server::name` gives it), which is dropped when the thread of the test ends.
-pub fn connection(server: Option<&str>) -> Connection {
+/// The connection of a scenario with the tables of `statements`: SQLite in memory, or a
+/// database on the server of that name (as `Server::name` gives it). For loaders that run
+/// their scenarios one after the other on one thread: the database of the scenario before
+/// is given back when the next one asks, and all are dropped when the thread ends.
+pub fn connection(server: Option<&str>, statements: &[&str]) -> Connection {
+    type Open = (Databases, Option<TestDatabase>);
     thread_local! {
-        static DATABASES: std::cell::RefCell<Vec<TestDatabase>> = const { std::cell::RefCell::new(Vec::new()) };
+        static DATABASES: std::cell::RefCell<Vec<(String, Open)>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let Some(name) = server else {
-        return Connection::open_in_memory().expect("SQLite");
+        let connection = Connection::open_in_memory().expect("SQLite");
+        for statement in statements {
+            connection
+                .execute_batch(statement)
+                .expect("schema statement");
+        }
+        return connection;
     };
-    let mut servers = SERVERS.iter();
-    let server = servers
-        .find(|server| server.name() == name)
-        .expect("server");
-    let database = server.create();
-    let connection = database.connect();
-    DATABASES.with(|databases| databases.borrow_mut().push(database));
-    connection
+    let key = format!("{name} {}", statements.concat());
+    DATABASES.with(|databases| {
+        let mut databases = databases.borrow_mut();
+        let position = databases.iter().position(|(known, _)| *known == key);
+        let position = position.unwrap_or_else(|| {
+            let mut servers = SERVERS.iter();
+            let server = servers
+                .find(|server| server.name() == name)
+                .expect("server");
+            let statements = statements.iter().map(|statement| statement.to_string());
+            databases.push((key, (server.databases(statements.collect()), None)));
+            databases.len() - 1
+        });
+        let (pool, open) = &mut databases[position].1;
+        // the scenario before is over: its database first, then the next one
+        open.take();
+        let (connection, database) = pool.open();
+        *open = Some(database);
+        connection
+    })
 }

@@ -15,12 +15,7 @@ mod uploads;
 use sequence::{run_scenario, user_functions};
 
 fn replay(name: &str) {
-    let fixture = common::fixture(name);
-    let mut failures: Vec<String> = differences(&fixture).into_iter().collect();
-    for recording in common::server_recordings(name, &fixture) {
-        failures.extend(differences(&recording));
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+    common::replay_on_all(name, differences);
 }
 
 /// What differs in the replay of a recording, as the message of the failure.

@@ -42,12 +42,11 @@ fn repository_root() -> PathBuf {
 }
 
 fn database(environment: &Json, scenario: &Json) -> Connection {
-    let connection = services::connection(environment["server"].as_str());
-    for statement in environment["schema"].as_array().expect("schema") {
-        connection
-            .execute_batch(statement.as_str().expect("statement"))
-            .expect("schema statement");
-    }
+    let statements = environment["schema"].as_array().expect("schema").iter();
+    let statements: Vec<&str> = statements
+        .map(|statement| statement.as_str().expect("statement"))
+        .collect();
+    let connection = services::connection(environment["server"].as_str(), &statements);
     for (table, rows) in scenario["database"].as_object().expect("tables") {
         for row in rows.as_array().expect("rows") {
             let row: Row = row
@@ -720,15 +719,15 @@ fn first_difference(expected: &str, actual: &str) -> String {
 
 fn replay(fixture_name: &str) {
     let fixture = fixture(fixture_name);
-    let mut recordings = vec![fixture];
     let servers = services::selected();
     let names: Vec<String> = servers.iter().map(|server| server.name()).collect();
-    recordings.extend(recordings::of_servers(
+    let names = names.iter().map(String::as_str);
+    let failures = recordings::replayed(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{fixture_name}.json")),
-        &recordings[0],
-        names.iter().map(String::as_str),
-    ));
-    let failures: Vec<String> = recordings.iter().filter_map(differences).collect();
+        &fixture,
+        names,
+        differences,
+    );
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 

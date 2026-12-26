@@ -615,9 +615,7 @@ pub fn run_scenario(
             "fileadmin/archive/index.html": {"content": "", "mtime": 1733400000},
         },
     });
-    // declared before the instance, so that the database is dropped after its connection
-    let (_database, mut instance) =
-        common::instance_with_database(&environment, &boot, directory.path());
+    let mut instance = common::instance(&environment, &boot, directory.path());
     prepare(&mut instance);
     let execute = |statements: &Json| {
         for statement in statements.as_array().into_iter().flatten() {

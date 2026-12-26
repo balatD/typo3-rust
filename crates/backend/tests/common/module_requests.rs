@@ -23,7 +23,7 @@ mod recordings;
 #[path = "../../../database/tests/services/mod.rs"]
 mod services;
 
-use services::{Server, TestDatabase};
+use services::{Databases, Server, TestDatabase};
 
 pub type Prepare<'a> = &'a (dyn Fn(&Json, &mut Instance) + Sync);
 
@@ -46,23 +46,28 @@ fn repository_root() -> PathBuf {
         .expect("repository root")
 }
 
-/// The database of a scenario: in memory, or a database of its own on a server, which is
-/// dropped with the returned value.
+/// The database of a scenario: in memory, or one of the databases of the recording on a
+/// server, which goes back to them with the returned value.
 fn database(
     environment: &Json,
     scenario: &Json,
-    server: Option<&'static Server>,
+    databases: Option<&Databases>,
 ) -> (Connection, Option<TestDatabase>) {
-    let own = server.map(Server::create);
-    let connection = match &own {
-        Some(own) => own.connect(),
-        None => Connection::open_in_memory().expect("SQLite"),
+    let (connection, own) = match databases {
+        Some(databases) => {
+            let (connection, own) = databases.open();
+            (connection, Some(own))
+        }
+        None => {
+            let connection = Connection::open_in_memory().expect("SQLite");
+            for statement in environment["schema"].as_array().expect("schema") {
+                connection
+                    .execute_batch(statement.as_str().expect("statement"))
+                    .expect("schema statement");
+            }
+            (connection, None)
+        }
     };
-    for statement in environment["schema"].as_array().expect("schema") {
-        connection
-            .execute_batch(statement.as_str().expect("statement"))
-            .expect("schema statement");
-    }
     for (table, rows) in scenario["database"].as_object().expect("tables") {
         for row in rows.as_array().expect("rows") {
             let row: Row = row
@@ -97,7 +102,7 @@ fn boot(
     scenario: &Json,
     directory: &Path,
     prepare: Prepare<'_>,
-    server: Option<&'static Server>,
+    databases: Option<&Databases>,
 ) -> (Option<TestDatabase>, Instance, Backend) {
     for (identifier, yaml) in environment["sites"].as_object().expect("sites") {
         let site = directory.join("typo3conf/sites").join(identifier);
@@ -131,7 +136,7 @@ fn boot(
             &scenario["configuration"],
         );
     }
-    let (connection, own) = database(&environment, scenario, server);
+    let (connection, own) = database(&environment, scenario, databases);
     let (mut instance, mut backend) =
         configurations(&environment, &repository_root(), directory, connection, 0);
     instance.env = environment["env"]
@@ -715,7 +720,7 @@ fn run_scenario(
     scenario: &Json,
     limit: usize,
     prepare: Prepare<'_>,
-    server: Option<&'static Server>,
+    databases: Option<&Databases>,
     observe: &mut dyn FnMut(&Response),
 ) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
@@ -730,7 +735,7 @@ fn run_scenario(
         scenario,
         directory.path(),
         prepare,
-        server,
+        databases,
     );
     let mut failures = Vec::new();
     let mut jars: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
@@ -980,7 +985,7 @@ fn run_scenario(
         }
         let mut expected_tables = step["database"].clone();
         let mut actual_tables = observed_tables(&instance, &step["database"]);
-        if server.is_some() {
+        if databases.is_some() {
             sort_rows(&mut expected_tables);
             sort_rows(&mut actual_tables);
         }
@@ -1114,26 +1119,32 @@ pub fn replay(name: &str, prepare: Prepare<'_>) {
 /// `Build/Scripts/rustTest.sh` counts it.
 fn replay_on_servers(name: &str, sqlite: &Json, select: &dyn Fn(&mut Json), prepare: Prepare<'_>) {
     use std::io::Write;
-    let mut failures = Vec::new();
+    let mut recordings = Vec::new();
     for server in services::selected() {
         match recordings::of_server(&fixture_path(name), sqlite, &server.name()) {
             Some(mut recording) => {
                 select(&mut recording);
-                failures.extend(differences(Some(server), &recording, prepare));
+                recordings.push((server, recording));
             }
             // not through the capture of the test, which hides the output of a passing test
             None => std::io::stderr()
-                .write_all(
-                    format!(
-                        "{name}: not recorded on {}
-",
-                        server.name()
-                    )
-                    .as_bytes(),
-                )
+                .write_all(format!("{name}: not recorded on {}\n", server.name()).as_bytes())
                 .unwrap(),
         }
     }
+    // the servers side by side
+    let failures: Vec<String> = std::thread::scope(|scope| {
+        let threads: Vec<_> = recordings
+            .iter()
+            .map(|(server, recording)| {
+                scope.spawn(|| differences(Some(server), recording, prepare))
+            })
+            .collect();
+        let results = threads
+            .into_iter()
+            .map(|thread| thread.join().expect("replay"));
+        results.flatten().collect()
+    });
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
@@ -1189,6 +1200,10 @@ fn differences(
     prepare: Prepare<'_>,
 ) -> Option<String> {
     let environment = &fixture["environment"];
+    let schema = environment["schema"].as_array().into_iter().flatten();
+    let schema = schema.map(|statement| statement.as_str().expect("statement").to_string());
+    let databases = server.map(|server| server.databases(schema.collect()));
+    let databases = databases.as_ref();
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")
         .ok()
@@ -1216,8 +1231,15 @@ fn differences(
                         break;
                     };
                     let observe = &mut |_: &Response| {};
-                    let failures =
-                        run_scenario(environment, name, scenario, limit, prepare, server, observe);
+                    let failures = run_scenario(
+                        environment,
+                        name,
+                        scenario,
+                        limit,
+                        prepare,
+                        databases,
+                        observe,
+                    );
                     results.lock().unwrap().push((index, failures));
                 }
             });

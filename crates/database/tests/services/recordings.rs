@@ -103,3 +103,26 @@ pub fn of_servers<'a>(
     }
     recordings
 }
+
+/// Replays the SQLite recording and then, side by side on a thread each, the recordings of
+/// the servers named. `replay` returns what differs; the messages of all of them.
+pub fn replayed<'a>(
+    fixture: &Path,
+    sqlite: &Json,
+    servers: impl Iterator<Item = &'a str>,
+    replay: impl Fn(&Json) -> Option<String> + Sync,
+) -> Vec<String> {
+    let mut failures: Vec<String> = replay(sqlite).into_iter().collect();
+    let recordings = of_servers(fixture, sqlite, servers);
+    failures.extend(std::thread::scope(|scope| {
+        let threads: Vec<_> = recordings
+            .iter()
+            .map(|recording| scope.spawn(|| replay(recording)))
+            .collect();
+        let results = threads
+            .into_iter()
+            .map(|thread| thread.join().expect("replay"));
+        results.flatten().collect::<Vec<String>>()
+    }));
+    failures
+}
