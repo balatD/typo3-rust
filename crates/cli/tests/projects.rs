@@ -12,7 +12,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::Value as Json;
-use support::{get, try_get};
+use support::{free_port, get, try_get};
 use tempfile::TempDir;
 use typo3_database::Connection;
 
@@ -42,6 +42,11 @@ impl Home {
             // Nothing here may need it
             .env("CARGO", "/nowhere/cargo")
             .stdin(Stdio::null());
+        // Every list of projects starts at the same port, and other tests run meanwhile.
+        let named = arguments.get(1).is_some_and(|name| !name.starts_with('-'));
+        if arguments.first() == Some(&"new") && named && !arguments.contains(&"--port") {
+            command.args(["--port", &free_port().to_string()]);
+        }
         command
     }
 
@@ -98,11 +103,6 @@ impl Drop for Home {
     fn drop(&mut self) {
         let _ = self.run("", &["stop", "--all"]);
     }
-}
-
-fn free_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
 }
 
 fn wait(what: &str, condition: impl Fn() -> bool) {

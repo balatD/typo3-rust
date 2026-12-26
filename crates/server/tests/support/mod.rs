@@ -9,6 +9,20 @@ use serde_json::Value as Json;
 use typo3_database::{Connection, Row, Value};
 use typo3_server::{Config, serve};
 
+/// A port nobody listens on, from a range of this process: test programs that run at the same
+/// time do not take each other's, as they do with ports the system hands out.
+pub fn free_port() -> u16 {
+    use std::sync::atomic::{AtomicU16, Ordering};
+    static NEXT: AtomicU16 = AtomicU16::new(0);
+    let first = 16000 + (std::process::id() % 250) as u16 * 128;
+    loop {
+        let port = first + NEXT.fetch_add(1, Ordering::Relaxed) % 128;
+        if std::net::TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+}
+
 pub fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
