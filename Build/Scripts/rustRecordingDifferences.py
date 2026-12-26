@@ -111,9 +111,10 @@ def comparable(a, b):
 
 
 def scrambled(text):
-    """Whether a long text can be one random value: not with a slash, which a path has.
-    Both recordings must take the same text apart in the same way, so nothing else counts."""
-    return "/" not in text
+    """Whether a long text can be one random or encoded value: not a short one with a
+    slash, which is a path. Both recordings must take the same text apart in the same way,
+    so nothing of its content counts."""
+    return "/" not in text or len(text) >= 200
 
 
 def tokens(text):
@@ -301,6 +302,9 @@ class Comparison:
             for key in free:
                 self.differences.append((path + [key], "removed", a[key], None))
             if not free and names != [key for key in a if key in names]:
+                if path[-1:] == ["database"]:
+                    # the tables of a database have no order
+                    return {key: out[key] for key in list(a) + [key for key in out if key not in a]}
                 self.differences.append((path, "key order", list(a), names))
             return out
         if isinstance(a, list):
