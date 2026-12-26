@@ -410,6 +410,10 @@ class Comparison:
             if differs:
                 self.differences.append((path, "text", a, text))
             return text
+        if path[2:3] == ["database"] and 1_000_000_000 < a < 10_000_000_000 and abs(b - a - self.shift) <= 900:
+            # a time of the rows a scenario starts with was set before its first request:
+            # a clock of its own
+            self.clocks[int(b)] = int(a)
         if 1_000_000_000 < a < 10_000_000_000 and self.same_time(int(a), int(b)):
             self.noise["timestamp"] += 1
             self.times[int(b)] = int(a)

@@ -1064,9 +1064,10 @@ enum Unordered {
 
 /// The list of sessions with every session beside its user, in an order that does not
 /// depend on the order of the sessions or on random values; the rest of the body as it is.
-/// The written time of a session is left out: in a row that stands elsewhere the recording
-/// of the server has the time of its own clock, which cannot be told from a wrong time. The
-/// times themselves are compared with the table `be_sessions` after the same request.
+/// The written time and the id of a session are left out: in a row that stands elsewhere
+/// the recording of the server has the time of its own clock and an id of its own, which
+/// cannot be told from wrong ones. Both are compared with the table `be_sessions` after
+/// the same request; here every session has to be there with its user and its address.
 fn without_order_of_sessions(body: &str) -> String {
     let groups = Regex::new(r"(?s)<tbody>.*?</tbody>").unwrap();
     let rows = Regex::new(r"(?s)<tr[ >].*?</tr>").unwrap();
@@ -1077,6 +1078,7 @@ fn without_order_of_sessions(body: &str) -> String {
     let space = Regex::new(r"\s+").unwrap();
     let random = Regex::new(r"[0-9a-f]{8,}").unwrap();
     let written = Regex::new(r#"(class="col-datetime">\s*)\d{4}-\d\d-\d\d \d\d:\d\d"#).unwrap();
+    let id = Regex::new(r#"(name="sessionId" value=")[0-9a-f]+"#).unwrap();
     let mut entries = Vec::new();
     for group in groups.find_iter(body) {
         let group = group.as_str();
@@ -1090,6 +1092,7 @@ fn without_order_of_sessions(body: &str) -> String {
         for row in rows.find_iter(group) {
             let session = cells_of_user.replace_all(row.as_str(), "");
             let session = written.replace_all(&session, "$1");
+            let session = id.replace_all(&session, "$1");
             entries.push(format!(
                 "session of {user}: {}",
                 space.replace_all(&session, " ")
