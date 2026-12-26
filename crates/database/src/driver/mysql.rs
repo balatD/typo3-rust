@@ -256,7 +256,9 @@ fn kind(code: u16, message: &str) -> ErrorKind {
         }
         1044 | 1045 | 1046 | 1049 | 1095 | 1142 | 1143 | 1227 | 1370 | 1429 | 2002 | 2005
         | 2054 => ErrorKind::Connection,
-        2006 | 4031 => ErrorKind::ConnectionLost,
+        // Doctrine knows 2006 and 4031; a connection that lives longer than a request also
+        // meets the kill, the lost connection during a statement and the shutdown.
+        2006 | 4031 | 1927 | 2013 | 1053 => ErrorKind::ConnectionLost,
         1048 | 1121 | 1138 | 1171 | 1252 | 1263 | 1364 | 1566 => {
             ErrorKind::NotNullConstraintViolation
         }

@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use indexmap::IndexMap;
 
@@ -25,7 +26,12 @@ pub struct Connection {
     parameters: Option<ConnectionParameters>,
     table_info: RefCell<HashMap<String, Rc<TableInfo>>>,
     transaction_nesting: Cell<u32>,
+    available: Cell<bool>,
+    last_used: Cell<Instant>,
 }
+
+/// Servers close connections nobody uses, and restart.
+const IDLE_BEFORE_CHECK: Duration = Duration::from_secs(30);
 
 impl Connection {
     /// Connects to the database of the parameters and runs their `initCommands`.
@@ -39,6 +45,8 @@ impl Connection {
             parameters: server.then(|| parameters.clone()),
             table_info: RefCell::new(HashMap::new()),
             transaction_nesting: Cell::new(0),
+            available: Cell::new(true),
+            last_used: Cell::new(Instant::now()),
         })
     }
 
@@ -82,35 +90,62 @@ impl Connection {
         (next(), next(), next())
     }
 
+    /// Whether the server answered the last statement. False while it is away: then every
+    /// statement first tries to connect again.
+    pub fn is_available(&self) -> bool {
+        self.available.get()
+    }
+
+    fn reconnect(&self) -> bool {
+        let Some(parameters) = &self.parameters else {
+            return false;
+        };
+        match backend(parameters) {
+            Ok((backend, ..)) => {
+                *self.backend.borrow_mut() = backend;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// Runs a function on the driver. When the server went away outside of a transaction, the
-    /// connection is opened again; `retry` then runs the function once more.
+    /// connection is opened again; `retry` then runs the function once more, which only
+    /// statements that change nothing ask for. Before other statements a connection that was
+    /// idle is asked whether it still lives, so that a server that restarted between two
+    /// requests costs no write.
     fn with_backend<T>(
         &self,
         retry: bool,
         function: impl Fn(&mut dyn Backend) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let result = function(self.backend.borrow_mut().as_mut());
-        let Err(error) = result else {
-            return result;
-        };
-        let Some(parameters) = &self.parameters else {
-            return Err(error);
-        };
-        if error.kind != ErrorKind::ConnectionLost {
-            return Err(error);
+        let server = self.parameters.is_some();
+        let in_transaction = self.transaction_nesting.get() > 0;
+        if server && !in_transaction {
+            let idle = self.last_used.get().elapsed() > IDLE_BEFORE_CHECK;
+            let alive = self.available.get()
+                && (retry || !idle || self.backend.borrow_mut().batch("SELECT 1").is_ok());
+            if !alive {
+                self.reconnect();
+            }
         }
-        if self.transaction_nesting.replace(0) > 0 {
-            return Err(error);
-        }
-        let Ok((backend, ..)) = backend(parameters) else {
-            return Err(error);
+        let mut result = function(self.backend.borrow_mut().as_mut());
+        let lost = |result: &Result<T, Error>| {
+            let kind = result.as_ref().err().map(|error| error.kind);
+            server && kind == Some(ErrorKind::ConnectionLost)
         };
-        *self.backend.borrow_mut() = backend;
-        if retry {
-            function(self.backend.borrow_mut().as_mut())
+        if lost(&result) {
+            let was_in_transaction = self.transaction_nesting.replace(0) > 0;
+            let connected = self.reconnect();
+            if connected && retry && !was_in_transaction {
+                result = function(self.backend.borrow_mut().as_mut());
+            }
+            self.available.set(connected);
         } else {
-            Err(error)
+            self.available.set(true);
         }
+        self.last_used.set(Instant::now());
+        result
     }
 
     /// A NUL character ends a statement for the C libraries of SQLite and PostgreSQL in PHP,

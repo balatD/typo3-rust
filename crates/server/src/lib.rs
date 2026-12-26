@@ -512,6 +512,11 @@ fn handle(
             message,
             ..
         }) => failure(status, &title, message),
+        Err(_) if !instance.connection.is_available() => failure(
+            503,
+            "The database is not available",
+            "The database server does not answer. The page works again as soon as it is back.".into(),
+        ),
         Err(error) => failure(500, "Oops, an error occurred!", error.to_string()),
     }
 }

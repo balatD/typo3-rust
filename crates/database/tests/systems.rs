@@ -2,7 +2,7 @@
 
 mod common;
 
-use typo3_database::{Platform, Row, Value};
+use typo3_database::{Connection, ErrorKind, Platform, Row, Value};
 
 fn named(pairs: &[(&str, Value)]) -> Vec<(String, Value)> {
     pairs
@@ -173,5 +173,85 @@ fn nul_characters_cut_no_conditions() {
             .unwrap();
         assert!(rows.is_empty(), "{name}");
         assert_eq!(count("SELECT uid FROM t").unwrap(), 1, "{name}");
+    }
+}
+
+/// A server that closes the connection, as after a restart: statements that only read go on
+/// with a new connection, a write and a transaction fail once, and nothing is run twice.
+#[test]
+fn connects_again_after_the_server_closed_the_connection() {
+    for system in common::systems() {
+        let Some(parameters) = system.parameters() else {
+            continue;
+        };
+        let name = system.name;
+        let connection = &system.connection;
+        let other = Connection::connect(&parameters).unwrap();
+        let kill = || {
+            let (id, kill) = match system.platform() {
+                Platform::PostgreSql => (
+                    "SELECT pg_backend_pid() AS id",
+                    "SELECT pg_terminate_backend",
+                ),
+                _ => ("SELECT CONNECTION_ID() AS id", "KILL "),
+            };
+            let id = connection.fetch_all(id, &[]).unwrap()[0]["id"].as_int();
+            let sql = match system.platform() {
+                Platform::PostgreSql => format!("{kill}({id})"),
+                _ => format!("{kill}{id}"),
+            };
+            other
+                .fetch_all(&sql, &[])
+                .map(|_| ())
+                .or_else(|_| other.execute_batch(&sql))
+                .unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        };
+        connection
+            .execute_batch("CREATE TABLE t (uid INT)")
+            .unwrap();
+        let count = || {
+            connection
+                .fetch_all("SELECT uid FROM t", &[])
+                .map(|rows| rows.len())
+        };
+
+        kill();
+        assert_eq!(
+            count().unwrap_or_else(|error| panic!("{name}: {error:?}")),
+            0,
+            "{name}"
+        );
+        assert!(connection.is_available(), "{name}");
+
+        kill();
+        let error = connection
+            .execute_statement("INSERT INTO t (uid) VALUES (1)", &[])
+            .unwrap_err();
+        assert_eq!(error.kind, ErrorKind::ConnectionLost, "{name}: {error:?}");
+        assert!(
+            !format!("{error:?}").contains("typo3rust"),
+            "{name}: {error:?}"
+        );
+        assert_eq!(count().unwrap(), 0, "{name}");
+        assert_eq!(
+            connection
+                .execute_statement("INSERT INTO t (uid) VALUES (1)", &[])
+                .unwrap(),
+            1,
+            "{name}"
+        );
+
+        connection.begin_transaction().unwrap();
+        connection
+            .execute_statement("INSERT INTO t (uid) VALUES (2)", &[])
+            .unwrap();
+        kill();
+        assert!(
+            count().is_err(),
+            "{name}: a statement of a lost transaction ran again"
+        );
+        assert!(!connection.is_transaction_active(), "{name}");
+        assert_eq!(count().unwrap(), 1, "{name}");
     }
 }
