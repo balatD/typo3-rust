@@ -101,12 +101,19 @@ def moment(tokens, index):
     return True, bool(part["h"] or part["h2"]), seconds
 
 
+def comparable(a, b):
+    """Whether two tokens are the same or may be the same thing with another random value."""
+    if a == b:
+        return True
+    if a[:1] == "\0" or b[:1] == "\0":
+        return a.split("\0")[1:2] == b.split("\0")[1:2]
+    return len(a) == len(b) and len(a) >= 10 and a.isalnum() and b.isalnum()
+
+
 def scrambled(text):
-    """Whether a text looks like a random value: upper case, lower case and digits change
-    all the time, where words and paths keep one of them for a while."""
-    kinds = [character.isdigit() * 2 + character.isupper() for character in text if character.isalnum()]
-    changes = sum(1 for before, after in zip(kinds, kinds[1:]) if before != after)
-    return len(kinds) > 1 and changes / (len(kinds) - 1) > 0.4
+    """Whether a long text can be one random value: not with a slash, which a path has.
+    Both recordings must take the same text apart in the same way, so nothing else counts."""
+    return "/" not in text
 
 
 def tokens(text):
@@ -115,7 +122,12 @@ def tokens(text):
     position = 0
     for found in SHAPE.finditer(text):
         out.extend(TOKEN.findall(text[position:found.start()]))
-        out.append("\0" + found.lastgroup + "\0" + found.group())
+        plain = re.fullmatch(r"[0-9a-f]+", found.group()) or not scrambled(found.group())
+        if found.lastgroup in ("base64", "random") and plain:
+            # hexadecimal digits, a path or a name are long, too: compared part by part
+            out.extend(TOKEN.findall(found.group()))
+        else:
+            out.append("\0" + found.lastgroup + "\0" + found.group())
         position = found.end()
     out.extend(TOKEN.findall(text[position:]))
     return out
@@ -215,13 +227,31 @@ class Comparison:
         if len(ta) == len(tb):
             operations = [("replace", 0, len(ta), 0, len(tb))]
         else:
-            operations = difflib.SequenceMatcher(None, ta, tb, autojunk=False).get_opcodes()
+            # token by token while both begin alike, the same from the end, the rest compared
+            start = 0
+            while start < min(len(ta), len(tb)) and comparable(ta[start], tb[start]):
+                start += 1
+            end = 0
+            while end < min(len(ta), len(tb)) - start and comparable(ta[-1 - end], tb[-1 - end]):
+                end += 1
+            middle = difflib.SequenceMatcher(
+                None, ta[start:len(ta) - end], tb[start:len(tb) - end], autojunk=False
+            ).get_opcodes()
+            operations = [("replace", 0, start, 0, start)] if start else []
+            operations += [
+                (operation, a1 + start, a2 + start, b1 + start, b2 + start)
+                for operation, a1, a2, b1, b2 in middle
+            ]
+            if end:
+                operations.append(("replace", len(ta) - end, len(ta), len(tb) - end, len(tb)))
         out = []
         differs = False
         for operation, a1, a2, b1, b2 in operations:
             if operation == "equal":
                 out.extend(tb[b1:b2])
-            elif operation == "replace" and a2 - a1 == b2 - b1 and (a2 - a1 == 1 or len(ta) == len(tb)):
+            elif operation == "replace" and a2 - a1 == b2 - b1 and (
+                a2 - a1 == 1 or len(ta) == len(tb) or a1 == 0 or a2 == len(ta)
+            ):
                 for index in range(a2 - a1):
                     x, y = ta[a1 + index], tb[b1 + index]
                     if x == y:
@@ -436,12 +466,20 @@ def text_edits(a, b):
             offset += len(x) + 1
         return edits
     ta, tb = TOKEN.findall(a), TOKEN.findall(b)
+    # what both begin and end with is no work for the comparison
+    start = 0
+    while start < min(len(ta), len(tb)) and ta[start] == tb[start]:
+        start += 1
+    end = 0
+    while end < min(len(ta), len(tb)) - start and ta[-1 - end] == tb[-1 - end]:
+        end += 1
     offsets = [0]
     for token in ta:
         offsets.append(offsets[-1] + len(token))
-    matcher = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
+    middle_a, middle_b = ta[start:len(ta) - end], tb[start:len(tb) - end]
+    matcher = difflib.SequenceMatcher(None, middle_a, middle_b, autojunk=len(middle_a) > 20000)
     return [
-        [offsets[a1], offsets[a2] - offsets[a1], "".join(tb[b1:b2])]
+        [offsets[start + a1], offsets[start + a2] - offsets[start + a1], "".join(middle_b[b1:b2])]
         for operation, a1, a2, b1, b2 in matcher.get_opcodes() if operation != "equal"
     ][::-1]
 
