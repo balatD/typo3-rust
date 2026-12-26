@@ -166,3 +166,22 @@ pub fn advance_sequences<'a>(connection: &Connection, tables: impl Iterator<Item
         connection.execute_batch(&statement).expect("sequence");
     }
 }
+
+/// The connection of a replay: SQLite in memory, or a database of its own on the server of
+/// that name (as `Server::name` gives it), which is dropped when the thread of the test ends.
+pub fn connection(server: Option<&str>) -> Connection {
+    thread_local! {
+        static DATABASES: std::cell::RefCell<Vec<TestDatabase>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    let Some(name) = server else {
+        return Connection::open_in_memory().expect("SQLite");
+    };
+    let mut servers = SERVERS.iter();
+    let server = servers
+        .find(|server| server.name() == name)
+        .expect("server");
+    let database = server.create();
+    let connection = database.connect();
+    DATABASES.with(|databases| databases.borrow_mut().push(database));
+    connection
+}

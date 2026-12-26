@@ -78,3 +78,28 @@ fn apply(recording: &mut Json, difference: &Json) {
     }
     *target = Json::String(text.into_iter().collect());
 }
+
+/// The recordings of a fixture on the servers named, each with the name of its server in
+/// `environment.server`. Says so where a server has no recording, past the capture of the
+/// test, which hides the output of a passing test; `Build/Scripts/rustTest.sh` lists them.
+pub fn of_servers<'a>(
+    fixture: &Path,
+    sqlite: &Json,
+    servers: impl Iterator<Item = &'a str>,
+) -> Vec<Json> {
+    use std::io::Write;
+    let name = fixture.file_name().expect("file").to_string_lossy();
+    let mut recordings = Vec::new();
+    for server in servers {
+        match of_server(fixture, sqlite, server) {
+            Some(mut recording) => {
+                recording["environment"]["server"] = server.into();
+                recordings.push(recording);
+            }
+            None => std::io::stderr()
+                .write_all(format!("{name}: not recorded on {server}\n").as_bytes())
+                .unwrap(),
+        }
+    }
+    recordings
+}

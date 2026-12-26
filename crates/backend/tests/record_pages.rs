@@ -9,6 +9,10 @@
 //! contains the text) limit the replay, `DUMP=<directory>` writes differing bodies.
 
 mod common;
+#[path = "../../database/tests/services/recordings.rs"]
+mod recordings;
+#[path = "../../database/tests/services/mod.rs"]
+mod services;
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -38,7 +42,7 @@ fn repository_root() -> PathBuf {
 }
 
 fn database(environment: &Json, scenario: &Json) -> Connection {
-    let connection = Connection::open_in_memory().expect("SQLite");
+    let connection = services::connection(environment["server"].as_str());
     for statement in environment["schema"].as_array().expect("schema") {
         connection
             .execute_batch(statement.as_str().expect("statement"))
@@ -64,6 +68,9 @@ fn database(environment: &Json, scenario: &Json) -> Connection {
             connection.insert(table, &row).expect("row");
         }
     }
+    let tables = scenario["database"].as_object().expect("tables").iter();
+    let with_uid = tables.filter(|(_, rows)| rows[0]["uid"].is_number());
+    services::advance_sequences(&connection, with_uid.map(|(table, _)| table.as_str()));
     connection
 }
 
@@ -713,6 +720,20 @@ fn first_difference(expected: &str, actual: &str) -> String {
 
 fn replay(fixture_name: &str) {
     let fixture = fixture(fixture_name);
+    let mut recordings = vec![fixture];
+    let servers = services::selected();
+    let names: Vec<String> = servers.iter().map(|server| server.name()).collect();
+    recordings.extend(recordings::of_servers(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{fixture_name}.json")),
+        &recordings[0],
+        names.iter().map(String::as_str),
+    ));
+    let failures: Vec<String> = recordings.iter().filter_map(differences).collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+/// What differs in the replay of a recording, as the message of the failure.
+fn differences(fixture: &Json) -> Option<String> {
     let environment = &fixture["environment"];
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")
@@ -729,13 +750,17 @@ fn replay(fixture_name: &str) {
         steps += scenario["steps"].as_array().unwrap().len().min(limit);
         failures.extend(run_scenario(environment, name, scenario, limit));
     }
-    assert!(
-        failures.is_empty(),
-        "{} differences in {} scenarios ({steps} requests):\n{}",
+    if failures.is_empty() {
+        return None;
+    }
+    let server = environment["server"].as_str();
+    Some(format!(
+        "{}{} differences in {} scenarios ({steps} requests):\n{}",
+        server.map_or_else(String::new, |server| format!("on {server}: ")),
         failures.len(),
         scenarios.len(),
         failures.join("\n\n")
-    );
+    ))
 }
 
 #[test]

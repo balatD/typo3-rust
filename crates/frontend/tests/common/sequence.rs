@@ -533,7 +533,10 @@ fn observed_tables(instance: &Instance) -> Json {
         "fe_sessions": rows("SELECT * FROM fe_sessions ORDER BY ses_tstamp, ses_userid, ses_id"),
         "fe_users": rows("SELECT uid, password, lastlogin, is_online, uc FROM fe_users ORDER BY uid"),
         "sys_log": rows("SELECT * FROM sys_log WHERE type NOT IN (1, 2) ORDER BY uid"),
-        "pages": rows("SELECT uid, SYS_LASTCHANGED FROM pages ORDER BY uid"),
+        "pages": rows(&format!(
+            "SELECT uid, {} FROM pages ORDER BY uid",
+            instance.connection.quote_identifier("SYS_LASTCHANGED")
+        )),
         "cache": cache,
     });
     if instance.packages.is_active("blog_example") {
@@ -612,7 +615,9 @@ pub fn run_scenario(
             "fileadmin/archive/index.html": {"content": "", "mtime": 1733400000},
         },
     });
-    let mut instance = common::instance(&environment, &boot, directory.path());
+    // declared before the instance, so that the database is dropped after its connection
+    let (_database, mut instance) =
+        common::instance_with_database(&environment, &boot, directory.path());
     prepare(&mut instance);
     let execute = |statements: &Json| {
         for statement in statements.as_array().into_iter().flatten() {

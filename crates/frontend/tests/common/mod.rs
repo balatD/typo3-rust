@@ -303,7 +303,7 @@ pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instan
 }
 
 /// The instance and, on a server, its database; the caller keeps it as long as the instance.
-fn instance_with_database(
+pub fn instance_with_database(
     environment: &Json,
     scenario: &Json,
     directory: &Path,

@@ -93,9 +93,7 @@ final class RecordDownloadOracleTest extends BackendModulesOracleTest
         $content = ['table' => 'tt_content', 'id' => '14', 'searchString' => '', 'searchLevels' => '0', 'sortField' => '', 'sortRev' => '0'];
         $csv = $content + ['format' => 'csv', 'csv' => ['delimiter' => ',', 'quote' => '"']];
         $json = static fn(string $meta, array $further = []): array => $further + $content + ['format' => 'json', 'json' => ['meta' => $meta]];
-        // PostgreSQL folds a name without quotes to lower case, MySQL reads double quotes as a text
-        $column = getenv('typo3DatabaseDriver') === 'pdo_pgsql' ? '"TSconfig"' : 'TSconfig';
-        $tsConfig = static fn(string $tsConfig): array => ['UPDATE pages SET ' . $column . " = '" . str_replace("'", "''", $tsConfig) . "' WHERE uid = 14"];
+        $tsConfig = static fn(string $tsConfig): array => ["UPDATE pages SET TSconfig = '" . str_replace("'", "''", $tsConfig) . "' WHERE uid = 14"];
         foreach (['admin', 'editor'] as $user) {
             yield $user => [[
                 ...$start($user),
