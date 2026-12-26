@@ -314,12 +314,14 @@ impl Postgres {
 
     fn receive(&mut self) -> Result<Message, Error> {
         loop {
-            let header = postgres_protocol::message::backend::Header::parse(&self.incoming);
-            if let Ok(Some(header)) = header
-                && header.len() as usize > self.limit
-            {
-                self.broken = true;
-                return Err(lost("a message of the server is too long"));
+            // The length counts itself: less than 4 is no message, and more than the limit
+            // is nothing to wait for.
+            if let Some(length) = self.incoming.get(1..5) {
+                let length = i32::from_be_bytes([length[0], length[1], length[2], length[3]]);
+                if length < 4 || length as usize > self.limit {
+                    self.broken = true;
+                    return Err(lost("a message of the server has an impossible length"));
+                }
             }
             match Message::parse(&mut self.incoming) {
                 Ok(Some(message)) => return Ok(message),
