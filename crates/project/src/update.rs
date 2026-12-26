@@ -65,7 +65,7 @@ pub fn database_error(error: typo3_database::Error) -> String {
 /// password.
 pub fn update(project: &Project, notes: Notes<'_>) -> Result<Option<Admin>, Error> {
     let _lock = lock_instance(&project.instance)?;
-    recover(&project.instance)?;
+    recover(project)?;
     project.link_extensions()?;
     if !project.has_instance() {
         let password = generated_password();

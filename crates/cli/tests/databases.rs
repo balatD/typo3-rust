@@ -16,6 +16,16 @@ use typo3_database::{Connection, ConnectionParameters};
 
 const PASSWORD: &str = "typo3rust";
 
+/// Each test has its own list of projects, and each list starts at the same port: one test
+/// at a time.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 struct Home {
     root: TempDir,
 }
@@ -114,6 +124,7 @@ fn strs(arguments: &[String]) -> Vec<&str> {
 
 #[test]
 fn a_project_on_a_database_server() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -289,6 +300,7 @@ impl Proxy {
 /// While the database server is away the site answers 503, and it goes on when it is back.
 #[test]
 fn a_database_server_that_goes_away_and_comes_back() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -401,6 +413,7 @@ impl Drop for Account<'_> {
 /// it comes from the environment or stands in settings.yaml.
 #[test]
 fn the_password_of_the_database_appears_nowhere() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -564,6 +577,7 @@ fn the_password_of_the_database_appears_nowhere() {
 /// connection of the instance before has to end, or the server runs out of connections.
 #[test]
 fn booting_again_leaves_no_connections() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -632,6 +646,7 @@ fn booting_again_leaves_no_connections() {
 /// with given ids, where PostgreSQL's counters have to follow.
 #[test]
 fn the_commands_of_the_console_on_a_database_server() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -705,6 +720,21 @@ fn the_commands_of_the_console_on_a_database_server() {
                 "{name}: {doctor}"
             );
             ok(directory, &["update"]);
+
+            // A snapshot and its way back: the user created after it is gone again.
+            ok(directory, &["snapshot", "before ann"]);
+            ok(directory, &["user", "create", "late", "--generate"]);
+            assert!(ok(directory, &["user", "list"]).contains("late"), "{name}");
+            ok(directory, &["snapshot", "restore", "before ann", "--yes"]);
+            let users = ok(directory, &["user", "list"]);
+            assert!(
+                !users.contains("late") && users.contains("bob"),
+                "{name}: {users}"
+            );
+            assert!(
+                ok(directory, &["snapshot", "list"]).contains("before ann"),
+                "{name}"
+            );
 
             // The site and the backend answer, and the editor's first record does not collide:
             // a page created by the server gets a new id.
