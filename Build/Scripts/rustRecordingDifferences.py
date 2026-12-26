@@ -45,6 +45,7 @@ SHAPES = [
     ("qr_code", r'fill-rule=\\?"evenodd\\?" d=\\?"[MLZ0-9 ]{2000,}'),
     ("uniqid", r"[0-9a-f]{14}\.[0-9]{8}|\bNEW[0-9a-f]{13}[0-9]{9}"),
     ("correlation", r"\b[0-9]{4}\$[A-Za-z0-9_-]{32}:"),
+    ("random", r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9]*[_-])(?=[a-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])"),
     ("base64", r"[A-Za-z0-9+/_-]{43,}={0,2}"),
 ]
 SHAPE = re.compile("|".join("(?P<%s>%s)" % shape for shape in SHAPES))
@@ -183,7 +184,8 @@ class Comparison:
             if len(a) != len(b):
                 self.differences.append((path, "length", a, b))
                 return b
-            if "database" in path and a != b and all(isinstance(row, dict) for row in a + b):
+            tables = {"database", "before", "after"}.intersection(path)
+            if tables and a != b and all(isinstance(row, dict) for row in a + b):
                 # the rows of a table: other systems return them in another order
                 order = sorted(range(len(b)), key=lambda index: row_key(b[index]))
                 base = sorted(range(len(a)), key=lambda index: row_key(a[index]))
