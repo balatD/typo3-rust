@@ -81,7 +81,10 @@ run_tests() {
     cat "$logs"/*.log | awk '/^test result/ { passed += $4; failures += $6; ignored += $8 }
         END { print "passed", passed + 0, "failed", failures + 0, "ignored", ignored + 0 }'
     if [ -n "$systems" ]; then
+        # not run there, which is no pass
         echo "replays without a recording on a server: $(cat "$logs"/*.log | grep -ac 'not recorded on')"
+        cat "$logs"/*.log | grep -a 'not recorded on' | sed -E 's/: not recorded on (.*)/ \1/' |
+            awk '{ servers[$1] = servers[$1] " " $2 } END { for (name in servers) print "  " name ":" servers[name] }' | sort
     fi
     if [ -s "$logs/failed.txt" ]; then
         while read -r _ log; do
@@ -125,9 +128,9 @@ if [ -n "$mutations" ]; then
             failed=1
             continue
         fi
-        if cargo test -p "$package" --test "$binary" 2>&1 | grep -aE 'FAILED$|^error(\[|:)'; then
-            :
-        else
+        # the output first: with pipefail a failing cargo would hide what grep found
+        cargo test -p "$package" --test "$binary" >"$logs/mutation.log" 2>&1
+        if ! grep -aE 'FAILED$|^error(\[|:)' "$logs/mutation.log"; then
             echo "SURVIVED"
             failed=1
         fi

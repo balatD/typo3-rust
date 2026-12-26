@@ -27,7 +27,7 @@ mod recordings;
 #[path = "../../../database/tests/services/mod.rs"]
 mod services;
 
-use services::{Server, TestDatabase};
+use services::{Databases, Server, TestDatabase};
 
 fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -47,23 +47,28 @@ fn repository_root() -> PathBuf {
         .expect("repository root")
 }
 
-/// The database of a scenario: in memory, or a database of its own on a server, which is
-/// dropped with the returned value.
+/// The database of a scenario: in memory, or one of the databases of the recording on a
+/// server, which goes back to them with the returned value.
 fn database(
     environment: &Json,
     scenario: &Json,
-    server: Option<&'static Server>,
+    databases: Option<&Databases>,
 ) -> (Connection, Option<TestDatabase>) {
-    let own = server.map(Server::create);
-    let connection = match &own {
-        Some(own) => own.connect(),
-        None => Connection::open_in_memory().expect("SQLite"),
+    let (connection, own) = match databases {
+        Some(databases) => {
+            let (connection, own) = databases.open();
+            (connection, Some(own))
+        }
+        None => {
+            let connection = Connection::open_in_memory().expect("SQLite");
+            for statement in environment["schema"].as_array().expect("schema") {
+                connection
+                    .execute_batch(statement.as_str().expect("statement"))
+                    .expect("schema statement");
+            }
+            (connection, None)
+        }
     };
-    for statement in environment["schema"].as_array().expect("schema") {
-        connection
-            .execute_batch(statement.as_str().expect("statement"))
-            .expect("schema statement");
-    }
     for (table, rows) in scenario["database"].as_object().expect("tables") {
         for row in rows.as_array().expect("rows") {
             let row: Row = row
@@ -84,6 +89,9 @@ fn database(
             connection.insert(table, &row).expect("row");
         }
     }
+    let tables = scenario["database"].as_object().expect("tables").iter();
+    let with_uid = tables.filter(|(_, rows)| rows[0]["uid"].is_number());
+    services::advance_sequences(&connection, with_uid.map(|(table, _)| table.as_str()));
     (connection, own)
 }
 
@@ -189,7 +197,7 @@ fn boot(
     environment: &Json,
     scenario: &Json,
     directory: &Path,
-    server: Option<&'static Server>,
+    databases: Option<&Databases>,
 ) -> (Option<TestDatabase>, Instance, Backend) {
     let site = directory
         .join("typo3conf/sites")
@@ -201,7 +209,7 @@ fn boot(
     std::fs::create_dir_all(directory.join("typo3temp/var/transient")).unwrap();
     write_files(directory, &scenario["files"]);
     let environment = environment.clone();
-    let (connection, own) = database(&environment, scenario, server);
+    let (connection, own) = database(&environment, scenario, databases);
     let (instance, mut backend) =
         configurations(&environment, &repository_root(), directory, connection, 0);
     // the oracle runs on the command line: flash messages are plain text
@@ -654,7 +662,7 @@ fn run_scenario(
     name: &str,
     scenario: &Json,
     limit: usize,
-    server: Option<&'static Server>,
+    databases: Option<&Databases>,
 ) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
         .ok()
@@ -668,7 +676,7 @@ fn run_scenario(
     let start = replay_start.min(recorded_start);
     let mtime = environment["mtime"].as_u64().unwrap();
     // declared before the instance, so that the database is dropped after its connection
-    let (_database, instance, backend) = boot(environment, scenario, directory.path(), server);
+    let (_database, instance, backend) = boot(environment, scenario, directory.path(), databases);
     let mut failures = Vec::new();
     let mut jar: IndexMap<String, String> = IndexMap::new();
     let mut bodies: Vec<String> = Vec::new();
@@ -935,25 +943,26 @@ fn first_difference(expected: &str, actual: &str) -> String {
 const THREADS: usize = 4;
 
 pub fn replay(name: &str) {
-    use std::io::Write;
     let fixture = fixture(name);
-    replay_recording(None, &fixture);
-    for server in services::selected() {
-        match recordings::of_server(&fixture_path(name), &fixture, &server.name()) {
-            Some(recording) => replay_recording(Some(server), &recording),
-            // not through the capture of the test, which hides the output of a passing test
-            None => writeln!(
-                std::io::stderr(),
-                "{name}: not recorded on {}",
-                server.name()
-            )
-            .unwrap(),
-        }
-    }
+    let servers = services::selected();
+    let names: Vec<String> = servers.iter().map(|server| server.name()).collect();
+    let names = names.iter().map(String::as_str);
+    let replay = |recording: &Json| {
+        let server = recording["environment"]["server"].as_str();
+        let server = server.and_then(|name| servers.iter().find(|server| server.name() == name));
+        differences(server.copied(), recording)
+    };
+    let failures = recordings::replayed(&fixture_path(name), &fixture, names, replay);
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-fn replay_recording(server: Option<&'static Server>, fixture: &Json) {
+/// Replays a recording on SQLite or on a server; what differs, as the message of the failure.
+fn differences(server: Option<&'static Server>, fixture: &Json) -> Option<String> {
     let environment = &fixture["environment"];
+    let schema = environment["schema"].as_array().into_iter().flatten();
+    let schema = schema.map(|statement| statement.as_str().expect("statement").to_string());
+    let databases = server.map(|server| server.databases(schema.collect()));
+    let databases = databases.as_ref();
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")
         .ok()
@@ -979,7 +988,13 @@ fn replay_recording(server: Option<&'static Server>, fixture: &Json) {
                     while let Some((name, scenario)) =
                         scenarios.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                     {
-                        failures.extend(run_scenario(environment, name, scenario, limit, server));
+                        failures.extend(run_scenario(
+                            environment,
+                            name,
+                            scenario,
+                            limit,
+                            databases,
+                        ));
                     }
                     failures
                 })
@@ -990,12 +1005,14 @@ fn replay_recording(server: Option<&'static Server>, fixture: &Json) {
             .flat_map(|thread| thread.join().expect("scenario"))
             .collect()
     });
-    assert!(
-        failures.is_empty(),
+    if failures.is_empty() {
+        return None;
+    }
+    Some(format!(
         "{}{} differences in {} scenarios ({steps} requests):\n{}",
         server.map_or_else(String::new, |server| format!("on {}: ", server.name())),
         failures.len(),
         scenarios.len(),
         failures.join("\n\n")
-    );
+    ))
 }

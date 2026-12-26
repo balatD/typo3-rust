@@ -40,6 +40,7 @@ use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestCon
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/../../schema/oracle/SqlOfTheSystem.php';
 require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 // The autoloader of the repository does not know the classes of the fixture extension.
@@ -698,6 +699,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         if ($typoScript !== []) {
             $sql[] = "UPDATE sys_template SET config = config || '\n" . str_replace("'", "''", implode("\n", $typoScript)) . "'";
         }
+        $sql = array_map(\TYPO3\CMS\RustOracle\Schema\SqlOfTheSystem::statement(...), $sql);
         foreach ($sql as $statement) {
             $connection->executeStatement($statement);
         }
@@ -727,6 +729,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             if (isset($step['ageSessions'])) {
                 $step['sql'][] = 'UPDATE fe_sessions SET ses_tstamp = ses_tstamp - ' . $step['ageSessions'];
             }
+            $step['sql'] = array_map(\TYPO3\CMS\RustOracle\Schema\SqlOfTheSystem::statement(...), $step['sql']);
             foreach ($step['sql'] as $statement) {
                 $connection->executeStatement($statement);
             }

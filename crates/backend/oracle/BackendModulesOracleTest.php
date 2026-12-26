@@ -32,6 +32,7 @@ use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestCon
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/../../schema/oracle/SqlOfTheSystem.php';
 require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 /**
@@ -273,6 +274,9 @@ class BackendModulesOracleTest extends FunctionalTestCase
             $session = $options['session'] ?? '';
             $jar = $jars[$session] ?? [];
             $links = $bodies[$options['links'] ?? $session] ?? [];
+            if (isset($options['sql'])) {
+                $options['sql'] = array_map(\TYPO3\CMS\RustOracle\Schema\SqlOfTheSystem::statement(...), $options['sql']);
+            }
             foreach ($options['sql'] ?? [] as $statement) {
                 $connection->executeStatement($statement);
             }

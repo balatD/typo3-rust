@@ -1,6 +1,7 @@
 //! Recordings on the other database systems. A fixture holds the SQLite recording; beside it,
-//! `<fixture>.systems.json` lists the servers it was recorded on as well and what each of them
-//! answers differently (`Build/Scripts/rustRecordingDifferences.py store`). Included as
+//! `<fixture>.systems.json` lists the servers it was recorded on as well (with the file of
+//! their schema) and the changes groups of servers share: what they answer differently
+//! (`Build/Scripts/rustRecordingDifferences.py store`). Included as
 //! `#[path = "../../database/tests/services/recordings.rs"] mod recordings;`
 
 #![allow(dead_code)]
@@ -15,15 +16,17 @@ use serde_json::Value as Json;
 pub fn of_server(fixture: &Path, sqlite: &Json, server: &str) -> Option<Json> {
     let file = fixture.with_extension("systems.json");
     let systems: Json = serde_json::from_str(&std::fs::read_to_string(file).ok()?).expect("JSON");
-    let entry = systems.as_array()?.iter().find(|entry| {
-        let mut servers = entry["systems"].as_array().into_iter().flatten();
-        servers.any(|name| name == server)
-    })?;
+    let schema = systems["servers"].as_object()?.get(server)?;
     let mut recording = sqlite.clone();
-    for difference in entry["differences"].as_array().expect("differences") {
-        apply(&mut recording, difference);
+    for group in systems["differences"].as_array().expect("differences") {
+        let mut servers = group["servers"].as_array().expect("servers").iter();
+        if servers.any(|name| name == server) {
+            for change in group["changes"].as_array().expect("changes") {
+                apply(&mut recording, change);
+            }
+        }
     }
-    if let Some(schema) = entry["schemas"][server].as_str() {
+    if let Some(schema) = schema.as_str() {
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../schema/tests/fixtures/systems")
             .join(server)
@@ -36,7 +39,7 @@ pub fn of_server(fixture: &Path, sqlite: &Json, server: &str) -> Option<Json> {
     Some(recording)
 }
 
-/// One difference: `{"at": [<key or index>...]}` with `"value"` (the value there), `"edits"`
+/// One change: `{"at": [<key or index>...]}` with `"value"` (the value there), `"edits"`
 /// (`[offset, removed, inserted]` in characters of the text there, last first) or `"remove"`.
 fn apply(recording: &mut Json, difference: &Json) {
     let path = difference["at"].as_array().expect("path");
@@ -74,4 +77,52 @@ fn apply(recording: &mut Json, difference: &Json) {
         );
     }
     *target = Json::String(text.into_iter().collect());
+}
+
+/// The recordings of a fixture on the servers named, each with the name of its server in
+/// `environment.server`. Says so where a server has no recording, past the capture of the
+/// test, which hides the output of a passing test; `Build/Scripts/rustTest.sh` lists them.
+pub fn of_servers<'a>(
+    fixture: &Path,
+    sqlite: &Json,
+    servers: impl Iterator<Item = &'a str>,
+) -> Vec<Json> {
+    use std::io::Write;
+    let name = fixture.file_name().expect("file").to_string_lossy();
+    let mut recordings = Vec::new();
+    for server in servers {
+        match of_server(fixture, sqlite, server) {
+            Some(mut recording) => {
+                recording["environment"]["server"] = server.into();
+                recordings.push(recording);
+            }
+            None => std::io::stderr()
+                .write_all(format!("{name}: not recorded on {server}\n").as_bytes())
+                .unwrap(),
+        }
+    }
+    recordings
+}
+
+/// Replays the SQLite recording and then, side by side on a thread each, the recordings of
+/// the servers named. `replay` returns what differs; the messages of all of them.
+pub fn replayed<'a>(
+    fixture: &Path,
+    sqlite: &Json,
+    servers: impl Iterator<Item = &'a str>,
+    replay: impl Fn(&Json) -> Option<String> + Sync,
+) -> Vec<String> {
+    let mut failures: Vec<String> = replay(sqlite).into_iter().collect();
+    let recordings = of_servers(fixture, sqlite, servers);
+    failures.extend(std::thread::scope(|scope| {
+        let threads: Vec<_> = recordings
+            .iter()
+            .map(|recording| scope.spawn(|| replay(recording)))
+            .collect();
+        let results = threads
+            .into_iter()
+            .map(|thread| thread.join().expect("replay"));
+        results.flatten().collect::<Vec<String>>()
+    }));
+    failures
 }

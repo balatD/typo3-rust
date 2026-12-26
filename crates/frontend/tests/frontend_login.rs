@@ -14,8 +14,12 @@ mod uploads;
 
 use sequence::{run_scenario, user_functions};
 
-fn replay(fixture: &str) {
-    let fixture = common::fixture(fixture);
+fn replay(name: &str) {
+    common::replay_on_all(name, differences);
+}
+
+/// What differs in the replay of a recording, as the message of the failure.
+fn differences(fixture: &serde_json::Value) -> Option<String> {
     let filter = std::env::var("SCENARIO").unwrap_or_default();
     let scenarios: Vec<_> = fixture["scenarios"]
         .as_object()
@@ -32,12 +36,16 @@ fn replay(fixture: &str) {
         failed += usize::from(!differences.is_empty());
         failures.extend(differences);
     }
-    assert!(
-        failures.is_empty(),
-        "{failed} of {} scenarios differ:\n{}",
+    if failures.is_empty() {
+        return None;
+    }
+    let server = fixture["environment"]["server"].as_str();
+    Some(format!(
+        "{}{failed} of {} scenarios differ:\n{}",
+        server.map_or_else(String::new, |server| format!("on {server}: ")),
         scenarios.len(),
         failures.join("\n\n")
-    );
+    ))
 }
 
 #[test]

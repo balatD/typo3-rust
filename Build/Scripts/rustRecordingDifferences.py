@@ -5,6 +5,7 @@ SQLite recording and stores what differs.
 Usage:
   Build/Scripts/rustRecordingDifferences.py report [<fixture>...]
   Build/Scripts/rustRecordingDifferences.py store [<fixture>...]
+  Build/Scripts/rustRecordingDifferences.py schemas [<fixtures directory>...]
 
 A fixture is a path like crates/backend/tests/fixtures/backend-login.json; without one, all
 recordings below var/recordings/ are taken. The recordings come from
@@ -15,11 +16,12 @@ Two recordings of the same system are never equal: tokens, hashes of passwords a
 differ. Such values are recognized where the two sides differ at the same place and both
 values have the same shape; "report" lists how many of each shape were set aside. Everything
 else is a difference of the system. "store" writes <fixture>.systems.json beside the fixture:
-the systems the recording was made on and, as changes of the SQLite recording, what a system
-answers differently. The values set aside are those of the SQLite recording there, so a wrong
+the servers the recording was made on and, as changes of the SQLite recording, what groups of
+servers answer differently. The values set aside are those of the SQLite recording there, so a wrong
 guess shows as a failing replay on that system, never as a weaker comparison.
 """
 
+import calendar
 import collections
 import difflib
 import hashlib
@@ -45,6 +47,9 @@ SHAPES = [
     ("qr_code", r'fill-rule=\\?"evenodd\\?" d=\\?"[MLZ0-9 ]{2000,}'),
     ("uniqid", r"[0-9a-f]{14}\.[0-9]{8}|\bNEW[0-9a-f]{13}[0-9]{9}"),
     ("correlation", r"\b[0-9]{4}\$[A-Za-z0-9_-]{32}:"),
+    ("random", r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9]*[_-])(?=[a-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])"),
+    # seconds until a session ends: they depend on how long the recording took
+    ("remaining", r'(?<=expires_in":)[0-9]+|(?<=expires_in\\":)[0-9]+|(?<=[Mm]ax-[Aa]ge=)[0-9]+|(?<=s-maxage=)[0-9]+'),
     ("base64", r"[A-Za-z0-9+/_-]{43,}={0,2}"),
 ]
 SHAPE = re.compile("|".join("(?P<%s>%s)" % shape for shape in SHAPES))
@@ -53,6 +58,55 @@ HEX = re.compile(r"[0-9a-f]{13,}\Z")
 MIXED = re.compile(r"(?=.*[0-9])(?=.*[A-Za-z])[A-Za-z0-9]{16,}\Z")
 SECRET = re.compile(r"[A-Z2-7]{32}\Z")
 DIGITS = re.compile(r"[0-9]+\Z")
+
+
+MOMENT = re.compile(
+    r"(?<!\d)(?P<d2>\d{2})(?P<mo2>\d{2})(?P<y2>\d{2})-(?P<h2>\d{2})(?P<mi2>\d{2})(?!\d)"
+    r"|(?P<a>\d{2,4})-(?P<mo>\d{2})-(?P<c>\d{2,4})(?:[ T](?P<h>\d{2}):(?P<mi>\d{2})(?::(?P<s>\d{2}))?)?"
+    r"|(?P<h3>\d{2}):(?P<mi3>\d{2})(?::(?P<s3>\d{2}))?"
+)
+
+
+def moment(tokens, index):
+    """The date or time the token at `index` is a part of: whether it has a date and a time,
+    and the seconds it can mean (year-month-day or day-month-year)."""
+    start = max(0, index - 12)
+    offset = sum(len(token) for token in tokens[start:index])
+    for found in MOMENT.finditer("".join(tokens[start:index + 13])):
+        if found.start() <= offset < found.end():
+            break
+    else:
+        return None
+    part = found.groupdict()
+    if part["h3"]:
+        return False, True, [int(part["h3"]) * 3600 + int(part["mi3"]) * 60 + int(part["s3"] or 0)]
+    if part["d2"]:
+        dates = [(2000 + int(part["y2"]), int(part["mo2"]), int(part["d2"]))]
+        time = int(part["h2"]) * 3600 + int(part["mi2"]) * 60
+    else:
+        first, month, last = part["a"], int(part["mo"]), part["c"]
+        if len(first) == 4:
+            dates = [(int(first), month, int(last))]
+        elif len(last) == 4:
+            dates = [(int(last), month, int(first))]
+        else:
+            dates = [(2000 + int(first), month, int(last)), (2000 + int(last), month, int(first))]
+        time = int(part["h"] or 0) * 3600 + int(part["mi"] or 0) * 60 + int(part["s"] or 0)
+    seconds = []
+    for year, month, day in dates:
+        try:
+            seconds.append(calendar.timegm((year, month, day, 0, 0, 0)) + time)
+        except (ValueError, OverflowError):
+            pass
+    return True, bool(part["h"] or part["h2"]), seconds
+
+
+def scrambled(text):
+    """Whether a text looks like a random value: upper case, lower case and digits change
+    all the time, where words and paths keep one of them for a while."""
+    kinds = [character.isdigit() * 2 + character.isupper() for character in text if character.isalnum()]
+    changes = sum(1 for before, after in zip(kinds, kinds[1:]) if before != after)
+    return len(kinds) > 1 and changes / (len(kinds) - 1) > 0.4
 
 
 def tokens(text):
@@ -70,30 +124,79 @@ def tokens(text):
 class Comparison:
     """What differs between a SQLite recording and that of another system."""
 
-    def __init__(self, shift):
+    def __init__(self, shift, clock=0):
         # seconds the other recording was made after this one
         self.shift = shift
+        # the time of the other recording, and the seconds between the two at the place of
+        # the comparison: the requests of two recordings do not take equally long
+        self.clock = clock
+        self.local_shift = shift
+        # random values of the other recording and the values this one has in their place
+        self.random = {}
         self.noise = collections.Counter()
         self.differences = []
         # tables whose rows the other system returned in another order
         self.row_orders = []
 
-    def noise_class(self, a, b, before, after):
-        """The shape two differing tokens share when they are a random value or a time."""
+    def noise_class(self, a, b, moments):
+        """The shape two differing tokens share when they are a random value or a time;
+        `moments` are the date or time each of them is a part of."""
         if a[:1] == "\0" and b[:1] == "\0":
             shape = a.split("\0")[1]
-            return shape if shape == b.split("\0")[1] else None
+            if shape != b.split("\0")[1]:
+                return None
+            values = a.split("\0", 2)[2], b.split("\0", 2)[2]
+            if HEX.match(values[0]) and HEX.match(values[1]) and len(values[0]) == len(values[1]):
+                return "hex"
+            if shape in ("base64", "random") and not (scrambled(values[0]) and scrambled(values[1])):
+                # a path or a name is long, too
+                return None
+            return shape
         if HEX.match(a) and HEX.match(b) and len(a) == len(b):
             return "hex"
         if DIGITS.match(a) and DIGITS.match(b):
             if len(a) >= 9 and len(b) >= 9 and abs(int(b[:10]) - int(a[:10]) - self.shift) <= 900:
+                if len(a) >= 10 and len(b) >= 10:
+                    self.local_shift = int(b[:10]) - int(a[:10])
                 return "timestamp"
-            if len(a) <= 4 and len(b) <= 4 and (before in tuple(":-T") or after in tuple(":-T")):
+            if len(a) <= 4 and len(b) <= 4 and self.same_moment(*moments):
                 return "date"
             return None
-        if (MIXED.match(a) and MIXED.match(b)) or (SECRET.match(a) and SECRET.match(b)):
+        if (MIXED.match(a) and MIXED.match(b) and scrambled(a) and scrambled(b)) or (SECRET.match(a) and SECRET.match(b)):
             return "token"
         return None
+
+    def moved(self, value):
+        """A value only the other recording has, with its times as this recording would
+        have them: the clock of the replay is that of the SQLite recording."""
+        if isinstance(value, dict):
+            return {key: self.moved(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.moved(item) for item in value]
+        if isinstance(value, bool) or not self.clock:
+            return value
+        if isinstance(value, int):
+            return value - self.local_shift if abs(value - self.clock) < 86400 else value
+        if isinstance(value, str):
+            # a random value that this recording has, too, under its value here: the replay
+            # numbers random values by their first appearance
+            parts = [self.random.get(token.split("\0", 2)[-1], token) for token in tokens(value)]
+            value = "".join(part.split("\0", 2)[-1] for part in parts)
+            return re.sub(
+                r"(?<![0-9])1[0-9]{9}(?![0-9])",
+                lambda found: str(self.moved(int(found.group()))),
+                value,
+            )
+        return value
+
+    def same_moment(self, a, b):
+        """Whether two dates or times are the same moment of the two recordings."""
+        if not a or not b or a[:2] != b[:2]:
+            return False
+        if not a[0]:
+            return (b[2][0] - a[2][0] - self.shift + 1200) % 86400 <= 2400
+        tolerance = 1200 if a[1] else 86400 + abs(self.shift)
+        return any(abs(y - x - self.shift) <= tolerance for x in a[2] for y in b[2])
 
     def text(self, a, b):
         """The other text with the values that are noise replaced by those of this side, and
@@ -124,18 +227,18 @@ class Comparison:
                     if x == y:
                         out.append(y)
                         continue
-                    before = tb[b1 + index - 1] if b1 + index > 0 else ""
-                    after = tb[b1 + index + 1] if b1 + index + 1 < len(tb) else ""
-                    shape = self.noise_class(x, y, before, after)
+                    shape = self.noise_class(x, y, (moment(ta, a1 + index), moment(tb, b1 + index)))
+                    if shape and shape not in ("timestamp", "date", "remaining"):
+                        self.random[y.split("\0", 2)[-1]] = x.split("\0", 2)[-1]
                     if shape:
                         self.noise[shape] += 1
                         out.append(x)
                     else:
                         differs = True
-                        out.append(y)
+                        out.append(self.moved(y.split("\0", 2)[-1]))
             else:
                 differs = True
-                out.extend(tb[b1:b2])
+                out.extend(self.moved(token.split("\0", 2)[-1]) for token in tb[b1:b2])
         text = "".join(token.split("\0", 2)[2] if token[:1] == "\0" else token for token in out)
         return text, differs
 
@@ -161,7 +264,7 @@ class Comparison:
                         self.noise["key"] += 1
                     else:
                         self.differences.append((path + [key], "added", None, other))
-                        out[key] = other
+                        out[key] = self.moved(other)
                         continue
                 names.append(name)
                 out[name] = self.value(a[name], other, path + [name])
@@ -171,10 +274,22 @@ class Comparison:
                 self.differences.append((path, "key order", list(a), names))
             return out
         if isinstance(a, list):
+            if len(a) != len(b) and path[-1:] == ["Set-Cookie"]:
+                # how many nonces of open forms a response withdraws depends on the seconds
+                # between the requests of a recording
+                kept = [cookie for cookie in b if "typo3nonce_" not in cookie]
+                if len(kept) == sum("typo3nonce_" not in cookie for cookie in a):
+                    self.noise["nonce cookies"] += 1
+                    others = iter(kept)
+                    return [
+                        cookie if "typo3nonce_" in cookie else self.value(cookie, next(others), path + [index])
+                        for index, cookie in enumerate(a)
+                    ]
             if len(a) != len(b):
                 self.differences.append((path, "length", a, b))
-                return b
-            if "database" in path and a != b and all(isinstance(row, dict) for row in a + b):
+                return self.moved(b)
+            tables = {"database", "before", "after"}.intersection(path)
+            if tables and a != b and all(isinstance(row, dict) for row in a + b):
                 # the rows of a table: other systems return them in another order
                 order = sorted(range(len(b)), key=lambda index: row_key(b[index]))
                 base = sorted(range(len(a)), key=lambda index: row_key(a[index]))
@@ -194,12 +309,13 @@ class Comparison:
             return text
         if a > 1_000_000_000 and abs(b - a - self.shift) <= 900:
             self.noise["timestamp"] += 1
+            self.local_shift = int(b - a)
             return a
         if 1e15 < a < 3e15 and abs(b - a - self.shift * 1_000_000) <= 900_000_000:
             self.noise["microtime"] += 1
             return a
         self.differences.append((path, "value", a, b))
-        return b
+        return self.moved(b)
 
 
 def row_key(row):
@@ -207,7 +323,7 @@ def row_key(row):
     long numbers, which may be times."""
     if isinstance(row.get("uid"), int):
         return (0, row["uid"], "")
-    return (1, 0, re.sub(r"[0-9]{9,}", "", json.dumps(row, sort_keys=True)))
+    return (1, 0, re.sub(r"[0-9]{9,}|[0-9a-f]{32,}", "", json.dumps(row, sort_keys=True)))
 
 
 def load(path):
@@ -235,8 +351,11 @@ def excerpt(a, b):
 
 
 def is_recorded(path):
-    marker = os.path.join(os.path.dirname(path), ".copied")
-    return os.path.exists(path) and os.path.getmtime(path) > os.path.getmtime(marker)
+    directory = os.path.dirname(path)
+    while not os.path.exists(os.path.join(directory, ".copied")) and len(directory) > len(RECORDINGS):
+        directory = os.path.dirname(directory)
+    marker = os.path.join(directory, ".copied")
+    return os.path.exists(path) and os.path.exists(marker) and os.path.getmtime(path) > os.path.getmtime(marker)
 
 
 def recorded(fixtures):
@@ -265,13 +384,17 @@ def compare(relative, server):
         return None
     base, base_clock = load(sqlite(relative))
     other, other_clock = load(path)
-    comparison = Comparison(other_clock - base_clock)
+    comparison = Comparison(other_clock - base_clock, other_clock)
     comparison.schema = None
     environment = other.get("environment") if isinstance(other, dict) else None
     if isinstance(environment, dict) and isinstance(environment.get("schema"), dict):
         comparison.schema = environment["schema"]
         environment["schema"] = base["environment"]["schema"]
     comparison.base = base
+    # twice: the first time finds the random values the two recordings share
+    comparison.value(base, other, [])
+    comparison.noise, comparison.differences, comparison.row_orders = collections.Counter(), [], []
+    comparison.local_shift = comparison.shift
     comparison.result = comparison.value(base, other, [])
     return comparison
 
@@ -302,6 +425,27 @@ def report(fixtures):
                 print("           %s: %s" % ("/" + "/".join(map(str, path)), excerpt(a, b)))
 
 
+def text_edits(a, b):
+    """What turns the text `a` into `b`, line by line where both have the same lines."""
+    if a.count("\n") == b.count("\n") and "\n" in a:
+        edits = []
+        offset = 0
+        for x, y in zip(a.split("\n"), b.split("\n")):
+            if x != y:
+                edits[:0] = [[offset + at, removed, text] for at, removed, text in text_edits(x, y)]
+            offset += len(x) + 1
+        return edits
+    ta, tb = TOKEN.findall(a), TOKEN.findall(b)
+    offsets = [0]
+    for token in ta:
+        offsets.append(offsets[-1] + len(token))
+    matcher = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
+    return [
+        [offsets[a1], offsets[a2] - offsets[a1], "".join(tb[b1:b2])]
+        for operation, a1, a2, b1, b2 in matcher.get_opcodes() if operation != "equal"
+    ][::-1]
+
+
 def changes(a, b, path, out):
     """What turns `a` into `b`: a list of {"at": path, "value" | "edits" | "remove"}."""
     if isinstance(a, dict) and isinstance(b, dict) and list(b) == [key for key in a if key in b]:
@@ -319,15 +463,7 @@ def changes(a, b, path, out):
         return
     if isinstance(a, str) and isinstance(b, str) and len(b) > 200:
         # [offset in characters, characters removed, text inserted], from the end
-        ta, tb = TOKEN.findall(a), TOKEN.findall(b)
-        offsets = [0]
-        for token in ta:
-            offsets.append(offsets[-1] + len(token))
-        matcher = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
-        edits = [
-            [offsets[a1], offsets[a2] - offsets[a1], "".join(tb[b1:b2])]
-            for operation, a1, a2, b1, b2 in matcher.get_opcodes() if operation != "equal"
-        ][::-1]
+        edits = text_edits(a, b)
         if len(json.dumps(edits)) < len(b):
             out.append({"at": path, "edits": edits})
             return
@@ -341,38 +477,81 @@ def store(fixtures):
             if kept.read() != fixture.read():
                 print("%s: skipped, the fixture is not the SQLite recording of this run" % relative)
                 continue
-        entries = collections.OrderedDict()
+        servers = collections.OrderedDict()
+        groups = collections.OrderedDict()
         for server in SERVERS:
             comparison = compare(relative, server)
             if comparison is None:
                 continue
             out = []
             changes(comparison.base, comparison.result, [], out)
-            schema = None
+            servers[server] = None
             if comparison.schema:
                 statements = json.dumps(comparison.schema["statements"], ensure_ascii=False)
-                schema = hashlib.sha1(statements.encode()).hexdigest()[:16]
+                servers[server] = hashlib.sha1(statements.encode()).hexdigest()[:16]
                 os.makedirs(os.path.join(schemas, server), exist_ok=True)
-                with open(os.path.join(schemas, server, schema + ".json"), "w", encoding="utf-8") as file:
+                with open(os.path.join(schemas, server, servers[server] + ".json"), "w", encoding="utf-8") as file:
                     file.write(json.dumps(comparison.schema, ensure_ascii=False, indent=1) + "\n")
-            key = json.dumps(out, ensure_ascii=False)
-            entry = entries.setdefault(key, {"systems": [], "schemas": {}, "differences": out})
-            entry["systems"].append(server)
-            if schema:
-                entry["schemas"][server] = schema
-        if not entries:
+            # a change that several servers share is stored once
+            for change in out:
+                groups.setdefault(json.dumps(change, ensure_ascii=False), (change, []))[1].append(server)
+        if not servers:
             continue
+        entries = collections.OrderedDict()
+        for change, sharing in groups.values():
+            entries.setdefault(tuple(sharing), []).append(change)
         target = os.path.join(ROOT, relative[:-len(".json")] + ".systems.json")
+        compact = {"ensure_ascii": False, "separators": (",", ":")}
         with open(target, "w", encoding="utf-8") as file:
-            lines = [json.dumps(entry, ensure_ascii=False, separators=(",", ":")) for entry in entries.values()]
-            file.write("[\n" + ",\n".join(lines) + "\n]\n")
+            file.write('{"servers":%s,\n"differences":[\n' % json.dumps(servers, **compact))
+            file.write(",\n".join(
+                json.dumps({"servers": list(sharing), "changes": found}, **compact) for sharing, found in entries.items()
+            ))
+            file.write("\n]}\n")
         print("%s: %d bytes; %s" % (
             os.path.relpath(target, ROOT), os.path.getsize(target),
-            "; ".join("%s: %d differences" % (",".join(entry["systems"]), len(entry["differences"])) for entry in entries.values()),
+            "; ".join("%s: %d changes" % (",".join(sharing), len(found)) for sharing, found in entries.items()),
         ))
+
+def schemas(directories):
+    """For fixtures that are replayed on the servers as SQLite recorded them (DataHandler):
+    writes <directory>/systems.json, which names for every SQLite schema of the fixtures the
+    file with the statements of each server. A schema is a file below shared/, named by a
+    run as environment.schema."""
+    for directory in directories or ["crates/datahandler/tests/fixtures"]:
+        index = collections.OrderedDict()
+        for server in SERVERS:
+            recorded_directory = os.path.join(RECORDINGS, server, directory)
+            for name in sorted(os.listdir(recorded_directory) if os.path.isdir(recorded_directory) else []):
+                path = os.path.join(recorded_directory, name)
+                if not name.endswith(".json") or not is_recorded(path) or not os.path.exists(os.path.join(ROOT, directory, name)):
+                    continue
+                with open(os.path.join(ROOT, directory, name), encoding="utf-8") as file:
+                    tests = {test["name"]: test for test in json.load(file)["tests"]}
+                with open(path, encoding="utf-8") as file:
+                    recorded_tests = json.load(file)["tests"]
+                for test in recorded_tests:
+                    runs = tests.get(test["name"], {}).get("runs") or []
+                    for run, recorded_run in zip(runs, test.get("runs") or []):
+                        known = index.setdefault(run["environment"]["schema"], collections.OrderedDict())
+                        if server in known:
+                            continue
+                        shared = os.path.join(recorded_directory, "shared", recorded_run["environment"]["schema"] + ".json")
+                        with open(shared, encoding="utf-8") as file:
+                            schema = json.load(file)["schema"]
+                        statements = json.dumps(schema["statements"], ensure_ascii=False)
+                        known[server] = hashlib.sha1(statements.encode()).hexdigest()[:16]
+                        target = os.path.join(ROOT, "crates", "schema", "tests", "fixtures", "systems", server)
+                        os.makedirs(target, exist_ok=True)
+                        with open(os.path.join(target, known[server] + ".json"), "w", encoding="utf-8") as file:
+                            file.write(json.dumps(schema, ensure_ascii=False, indent=1) + "\n")
+        with open(os.path.join(ROOT, directory, "systems.json"), "w", encoding="utf-8") as file:
+            file.write(json.dumps(index, indent=1) + "\n")
+        print("%s/systems.json: %d schemas" % (directory, len(index)))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("report", "store"):
+    commands = {"report": report, "store": store, "schemas": schemas}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
-    (report if sys.argv[1] == "report" else store)(sys.argv[2:])
+    commands[sys.argv[1]](sys.argv[2:])

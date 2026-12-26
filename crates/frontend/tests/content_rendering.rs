@@ -11,14 +11,11 @@ use tempfile::TempDir;
 
 #[test]
 fn renders_recorded_content() {
-    let fixture = common::fixture("content-rendering.json");
-    replay(&fixture);
-    for recording in common::server_recordings("content-rendering.json", &fixture) {
-        replay(&recording);
-    }
+    common::replay_on_all("content-rendering.json", differences);
 }
 
-fn replay(fixture: &serde_json::Value) {
+/// What differs in the replay of a recording, as the message of the failure.
+fn differences(fixture: &serde_json::Value) -> Option<String> {
     let environment = &fixture["environment"];
     let scenarios = fixture["scenarios"].as_object().expect("scenarios");
     let only = std::env::var("SCENARIO").ok();
@@ -64,13 +61,14 @@ fn replay(fixture: &serde_json::Value) {
             ));
         }
     }
-    assert!(
-        failures.is_empty(),
+    if failures.is_empty() {
+        return None;
+    }
+    let server = environment["server"].as_str();
+    Some(format!(
         "{}{} differences in {count} scenarios:\n{}",
-        environment["server"]
-            .as_str()
-            .map_or_else(String::new, |server| format!("on {server}: ")),
+        server.map_or_else(String::new, |server| format!("on {server}: ")),
         failures.len(),
         failures.join("\n")
-    );
+    ))
 }

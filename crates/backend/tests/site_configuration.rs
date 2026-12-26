@@ -32,3 +32,13 @@ fn deletes_only_sites_by_name() {
     }
     module_requests::replay_recording(&recording, &|_, _| {});
 }
+
+/// The hash of an inline element is one value, whatever digits it holds.
+#[test]
+fn a_hash_that_begins_like_a_unique_id_is_one_value() {
+    let hash = "data-object-id-hash=\"hash-6b2f0aa93d925301541150a14e4a1157\"";
+    assert_eq!(
+        module_requests::with_numbered_unique_ids(hash),
+        "data-object-id-hash=\"<md5:1>\""
+    );
+}

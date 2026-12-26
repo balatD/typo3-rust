@@ -44,12 +44,18 @@ Found by recording the same requests of the original on all systems:
 
 | Difference | Systems |
 |---|---|
-| Texts compare without case: a login with the user name in another case succeeds | MariaDB, MySQL |
+| Texts compare and sort without case and by language rules (`utf8mb4_unicode_ci`): a login with the user name in another case succeeds, lists of users and exported records come in another order | MariaDB, MySQL |
 | Columns of TCA type `json` have a JSON type; the server returns the text with sorted keys and spaces | MySQL |
 | Times are stored in 32 bit columns: a start or end time after 2038-01-19 is refused | PostgreSQL |
 | Floating point and decimal columns come back as text, such as `"0"` | PostgreSQL |
 | Rows without `ORDER BY` come in the order of the primary key, or of the storage after updates | all but SQLite |
+| The counter of a table follows rows inserted with their `uid` (MariaDB, MySQL) or does not (PostgreSQL); SQLite has no counter for most tables | all |
+| Column names with capitals, as `TSconfig`, need quotes in SQL | PostgreSQL |
 | The system information names the server: `MySQL 8.4.13`, `PostgreSQL 18.7` | all |
+
+The answers to requests were otherwise the same on all systems in what was recorded: the frontend
+with content elements and menus, the page and list modules, the form engine, the logins and the
+operations of the DataHandler.
 
 ## Schema
 

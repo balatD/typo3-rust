@@ -101,7 +101,7 @@ class LiveSearchOracleTest extends BackendModulesOracleTest
         }
         $connection->insert('sys_category', ['uid' => 300, 'pid' => 60, 'title' => 'Needle category', 'tstamp' => 1700000000, 'crdate' => 1700000000]);
         $connection->insert('sys_template', ['uid' => 300, 'pid' => 60, 'title' => 'Needle template']);
-        foreach ([[], ['disable' => 1], ['starttime' => 4000000000], ['endtime' => 1600000000], ['endtime' => 4000000000], ['starttime' => 1600000000]] as $index => $row) {
+        foreach ([[], ['disable' => 1], ['starttime' => self::timeOfTheSystem(4000000000)], ['endtime' => 1600000000], ['endtime' => self::timeOfTheSystem(4000000000)], ['starttime' => 1600000000]] as $index => $row) {
             $connection->insert('be_users', $row + ['uid' => 300 + $index, 'pid' => 0, 'username' => 'needle ' . (key($row) ?? 'active') . $index]);
         }
         $connection->insert('be_groups', ['uid' => 300, 'pid' => 0, 'title' => 'Needle group']);

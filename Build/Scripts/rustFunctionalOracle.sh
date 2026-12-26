@@ -37,6 +37,12 @@ record() {
         status=0
         CI=true CONTAINER_COMMON_PARAMS_CI="-v $target:$root/crates/$crate/tests/fixtures -v $instances:$root/typo3temp/var/tests" \
             Build/Scripts/runTests.sh -b docker -s functional "${server[@]}" "$test_file" >"$log" 2>&1 && break || status=$?
+        # a deprecation that only this system reports is no failed recording
+        if grep -aqE '^OK( \(|, but there were issues)' "$log"; then
+            status=0
+            break
+        fi
+        grep -aqE 'Connection refused|Can not connect' "$log" || break
     done
     rm -rf "$instances"
     if [ "$status" -eq 0 ]; then

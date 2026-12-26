@@ -19,6 +19,115 @@ use typo3_datahandler::{
 };
 
 mod richtext;
+#[path = "../../../database/tests/services/mod.rs"]
+mod services;
+
+use services::{Databases, Server, TestDatabase};
+use typo3_database::Platform;
+
+thread_local! {
+    /// The server the replays of this thread run on; none for SQLite.
+    static SERVER: std::cell::Cell<Option<&'static Server>> = const { std::cell::Cell::new(None) };
+    /// The databases of a schema on the server of this thread.
+    static DATABASES: RefCell<HashMap<String, Databases>> = RefCell::new(HashMap::new());
+}
+
+/// Groups that are replayed on SQLite only: nothing was found yet that keeps them from the
+/// servers, they were not looked at.
+const NOT_COMPARED_ON_SERVERS: [&str; 0] = [];
+
+/// The statements Doctrine creates the tables of a recorded SQLite schema with on a server:
+/// `tests/fixtures/systems.json` names the file below `crates/schema/tests/fixtures/systems`.
+fn server_schema(schema_hash: &str, server: &Server) -> Option<Vec<String>> {
+    let index = std::fs::read_to_string(fixtures().join("systems.json")).ok()?;
+    let index: Json = serde_json::from_str(&index).expect("systems.json is JSON");
+    let file = index[schema_hash][server.name()].as_str()?;
+    let path = repository()
+        .join("crates/schema/tests/fixtures/systems")
+        .join(server.name())
+        .join(format!("{file}.json"));
+    let schema =
+        std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let schema: Json = serde_json::from_str(&schema).expect("schema is JSON");
+    let statements = schema["statements"].as_array()?.iter();
+    Some(
+        statements
+            .map(|statement| statement.as_str().unwrap_or_default().to_string())
+            .collect(),
+    )
+}
+
+/// A snapshot as it is compared on a server. The fixtures are those of SQLite; what a server
+/// returns differently is named here and nowhere else:
+/// - only SQLite keeps the order of creation and `sqlite_sequence`: rows are compared by
+///   `uid`, the uid of every new record is part of its row;
+/// - PostgreSQL returns float and decimal columns as text, MariaDB and MySQL decimal columns;
+/// - MySQL keeps JSON columns in its own form: keys sorted, spaces after separators.
+fn comparable_on_server(snapshot: &Snapshot, database: &Database) -> Snapshot {
+    let platform = database.connection.platform();
+    let mut comparable = Snapshot::new();
+    for (table, rows) in snapshot {
+        if table == "sqlite_sequence" {
+            continue;
+        }
+        let types = database.column_types.get(table);
+        let mut rows: Vec<Json> = rows.clone();
+        for row in rows.iter_mut().filter_map(Json::as_object_mut) {
+            for (column, value) in row.iter_mut() {
+                let kind = types
+                    .and_then(|types| types.get(column))
+                    .map(String::as_str);
+                let number_as_text = match platform {
+                    Platform::PostgreSql => {
+                        matches!(kind, Some("float" | "decimal" | "smallfloat"))
+                    }
+                    Platform::MariaDb | Platform::MySql => kind == Some("decimal"),
+                    Platform::Sqlite => false,
+                };
+                let json = matches!(platform, Platform::MySql) && kind == Some("json");
+                match value {
+                    Json::Bool(boolean) => *value = Json::from(i64::from(*boolean)),
+                    Json::String(text) if number_as_text => {
+                        if let Ok(number) = text.parse::<f64>() {
+                            *value = serde_json::json!(number);
+                        }
+                    }
+                    Json::Number(number) if number_as_text => {
+                        *value = serde_json::json!(number.as_f64().unwrap_or(0.0));
+                    }
+                    Json::String(text) if json => {
+                        if let Ok(parsed) = serde_json::from_str::<Json>(text) {
+                            *value = Json::String(sorted_json(&parsed).to_string());
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        rows.sort_by_cached_key(|row| (row["uid"].as_i64().unwrap_or(i64::MAX), row.to_string()));
+        if !rows.is_empty() {
+            comparable.insert(table.clone(), rows);
+        }
+    }
+    comparable.sort_keys();
+    comparable
+}
+
+/// A JSON value with the keys of its objects in one order.
+fn sorted_json(value: &Json) -> Json {
+    match value {
+        Json::Object(object) => {
+            let mut keys: Vec<&String> = object.keys().collect();
+            keys.sort();
+            let entries = keys
+                .into_iter()
+                .map(|key| (key.clone(), sorted_json(&object[key])));
+            Json::Object(entries.collect())
+        }
+        Json::Array(items) => Json::Array(items.iter().map(sorted_json).collect()),
+        other => other.clone(),
+    }
+}
 
 const EXCLUDED_TABLES: [&str; 6] = [
     "be_sessions",
@@ -343,25 +452,53 @@ struct Database {
     tables: Vec<String>,
     /// Doctrine column type names by table and column.
     column_types: HashMap<String, HashMap<String, String>>,
+    /// On a server: the database, which goes back to those of its schema after the connection.
+    _own: Option<TestDatabase>,
 }
 
 impl Database {
     fn create(schema_hash: &str) -> Database {
         let schema = shared(schema_hash);
-        let connection = Connection::open_in_memory().expect("in-memory database");
         let mut tables = Vec::new();
-        for statement in schema["schema"].as_array().into_iter().flatten() {
-            let sql = statement.as_str().unwrap_or_default();
-            connection
-                .execute_batch(sql)
-                .unwrap_or_else(|e| panic!("{sql}: {e}"));
-        }
-        let rows = connection
-            .fetch_all(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid",
-                &[],
-            )
-            .expect("table list");
+        let (connection, own) = match SERVER.get() {
+            Some(server) => {
+                let databases = DATABASES.with(|databases| {
+                    let mut databases = databases.borrow_mut();
+                    let known = databases.entry(schema_hash.to_string());
+                    let created = known.or_insert_with(|| {
+                        let statements = server_schema(schema_hash, server).unwrap_or_else(|| {
+                            panic!("schema {schema_hash} was not recorded on {}", server.name())
+                        });
+                        server.databases(statements)
+                    });
+                    created.clone()
+                });
+                let (connection, own) = databases.open();
+                (connection, Some(own))
+            }
+            None => {
+                let connection = Connection::open_in_memory().expect("in-memory database");
+                for statement in schema["schema"].as_array().into_iter().flatten() {
+                    let sql = statement.as_str().unwrap_or_default();
+                    connection
+                        .execute_batch(sql)
+                        .unwrap_or_else(|e| panic!("{sql}: {e}"));
+                }
+                (connection, None)
+            }
+        };
+        let table_list = match connection.platform() {
+            Platform::Sqlite => {
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid"
+            }
+            Platform::PostgreSql => {
+                "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name"
+            }
+            Platform::MariaDb | Platform::MySql => {
+                "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME"
+            }
+        };
+        let rows = connection.fetch_all(table_list, &[]).expect("table list");
         for row in rows {
             let name = row["name"].as_string();
             if !name.starts_with("cache_") && !EXCLUDED_TABLES.contains(&name.as_str()) {
@@ -393,13 +530,20 @@ impl Database {
             schema_hash: schema_hash.to_string(),
             tables,
             column_types,
+            _own: own,
         }
     }
 
     fn load_table(&self, table: &str, rows: &[Json]) {
         let quoted = self.connection.quote_identifier(table);
+        // on a server the counter of the table starts again, too
+        let empty = match self.connection.platform() {
+            Platform::Sqlite => format!("DELETE FROM {quoted}"),
+            Platform::PostgreSql => format!("TRUNCATE TABLE {quoted} RESTART IDENTITY"),
+            Platform::MariaDb | Platform::MySql => format!("TRUNCATE TABLE {quoted}"),
+        };
         self.connection
-            .execute_batch(&format!("DELETE FROM {quoted}"))
+            .execute_batch(&empty)
             .unwrap_or_else(|e| panic!("{table}: {e}"));
         let types = self.column_types.get(table);
         for row in rows {
@@ -430,7 +574,30 @@ impl Database {
         }
     }
 
+    /// The counters of the tables as SQLite recorded them. On a server they decide the uid of
+    /// the next record in the same way, so a new record has the recorded uid there, too.
     fn load_sequence(&self, rows: &[Json]) {
+        let platform = self.connection.platform();
+        if !matches!(platform, Platform::Sqlite) {
+            for row in rows {
+                let table = row["name"].as_str().unwrap_or_default();
+                let counter = row["seq"].as_i64().unwrap_or(0);
+                if counter < 1 || !self.tables.iter().any(|known| known == table) {
+                    continue;
+                }
+                let quoted = self.connection.quote_identifier(table);
+                let statement = match platform {
+                    Platform::PostgreSql => format!(
+                        "SELECT setval(pg_get_serial_sequence('{quoted}', 'uid'), {counter})"
+                    ),
+                    _ => format!("ALTER TABLE {quoted} AUTO_INCREMENT = {}", counter + 1),
+                };
+                self.connection
+                    .execute_batch(&statement)
+                    .unwrap_or_else(|e| panic!("{statement}: {e}"));
+            }
+            return;
+        }
         let _ = self.connection.execute_batch("DELETE FROM sqlite_sequence");
         for row in rows {
             let mut values = typo3_database::Row::new();
@@ -453,6 +620,9 @@ impl Database {
             let have = actual.get(table).map(Vec::as_slice).unwrap_or_default();
             if want != have {
                 self.load_table(table, want);
+                if want.first().is_some_and(|row| row["uid"].is_number()) {
+                    services::advance_sequences(&self.connection, std::iter::once(table.as_str()));
+                }
                 changed = true;
             }
         }
@@ -474,8 +644,12 @@ impl Database {
     fn snapshot(&self, known: &std::collections::HashSet<String>) -> Snapshot {
         let mut snapshot = Snapshot::new();
         for table in &self.tables {
+            let order = match self.connection.platform() {
+                Platform::Sqlite => " ORDER BY rowid",
+                _ => "",
+            };
             let sql = format!(
-                "SELECT * FROM {} ORDER BY rowid",
+                "SELECT * FROM {}{order}",
                 self.connection.quote_identifier(table)
             );
             let rows = self
@@ -486,10 +660,13 @@ impl Database {
                 snapshot.insert(table.clone(), rows.iter().map(row_json).collect());
             }
         }
-        let sequence = self
-            .connection
-            .fetch_all("SELECT name, seq FROM sqlite_sequence ORDER BY name", &[])
-            .unwrap_or_default();
+        let sequence = match self.connection.platform() {
+            Platform::Sqlite => self
+                .connection
+                .fetch_all("SELECT name, seq FROM sqlite_sequence ORDER BY name", &[])
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        };
         let sequence: Vec<Json> = sequence
             .iter()
             .filter(|row| !row["name"].as_string().starts_with("cache_"))
@@ -1094,10 +1271,15 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
             }
             snapshot
         };
-        if let Some(difference) = describe_difference(
-            &generated(&expected, &expected_ids),
-            &generated(&actual, &actual_ids),
-        ) {
+        let (mut expected_rows, mut actual_rows) = (
+            generated(&expected, &expected_ids),
+            generated(&actual, &actual_ids),
+        );
+        if SERVER.get().is_some() {
+            expected_rows = comparable_on_server(&expected_rows, db);
+            actual_rows = comparable_on_server(&actual_rows, db);
+        }
+        if let Some(difference) = describe_difference(&expected_rows, &actual_rows) {
             return Err(format!("{label}: database differs\n{difference}"));
         }
         let mut result = run["result"].clone();
@@ -1263,16 +1445,50 @@ fn known_failures() -> HashMap<String, String> {
 /// Replays a group and fails if a test outside `tests/known_failures.txt` fails or a listed
 /// test passes.
 pub fn check_group(group: &str) {
+    use std::io::Write;
+    let mut problems = problems_of(group, None);
+    let servers = services::selected();
+    if NOT_COMPARED_ON_SERVERS.contains(&group) {
+        for server in &servers {
+            // past the capture of the test, which hides the output of a passing test
+            std::io::stderr()
+                .write_all(format!("{group}.json: not recorded on {}\n", server.name()).as_bytes())
+                .unwrap();
+        }
+    } else {
+        // the servers side by side
+        problems.extend(std::thread::scope(|scope| {
+            let threads: Vec<_> = servers
+                .iter()
+                .map(|server| scope.spawn(|| problems_of(group, Some(server))))
+                .collect();
+            let results = threads
+                .into_iter()
+                .map(|thread| thread.join().expect("replay"));
+            results.flatten().collect::<Vec<String>>()
+        }));
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Replays a group on SQLite or on a server; the tests that differ without being known for it.
+fn problems_of(group: &str, server: Option<&'static Server>) -> Vec<String> {
+    SERVER.set(server);
     let results = replay_group(group);
+    // the databases of this thread go before the next server or group
+    DATABASES.with(|databases| databases.borrow_mut().clear());
+    let on = server.map_or_else(String::new, |server| format!("on {}: ", server.name()));
     let known = known_failures();
     let mut problems = Vec::new();
     for result in &results {
         let id = format!("{group}::{}", result.name);
         match (&result.outcome, known.contains_key(&id)) {
-            (Outcome::Failed(difference), false) => problems.push(format!("{id}: {difference}")),
-            (Outcome::Passed, true) => {
-                problems.push(format!("{id}: passes, remove it from known_failures.txt"))
+            (Outcome::Failed(difference), false) => {
+                problems.push(format!("{on}{id}: {difference}"))
             }
+            (Outcome::Passed, true) => problems.push(format!(
+                "{on}{id}: passes, remove it from known_failures.txt"
+            )),
             _ => {}
         }
     }
@@ -1284,8 +1500,8 @@ pub fn check_group(group: &str) {
         .iter()
         .filter(|r| r.outcome != Outcome::NoRuns)
         .count();
-    println!("{group}: {passed}/{replayable} tests reproduced");
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    println!("{on}{group}: {passed}/{replayable} tests reproduced");
+    problems
 }
 
 /// The fixture files, without extension.
