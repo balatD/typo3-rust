@@ -42,6 +42,7 @@ record() {
             status=0
             break
         fi
+        grep -aqE 'Connection refused|Can not connect' "$log" || break
     done
     rm -rf "$instances"
     if [ "$status" -eq 0 ]; then
