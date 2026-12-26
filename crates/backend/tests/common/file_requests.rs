@@ -945,12 +945,16 @@ pub fn replay(name: &str) {
         match recordings::of_server(&fixture_path(name), &fixture, &server.name()) {
             Some(recording) => replay_recording(Some(server), &recording),
             // not through the capture of the test, which hides the output of a passing test
-            None => writeln!(
-                std::io::stderr(),
-                "{name}: not recorded on {}",
-                server.name()
-            )
-            .unwrap(),
+            None => std::io::stderr()
+                .write_all(
+                    format!(
+                        "{name}: not recorded on {}
+",
+                        server.name()
+                    )
+                    .as_bytes(),
+                )
+                .unwrap(),
         }
     }
 }

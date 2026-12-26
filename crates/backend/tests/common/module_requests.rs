@@ -1111,12 +1111,16 @@ fn replay_on_servers(name: &str, sqlite: &Json, select: &dyn Fn(&mut Json), prep
                 failures.extend(differences(Some(server), &recording, prepare));
             }
             // not through the capture of the test, which hides the output of a passing test
-            None => writeln!(
-                std::io::stderr(),
-                "{name}: not recorded on {}",
-                server.name()
-            )
-            .unwrap(),
+            None => std::io::stderr()
+                .write_all(
+                    format!(
+                        "{name}: not recorded on {}
+",
+                        server.name()
+                    )
+                    .as_bytes(),
+                )
+                .unwrap(),
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
