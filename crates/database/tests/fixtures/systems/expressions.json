@@ -7609,5 +7609,141 @@
                 }
             }
         ]
+    },
+    {
+        "step": {
+            "op": "select",
+            "selectLiteral": [
+                [
+                    "as",
+                    [
+                        "castFieldToTextType",
+                        "uid"
+                    ],
+                    "a"
+                ],
+                [
+                    "as",
+                    [
+                        "castFieldToTextType",
+                        "tt.price"
+                    ],
+                    "b"
+                ]
+            ],
+            "from": [
+                "tt"
+            ],
+            "orderBy": [
+                [
+                    "uid",
+                    "ASC"
+                ]
+            ],
+            "limit": 2
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite"
+                ],
+                "answer": {
+                    "sql": "SELECT CAST(\"uid\" as TEXT) AS \"a\", CAST(\"tt\".\"price\" as TEXT) AS \"b\" FROM \"tt\" ORDER BY \"uid\" ASC LIMIT 2",
+                    "rows": [
+                        {
+                            "a": "1",
+                            "b": "10.5"
+                        },
+                        {
+                            "a": "2",
+                            "b": "0.1"
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "sql": "SELECT CONVERT(`uid`, CHAR) AS `a`, CONVERT(`tt`.`price`, CHAR) AS `b` FROM `tt` ORDER BY `uid` ASC LIMIT 2",
+                    "rows": [
+                        {
+                            "a": "1",
+                            "b": "10.50"
+                        },
+                        {
+                            "a": "2",
+                            "b": "0.10"
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "sql": "SELECT \"uid\"::text AS \"a\", \"tt\".\"price\"::text AS \"b\" FROM \"tt\" ORDER BY \"uid\" ASC LIMIT 2",
+                    "rows": [
+                        {
+                            "a": "1",
+                            "b": "10.50"
+                        },
+                        {
+                            "a": "2",
+                            "b": "0.10"
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "expression",
+            "expression": [
+                "castFieldToTextType",
+                "a.b"
+            ]
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite"
+                ],
+                "answer": {
+                    "sql": "CAST(\"a\".\"b\" as TEXT)"
+                }
+            },
+            {
+                "systems": [
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "sql": "CONVERT(`a`.`b`, CHAR)"
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "sql": "\"a\".\"b\"::text"
+                }
+            }
+        ]
     }
 ]

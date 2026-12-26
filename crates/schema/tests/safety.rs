@@ -76,6 +76,7 @@ fn an_error_in_any_statement_undoes_all() {
         let obstacle = match change {
             Change::Table { table } => Some(format!("INDEX \"{table}\"")),
             Change::Index { index, .. } => Some(format!("INDEX \"{index}\"")),
+            Change::Comment { .. } => unreachable!("SQLite has no comment statements"),
             Change::Field { field, .. } => {
                 let field = format!("{field} ");
                 sql = sql.replacen(&field, &format!("{field}INT DEFAULT 'a b', x{field}"), 1);
@@ -198,4 +199,135 @@ fn messages_name_what_changes() {
             "unused table unused",
         ]
     );
+}
+
+const OLD_ON_SERVERS: &str = "CREATE TABLE page (uid INT AUTO_INCREMENT, title VARCHAR(20) DEFAULT '' NOT NULL, old TEXT, PRIMARY KEY (uid), KEY title (title));
+CREATE TABLE unused (id INT, content MEDIUMBLOB);";
+const NEW_ON_SERVERS: &str = "CREATE TABLE item (uid INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(40), KEY name (name));
+CREATE TABLE page (uid INT AUTO_INCREMENT, title VARCHAR(20) DEFAULT '' NOT NULL, slug VARCHAR(100), sorting INT DEFAULT 1 NOT NULL, note TEXT, PRIMARY KEY (uid), KEY title (title), KEY slug (slug), UNIQUE sorted (sorting, uid));
+CREATE TABLE last (id INT, KEY id (id));";
+
+fn tables_on(server: &ServerDatabase, sql: &str) -> Vec<Table> {
+    let tca = Tca::new(Default::default());
+    typo3_schema::expected_tables_for(&create_table_statements(sql), &tca, &server.target).unwrap()
+}
+
+/// The old database with content, a view and a table of somebody else.
+fn create_on(server: &ServerDatabase) {
+    server.clear();
+    update(&server.connection, &tables_on(server, OLD_ON_SERVERS)).unwrap();
+    server.run("CREATE TABLE own_table (a INT, b VARCHAR(10))");
+    server.fill();
+    server.run("CREATE VIEW titles AS SELECT title FROM page");
+}
+
+/// MariaDB and MySQL end the transaction with each statement, so an update can stop after any
+/// of them. Whatever is done then is complete, the content is as before, and the next update
+/// does exactly the rest.
+#[test]
+fn on_the_servers_an_update_continues_after_any_statement() {
+    for server in server_databases() {
+        create_on(&server);
+        let expected = tables_on(&server, NEW_ON_SERVERS);
+        let steps = plan(&server.connection, &expected).unwrap().changes;
+        assert!(steps.len() >= 7, "{}: {steps:?}", server.name());
+        let before = server.content();
+        update(&server.connection, &expected).unwrap();
+        server.assert_content_kept(&before, &server.name());
+        let complete = (server.stored(), server.content());
+
+        for done in 0..=steps.len() {
+            let name = format!("{} after {done} statements", server.name());
+            create_on(&server);
+            for (_, statement) in &steps[..done] {
+                server.run(statement);
+            }
+            server.assert_content_kept(&before, &name);
+            // An index of a new table comes after the new tables, once its table is there
+            let by_statement = |changes: &[(Change, String)]| {
+                let mut changes = changes.to_vec();
+                changes.sort_by(|a, b| a.1.cmp(&b.1));
+                changes
+            };
+            let rest = update(&server.connection, &expected).unwrap();
+            assert_eq!(
+                by_statement(&rest.changes),
+                by_statement(&steps[done..]),
+                "{name}"
+            );
+            server.assert_content_kept(&before, &name);
+            assert_eq!((server.stored(), server.content()), complete, "{name}");
+        }
+    }
+}
+
+/// A statement the server refuses: PostgreSQL has nothing of the update then. MariaDB and MySQL
+/// have the changes before it, the message says how many, and the content is untouched.
+#[test]
+fn on_the_servers_a_refused_statement_loses_nothing() {
+    for server in server_databases() {
+        create_on(&server);
+        let expected = tables_on(&server, NEW_ON_SERVERS);
+        let steps = plan(&server.connection, &expected).unwrap().changes;
+        update(&server.connection, &expected).unwrap();
+        let complete = (server.stored(), server.content());
+        let mut refused = 0;
+        for (change, _) in &steps {
+            // Something that lets exactly this statement fail
+            let sql = match change {
+                Change::Table { table } => {
+                    let start = format!("CREATE TABLE {table} (");
+                    NEW_ON_SERVERS.replacen(&start, &format!("{start}bad INT DEFAULT 'a b', "), 1)
+                }
+                Change::Field { field, .. } => {
+                    let field = format!("{field} ");
+                    NEW_ON_SERVERS.replacen(
+                        &field,
+                        &format!("{field}INT DEFAULT 'a b', x{field}"),
+                        1,
+                    )
+                }
+                // All records have the same value
+                Change::Index { index, .. } if index.starts_with("sorted") => NEW_ON_SERVERS
+                    .replace("UNIQUE sorted (sorting, uid)", "UNIQUE sorted (sorting)"),
+                _ => continue,
+            };
+            let name = format!("{} {change}", server.name());
+            create_on(&server);
+            let before = (server.stored(), server.content());
+            let failing = tables_on(&server, &sql);
+            let planned = plan(&server.connection, &failing).unwrap().changes;
+            let position = planned.iter().position(|(planned, _)| planned == change);
+            let position = position.unwrap_or_else(|| panic!("{name}: {planned:?}"));
+
+            let error = update(&server.connection, &failing).unwrap_err();
+            assert!(
+                error.message.starts_with(&format!("{change}: ")),
+                "{name}: {error}"
+            );
+            assert!(!server.connection.is_transaction_active(), "{name}");
+            server.assert_content_kept(&before.1, &name);
+            if server.is_postgres() {
+                assert_eq!((server.stored(), server.content()), before, "{name}");
+            } else {
+                let done = format!(
+                    "({position} of {} changes are done and stay)",
+                    planned.len()
+                );
+                assert_eq!(
+                    error.message.ends_with(&done),
+                    position > 0,
+                    "{name}: {error}"
+                );
+                let rest = plan(&server.connection, &failing).unwrap().changes;
+                assert_eq!(rest, planned[position..], "{name}");
+            }
+
+            // Without the obstacle the update completes from there
+            update(&server.connection, &expected).unwrap();
+            assert_eq!((server.stored(), server.content()), complete, "{name}");
+            refused += 1;
+        }
+        assert!(refused >= 6, "{}: {refused}", server.name());
+    }
 }

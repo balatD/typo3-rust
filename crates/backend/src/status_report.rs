@@ -759,19 +759,15 @@ impl Report<'_, '_, '_> {
             .iter()
             .map(|storage| storage.uid().to_string())
             .collect();
-        let files = self
-            .shell
-            .scope
-            .instance
-            .connection
-            .fetch_all(
-                &format!(
-                    "SELECT identifier, storage FROM sys_file WHERE missing = 1 AND storage IN ({})",
-                    ids.join(", ")
-                ),
-                &[],
-            )
-            .map_err(database_error)?;
+        let sql = format!(
+            "SELECT identifier, storage FROM sys_file WHERE missing = 1 AND storage IN ({})",
+            ids.join(", ")
+        );
+        let connection = &self.shell.scope.instance.connection;
+        let files = match ids.is_empty() {
+            true => Vec::new(),
+            false => connection.fetch_all(&sql, &[]).map_err(database_error)?,
+        };
         if files.is_empty() {
             return Ok(Status::new(
                 title,

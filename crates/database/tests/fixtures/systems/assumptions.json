@@ -3070,5 +3070,211 @@
                 }
             }
         ]
+    },
+    {
+        "step": {
+            "op": "batch",
+            "sql": {
+                "all": [
+                    "CREATE TABLE sf (uid INT NOT NULL, identifier VARCHAR(50) NOT NULL, name VARCHAR(50) NOT NULL)",
+                    "CREATE TABLE sm (uid INT NOT NULL, file INT NOT NULL, title VARCHAR(50) NOT NULL)",
+                    "INSERT INTO sf (uid, identifier, name) VALUES (1, '/b.txt', 'b.txt'), (2, '/a.txt', 'a.txt')",
+                    "INSERT INTO sm (uid, file, title) VALUES (1, 1, 'first'), (2, 2, 'second'), (3, 2, 'zweite')"
+                ]
+            }
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo",
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": []
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sf.name ASC"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo",
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "identifier": "/a.txt",
+                            "uid": 2,
+                            "name": "a.txt"
+                        },
+                        {
+                            "identifier": "/b.txt",
+                            "uid": 1,
+                            "name": "b.txt"
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sm.title ASC"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "identifier": "/b.txt",
+                            "uid": 1,
+                            "name": "b.txt"
+                        },
+                        {
+                            "identifier": "/a.txt",
+                            "uid": 2,
+                            "name": "a.txt"
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "error": {
+                        "class": "DriverException",
+                        "code": 3065,
+                        "sqlstate": "HY000"
+                    }
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "error": {
+                        "class": "DriverException",
+                        "code": 7,
+                        "sqlstate": "42P10"
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sm.title DESC, sf.name ASC"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "identifier": "/a.txt",
+                            "uid": 2,
+                            "name": "a.txt"
+                        },
+                        {
+                            "identifier": "/b.txt",
+                            "uid": 1,
+                            "name": "b.txt"
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "error": {
+                        "class": "DriverException",
+                        "code": 3065,
+                        "sqlstate": "HY000"
+                    }
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "error": {
+                        "class": "DriverException",
+                        "code": 7,
+                        "sqlstate": "42P10"
+                    }
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT COUNT(DISTINCT sf.uid) AS c FROM sf INNER JOIN sm sm ON sm.file = sf.uid"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo",
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "c": 2
+                        }
+                    ]
+                }
+            }
+        ]
     }
 ]

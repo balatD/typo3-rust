@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\TrimMode;
+use Doctrine\DBAL\Types\Type;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Middleware\CustomPdoDriverResultMiddleware;
@@ -176,6 +177,7 @@ function expression(QueryBuilder $query, array $node): string
         'as' => $expr->as($operand($node[0]), $node[1] ?? ''),
         'concat' => $expr->concat(...array_map($operand, $node[0])),
         'castInt', 'castText' => $expr->$name($operand($node[0]), $node[1] ?? ''),
+        'castFieldToTextType' => $query->castFieldToTextType($node[0]),
         'castVarchar' => $expr->castVarchar($operand($node[0]), $node[1] ?? 255, $node[2] ?? ''),
         'trim' => $expr->trim($node[0], constant(TrimMode::class . '::' . ($node[1] ?? 'UNSPECIFIED')), $node[2] ?? null),
         'left', 'right' => $expr->$name(is_int($node[0]) ? $node[0] : $operand($node[0]), $operand($node[1]), $node[2] ?? ''),
@@ -198,6 +200,9 @@ function select(Connection $connection, array $step): QueryBuilder
         $query->selectLiteral(...$expressions($step['selectLiteral']));
     } else {
         $query->select(...$step['select']);
+    }
+    if (isset($step['addSelect'])) {
+        $query->addSelect(...$step['addSelect']);
     }
     $query->from(...$step['from']);
     foreach ($step['joins'] ?? [] as [$kind, $from, $table, $alias, $condition]) {
@@ -273,6 +278,25 @@ function step(Connection $connection, array $step, string $family): array
             return ['sql' => $sql, 'rows' => rows($connection->executeQuery($sql)->fetchAllAssociative())];
         case 'lastInsertId':
             return ['lastInsertId' => lastInsertId($connection)];
+        case 'tableInfo':
+            $types = [];
+            foreach ($connection->getSchemaInformation()->getTableInfo($step['table'])->getColumnInfos() as $name => $column) {
+                $types[] = [$name, Type::getTypeRegistry()->lookupName($column->getType())];
+            }
+            return ['columns' => $types];
+        case 'builder':
+            $query = $connection->createQueryBuilder();
+            $step['type'] === 'update' ? $query->update($step['table']) : $query->delete($step['table']);
+            foreach ($step['set'] ?? [] as [$field, $value]) {
+                $query->set($field, value($value), true, type($value));
+            }
+            foreach ($step['setLiteral'] ?? [] as [$field, $value]) {
+                $query->set($field, operand($query, $value), false);
+            }
+            foreach ($step['where'] ?? [] as $node) {
+                $query->andWhere(operand($query, $node));
+            }
+            return ['sql' => $query->getSQL(), 'affected' => $query->executeStatement()];
         case 'quote':
             return ['sql' => $connection->quote(value($step['value']))];
         case 'quoteIdentifier':

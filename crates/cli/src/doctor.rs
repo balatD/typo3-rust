@@ -5,9 +5,11 @@ use std::process::{Command, Stdio};
 
 use serde::Serialize;
 use serde_json::json;
+use typo3_database::Platform;
+use typo3_project::database::check_version;
 use typo3_project::project::Project;
 use typo3_project::projects::{self, Entry};
-use typo3_project::update::{database_error, open};
+use typo3_project::update::{database_error, differences, open};
 use typo3_project::{Error, control, port};
 use typo3_server::environment::load_environment;
 
@@ -259,7 +261,7 @@ pub fn project(project: &Project) -> Vec<Check> {
             "Repair the file. `typo3-rust snapshot list` shows older states.",
         ),
     });
-    checks.push(database(project));
+    checks.extend(database(project));
     checks.push(match project.check() {
         Ok(None) => {
             let count = project.packages.len();
@@ -271,19 +273,101 @@ pub fn project(project: &Project) -> Vec<Check> {
     checks
 }
 
-fn database(project: &Project) -> Check {
-    let result = open(&project.instance)
-        .map_err(Error::from)
-        .and_then(|connection| Ok(connection.integrity_check().map_err(database_error)?));
-    let next = "`typo3-rust snapshot list` shows older states to restore.";
-    match result {
-        Ok(text) if text == "ok" => good("Database", "SQLite finds no damage"),
-        Ok(text) => problem(
+/// The file of SQLite is checked for damage. Of a server: its version, character set, SQL
+/// modes, the rights of the user and what differs from the tables the extensions need.
+fn database(project: &Project) -> Vec<Check> {
+    let connection = match open(project) {
+        Ok(connection) => connection,
+        Err(error) => {
+            let next = "Check the server and DB.Connections.Default in settings.yaml.";
+            return vec![problem("Database", Verdict::Bad, error, next)];
+        }
+    };
+    if connection.platform() == Platform::Sqlite {
+        let next = "`typo3-rust snapshot list` shows older states to restore.";
+        return vec![match connection.integrity_check().map_err(database_error) {
+            Ok(text) if text == "ok" => good("Database", "SQLite finds no damage"),
+            Ok(text) => problem(
+                "Database",
+                Verdict::Bad,
+                format!("SQLite finds damage: {text}"),
+                next,
+            ),
+            Err(error) => problem("Database", Verdict::Bad, error, next),
+        }];
+    }
+    let mut checks = Vec::new();
+    let version = connection.platform_server_version();
+    match check_version(&connection) {
+        Ok(()) => {}
+        Err(error) => checks.push(problem(
             "Database",
             Verdict::Bad,
-            format!("SQLite finds damage: {text}"),
-            next,
-        ),
-        Err(error) => problem("Database", Verdict::Bad, error.message, next),
+            error.message,
+            "Use a newer server.",
+        )),
     }
+    match connection.status() {
+        Ok(status) => {
+            if !status.is_utf8() {
+                checks.push(problem(
+                    "Database",
+                    Verdict::Bad,
+                    format!("The character set of the database is {}, not UTF-8.", status.charset),
+                    "Texts outside of it are lost. Convert the database to utf8mb4, or UTF8 on PostgreSQL.",
+                ));
+            }
+            let modes = status.incompatible_sql_modes();
+            if !modes.is_empty() {
+                checks.push(problem(
+                    "Database",
+                    Verdict::Bad,
+                    format!("SQL modes TYPO3 does not work with: {}.", modes.join(", ")),
+                    "Change the setting of the server, or set the mode in DB.Connections.Default.initCommands.",
+                ));
+            }
+            if !status.missing_rights.is_empty() {
+                checks.push(problem(
+                    "Database",
+                    Verdict::Warning,
+                    format!("The user of the database seems to lack: {}.", status.missing_rights.join(", ")),
+                    "`typo3-rust update` needs them to create and change tables. Ask the administrator of the server.",
+                ));
+            }
+            if checks.is_empty() {
+                let collation = match status.collation.is_empty() {
+                    true => String::new(),
+                    false => format!(", {}", status.collation),
+                };
+                checks.push(good(
+                    "Database",
+                    format!("{version}, {}{collation}", status.charset),
+                ));
+            }
+        }
+        Err(error) => checks.push(problem("Database", Verdict::Bad, error.message, "")),
+    }
+    drop(connection);
+    match differences(project) {
+        Ok((changes, pending)) if changes.is_empty() && pending.is_empty() => {
+            checks.push(good("Tables", "As the extensions need them"));
+        }
+        Ok((changes, pending)) => {
+            let all: Vec<String> = changes.into_iter().chain(pending).collect();
+            let more = if all.len() > 5 {
+                format!(" and {} more", all.len() - 5)
+            } else {
+                String::new()
+            };
+            let first: Vec<&str> = all.iter().take(5).map(String::as_str).collect();
+            checks.push(problem(
+                "Tables",
+                Verdict::Warning,
+                format!("{}{more}.", first.join("; ")),
+                "`typo3-rust update` adds what is missing. What could lose content it only names.",
+            ));
+        }
+        Err(error) => checks.push(problem("Tables", Verdict::Bad, error, "")),
+    }
+    checks
 }

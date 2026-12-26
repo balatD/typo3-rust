@@ -56,6 +56,37 @@ The answers to requests were otherwise the same on all systems in what was recor
 with content elements and menus, the page and list modules, the form engine, the logins and the
 operations of the DataHandler.
 
+## Schema
+
+`typo3-schema` creates and updates the tables of an instance on every system, from the
+`ext_tables.sql` of the packages and the TCA. The statements are those of TYPO3 with Doctrine DBAL
+4.4, compared with recordings of the original on MariaDB 10.4 and 11.8, MySQL 8.0 and 8.4 and
+PostgreSQL 10 and 18.
+
+- **What is added is run:** new tables, fields and indexes.
+- **What changes or removes something is only reported,** with the statements the database
+  analyzer of TYPO3 offers: another type, default or collation of a field, another index, an unused
+  table, field or index, and on MariaDB and MySQL another storage engine or character set of a
+  table. The original changes the storage engine even when it only adds; here that is pending, too.
+- **PostgreSQL and SQLite** run an update in one transaction: an error leaves the database as it
+  was.
+- **MariaDB and MySQL** end a transaction with every such statement. Each statement is complete or
+  did not happen; after an error the statements before it stay, the message says how many, and the
+  next update does the rest. The content is never touched.
+
+| Difference | Systems |
+|---|---|
+| Text columns have the character set and collation of `defaultTableOptions`, tables the storage engine InnoDB | MariaDB, MySQL |
+| An index has the length the definition gives, such as `title(40)`; elsewhere the whole column | MariaDB, MySQL |
+| `FULLTEXT` and `SPATIAL` indexes are ordinary indexes | PostgreSQL, SQLite |
+| Index names are unique in the database: `parent_<hash>` | PostgreSQL, SQLite |
+| No `unsigned`; `uid` is an identity column; `ENUM` is a `VARCHAR`, `SET` is refused by the server | PostgreSQL |
+| Defaults of `TEXT`, `BLOB` and `JSON` are expressions like `DEFAULT ('')` | MySQL |
+| JSON is a `LONGTEXT` with a check | MariaDB |
+| A UUID is a `CHAR(36)` with the comment `(DC2Type:guid)` | MariaDB, MySQL |
+| An index is renamed with `RENAME INDEX`; before 10.5.2 it is dropped and created | MariaDB |
+| A column whose name is a reserved word cannot have an index with a length, as in the original | MariaDB, MySQL |
+
 ## Parts
 
 | Part | Content |
@@ -66,3 +97,123 @@ operations of the DataHandler.
 | Sessions, caches, locks | what TYPO3 stores in the database and how it behaves with several requests |
 | Console | `new --database`, `update`, snapshots, `doctor`, `package`, assistants read in a read-only transaction |
 | Import | an existing TYPO3 project: database, files, sites, settings; follows after the parts above |
+
+## Connection and SQL
+
+**State:** `typo3-database` connects to SQLite, MariaDB from 10.4.3, MySQL from 8.0.17 and PostgreSQL from
+10, the versions the install tool of TYPO3 v14 accepts. The server and the console still open SQLite only;
+they follow with the part "Console".
+
+### Settings
+
+`DB.Connections.Default` is read like `ConnectionPool` reads it:
+
+| Setting | Meaning |
+|---|---|
+| `driver` | `mysqli` or `pdo_mysql` (MariaDB and MySQL), `pdo_pgsql`, `pdo_sqlite` |
+| `host`, `port`, `unix_socket`, `user`, `password`, `dbname` | as in TYPO3; `path` for SQLite |
+| `url` | `pdo-mysql://user:password@host:3306/name?charset=utf8mb4`; wins over the single settings |
+| `charset` | `utf8` unless set, as in TYPO3; use `utf8mb4` for MariaDB and MySQL |
+| `defaultTableOptions` | `charset`, `collation`, `engine` of new tables (`tableoptions` and `collate` are taken over) |
+| `initCommands` | statements after connecting, one per line |
+| `ssl_ca`, `ssl_cert`, `ssl_key` | TLS for `mysqli`; `driverOptions` 1007 to 1009 for `pdo_mysql` |
+| `sslmode`, `sslrootcert`, `sslcert`, `sslkey` | TLS for PostgreSQL |
+| `driverOptions` | the timeout for connecting (`2`, for `mysqli` `0`) and whether the certificate is checked (`1014`, for `mysqli` `21`) |
+
+Everything else is an error that names the setting: `persistent`, `ssl_capath`, `ssl_cipher`, `sslcrl`,
+`gssencmode`, `driverMiddlewares`, another `wrapperClass`, other drivers and other `driverOptions`.
+
+- **TLS** is done by rustls, at least TLS 1.2. PostgreSQL follows `sslmode` of libpq: `disable`, `prefer`
+  (the default: TLS when the server has it, unchecked), `require`, `verify-ca` and `verify-full`, which
+  alone checks the name. Without `sslrootcert` the authorities of the operating system count. MariaDB and
+  MySQL use TLS when one of the `ssl_*` settings is there and check authority and name unless the option
+  says no; without `ssl_ca` the authorities of Mozilla count.
+- **Passwords:** PostgreSQL logs in with SCRAM-SHA-256 and requires the proof of the server, or with md5
+  for old servers. A password in clear text is only sent over TLS, a socket or to the own machine; libpq
+  would send it anywhere. No message or debug output contains the password.
+- **Time:** a server has 10 seconds to accept a connection, PostgreSQL also for the login, unless the
+  setting says more.
+  Statements have no limit, as in PHP.
+- **A server that restarts** does not stop the HTTP server: a statement that only reads connects again
+  and goes on. A statement that writes fails once, because nobody knows whether it ran, and so does an
+  open transaction. A connection that idled for 30 seconds is asked before a write. While the server is
+  away, requests are answered with status 503.
+
+### What comes back
+
+Values have the types the drivers of PHP return, recorded with PHP 8.2 on every system. `mysqli` and
+`pdo_mysql` agree except where noted.
+
+| | SQLite | MariaDB, MySQL | PostgreSQL |
+|---|---|---|---|
+| integer columns | integer | integer; `BIGINT UNSIGNED` above 2^63 and `YEAR` are text | integer |
+| `DECIMAL` | number | text, `"10.50"` | text, `"10.50"` |
+| `DOUBLE`, `FLOAT` | number | number | text, `"0.5"` |
+| `SUM()` of integers, `AVG()` | number | text, `"18"` and `"2.5714"` | integer, and text for `AVG()` |
+| `7 / 2` | `3` | `"3.5000"` | `3` |
+| comparison as a value, `uid = 1` | `1` | `1` | `true`: PostgreSQL has booleans |
+| a bound value that is selected | its type | its type | text |
+| JSON columns | the text as stored | MySQL: normalized, keys sorted | `json` as stored, `jsonb` normalized |
+| name of `COUNT(*)` | `COUNT(*)` | `COUNT(*)` | `count` |
+| alias without quotes, `AS myAlias` | `myAlias` | `myAlias` | `myalias` |
+| `CHAR(3)` with `'ab'` | `ab` | `ab` | `ab ` with the padding |
+| rows of an `UPDATE` that changes nothing | counted | not counted | counted |
+
+### What the systems do differently
+
+All of this is TYPO3 on that system, recorded from the original, and the port does the same.
+
+| | SQLite | MariaDB, MySQL | PostgreSQL |
+|---|---|---|---|
+| `=` on texts | exact | without case and accents, trailing spaces ignored (`utf8mb4_unicode_ci`) | exact |
+| `like()` of the expression builder | without case for ASCII | without case | `ILIKE`: without case |
+| `LIKE` in raw SQL | as above, and no escape character without `ESCAPE` | as above | with case |
+| `ORDER BY` a text | by bytes | by the collation | by the locale of the database, bytes in the test servers |
+| `NULL` in `ORDER BY` | first | first | last |
+| rows without `ORDER BY` | by `uid` | by `uid` | by storage: an updated row moves to the end |
+| `LENGTH()` | characters | bytes | characters |
+| `UPPER()`, `LOWER()` | ASCII only | all letters | all letters |
+| a text for an integer column, `'abc'` or `''` | 0 with the typed `insert()`, else stored as it is | 0 with the typed `insert()`, else an error | an error |
+| a text compared with a number, `title = 0` | no row | every row whose text is no number | an error |
+| too long, too large, negative for unsigned | stored | an error (strict mode) | an error |
+| `1 / 0` | `NULL` | `NULL` | an error |
+| a column that is neither grouped nor aggregated | allowed | MySQL: an error; MariaDB allowed | an error |
+| `WHERE flags & 2`, a number as condition | allowed | allowed | an error: `(flags & 2) <> 0` |
+| `"text"` in double quotes | a name, or a text when there is no such name | a text | a name |
+| `'a' || 'b'` | `ab` | `0`: a logical or | `ab` |
+| `UPDATE` or `DELETE` with a subquery on the same table | allowed | MySQL: an error | allowed |
+| `lastInsertId()` after an insert with a given `uid` | that `uid` | that `uid` | the last value of the sequence, which is not moved: later inserts can collide |
+| `lastInsertId()` when nothing was generated | the last row id | an error | the last value of the sequence; an error before the first |
+| `truncate()` | counter goes on | counter starts again | counter goes on |
+| an insert without columns | an error | a row of defaults | an error |
+| after an error in a transaction | goes on | goes on | every statement fails until the rollback |
+| a NUL character in a text | stored when bound; `quote()` cuts there | stored | cut there, silently |
+| a boolean for a `TINYINT` column, `"5"` | 5 | `mysqli` 5, `pdo_mysql` 1 | – |
+
+### Rules for SQL in the other crates
+
+`crates/database/tests/neutral_sql.rs` reads the string literals of all crates but `typo3-database` and
+`typo3-schema` and fails on:
+
+- functions and words of one system, wherever they stand: `instr(`, `IIF(`, `PRAGMA`, `sqlite_master`,
+  `VACUUM`, `AUTOINCREMENT`, `INSERT OR`, `typeof(`, `COLLATE NOCASE`, `FIND_IN_SET(`, `IFNULL(`,
+  `GROUP_CONCAT(`, `REPLACE INTO`, `ON DUPLICATE KEY`, `UNIX_TIMESTAMP(`, `SIGNED`, `information_schema`,
+  `ILIKE`, `string_to_array`, `ON CONFLICT`, `pg_…`, `LASTVAL`, `RETURNING`, and `ESCAPE '` written by hand;
+- names quoted by hand, `"uid" = 1` or `"pages"."uid"`: MySQL reads them as texts, and a text equals 0
+  there. Plain names need no quotes, others go through `quote_identifier()`;
+- inside of statements: `||`, `::`, backticks, `LIKE`, `CAST(`, `CONCAT(`, `SUBSTR(`, `LENGTH(`, `TRIM(`,
+  `UPPER(`, `LOWER(`, `IF(`, `LPAD(` and its relatives, `rowid`, `LIMIT -1`, `LIMIT 1, 2`, `GLOB`,
+  `TRUNCATE`, `NOW()`, `RANDOM()`, `REGEXP`, `TRUE`, `FALSE`, `NULLS FIRST`, JSON and date functions.
+
+The expression builder has these for every system; `Connection` has `table_names()`, `table_info()`,
+`truncate()`, and for SQLite files `copy_into()`, `vacuum()` and `integrity_check()`.
+
+### Recordings
+
+`Build/Scripts/rustDatabaseOracle.sh` runs the scenarios in `crates/database/oracle/scenarios/` with
+TYPO3's `Connection`, `QueryBuilder` and `ExpressionBuilder` on SQLite and the six servers, with `mysqli`
+and with `pdo_mysql`, and writes `crates/database/tests/fixtures/systems/`: the SQL text, rows with their
+types, affected rows, generated ids, and class, code and SQLSTATE of exceptions. Equal answers are stored
+once with the names of their systems. `crates/database/tests/oracle.rs` replays them on SQLite and on the
+servers `TYPO3_RUST_TEST_DATABASES` names. `Build/Scripts/rustDatabaseTls.sh up` starts a PostgreSQL with
+TLS for `tests/tls.rs`.

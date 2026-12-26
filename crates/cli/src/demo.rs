@@ -48,7 +48,7 @@ pub fn create(
     std::fs::create_dir_all(&directory).map_err(failed(&directory))?;
     let project = Project::of_instance(&directory, repository)?;
     let step = Step::start("Creating the demo");
-    let (_, users) = fill(name, &project, PASSWORD, None)?;
+    let (_, users) = fill(name, &project, PASSWORD, None, None)?;
     step.done(&format!(
         "Created `{}` with the users {}, all with the password \"{PASSWORD}\"",
         project.instance.display(),
@@ -84,6 +84,7 @@ pub fn fill(
     project: &Project,
     password: &str,
     title: Option<&str>,
+    database: Option<&Json>,
 ) -> Result<(Admin, Vec<String>), Error> {
     let (directory, repository) = (&project.instance, &project.repository);
     let path = repository.join(format!("crates/server/demo/content/{}.json", name.text()));
@@ -108,6 +109,9 @@ pub fn fill(
     if let Some(title) = title {
         settings["SYS"]["sitename"] = title.into();
     }
+    if let Some(database) = database {
+        settings["DB"] = serde_json::json!({"Connections": {"Default": database}});
+    }
     create_instance(project, &keys, &settings, |connection, _| {
         let password = password_hash(password)?;
         for (table, rows) in content["records"].as_object().into_iter().flatten() {
@@ -115,6 +119,18 @@ pub fn fill(
                 let mut row = row.clone();
                 if ["be_users", "fe_users"].contains(&table.as_str()) {
                     row["password"] = password.as_str().into();
+                }
+                // PostgreSQL keeps times in 32 bits, as TYPO3 creates its columns there: the
+                // record that starts in the year 2100 starts at their end, in 2038.
+                if connection.platform() == typo3_database::Platform::PostgreSql {
+                    for field in ["starttime", "endtime"] {
+                        if row[field]
+                            .as_i64()
+                            .is_some_and(|time| time > i64::from(i32::MAX))
+                        {
+                            row[field] = i32::MAX.into();
+                        }
+                    }
                 }
                 insert(connection, table, &row)?;
             }

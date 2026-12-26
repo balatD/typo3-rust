@@ -778,12 +778,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             }
         }
         if table == "pages" && self.show_only_translated_records && schema.is_language_aware() {
-            let mut ids: Vec<String> = self
-                .languages_allowed_for_user
-                .keys()
-                .map(i64::to_string)
-                .collect();
-            ids.extend(self.orphaned_language_ids.iter().map(i64::to_string));
+            let mut ids: Vec<i64> = self.languages_allowed_for_user.keys().copied().collect();
+            ids.extend(self.orphaned_language_ids.iter().copied());
+            // no language at all is `IN (NULL)`, which finds nothing
+            let ids = query.create_named_parameter_array(ids);
             let condition = query
                 .expr()
                 .in_list(&schema.language_field().unwrap_or_default(), &ids);
@@ -1081,10 +1079,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 .replace('%', "\\%");
             let like = connection.quote(&format!("%{escaped}%"));
             for field in &fields {
-                let constraint = format!(
-                    "LOWER(CAST({} AS TEXT)) LIKE LOWER({like})",
-                    connection.quote_identifier(&format!("{alias}.{}", field.name))
-                );
+                let text = connection
+                    .expr()
+                    .cast_field_to_text_type(&format!("{alias}.{}", field.name));
+                let constraint = format!("LOWER({text}) LIKE LOWER({like})");
                 constraints.push(restrict(&field.name, constraint));
             }
         }

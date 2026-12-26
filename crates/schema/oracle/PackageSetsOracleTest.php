@@ -7,6 +7,7 @@ namespace TYPO3\CMS\RustOracle\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
+use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Schema\SchemaMigrator;
 use TYPO3\CMS\Core\Database\Schema\SqlReader;
 use TYPO3\CMS\Core\Package\PackageManager;
@@ -121,6 +122,10 @@ final class PackageSetsOracleTest extends FunctionalTestCase
             }
         }
         $statements = $this->statements($this->get(SqlReader::class)->getTablesDefinitionString());
+        if (!$this->isSqlite()) {
+            $this->recordSetOnServer($name, $statements);
+            return;
+        }
         $schema = $this->storedSchema();
         self::$sets[$name] = [
             'packages' => $packages,
@@ -153,6 +158,45 @@ final class PackageSetsOracleTest extends FunctionalTestCase
         self::assertNotEmpty($schema);
         if ($name === 'all') {
             $this->write('package-sets.json', ['pool' => self::$pool, 'sets' => self::$sets, 'updates' => self::$updates]);
+        }
+    }
+
+    /**
+     * On MariaDB, MySQL and PostgreSQL: the statements that create the database of the set, what
+     * the server stores then, and the updates from smaller sets with the statements the original
+     * runs and the ones it only suggests. Packages and TCA are those of the SQLite recording.
+     */
+    private function recordSetOnServer(string $name, array $statements): void
+    {
+        $pooled = static fn(array $values): array => array_map(self::pool(...), $values);
+        $this->replaceSchema([]);
+        $migrator = $this->get(SchemaMigrator::class);
+        $executed = self::pairs($migrator->install($statements));
+        self::$sets[$name] = ['name' => $name, 'statements' => $pooled($executed), 'schema' => $pooled($this->storedSchema()), 'differences' => $this->differences($migrator, $statements)];
+        $from = match ($name) {
+            'base' => [],
+            'all' => array_diff(array_keys(self::$sets), ['all']),
+            default => ['base'],
+        };
+        foreach ($from as $smaller) {
+            $create = array_map(static fn(string $hash): string => self::$pool[$hash][0], self::$sets[$smaller]['statements']);
+            $this->replaceSchema($create);
+            $migrator = $this->get(SchemaMigrator::class);
+            self::$updates[] = [
+                'from' => $smaller,
+                'to' => $name,
+                'differences' => $this->differences($migrator, $statements),
+                'suggestions' => [
+                    $migrator->getUpdateSuggestions($statements)[ConnectionPool::DEFAULT_CONNECTION_NAME],
+                    $migrator->getUpdateSuggestions($statements, true)[ConnectionPool::DEFAULT_CONNECTION_NAME],
+                ],
+                'statements' => self::pairs($migrator->install($statements, true)),
+                'schema' => $pooled($this->storedSchema()),
+            ];
+        }
+        self::assertNotEmpty($executed);
+        if ($name === 'all') {
+            $this->write('package-sets.json', ['pool' => self::$pool, 'sets' => array_values(self::$sets), 'updates' => self::$updates]);
         }
     }
 }

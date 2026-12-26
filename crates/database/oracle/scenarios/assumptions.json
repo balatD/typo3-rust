@@ -67,6 +67,11 @@
     {"op": "sql", "sql": "SELECT uid FROM tt WHERE title = :a", "params": {"a": "m1"}},
     {"op": "sql", "sql": "WITH RECURSIVE c(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT n FROM c"},
     {"op": "sql", "sql": "SELECT uid FROM tt WHERE uid = 1 UNION SELECT uid FROM tt WHERE uid = 2 ORDER BY uid"},
-    {"op": "sql", "sql": "SELECT pid, SUM(flags) AS s FROM tt GROUP BY pid ORDER BY pid"}
+    {"op": "sql", "sql": "SELECT pid, SUM(flags) AS s FROM tt GROUP BY pid ORDER BY pid"},
+    {"op": "batch", "sql": {"all": ["CREATE TABLE sf (uid INT NOT NULL, identifier VARCHAR(50) NOT NULL, name VARCHAR(50) NOT NULL)", "CREATE TABLE sm (uid INT NOT NULL, file INT NOT NULL, title VARCHAR(50) NOT NULL)", "INSERT INTO sf (uid, identifier, name) VALUES (1, '/b.txt', 'b.txt'), (2, '/a.txt', 'a.txt')", "INSERT INTO sm (uid, file, title) VALUES (1, 1, 'first'), (2, 2, 'second'), (3, 2, 'zweite')"]}},
+    {"op": "sql", "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sf.name ASC"},
+    {"op": "sql", "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sm.title ASC"},
+    {"op": "sql", "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sm.title DESC, sf.name ASC"},
+    {"op": "sql", "sql": "SELECT COUNT(DISTINCT sf.uid) AS c FROM sf INNER JOIN sm sm ON sm.file = sf.uid"}
   ]
 }

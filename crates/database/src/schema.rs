@@ -26,7 +26,8 @@ pub enum ColumnType {
     Guid,
     Binary,
     Enum,
-    SimpleArray,
+    /// TYPO3's `SetType` for `SET` columns of MySQL.
+    Set,
     DateTimeTz,
 }
 
@@ -70,7 +71,7 @@ impl ColumnType {
             "int" | "integer" | "mediumint" => ColumnType::Integer,
             "json" => ColumnType::Json,
             "longtext" | "mediumtext" | "text" | "tinytext" => ColumnType::Text,
-            "set" => ColumnType::SimpleArray,
+            "set" => ColumnType::Set,
             "smallint" => ColumnType::SmallInt,
             "time" => ColumnType::Time,
             "tinyint" => ColumnType::Boolean,
@@ -121,7 +122,7 @@ impl ColumnType {
             ColumnType::Guid => "guid",
             ColumnType::Binary => "binary",
             ColumnType::Enum => "enum",
-            ColumnType::SimpleArray => "simple_array",
+            ColumnType::Set => "set",
             ColumnType::DateTimeTz => "datetimetz",
         }
     }

@@ -14,6 +14,8 @@ use crate::event::{Record, local};
 use crate::files::failed;
 use crate::projects::{Entry, private_directory};
 use crate::update::{DATABASE, database_error, open};
+#[cfg(test)]
+use crate::update::open_file;
 use crate::{Error, Project, event::Event};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -147,7 +149,7 @@ fn fill(
     reason: Option<&str>,
 ) -> Result<Snapshot, Error> {
     let copy = target.join(DATABASE);
-    let connection = open(&project.instance)?;
+    let connection = open(project)?;
     connection.copy_into(&copy).map_err(database_error)?;
     drop(connection);
     forget_processed_files(&copy)?;
@@ -371,7 +373,7 @@ mod tests {
         write(root.path(), "typo3conf/system/settings.yaml", text);
         write(root.path(), "fileadmin/a.txt", text);
         write(root.path(), "fileadmin/_processed_/b.txt", text);
-        let database = open(root.path()).unwrap();
+        let database = open_file(root.path()).unwrap();
         database
             .execute_batch(&format!(
                 "CREATE TABLE a (b TEXT); INSERT INTO a VALUES ('{text}');
@@ -389,7 +391,7 @@ mod tests {
 
     fn state(root: &Path) -> [String; 3] {
         let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap_or_default();
-        let rows = open(root).unwrap().fetch_all("SELECT b FROM a", &[]);
+        let rows = open_file(root).unwrap().fetch_all("SELECT b FROM a", &[]);
         [
             read("typo3conf/system/settings.yaml"),
             read("fileadmin/a.txt"),
@@ -402,7 +404,7 @@ mod tests {
         write(root, "fileadmin/a.txt", text);
         write(root, "fileadmin/new.txt", text);
         let sql = format!("UPDATE a SET b = '{text}'");
-        open(root).unwrap().execute_batch(&sql).unwrap();
+        open_file(root).unwrap().execute_batch(&sql).unwrap();
     }
 
     fn project(root: &TempDir) -> Project {
@@ -433,7 +435,7 @@ mod tests {
         assert!(first.size > 0);
         let saved = root.path().join("snapshots/first");
         assert!(!saved.join("fileadmin/_processed_").exists());
-        let copy = open(&saved).unwrap();
+        let copy = open_file(&saved).unwrap();
         let rows = copy.fetch_all("SELECT * FROM sys_file_processedfile", &[]);
         assert!(rows.unwrap().is_empty());
         let ignored = std::fs::read_to_string(root.path().join("snapshots/.gitignore"));

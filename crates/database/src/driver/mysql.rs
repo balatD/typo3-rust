@@ -4,7 +4,7 @@
 use mysql::consts::{ColumnFlags, ColumnType};
 use mysql::prelude::Queryable;
 
-use super::Backend;
+use super::{Backend, hide};
 use crate::{ConnectionParameters, Error, ErrorKind, Row, TlsMode, Value};
 
 pub(crate) struct Mysql {
@@ -84,7 +84,7 @@ impl Mysql {
         &mut self,
         sql: &str,
         parameters: &[Value],
-        rows: Option<&mut Vec<Row>>,
+        mut each: Option<&mut dyn FnMut(Row)>,
     ) -> Result<u64, Error> {
         let parameters = if parameters.is_empty() {
             mysql::Params::Empty
@@ -102,18 +102,17 @@ impl Mysql {
         if let Some(set) = result.iter() {
             let columns = set.columns();
             let columns = columns.as_ref().to_vec();
-            let mut fetched = Vec::new();
             for row in set {
                 let row = row.map_err(|e| convert(e, secret))?;
+                count += 1;
+                let Some(each) = each.as_mut() else {
+                    continue;
+                };
                 let mut values = Row::with_capacity(columns.len());
                 for (column, value) in columns.iter().zip(row.unwrap()) {
                     values.insert(column.name_str().into_owned(), result_value(column, value));
                 }
-                fetched.push(values);
-            }
-            count = fetched.len() as u64;
-            if let Some(rows) = rows {
-                *rows = fetched;
+                each(values);
             }
         }
         drop(result);
@@ -123,10 +122,13 @@ impl Mysql {
 }
 
 impl Backend for Mysql {
-    fn query(&mut self, sql: &str, parameters: &[Value]) -> Result<Vec<Row>, Error> {
-        let mut rows = Vec::new();
-        self.run(sql, parameters, Some(&mut rows))?;
-        Ok(rows)
+    fn query_each(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error> {
+        self.run(sql, parameters, Some(each)).map(|_| ())
     }
 
     fn execute(&mut self, sql: &str, parameters: &[Value]) -> Result<u64, Error> {
@@ -176,8 +178,12 @@ fn result_value(column: &mysql::Column, value: mysql::Value) -> Value {
         1..=6 => format!(".{:06}", micros)[..=decimals].to_string(),
         _ => String::new(),
     };
+    let is_year = column.column_type() == ColumnType::MYSQL_TYPE_YEAR;
     match value {
         mysql::Value::NULL => Value::Null,
+        // mysqlnd hands a `YEAR` over as text.
+        mysql::Value::Int(year) if is_year => Value::Text(year.to_string()),
+        mysql::Value::UInt(year) if is_year => Value::Text(year.to_string()),
         mysql::Value::Int(integer) => Value::Int(integer),
         mysql::Value::UInt(integer) => match i64::try_from(integer) {
             Ok(integer) => Value::Int(integer),
@@ -252,7 +258,9 @@ fn kind(code: u16, message: &str) -> ErrorKind {
         }
         1044 | 1045 | 1046 | 1049 | 1095 | 1142 | 1143 | 1227 | 1370 | 1429 | 2002 | 2005
         | 2054 => ErrorKind::Connection,
-        2006 | 4031 => ErrorKind::ConnectionLost,
+        // Doctrine knows 2006 and 4031; a connection that lives longer than a request also
+        // meets the kill, the lost connection during a statement and the shutdown.
+        2006 | 4031 | 1927 | 2013 | 1053 => ErrorKind::ConnectionLost,
         1048 | 1121 | 1138 | 1171 | 1252 | 1263 | 1364 | 1566 => {
             ErrorKind::NotNullConstraintViolation
         }
@@ -283,6 +291,10 @@ fn convert(error: mysql::Error, secret: &str) -> Error {
         ) => (2006, None, error.to_string()),
         other => (0, None, other.to_string()),
     };
+    // "near 'UPDATE t SET password = …'", "Duplicate entry 'a' for key", "value: 'a' for column"
+    let message = hide(&message, " near ", " at line ");
+    let message = hide(&message, "Duplicate entry ", " for key ");
+    let message = hide(&message, " value: ", " for column ");
     let message = match secret {
         "" => message,
         secret => message.replace(secret, "***"),

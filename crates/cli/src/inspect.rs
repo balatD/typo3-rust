@@ -108,7 +108,15 @@ fn sites(project: &Project) -> Result<Vec<(String, String)>, Error> {
 pub fn config(project: &Project, path: Option<&str>) -> Result<(), Error> {
     let environment = environment(project)?;
     let value = match path {
-        Some(path) => at(&environment["confVars"], path)?,
+        Some(path) => {
+            // The database is no part of what the server hands on; its password never is.
+            let mut conf = environment["confVars"].clone();
+            let database = typo3_server::database::parameters(&project.config())
+                .map_err(|error| Error::new(error.to_string()))?;
+            let database = typo3_server::database::for_display(&database);
+            conf["DB"] = serde_json::json!({"Connections": {"Default": database}});
+            at(&conf, path)?
+        }
         None => {
             let path = project.instance.join("typo3conf/system/settings.yaml");
             let content = std::fs::read_to_string(&path).map_err(failed(&path))?;

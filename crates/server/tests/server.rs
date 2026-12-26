@@ -301,3 +301,77 @@ fn a_larger_request_is_refused() {
         assert_eq!(post(limit + 1, chunked), "413");
     }
 }
+
+/// The settings name the database: a file of SQLite elsewhere, or a server. Without them it
+/// is `database.sqlite` of the instance.
+#[test]
+fn the_database_of_the_settings_is_opened() {
+    use typo3_server::local::LocalInstance;
+    let (directory, config) = instance();
+    let settings = directory.path().join("typo3conf/system/settings.yaml");
+    let original = std::fs::read_to_string(&settings).unwrap();
+    let with =
+        |database: &str| std::fs::write(&settings, format!("{original}\n{database}\n")).unwrap();
+
+    std::fs::create_dir(directory.path().join("data")).unwrap();
+    let moved = directory.path().join("data/site.sqlite");
+    std::fs::rename(directory.path().join("database.sqlite"), &moved).unwrap();
+    with("DB: {Connections: {Default: {driver: pdo_sqlite, path: data/site.sqlite}}}");
+    let site = LocalInstance::boot(&config).unwrap_or_else(|error| panic!("{error}"));
+    let response = site.get("http", "localhost", "/");
+    assert_eq!(response.status, 200);
+    drop(site);
+    assert!(!directory.path().join("database.sqlite").exists());
+
+    // A server nobody runs: the error says where it was looked for, and no credentials. The
+    // password comes from the environment, as the documentation recommends.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+    with(&format!(
+        "DB: {{Connections: {{Default: {{driver: pdo_pgsql, host: 127.0.0.1, port: {port}, dbname: site, \
+         user: secret-user, password: {{$get: {{env: PATH}}}}, sslmode: disable}}}}}}"
+    ));
+    let error = LocalInstance::boot(&config)
+        .err()
+        .expect("no server")
+        .to_string();
+    assert!(
+        error.contains(&format!(
+            "PostgreSQL at 127.0.0.1:{port}, database \"site\""
+        )),
+        "{error}"
+    );
+    assert!(!error.contains("secret-user"), "{error}");
+    assert!(!error.contains(&std::env::var("PATH").unwrap()), "{error}");
+
+    // A setting this port does not have is named.
+    with("DB: {Connections: {Default: {driver: mysqli, host: db, persistent: true}}}");
+    let error = LocalInstance::boot(&config)
+        .err()
+        .expect("unsupported")
+        .to_string();
+    assert!(
+        error.contains("DB.Connections.Default.persistent"),
+        "{error}"
+    );
+}
+
+/// An instance that is dropped lets go of its database connection and of itself.
+#[test]
+fn a_dropped_instance_is_gone() {
+    use typo3_server::local::LocalInstance;
+    let (_directory, config) = instance();
+    let site = LocalInstance::boot(&config).unwrap();
+    assert_eq!(site.get("http", "localhost", "/").status, 200);
+    assert_eq!(site.get("http", "localhost", "/typo3/login").status, 200);
+    let connection = std::rc::Rc::downgrade(&site.instance.connection);
+    // Nothing a request built still refers to the instance.
+    assert_eq!(connection.strong_count(), 1);
+    drop(site);
+    assert!(
+        connection.upgrade().is_none(),
+        "{} still hold the connection",
+        connection.strong_count()
+    );
+}

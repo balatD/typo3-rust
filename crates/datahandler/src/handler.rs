@@ -959,6 +959,7 @@ impl<'c, 'a> Instance<'c, 'a> {
                 field_array.insert("uid", suggested_uid);
             }
         }
+        let forced_uid = get(&field_array, "uid").map(|_| int_at(&field_array, "uid"));
         let field_array = self.preprocess_field_array(table, &field_array)?;
         let row = self.to_row(table, &field_array)?;
         if let Err(error) = self.ctx.db.connection.insert_typed(table, &row) {
@@ -978,7 +979,16 @@ impl<'c, 'a> Instance<'c, 'a> {
             )?;
             return Ok(None);
         }
-        let uid = self.ctx.db.connection.last_insert_id()?;
+        // `postProcessDatabaseInsert()`: PostgreSQL does not answer with a uid that was given,
+        // and its counter has to be moved behind it.
+        let connection = self.ctx.db.connection;
+        let uid = match forced_uid {
+            Some(uid) if connection.platform() == typo3_database::Platform::PostgreSql => {
+                connection.advance_identity(table)?;
+                uid
+            }
+            _ => connection.last_insert_id()?,
+        };
         self.s.subst_new_with_ids.insert(id, uid);
         self.s.subst_new_with_ids_table.insert(id, table);
         let mut new_row = field_array.clone();

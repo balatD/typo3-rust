@@ -18,8 +18,10 @@ const EVERYWHERE: &[&str] = &[
     r"\bAUTOINCREMENT\b",
     r"\bINSERT OR\b",
     r"\btypeof\(",
+    r"\b[Aa][Ss] TEXT\b",
     r"\blast_insert_rowid\b",
     r"COLLATE NOCASE",
+    r"\bBEGIN (IMMEDIATE|EXCLUSIVE|DEFERRED)\b",
     // MariaDB and MySQL
     r"\bFIND_IN_SET\(",
     r"\bIFNULL\(",
@@ -40,6 +42,10 @@ const EVERYWHERE: &[&str] = &[
     // by hand what the platform has to do
     r"ESCAPE '",
 ];
+
+/// Transactions go through `begin_transaction()` and `transactional()`, which know how each
+/// system starts one and count the nesting.
+const TRANSACTIONS: &str = r"^\s*(BEGIN|START TRANSACTION|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b";
 
 /// Names quoted by hand in a piece of a statement. MySQL reads them as texts, and a text is
 /// equal to 0 there. Not looked for in markup, where attributes look the same.
@@ -185,6 +191,7 @@ struct Rules {
     quoted_names: Vec<Regex>,
     in_statements: Vec<Regex>,
     statement: Regex,
+    transactions: Regex,
 }
 
 impl Rules {
@@ -195,6 +202,7 @@ impl Rules {
             quoted_names: compile(QUOTED_NAMES),
             in_statements: compile(IN_STATEMENTS),
             statement: Regex::new(STATEMENT).unwrap(),
+            transactions: Regex::new(TRANSACTIONS).unwrap(),
         }
     }
 }
@@ -205,11 +213,12 @@ fn violations(rules: &Rules, source: &str) -> Vec<(usize, String, String)> {
         quoted_names,
         in_statements,
         statement,
+        transactions,
     } = rules;
     let mut found = Vec::new();
     for (line, literal) in literals(source) {
         let markup = literal.contains("</") || literal.contains("/>");
-        let patterns = everywhere.iter();
+        let patterns = everywhere.iter().chain(std::iter::once(transactions));
         let patterns = patterns.chain(quoted_names.iter().filter(|_| !markup));
         let patterns = patterns.chain(
             in_statements
@@ -238,6 +247,7 @@ fn finds_sql_of_one_system() {
             x::text = 'a'";
         let h = "\"deleted\" = 0"; let i = "<a class=\"deleted\" > 0</a>";
         let j = "SELECT a FROM t ORDER BY a LIMIT 5"; let k = "SELECT a FROM t LIMIT 5, 2";
+        let l = "BEGIN IMMEDIATE; UPDATE t SET a = 1; COMMIT"; let m = "ROLLBACK"; let n = "Begin with a title";
     "##;
     let found: Vec<(usize, String)> = violations(&Rules::new(), source)
         .into_iter()
@@ -251,6 +261,9 @@ fn finds_sql_of_one_system() {
         (8, "::[a-zA-Z]"),
         (10, QUOTED_NAMES[0]),
         (11, r"\bLIMIT \d+\s*,"),
+        (12, r"\bBEGIN (IMMEDIATE|EXCLUSIVE|DEFERRED)\b"),
+        (12, TRANSACTIONS),
+        (12, TRANSACTIONS),
     ];
     let expected: Vec<(usize, String)> = expected
         .iter()

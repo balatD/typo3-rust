@@ -3659,6 +3659,7 @@ dependencies = [
 name = "typo3-project"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "jiff 0.2.46",
  "md-5 0.10.6",
  "serde",

@@ -400,6 +400,14 @@ pub fn invoke(
         Some(Node::ViewHelper(vh_node)) => view_helper.prepare_arguments(vh_node)?,
         _ => view_helper.argument_definitions()?,
     };
+    // The node keeps its state, and with it the template that has the node: what a call
+    // leaves there would keep the context, and everything it refers to, alive for good. PHP
+    // collects such circles; here the state of the call before comes back.
+    let before = (
+        state.rendering_context.borrow().clone(),
+        state.render_children_closure.borrow().clone(),
+        state.arguments.borrow().clone(),
+    );
     let result = (|| -> Result<Value> {
         let mut evaluated: IndexMap<Key, Value> = IndexMap::new();
         for (name, argument) in arguments {
@@ -444,6 +452,9 @@ pub fn invoke(
         view_helper.handle_additional_arguments(&this, additional)?;
         view_helper.initialize_arguments_and_render(&this)
     })();
+    *state.rendering_context.borrow_mut() = before.0;
+    *state.render_children_closure.borrow_mut() = before.1;
+    *state.arguments.borrow_mut() = before.2;
     match result {
         Err(error) if error.is_a(VIEW_HELPER_EXCEPTION) => {
             let path = context.original_template_path();
