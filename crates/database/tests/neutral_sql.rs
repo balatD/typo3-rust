@@ -50,7 +50,7 @@ const TRANSACTIONS: &str = r"^\s*(BEGIN|START TRANSACTION|COMMIT|ROLLBACK|SAVEPO
 /// Names quoted by hand in a piece of a statement. MySQL reads them as texts, and a text is
 /// equal to 0 there. Not looked for in markup, where attributes look the same.
 const QUOTED_NAMES: &[&str] = &[
-    r#""\w+"\s+(=|<>|!=|<=|>=|<|>|IN|IS|NOT|LIKE|BETWEEN|ASC|DESC)(\s|$)"#,
+    r#""[\w{}]+"\s+(=|<>|!=|<=|>=|<|>|IN|IS|NOT|LIKE|BETWEEN|ASC|DESC)(\s|$)"#,
     r#""\w+"\."\w+"|"\w+"\.\*"#,
 ];
 

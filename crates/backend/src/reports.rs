@@ -268,7 +268,7 @@ fn table_statistics(shell: &Shell<'_, '_>, tree: &PageTree) -> Result<Array, Err
         if count(table, "")? != 0 {
             let deleted = schema
                 .soft_delete_field()
-                .map(|field| format!(" AND \"{field}\" = 0"));
+                .map(|field| format!(" AND {} = 0", connection.quote_identifier(&field)));
             number = Value::from(format!(
                 "{}/{}",
                 count(table, &deleted.unwrap_or_default())?,

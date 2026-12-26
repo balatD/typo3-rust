@@ -1044,7 +1044,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 } else {
                     expression.like(
                         &format!("{alias}.{}", field.name),
-                        &connection.quote(&format!("%{}%", self.search_string)),
+                        connection.quote(&format!("%{}%", self.search_string)),
                     )
                 };
                 constraints.push(restrict(&field.name, constraint));
