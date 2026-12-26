@@ -6,7 +6,7 @@
 use typo3_database::{Connection, ConnectionParameters, Platform};
 
 pub struct System {
-    /// `sqlite`, `mariadb-10.4`, `postgres-18`, ...
+    /// `sqlite`, `mariadb-10.4`, `mysql-8.4-pdo` (the driver pdo_mysql), `postgres-18`, ...
     pub name: &'static str,
     pub connection: Connection,
     admin: Option<(ConnectionParameters, String)>,
@@ -38,26 +38,36 @@ impl Drop for System {
     }
 }
 
-const SERVERS: [(&str, &str, &str); 6] = [
+const SERVERS: [(&str, &str, &str); 8] = [
     (
         "mariadb",
         "mariadb-10.4",
-        "mysql://root:typo3rust@127.0.0.1:13310/?charset=utf8mb4",
+        "mysqli://root:typo3rust@127.0.0.1:13310/?charset=utf8mb4",
+    ),
+    (
+        "mariadb",
+        "mariadb-10.4-pdo",
+        "pdo-mysql://root:typo3rust@127.0.0.1:13310/?charset=utf8mb4",
     ),
     (
         "mariadb",
         "mariadb-11.8",
-        "mysql://root:typo3rust@127.0.0.1:13311/?charset=utf8mb4",
+        "mysqli://root:typo3rust@127.0.0.1:13311/?charset=utf8mb4",
     ),
     (
         "mysql",
         "mysql-8.0",
-        "mysql://root:typo3rust@127.0.0.1:13320/?charset=utf8mb4",
+        "mysqli://root:typo3rust@127.0.0.1:13320/?charset=utf8mb4",
     ),
     (
         "mysql",
         "mysql-8.4",
-        "mysql://root:typo3rust@127.0.0.1:13321/?charset=utf8mb4",
+        "mysqli://root:typo3rust@127.0.0.1:13321/?charset=utf8mb4",
+    ),
+    (
+        "mysql",
+        "mysql-8.4-pdo",
+        "pdo-mysql://root:typo3rust@127.0.0.1:13321/?charset=utf8mb4",
     ),
     (
         "postgres",

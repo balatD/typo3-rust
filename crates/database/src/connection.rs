@@ -331,10 +331,26 @@ impl Connection {
                 }
             }
             Platform::MariaDb | Platform::MySql => {
-                let sql = "SELECT COLUMN_NAME AS name, DATA_TYPE AS type, IS_NULLABLE AS nullable, \
-                    COLUMN_DEFAULT AS dflt, CHARACTER_MAXIMUM_LENGTH AS length \
-                    FROM information_schema.COLUMNS \
-                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table ORDER BY ORDINAL_POSITION";
+                // MariaDB keeps JSON as `longtext` with a check, which is how Doctrine's
+                // `MariaDBPlatform::getColumnTypeSQLSnippet()` tells it apart.
+                let data_type = match self.platform {
+                    Platform::MariaDb => {
+                        "IF(c.DATA_TYPE = 'longtext' AND EXISTS(\
+                            SELECT * FROM information_schema.CHECK_CONSTRAINTS i \
+                            WHERE i.CONSTRAINT_SCHEMA = DATABASE() AND i.TABLE_NAME = c.TABLE_NAME \
+                            AND i.CHECK_CLAUSE = CONCAT('json_valid(`', c.COLUMN_NAME, '`)')\
+                        ), 'json', c.DATA_TYPE)"
+                    }
+                    _ => "c.DATA_TYPE",
+                };
+                let sql = format!(
+                    "SELECT c.COLUMN_NAME AS name, {data_type} AS type, c.IS_NULLABLE AS nullable, \
+                     c.COLUMN_DEFAULT AS dflt, c.CHARACTER_MAXIMUM_LENGTH AS length \
+                     FROM information_schema.COLUMNS c \
+                     WHERE c.TABLE_SCHEMA = DATABASE() AND c.TABLE_NAME = :table \
+                     ORDER BY c.ORDINAL_POSITION"
+                );
+                let sql = sql.as_str();
                 for row in self.fetch_all(sql, &[name])? {
                     columns.insert(
                         text(&row, "name"),
@@ -484,6 +500,17 @@ impl Connection {
             .table_info(table)?
             .column_type(column)
             .map_or(ParameterType::String, ColumnType::binding);
+        let pdo_mysql = self.parameters.as_ref().is_some_and(|p| p.pdo_mysql);
+        if pdo_mysql && binding == ParameterType::Boolean && !value.is_null() {
+            // pdo_mysql writes what PHP takes as true as 1, mysqli the number.
+            let truth = match value {
+                Value::Text(text) => !text.is_empty() && text != "0",
+                Value::Blob(bytes) => !bytes.is_empty() && bytes != b"0",
+                Value::Float(float) => *float != 0.0,
+                other => other.as_int() != 0,
+            };
+            return Ok(Value::Int(i64::from(truth)));
+        }
         binding.bind_on(value, self.platform)
     }
 

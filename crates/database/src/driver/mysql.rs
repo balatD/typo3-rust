@@ -176,8 +176,12 @@ fn result_value(column: &mysql::Column, value: mysql::Value) -> Value {
         1..=6 => format!(".{:06}", micros)[..=decimals].to_string(),
         _ => String::new(),
     };
+    let is_year = column.column_type() == ColumnType::MYSQL_TYPE_YEAR;
     match value {
         mysql::Value::NULL => Value::Null,
+        // mysqlnd hands a `YEAR` over as text.
+        mysql::Value::Int(year) if is_year => Value::Text(year.to_string()),
+        mysql::Value::UInt(year) if is_year => Value::Text(year.to_string()),
         mysql::Value::Int(integer) => Value::Int(integer),
         mysql::Value::UInt(integer) => match i64::try_from(integer) {
             Ok(integer) => Value::Int(integer),
