@@ -77,6 +77,45 @@ pub fn describe(parameters: &ConnectionParameters) -> String {
     format!("{system} at {place}, database \"{}\"", parameters.dbname)
 }
 
+/// `DB.Connections.Default` as it counts, to be shown: the password is only said to be there.
+pub fn for_display(parameters: &ConnectionParameters) -> Json {
+    let mut shown = serde_json::Map::new();
+    let driver = match (parameters.driver, parameters.pdo_mysql) {
+        (Driver::Sqlite, _) => "pdo_sqlite",
+        (Driver::Postgres, _) => "pdo_pgsql",
+        (Driver::Mysql, true) => "pdo_mysql",
+        (Driver::Mysql, false) => "mysqli",
+    };
+    shown.insert("driver".into(), driver.into());
+    if let Some(path) = &parameters.path {
+        shown.insert("path".into(), path.to_string_lossy().into());
+    }
+    if parameters.driver != Driver::Sqlite {
+        shown.insert("host".into(), parameters.host.as_str().into());
+        if let Some(port) = parameters.port {
+            shown.insert("port".into(), port.into());
+        }
+        if let Some(socket) = &parameters.unix_socket {
+            shown.insert("unix_socket".into(), socket.to_string_lossy().into());
+        }
+        shown.insert("dbname".into(), parameters.dbname.as_str().into());
+        shown.insert("user".into(), parameters.user.as_str().into());
+        if !parameters.password.is_empty() {
+            shown.insert("password".into(), "(not shown)".into());
+        }
+        shown.insert("charset".into(), parameters.charset.as_str().into());
+        let options = parameters.default_table_options.iter();
+        let options: serde_json::Map<String, Json> = options
+            .map(|(name, value)| (name.clone(), value.as_str().into()))
+            .collect();
+        if !options.is_empty() {
+            shown.insert("defaultTableOptions".into(), options.into());
+        }
+        shown.insert("tls".into(), format!("{:?}", parameters.tls.mode).into());
+    }
+    shown.into()
+}
+
 /// Whether an error at connecting can pass by itself: the server does not answer or says
 /// that it is starting. A refused login or a missing database does not.
 fn can_pass(error: &typo3_database::Error) -> bool {

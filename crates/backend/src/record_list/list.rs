@@ -1079,10 +1079,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 .replace('%', "\\%");
             let like = connection.quote(&format!("%{escaped}%"));
             for field in &fields {
-                let constraint = format!(
-                    "LOWER(CAST({} AS TEXT)) LIKE LOWER({like})",
-                    connection.quote_identifier(&format!("{alias}.{}", field.name))
-                );
+                let text = connection
+                    .expr()
+                    .cast_field_to_text_type(&format!("{alias}.{}", field.name));
+                let constraint = format!("LOWER({text}) LIKE LOWER({like})");
                 constraints.push(restrict(&field.name, constraint));
             }
         }

@@ -77,11 +77,21 @@ pub fn write(project: &Project, binary: &Path, output: &Path) -> Result<(), Stri
             copy_directory(&source, &instance.join(name), &skip, &ui::note)?;
         }
     }
-    let database = instance.join("database.sqlite");
-    copy_database(&project.instance.join("database.sqlite"), &database)
-        .map_err(|error| format!("database: {error:?}"))?;
-    for warning in warnings(&database)? {
-        ui::warning(&warning);
+    let parameters =
+        typo3_server::database::parameters(&config).map_err(|error| error.to_string())?;
+    if parameters.driver == typo3_database::Driver::Sqlite {
+        let database = instance.join("database.sqlite");
+        copy_database(&project.instance.join("database.sqlite"), &database)
+            .map_err(|error| format!("database: {error:?}"))?;
+        for warning in warnings(&database)? {
+            ui::warning(&warning);
+        }
+    } else {
+        // The package has the settings; where it runs, the same server has to be reachable.
+        ui::warning(&format!(
+            "the database is not part of the package: it stays on its server ({}). The package connects to it with the settings of the instance; a password from an environment variable has to be set where it runs.",
+            typo3_server::database::describe(&parameters)
+        ));
     }
     if environment["confVars"]["SYS"]["trustedHostsPattern"] == ".*" {
         ui::warning(

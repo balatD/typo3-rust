@@ -14,7 +14,7 @@ pub mod schema;
 mod sql;
 mod value;
 
-pub use connection::{Connection, Row};
+pub use connection::{Connection, Row, Status};
 pub use parameters::{ConnectionParameters, Driver, Tls, TlsMode};
 pub use platform::Platform;
 pub use query::{Order, QueryBuilder};

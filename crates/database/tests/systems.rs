@@ -50,6 +50,30 @@ fn reads_and_writes() {
             "{version}"
         );
         assert!(connection.server_version_number() >= (3, 0, 0), "{name}");
+        let status = connection
+            .status()
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(status.is_utf8(), "{name}: {status:?}");
+        assert_eq!(status.missing_rights, Vec::<String>::new(), "{name}");
+        assert!(status.incompatible_sql_modes().is_empty(), "{name}");
+        if system.platform().is_mysql_like() {
+            assert!(
+                status.collation.starts_with("utf8mb4_"),
+                "{name}: {status:?}"
+            );
+            connection
+                .execute_batch("SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'")
+                .unwrap();
+            let modes = connection.status().unwrap();
+            assert_eq!(
+                modes.incompatible_sql_modes(),
+                ["NO_BACKSLASH_ESCAPES"],
+                "{name}"
+            );
+            connection
+                .execute_batch("SET SESSION sql_mode = ''")
+                .unwrap();
+        }
 
         let inserted = connection.insert_typed(
             "t",
@@ -311,4 +335,142 @@ fn generated_ids_go_on_behind_given_ones() {
             .unwrap();
         assert_eq!(connection.last_insert_id().unwrap(), 8, "{name}");
     }
+}
+
+/// A read-only connection changes nothing, whatever is tried, sees no later changes of
+/// others, and stays read-only when it had to connect again.
+#[test]
+fn a_read_only_connection_never_writes() {
+    for system in common::systems() {
+        let Some(parameters) = system.parameters() else {
+            continue;
+        };
+        let name = system.name;
+        let writer = &system.connection;
+        writer.execute_batch("CREATE TABLE t (uid INT)").unwrap();
+        writer
+            .execute_batch("INSERT INTO t (uid) VALUES (1)")
+            .unwrap();
+        let reader = Connection::connect_read_only(&parameters).unwrap();
+        let count = |connection: &Connection| {
+            connection
+                .fetch_all("SELECT uid FROM t", &[])
+                .map(|rows| rows.len())
+        };
+        assert_eq!(count(&reader).unwrap(), 1, "{name}");
+
+        let attempts = [
+            "INSERT INTO t (uid) VALUES (2)",
+            "UPDATE t SET uid = 3",
+            "DELETE FROM t",
+            "DROP TABLE t",
+            "CREATE TABLE u (uid INT)",
+            "ALTER TABLE t ADD other INT",
+            "TRUNCATE TABLE t",
+        ];
+        let check = |reader: &Connection| {
+            for sql in attempts {
+                assert!(reader.execute_batch(sql).is_err(), "{name}: {sql}");
+                assert!(reader.execute_statement(sql, &[]).is_err(), "{name}: {sql}");
+                // PostgreSQL goes on after a failed statement only with a new transaction
+                let _ = reader.roll_back();
+                let _ = reader.begin_transaction();
+            }
+            let row = row(&[("uid", Value::Int(4))]);
+            assert!(reader.insert_typed("t", &row).is_err(), "{name}");
+            let _ = reader.roll_back();
+            let _ = reader.begin_transaction();
+        };
+        check(&reader);
+        assert_eq!(count(writer).unwrap(), 1, "{name}");
+
+        // With writes discarded, they count as done and nothing happens.
+        let discarding = Connection::connect_read_only(&parameters).unwrap();
+        discarding.discard_writes();
+        for sql in attempts {
+            discarding.execute_batch(sql).unwrap();
+            assert_eq!(
+                discarding.execute_statement(sql, &[]).unwrap(),
+                0,
+                "{name}: {sql}"
+            );
+        }
+        assert_eq!(
+            discarding
+                .insert_typed("t", &row(&[("uid", Value::Int(4))]))
+                .unwrap(),
+            0
+        );
+        assert_eq!(discarding.last_insert_id().unwrap(), 0, "{name}");
+        assert_eq!(count(&discarding).unwrap(), 1, "{name}");
+        // A write hidden in a statement that reads still meets the read-only session.
+        let hidden = match system.platform() {
+            Platform::PostgreSql => {
+                "WITH gone AS (DELETE FROM t RETURNING uid) SELECT uid FROM gone"
+            }
+            _ => "SELECT uid FROM t FOR UPDATE",
+        };
+        let rows = discarding.fetch_all(hidden, &[]);
+        assert!(rows.is_err() || system.platform().is_mysql_like(), "{name}");
+        drop(discarding);
+        assert_eq!(count(writer).unwrap(), 1, "{name}");
+
+        // What others write later is not seen by the transaction that is open.
+        let reader = Connection::connect_read_only(&parameters).unwrap();
+        assert_eq!(count(&reader).unwrap(), 1, "{name}");
+        writer
+            .execute_batch("INSERT INTO t (uid) VALUES (5)")
+            .unwrap();
+        assert_eq!(count(&reader).unwrap(), 1, "{name}");
+        assert_eq!(count(writer).unwrap(), 2, "{name}");
+
+        // After the server closed the connection, the new one is read-only, too.
+        let id = match system.platform() {
+            Platform::PostgreSql => "SELECT pg_backend_pid() AS id",
+            _ => "SELECT CONNECTION_ID() AS id",
+        };
+        let id = reader.fetch_all(id, &[]).unwrap()[0]["id"].as_int();
+        let kill = match system.platform() {
+            Platform::PostgreSql => format!("SELECT pg_terminate_backend({id})"),
+            _ => format!("KILL {id}"),
+        };
+        writer
+            .fetch_all(&kill, &[])
+            .map(|_| ())
+            .or_else(|_| writer.execute_batch(&kill))
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(count(&reader).is_err(), "{name}");
+        assert_eq!(count(&reader).unwrap(), 2, "{name}");
+        check(&reader);
+        assert_eq!(count(writer).unwrap(), 2, "{name}");
+    }
+}
+
+#[test]
+fn a_read_only_connection_to_a_file_never_writes() {
+    let directory = std::env::temp_dir().join(format!("t3db-read-only-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("database.sqlite");
+    let parameters = typo3_database::ConnectionParameters::sqlite(&file);
+    let writer = Connection::connect(&parameters).unwrap();
+    writer
+        .execute_batch("CREATE TABLE t (uid INT); INSERT INTO t (uid) VALUES (1)")
+        .unwrap();
+    drop(writer);
+    let reader = Connection::connect_read_only(&parameters).unwrap();
+    assert_eq!(reader.fetch_all("SELECT uid FROM t", &[]).unwrap().len(), 1);
+    for sql in [
+        "INSERT INTO t (uid) VALUES (2)",
+        "DELETE FROM t",
+        "DROP TABLE t",
+        "CREATE TABLE u (a INT)",
+    ] {
+        assert!(reader.execute_batch(sql).is_err(), "{sql}");
+    }
+    drop(reader);
+    let writer = Connection::connect(&parameters).unwrap();
+    assert_eq!(writer.fetch_all("SELECT uid FROM t", &[]).unwrap().len(), 1);
+    drop(writer);
+    std::fs::remove_dir_all(&directory).unwrap();
 }

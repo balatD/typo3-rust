@@ -81,8 +81,14 @@ fn refuses_answers_that_are_no_messages() {
         let start = Instant::now();
         let error = failure(&parameters);
         // at once, not when the time for the login is over
-        assert!(start.elapsed() < Duration::from_secs(1), "{garbage:?}: {error:?}");
-        assert!(!format!("{error:?}").contains("secret-password"), "{garbage:?}");
+        assert!(
+            start.elapsed() < Duration::from_secs(1),
+            "{garbage:?}: {error:?}"
+        );
+        assert!(
+            !format!("{error:?}").contains("secret-password"),
+            "{garbage:?}"
+        );
     }
 }
 

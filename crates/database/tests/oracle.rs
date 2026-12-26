@@ -137,6 +137,7 @@ fn expression(query: &mut QueryBuilder, node: &[Json]) -> Result<String, Error> 
         "castText" => query
             .expr()
             .cast_text(&operand(query, argument(0))?, text(argument(1))),
+        "castFieldToTextType" => query.expr().cast_field_to_text_type(field),
         "castVarchar" => {
             let length = argument(1).as_u64().unwrap_or(255) as u32;
             query

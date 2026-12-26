@@ -131,6 +131,20 @@ pub fn check(project: &Project) -> Result<Option<String>, String> {
 }
 
 /// The database of the project: the one of its settings, or the SQLite file of the instance.
+/// What `update` would change, and what differs and stays: both as sentences.
+pub fn differences(project: &Project) -> Result<(Vec<String>, Vec<String>), String> {
+    let config = project.config();
+    let Some(keys) = extension_keys(&project.instance).map_err(text)? else {
+        return Ok(Default::default());
+    };
+    let (environment, database) = assemble_parts(&config, &keys).map_err(text)?;
+    let connection = connect(&database, Duration::ZERO).map_err(text)?;
+    let plan = plan(&connection, &tables(&environment, &connection)?).map_err(database_error)?;
+    let changes = plan.changes.iter().map(|(change, _)| change.to_string());
+    let pending = plan.pending.iter().map(|pending| pending.to_string());
+    Ok((changes.collect(), pending.collect()))
+}
+
 pub fn open(project: &Project) -> Result<Connection, String> {
     typo3_server::database::open(&project.config()).map_err(text)
 }

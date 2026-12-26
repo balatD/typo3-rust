@@ -98,6 +98,8 @@
     {"op": "expression", "expression": ["isNull", "*"]},
     {"op": "expression", "expression": ["id", "a.*"]},
     {"op": "expression", "expression": ["id", "a\"b`c"]},
-    {"op": "expression", "expression": ["lit", "it's \\ \"x\""]}
+    {"op": "expression", "expression": ["lit", "it's \\ \"x\""]},
+    {"op": "select", "selectLiteral": [["as", ["castFieldToTextType", "uid"], "a"], ["as", ["castFieldToTextType", "tt.price"], "b"]], "from": ["tt"], "orderBy": [["uid", "ASC"]], "limit": 2},
+    {"op": "expression", "expression": ["castFieldToTextType", "a.b"]}
   ]
 }

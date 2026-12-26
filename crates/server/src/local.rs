@@ -16,7 +16,26 @@ pub struct LocalInstance {
 impl LocalInstance {
     pub fn boot(config: &Config) -> Result<Self, Error> {
         let (environment, database) = crate::environment::load_with_database(config)?;
-        let (instance, backend) = boot(config, &environment, &database, std::time::Duration::ZERO)?;
+        let connection = crate::database::connect(&database, std::time::Duration::ZERO)?;
+        let (instance, backend) = boot(config, &environment, connection)?;
+        Ok(Self { instance, backend })
+    }
+
+    /// Boots on a connection that cannot write and sees the database as it is now, for tools
+    /// that only look: what requests would write, such as caches and sessions, is left out.
+    pub fn boot_read_only(config: &Config) -> Result<Self, Error> {
+        let (environment, database) = crate::environment::load_with_database(config)?;
+        let place = crate::database::describe(&database);
+        let connection =
+            typo3_database::Connection::connect_read_only(&database).map_err(|error| {
+                Error(format!(
+                    "The database cannot be opened ({place}): {}",
+                    error.message
+                ))
+            })?;
+        // Caches and sessions of the requests are not written.
+        connection.discard_writes();
+        let (instance, backend) = boot(config, &environment, connection)?;
         Ok(Self { instance, backend })
     }
 

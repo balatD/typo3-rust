@@ -321,3 +321,291 @@ fn a_database_server_that_goes_away_and_comes_back() {
         home.json("site", &["stop"]);
     }
 }
+
+/// A user of the database with a password that occurs nowhere else, so that it would be
+/// found in any output. Removed with the value.
+struct Account<'a> {
+    server: &'a services::Server,
+    name: String,
+}
+
+const SECRET: &str = "SECRET-pass-4711";
+
+impl<'a> Account<'a> {
+    fn new(server: &'a services::Server, database: &str) -> Self {
+        let name = format!("t3db_user_{}", std::process::id());
+        let admin = connection(
+            server,
+            if server.system == "postgres" {
+                "postgres"
+            } else {
+                ""
+            },
+        );
+        let statements = match server.system {
+            "postgres" => vec![
+                format!("CREATE ROLE {name} LOGIN PASSWORD '{SECRET}'"),
+                format!("ALTER DATABASE {database} OWNER TO {name}"),
+            ],
+            _ => vec![
+                format!("CREATE USER '{name}'@'%' IDENTIFIED BY '{SECRET}'"),
+                format!("GRANT ALL ON {database}.* TO '{name}'@'%'"),
+            ],
+        };
+        for statement in statements {
+            admin
+                .execute_batch(&statement)
+                .unwrap_or_else(|error| panic!("{statement}: {error}"));
+        }
+        Self { server, name }
+    }
+}
+
+impl Drop for Account<'_> {
+    fn drop(&mut self) {
+        let postgres = self.server.system == "postgres";
+        let admin = connection(self.server, if postgres { "postgres" } else { "" });
+        let statements: Vec<String> = match postgres {
+            // the database goes with the test; its owner can only go after it
+            true => vec![
+                format!("REASSIGN OWNED BY {} TO typo3rust", self.name),
+                format!("DROP ROLE {}", self.name),
+            ],
+            false => vec![format!("DROP USER '{}'@'%'", self.name)],
+        };
+        for statement in statements {
+            let _ = admin.execute_batch(&statement);
+        }
+    }
+}
+
+/// The password of the database is in no output of any command, no page and no log, whether
+/// it comes from the environment or stands in settings.yaml.
+#[test]
+fn the_password_of_the_database_appears_nowhere() {
+    for server in services::selected() {
+        let name = server.name();
+        let home = Home::new();
+        let database = server.create();
+        let account = Account::new(server, &database.name);
+        let proxy = Proxy::to(server.port);
+        let port = proxy.port.to_string();
+        let seen = std::cell::RefCell::new(Vec::new());
+        let run = |what: &str, arguments: &[&str], password: &str| {
+            let directory = if arguments[0] == "new" { "" } else { "site" };
+            let output = home
+                .command(directory, arguments)
+                .env("TYPO3_DB_PASSWORD", password)
+                .output()
+                .unwrap();
+            let text = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            seen.borrow_mut().push((what.to_string(), text.clone()));
+            (output.status.success(), text)
+        };
+        let new = [
+            "new",
+            "site",
+            "--yes",
+            "--no-start",
+            "--database",
+            server.system,
+            "--database-port",
+            &port,
+            "--database-name",
+            &database.name,
+            "--database-user",
+            &account.name,
+        ];
+        // A refused login first: neither the wrong nor the right password is repeated.
+        let (ok, text) = run("new with a wrong password", &new, "wrong-SECRET-pass");
+        assert!(!ok && !text.contains("wrong-SECRET-pass"), "{name}: {text}");
+        let (ok, text) = run("new", &new, SECRET);
+        assert!(ok, "{name}: {text}");
+
+        for store in ["environment", "settings"] {
+            if store == "settings" {
+                // The password itself in the files of the settings.
+                let path = home.path("site/instance/typo3conf/system/additional.yaml");
+                let operation = format!(
+                    "- set: {{path: [DB, Connections, Default, password], value: '{SECRET}'}}\n"
+                );
+                std::fs::write(&path, operation).unwrap();
+            }
+            let password = if store == "settings" { "" } else { SECRET };
+            for arguments in [
+                &["config", "show"][..],
+                &["config", "show", "DB"],
+                &["config", "show", "DB", "--json"],
+                &["doctor"],
+                &["doctor", "--json"],
+                &["user", "list"],
+                &["update"],
+                &["start"],
+                &["logs"],
+                &["routes"],
+            ] {
+                let (ok, text) = run(
+                    &format!("{store}: {}", arguments.join(" ")),
+                    arguments,
+                    password,
+                );
+                assert!(ok, "{name} {store} {arguments:?}: {text}");
+            }
+            let list = home.json("", &["list"]);
+            let address = list["projects"][0]["url"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            let site: u16 = address
+                .trim_end_matches('/')
+                .rsplit(':')
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap();
+            for path in [
+                "/",
+                "/typo3/login",
+                "/typo3/install.php",
+                "/typo3conf/system/settings.yaml",
+            ] {
+                seen.borrow_mut().push((
+                    format!("{store}: GET {path}"),
+                    format!("{:?}", get(site, path)),
+                ));
+            }
+            proxy.switch(false);
+            seen.borrow_mut().push((
+                format!("{store}: 503"),
+                format!("{:?}", get(site, "/typo3/login")),
+            ));
+            // While the server is away, the tools say so and nothing more.
+            for arguments in [
+                &["doctor"][..],
+                &["user", "list"],
+                &["update"],
+                &["config", "show", "DB"],
+            ] {
+                run(
+                    &format!("{store}, away: {}", arguments.join(" ")),
+                    arguments,
+                    password,
+                );
+            }
+            proxy.switch(true);
+            run("logs", &["logs"], password);
+            let (ok, text) = run("stop", &["stop"], password);
+            assert!(ok, "{name}: {text}");
+            // A start with a password the server refuses.
+            let (ok, text) = run(
+                "start with a wrong password",
+                &["start"],
+                "wrong-SECRET-pass",
+            );
+            if store == "environment" {
+                assert!(!ok && !text.contains("wrong-SECRET-pass"), "{name}: {text}");
+            } else {
+                run("stop", &["stop"], password);
+            }
+            run("logs", &["logs"], password);
+        }
+        // Everything the tool wrote below its own directory, the log of the project among it.
+        fn files(directory: &std::path::Path, found: &mut Vec<(String, String)>) {
+            for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() && !path.is_symlink() {
+                    files(&path, found);
+                } else if let Ok(content) = std::fs::read(&path) {
+                    found.push((
+                        path.display().to_string(),
+                        String::from_utf8_lossy(&content).into_owned(),
+                    ));
+                }
+            }
+        }
+        files(&home.path("home"), &mut seen.borrow_mut());
+        files(
+            &home.path("site/instance/typo3temp"),
+            &mut seen.borrow_mut(),
+        );
+        let seen = seen.into_inner();
+        for (what, text) in &seen {
+            assert!(!text.contains(SECRET), "{name}, {what}: {text}");
+        }
+        assert!(seen.len() > 40, "{name}: {}", seen.len());
+        drop(home);
+        drop(account);
+    }
+}
+
+/// The development server boots the instance again at every change of a file: each time the
+/// connection of the instance before has to end, or the server runs out of connections.
+#[test]
+fn booting_again_leaves_no_connections() {
+    for server in services::selected() {
+        let name = server.name();
+        let home = Home::new();
+        let database = server.create();
+        let port = server.port.to_string();
+        home.json(
+            "",
+            &[
+                "new",
+                "site",
+                "--yes",
+                "--no-start",
+                "--database",
+                server.system,
+                "--database-port",
+                &port,
+                "--database-name",
+                &database.name,
+                "--database-user",
+                user(server),
+            ],
+        );
+        // SAFETY: every test that sets it sets the same value
+        unsafe { std::env::set_var("TYPO3_DB_PASSWORD", PASSWORD) };
+        let repository = support::repository();
+        let project = typo3_project::Project::load(&home.path("site"), None, repository).unwrap();
+        project.link_extensions().unwrap();
+        let count = || {
+            let admin = connection(
+                server,
+                if server.system == "postgres" {
+                    "postgres"
+                } else {
+                    ""
+                },
+            );
+            let sql = match server.system {
+                "postgres" => "SELECT COUNT(*) AS c FROM pg_stat_activity WHERE datname = :name",
+                _ => "SELECT COUNT(*) AS c FROM information_schema.PROCESSLIST WHERE DB = :name",
+            };
+            let parameters = [(
+                ":name".to_string(),
+                typo3_database::Value::from(database.name.as_str()),
+            )];
+            admin.fetch_all(sql, &parameters).unwrap()[0]["c"].as_int()
+        };
+        assert_eq!(count(), 0, "{name}");
+        let site = typo3_server::Site::boot(project.config())
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(count(), 1, "{name}");
+        for _ in 0..20 {
+            site.reboot()
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
+        // The instances before end on their threads.
+        let start = std::time::Instant::now();
+        while count() > 1 && start.elapsed() < std::time::Duration::from_secs(10) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert_eq!(count(), 1, "{name}: connections after 20 boots");
+        drop(site);
+    }
+}

@@ -177,6 +177,7 @@ function expression(QueryBuilder $query, array $node): string
         'as' => $expr->as($operand($node[0]), $node[1] ?? ''),
         'concat' => $expr->concat(...array_map($operand, $node[0])),
         'castInt', 'castText' => $expr->$name($operand($node[0]), $node[1] ?? ''),
+        'castFieldToTextType' => $query->castFieldToTextType($node[0]),
         'castVarchar' => $expr->castVarchar($operand($node[0]), $node[1] ?? 255, $node[2] ?? ''),
         'trim' => $expr->trim($node[0], constant(TrimMode::class . '::' . ($node[1] ?? 'UNSPECIFIED')), $node[2] ?? null),
         'left', 'right' => $expr->$name(is_int($node[0]) ? $node[0] : $operand($node[0]), $operand($node[1]), $node[2] ?? ''),
