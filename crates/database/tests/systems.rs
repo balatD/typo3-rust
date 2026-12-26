@@ -101,6 +101,20 @@ fn reads_and_writes() {
             "{name}"
         );
 
+        // Names the other crates write without quotes.
+        let rows = connection
+            .fetch_all(
+                "SELECT COUNT(*) AS count, MAX(uid) AS found FROM t WHERE pid IN (0, 3)",
+                &[],
+            )
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(
+            (rows[0]["count"].as_int(), rows[0]["found"].as_int()),
+            (1, 1),
+            "{name}"
+        );
+        assert_eq!(connection.table_names().unwrap(), ["t"], "{name}");
+
         let result: Result<(), typo3_database::Error> = connection.transactional(|connection| {
             connection.insert_typed("t", &row(&[("title", Value::from("a"))]))?;
             let inner: Result<(), typo3_database::Error> = connection.transactional(|connection| {
