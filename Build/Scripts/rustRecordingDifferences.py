@@ -235,8 +235,11 @@ def excerpt(a, b):
 
 
 def is_recorded(path):
-    marker = os.path.join(os.path.dirname(path), ".copied")
-    return os.path.exists(path) and os.path.getmtime(path) > os.path.getmtime(marker)
+    directory = os.path.dirname(path)
+    while not os.path.exists(os.path.join(directory, ".copied")) and len(directory) > len(RECORDINGS):
+        directory = os.path.dirname(directory)
+    marker = os.path.join(directory, ".copied")
+    return os.path.exists(path) and os.path.exists(marker) and os.path.getmtime(path) > os.path.getmtime(marker)
 
 
 def recorded(fixtures):
@@ -302,6 +305,27 @@ def report(fixtures):
                 print("           %s: %s" % ("/" + "/".join(map(str, path)), excerpt(a, b)))
 
 
+def text_edits(a, b):
+    """What turns the text `a` into `b`, line by line where both have the same lines."""
+    if a.count("\n") == b.count("\n") and "\n" in a:
+        edits = []
+        offset = 0
+        for x, y in zip(a.split("\n"), b.split("\n")):
+            if x != y:
+                edits[:0] = [[offset + at, removed, text] for at, removed, text in text_edits(x, y)]
+            offset += len(x) + 1
+        return edits
+    ta, tb = TOKEN.findall(a), TOKEN.findall(b)
+    offsets = [0]
+    for token in ta:
+        offsets.append(offsets[-1] + len(token))
+    matcher = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
+    return [
+        [offsets[a1], offsets[a2] - offsets[a1], "".join(tb[b1:b2])]
+        for operation, a1, a2, b1, b2 in matcher.get_opcodes() if operation != "equal"
+    ][::-1]
+
+
 def changes(a, b, path, out):
     """What turns `a` into `b`: a list of {"at": path, "value" | "edits" | "remove"}."""
     if isinstance(a, dict) and isinstance(b, dict) and list(b) == [key for key in a if key in b]:
@@ -319,15 +343,7 @@ def changes(a, b, path, out):
         return
     if isinstance(a, str) and isinstance(b, str) and len(b) > 200:
         # [offset in characters, characters removed, text inserted], from the end
-        ta, tb = TOKEN.findall(a), TOKEN.findall(b)
-        offsets = [0]
-        for token in ta:
-            offsets.append(offsets[-1] + len(token))
-        matcher = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
-        edits = [
-            [offsets[a1], offsets[a2] - offsets[a1], "".join(tb[b1:b2])]
-            for operation, a1, a2, b1, b2 in matcher.get_opcodes() if operation != "equal"
-        ][::-1]
+        edits = text_edits(a, b)
         if len(json.dumps(edits)) < len(b):
             out.append({"at": path, "edits": edits})
             return

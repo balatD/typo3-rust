@@ -7,7 +7,7 @@
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use typo3_database::{Connection, ConnectionParameters};
+use typo3_database::{Connection, ConnectionParameters, Platform};
 
 const PASSWORD: &str = "typo3rust";
 
@@ -149,5 +149,20 @@ impl Drop for TestDatabase {
         {
             eprintln!("{error}");
         }
+    }
+}
+
+/// PostgreSQL does not advance the sequence of a table for rows inserted with their `uid`.
+/// Sets the sequences of these tables to their highest `uid`, as the testing framework of
+/// TYPO3 does after it has loaded a data set.
+pub fn advance_sequences<'a>(connection: &Connection, tables: impl Iterator<Item = &'a str>) {
+    if !matches!(connection.platform(), Platform::PostgreSql) {
+        return;
+    }
+    for table in tables {
+        let statement = format!(
+            "SELECT setval(pg_get_serial_sequence('\"{table}\"', 'uid'), (SELECT MAX(uid) FROM \"{table}\"))"
+        );
+        connection.execute_batch(&statement).expect("sequence");
     }
 }

@@ -84,6 +84,9 @@ fn database(
             connection.insert(table, &row).expect("row");
         }
     }
+    let tables = scenario["database"].as_object().expect("tables").iter();
+    let with_uid = tables.filter(|(_, rows)| rows[0]["uid"].is_number());
+    services::advance_sequences(&connection, with_uid.map(|(table, _)| table.as_str()));
     (connection, own)
 }
 
