@@ -65,7 +65,7 @@ for line in sys.stdin:
 # Runs one test binary in the directory of its package, as cargo does.
 run_binary() {
     local directory="$1" executable="$2" log
-    log="$logs/$(basename "$directory")-$(basename "$executable").log"
+    log="$logs/$(basename "$directory").$(basename "$executable").log"
     if ! (cd "$directory" && "$executable") >"$log" 2>&1; then
         echo "FAILED $log"
     fi
