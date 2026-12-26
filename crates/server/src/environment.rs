@@ -163,7 +163,7 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
 
 /// The environment, and beside it the database of the settings: its credentials are no part
 /// of what the environment hands on.
-pub(crate) fn assemble_parts(
+pub fn assemble_parts(
     config: &Config,
     keys: &[String],
 ) -> Result<(Json, ConnectionParameters), Error> {

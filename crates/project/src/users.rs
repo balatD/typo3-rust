@@ -28,7 +28,7 @@ pub struct User {
 /// All backend users that are not deleted.
 pub fn list(project: &Project) -> Result<Vec<User>, Error> {
     project.check_exists()?;
-    read(&open(&project.instance)?)
+    read(&open(project)?)
 }
 
 fn read(connection: &Connection) -> Result<Vec<User>, Error> {
@@ -145,7 +145,7 @@ pub fn create(
 ) -> Result<User, Error> {
     check_username(username)?;
     project.check_exists()?;
-    let connection = open(&project.instance)?;
+    let connection = open(project)?;
     let find = |connection: &Connection| -> Result<Option<User>, Error> {
         let users = read(connection)?;
         Ok(users.into_iter().find(|user| user.username == username))
@@ -187,7 +187,7 @@ fn check_username(username: &str) -> Result<(), Error> {
 /// Changes the password of a user and ends all their sessions. Returns how many there were.
 pub fn set_password(project: &Project, username: &str, password: &str) -> Result<usize, Error> {
     let user = find(project, username)?;
-    let connection = open(&project.instance)?;
+    let connection = open(project)?;
     let fetch = |sql: String| connection.fetch_all(&sql, &[]).map_err(database_error);
     let uid = user.uid;
     let rows = fetch(format!("SELECT password FROM be_users WHERE uid = {uid}"))?;

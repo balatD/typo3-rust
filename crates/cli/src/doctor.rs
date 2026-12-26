@@ -272,7 +272,7 @@ pub fn project(project: &Project) -> Vec<Check> {
 }
 
 fn database(project: &Project) -> Check {
-    let result = open(&project.instance)
+    let result = open(project)
         .map_err(Error::from)
         .and_then(|connection| Ok(connection.integrity_check().map_err(database_error)?));
     let next = "`typo3-rust snapshot list` shows older states to restore.";
