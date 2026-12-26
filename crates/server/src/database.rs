@@ -29,7 +29,12 @@ pub fn parameters_of(
     config: &Config,
     settings: Option<&Json>,
 ) -> Result<ConnectionParameters, Error> {
-    let empty = |settings: &&Json| settings.as_object().is_none_or(|map| map.is_empty());
+    // Without a system, a place or a name nothing is chosen: the file stays.
+    let empty = |settings: &&Json| {
+        !["driver", "url", "host", "unix_socket", "path", "dbname"]
+            .iter()
+            .any(|key| settings.get(key).is_some())
+    };
     match settings.filter(|settings| !empty(settings)) {
         None => Ok(ConnectionParameters::sqlite(
             config.instance.join(SQLITE_FILE),
