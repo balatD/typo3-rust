@@ -20,6 +20,7 @@ servers answer differently. The values set aside are those of the SQLite recordi
 guess shows as a failing replay on that system, never as a weaker comparison.
 """
 
+import calendar
 import collections
 import difflib
 import hashlib
@@ -56,6 +57,47 @@ SECRET = re.compile(r"[A-Z2-7]{32}\Z")
 DIGITS = re.compile(r"[0-9]+\Z")
 
 
+MOMENT = re.compile(
+    r"(?<!\d)(?P<d2>\d{2})(?P<mo2>\d{2})(?P<y2>\d{2})-(?P<h2>\d{2})(?P<mi2>\d{2})(?!\d)"
+    r"|(?P<a>\d{2,4})-(?P<mo>\d{2})-(?P<c>\d{2,4})(?:[ T](?P<h>\d{2}):(?P<mi>\d{2})(?::(?P<s>\d{2}))?)?"
+    r"|(?P<h3>\d{2}):(?P<mi3>\d{2})(?::(?P<s3>\d{2}))?"
+)
+
+
+def moment(tokens, index):
+    """The date or time the token at `index` is a part of: whether it has a date and a time,
+    and the seconds it can mean (year-month-day or day-month-year)."""
+    start = max(0, index - 12)
+    offset = sum(len(token) for token in tokens[start:index])
+    for found in MOMENT.finditer("".join(tokens[start:index + 13])):
+        if found.start() <= offset < found.end():
+            break
+    else:
+        return None
+    part = found.groupdict()
+    if part["h3"]:
+        return False, True, [int(part["h3"]) * 3600 + int(part["mi3"]) * 60 + int(part["s3"] or 0)]
+    if part["d2"]:
+        dates = [(2000 + int(part["y2"]), int(part["mo2"]), int(part["d2"]))]
+        time = int(part["h2"]) * 3600 + int(part["mi2"]) * 60
+    else:
+        first, month, last = part["a"], int(part["mo"]), part["c"]
+        if len(first) == 4:
+            dates = [(int(first), month, int(last))]
+        elif len(last) == 4:
+            dates = [(int(last), month, int(first))]
+        else:
+            dates = [(2000 + int(first), month, int(last)), (2000 + int(last), month, int(first))]
+        time = int(part["h"] or 0) * 3600 + int(part["mi"] or 0) * 60 + int(part["s"] or 0)
+    seconds = []
+    for year, month, day in dates:
+        try:
+            seconds.append(calendar.timegm((year, month, day, 0, 0, 0)) + time)
+        except (ValueError, OverflowError):
+            pass
+    return True, bool(part["h"] or part["h2"]), seconds
+
+
 def tokens(text):
     """The text as tokens, a shaped random value as one token `\\0<shape>\\0<value>`."""
     out = []
@@ -78,11 +120,10 @@ class Comparison:
         self.differences = []
         # tables whose rows the other system returned in another order
         self.row_orders = []
-        # whether short numbers beside ":" and "-" are parts of a date
-        self.dates = True
 
-    def noise_class(self, a, b, before, after):
-        """The shape two differing tokens share when they are a random value or a time."""
+    def noise_class(self, a, b, moments):
+        """The shape two differing tokens share when they are a random value or a time;
+        `moments` are the date or time each of them is a part of."""
         if a[:1] == "\0" and b[:1] == "\0":
             shape = a.split("\0")[1]
             return shape if shape == b.split("\0")[1] else None
@@ -91,12 +132,21 @@ class Comparison:
         if DIGITS.match(a) and DIGITS.match(b):
             if len(a) >= 9 and len(b) >= 9 and abs(int(b[:10]) - int(a[:10]) - self.shift) <= 900:
                 return "timestamp"
-            if self.dates and len(a) <= 4 and len(b) <= 4 and (before in tuple(":-T") or after in tuple(":-T")):
+            if len(a) <= 4 and len(b) <= 4 and self.same_moment(*moments):
                 return "date"
             return None
         if (MIXED.match(a) and MIXED.match(b)) or (SECRET.match(a) and SECRET.match(b)):
             return "token"
         return None
+
+    def same_moment(self, a, b):
+        """Whether two dates or times are the same moment of the two recordings."""
+        if not a or not b or a[:2] != b[:2]:
+            return False
+        if not a[0]:
+            return (b[2][0] - a[2][0] - self.shift + 1200) % 86400 <= 2400
+        tolerance = 1200 if a[1] else 86400 + abs(self.shift)
+        return any(abs(y - x - self.shift) <= tolerance for x in a[2] for y in b[2])
 
     def text(self, a, b):
         """The other text with the values that are noise replaced by those of this side, and
@@ -107,14 +157,7 @@ class Comparison:
             differs = False
             for x, y in zip(a.split("\n"), b.split("\n")):
                 if x != y:
-                    noise = self.noise.copy()
-                    other, line_differs = self.text(x, y)
-                    if line_differs and self.dates:
-                        # a line that differs anyway keeps its dates: they may be the difference
-                        self.noise, self.dates = noise, False
-                        other, line_differs = self.text(x, y)
-                        self.dates = True
-                    y = other
+                    y, line_differs = self.text(x, y)
                     differs = differs or line_differs
                 lines.append(y)
             return "\n".join(lines), differs
@@ -134,9 +177,7 @@ class Comparison:
                     if x == y:
                         out.append(y)
                         continue
-                    before = tb[b1 + index - 1] if b1 + index > 0 else ""
-                    after = tb[b1 + index + 1] if b1 + index + 1 < len(tb) else ""
-                    shape = self.noise_class(x, y, before, after)
+                    shape = self.noise_class(x, y, (moment(ta, a1 + index), moment(tb, b1 + index)))
                     if shape:
                         self.noise[shape] += 1
                         out.append(x)
