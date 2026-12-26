@@ -80,7 +80,9 @@ run_tests() {
     cargo test "$@" --doc >"$logs/doc.log" 2>&1 || echo "FAILED $logs/doc.log" >>"$logs/failed.txt"
     cat "$logs"/*.log | awk '/^test result/ { passed += $4; failures += $6; ignored += $8 }
         END { print "passed", passed + 0, "failed", failures + 0, "ignored", ignored + 0 }'
-    cat "$logs"/*.log | grep -ac 'not recorded on' | sed 's/^/replays skipped because a system has no recording: /'
+    if [ -n "$systems" ]; then
+        echo "replays without a recording on a server: $(cat "$logs"/*.log | grep -ac 'not recorded on')"
+    fi
     if [ -s "$logs/failed.txt" ]; then
         while read -r _ log; do
             echo "== $log"
