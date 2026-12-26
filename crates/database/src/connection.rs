@@ -390,6 +390,22 @@ impl Connection {
         self.with_backend(true, |backend| backend.query(&sql, &values))
     }
 
+    /// `fetch_all()` that hands the rows over one after another, as the server sends them,
+    /// for tables that are larger than memory should be. Nothing else can be asked on this
+    /// connection meanwhile, and a lost connection is not opened again in the middle.
+    pub fn fetch_each(
+        &self,
+        sql: &str,
+        parameters: &[(String, Value)],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error> {
+        let (sql, values) = self.positional(sql, parameters)?;
+        let each = RefCell::new(each);
+        self.with_backend(false, |backend| {
+            backend.query_each(&sql, &values, &mut |row| (each.borrow_mut())(row))
+        })
+    }
+
     /// `executeStatement()`: runs a data manipulation statement with named parameters (`:name`)
     /// and returns the number of affected rows.
     pub fn execute_statement(
@@ -623,6 +639,61 @@ impl Connection {
         Ok(status)
     }
 
+    /// MariaDB and MySQL: creates a table from the text `SHOW CREATE TABLE` gave for another
+    /// one, under the name `name`. Returns the name the text has.
+    pub fn create_table_like_statement(
+        &self,
+        statement: &str,
+        name: &str,
+    ) -> Result<String, Error> {
+        let (original, rest) = statement
+            .strip_prefix("CREATE TABLE `")
+            .and_then(|rest| {
+                // a backtick in a name is doubled
+                let mut original = String::new();
+                let mut characters = rest.char_indices().peekable();
+                while let Some((index, character)) = characters.next() {
+                    match (character, characters.peek()) {
+                        ('`', Some((_, '`'))) => {
+                            original.push('`');
+                            characters.next();
+                        }
+                        ('`', _) => return Some((original, &rest[index + 1..])),
+                        (other, _) => original.push(other),
+                    }
+                }
+                None
+            })
+            .filter(|_| self.platform.is_mysql_like())
+            .ok_or_else(|| {
+                Error::unsupported("a statement that creates no table of MariaDB or MySQL")
+            })?;
+        let sql = format!("CREATE TABLE {}{rest}", self.quote_identifier(name));
+        self.execute_batch(&sql)?;
+        Ok(original)
+    }
+
+    /// MariaDB and MySQL: gives tables other names, all at once or none.
+    pub fn rename_tables(&self, names: &[(String, String)]) -> Result<(), Error> {
+        if !self.platform.is_mysql_like() {
+            return Err(Error::unsupported("renaming several tables at once"));
+        }
+        let pairs: Vec<String> = names
+            .iter()
+            .map(|(from, to)| {
+                format!(
+                    "{} TO {}",
+                    self.quote_identifier(from),
+                    self.quote_identifier(to)
+                )
+            })
+            .collect();
+        match pairs.is_empty() {
+            true => Ok(()),
+            false => self.execute_batch(&format!("RENAME TABLE {}", pairs.join(", "))),
+        }
+    }
+
     /// The file of an SQLite database; `None` in memory and for a server.
     pub fn database_file(&self) -> Option<std::path::PathBuf> {
         if self.platform != Platform::Sqlite {
@@ -742,6 +813,27 @@ impl Connection {
         rows: &[Vec<Value>],
         columns: &[&str],
     ) -> Result<u64, Error> {
+        self.insert_rows(table, rows, columns, true)
+    }
+
+    /// `bulk_insert()` with the values bound as they are, for rows that come from a table
+    /// with the same columns.
+    pub fn bulk_insert_raw(
+        &self,
+        table: &str,
+        rows: &[Vec<Value>],
+        columns: &[&str],
+    ) -> Result<u64, Error> {
+        self.insert_rows(table, rows, columns, false)
+    }
+
+    fn insert_rows(
+        &self,
+        table: &str,
+        rows: &[Vec<Value>],
+        columns: &[&str],
+        typed: bool,
+    ) -> Result<u64, Error> {
         if columns.is_empty() {
             return Err(Error::unsupported("bulkInsert() without column names"));
         }
@@ -765,7 +857,11 @@ impl Connection {
                     self.placeholders(values.len() + 1, row.len())
                 ));
                 for (column, value) in columns.iter().zip(row) {
-                    values.push(self.driver_value(&self.database_value(table, column, value)?));
+                    let value = match typed {
+                        true => self.database_value(table, column, value)?,
+                        false => value.clone(),
+                    };
+                    values.push(self.driver_value(&value));
                 }
             }
             let sql = format!(
@@ -808,14 +904,38 @@ impl Connection {
         for column in self.fetch_all(&sql, &parameters)? {
             let table = self.quote_identifier(&column["name"].as_string());
             let field = self.quote_identifier(&column["field"].as_string());
-            // `setval()` to the highest id; an empty table keeps its counter.
-            let sql = format!(
-                "SELECT setval(pg_get_serial_sequence({}, {}), MAX({field})) FROM {table} \
-                 HAVING MAX({field}) IS NOT NULL",
-                self.quote(&table),
-                self.quote(&column["field"].as_string()),
-            );
-            self.fetch_all(&sql, &[])?;
+            let names = [
+                (":table".to_string(), Value::from(table.as_str())),
+                (":field".to_string(), column["field"].clone()),
+            ];
+            let sequence = self.fetch_all(
+                "SELECT pg_get_serial_sequence(:table, :field) AS name",
+                &names,
+            )?;
+            let Some(Value::Text(sequence)) = sequence.first().map(|row| row["name"].clone())
+            else {
+                continue;
+            };
+            // The counter never goes back: ids of rows that are gone stay used.
+            let position = self.fetch_all(
+                &format!("SELECT last_value AS last, is_called AS called FROM {sequence}"),
+                &[],
+            )?;
+            let used = match position.first() {
+                Some(row) if row["called"] == Value::Bool(true) => row["last"].as_int(),
+                Some(row) => row["last"].as_int() - 1,
+                None => 0,
+            };
+            let highest =
+                self.fetch_all(&format!("SELECT MAX({field}) AS highest FROM {table}"), &[])?;
+            let highest = highest.first().map_or(0, |row| row["highest"].as_int());
+            if highest > used {
+                let values = [
+                    (":sequence".to_string(), Value::from(sequence.as_str())),
+                    (":highest".to_string(), Value::Int(highest)),
+                ];
+                self.fetch_all("SELECT setval(:sequence, :highest)", &values)?;
+            }
         }
         Ok(())
     }

@@ -6,6 +6,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+flate2 = "1"
 jiff = { version = "0.2", default-features = false, features = ["std", "tz-system"] }
 md-5 = "0.10"
 serde = { version = "1", features = ["derive"] }

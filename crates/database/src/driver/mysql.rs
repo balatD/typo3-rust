@@ -84,7 +84,7 @@ impl Mysql {
         &mut self,
         sql: &str,
         parameters: &[Value],
-        rows: Option<&mut Vec<Row>>,
+        mut each: Option<&mut dyn FnMut(Row)>,
     ) -> Result<u64, Error> {
         let parameters = if parameters.is_empty() {
             mysql::Params::Empty
@@ -102,18 +102,17 @@ impl Mysql {
         if let Some(set) = result.iter() {
             let columns = set.columns();
             let columns = columns.as_ref().to_vec();
-            let mut fetched = Vec::new();
             for row in set {
                 let row = row.map_err(|e| convert(e, secret))?;
+                count += 1;
+                let Some(each) = each.as_mut() else {
+                    continue;
+                };
                 let mut values = Row::with_capacity(columns.len());
                 for (column, value) in columns.iter().zip(row.unwrap()) {
                     values.insert(column.name_str().into_owned(), result_value(column, value));
                 }
-                fetched.push(values);
-            }
-            count = fetched.len() as u64;
-            if let Some(rows) = rows {
-                *rows = fetched;
+                each(values);
             }
         }
         drop(result);
@@ -123,10 +122,13 @@ impl Mysql {
 }
 
 impl Backend for Mysql {
-    fn query(&mut self, sql: &str, parameters: &[Value]) -> Result<Vec<Row>, Error> {
-        let mut rows = Vec::new();
-        self.run(sql, parameters, Some(&mut rows))?;
-        Ok(rows)
+    fn query_each(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error> {
+        self.run(sql, parameters, Some(each)).map(|_| ())
     }
 
     fn execute(&mut self, sql: &str, parameters: &[Value]) -> Result<u64, Error> {

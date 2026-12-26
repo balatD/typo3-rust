@@ -120,6 +120,18 @@ pub fn fill(
                 if ["be_users", "fe_users"].contains(&table.as_str()) {
                     row["password"] = password.as_str().into();
                 }
+                // PostgreSQL keeps times in 32 bits, as TYPO3 creates its columns there: the
+                // record that starts in the year 2100 starts at their end, in 2038.
+                if connection.platform() == typo3_database::Platform::PostgreSql {
+                    for field in ["starttime", "endtime"] {
+                        if row[field]
+                            .as_i64()
+                            .is_some_and(|time| time > i64::from(i32::MAX))
+                        {
+                            row[field] = i32::MAX.into();
+                        }
+                    }
+                }
                 insert(connection, table, &row)?;
             }
         }

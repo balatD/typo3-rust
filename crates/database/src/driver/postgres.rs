@@ -105,7 +105,6 @@ const LIMIT: usize = (1 << 30) + 64 * 1024;
 #[derive(Default)]
 struct Answer {
     columns: Vec<(String, u32)>,
-    rows: Vec<Vec<Option<Vec<u8>>>>,
     tag: String,
 }
 
@@ -401,7 +400,7 @@ impl Postgres {
 
     /// Reads the answers up to `ReadyForQuery`. The first error counts; the server skips the
     /// rest of the messages itself.
-    fn answers(&mut self) -> Result<Answer, Error> {
+    fn answers(&mut self, each: &mut dyn FnMut(Row)) -> Result<Answer, Error> {
         let mut answer = Answer::default();
         let mut failure = None;
         loop {
@@ -418,11 +417,16 @@ impl Postgres {
                 Message::DataRow(body) => {
                     let buffer = body.buffer();
                     let mut ranges = body.ranges();
-                    let mut row = Vec::with_capacity(answer.columns.len());
+                    let mut row = Row::with_capacity(answer.columns.len());
+                    let mut columns = answer.columns.iter();
                     while let Some(range) = ranges.next().map_err(lost)? {
-                        row.push(range.map(|range| buffer[range].to_vec()));
+                        let Some((name, oid)) = columns.next() else {
+                            break;
+                        };
+                        let value = range.map(|range| buffer[range].to_vec());
+                        row.insert(name.clone(), result_value(*oid, value));
                     }
-                    answer.rows.push(row);
+                    each(row);
                 }
                 Message::CommandComplete(body) => {
                     answer.tag = body.tag().map_err(lost)?.to_string()
@@ -447,7 +451,12 @@ impl Postgres {
     }
 
     /// `PQexecParams()`: the unnamed statement with parameters as text, large objects as bytes.
-    fn run(&mut self, sql: &str, parameters: &[Value]) -> Result<Answer, Error> {
+    fn run(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<Answer, Error> {
         if self.broken {
             return Err(lost("the connection is closed"));
         }
@@ -482,27 +491,23 @@ impl Postgres {
         frontend::execute("", 0, &mut message).map_err(lost)?;
         frontend::sync(&mut message);
         self.send(&message)?;
-        self.answers()
+        self.answers(each)
     }
 }
 
 impl Backend for Postgres {
-    fn query(&mut self, sql: &str, parameters: &[Value]) -> Result<Vec<Row>, Error> {
-        let answer = self.run(sql, parameters)?;
-        let mut rows = Vec::with_capacity(answer.rows.len());
-        for values in answer.rows {
-            let mut row = Row::with_capacity(values.len());
-            for ((name, oid), value) in answer.columns.iter().zip(values) {
-                row.insert(name.clone(), result_value(*oid, value));
-            }
-            rows.push(row);
-        }
-        Ok(rows)
+    fn query_each(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error> {
+        self.run(sql, parameters, each).map(|_| ())
     }
 
     /// The number at the end of the tag: `INSERT 0 2`, `UPDATE 3`, `SELECT 1`.
     fn execute(&mut self, sql: &str, parameters: &[Value]) -> Result<u64, Error> {
-        let answer = self.run(sql, parameters)?;
+        let answer = self.run(sql, parameters, &mut |_| {})?;
         let count = answer
             .tag
             .rsplit(' ')
@@ -520,7 +525,7 @@ impl Backend for Postgres {
         frontend::query(sql, &mut message)
             .map_err(|_| Error::new(7, "The statement contains a NUL character."))?;
         self.send(&message)?;
-        self.answers().map(|_| ())
+        self.answers(&mut |_| {}).map(|_| ())
     }
 
     /// As pdo_pgsql answers `lastInsertId()` without the name of a sequence.

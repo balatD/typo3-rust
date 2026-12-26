@@ -55,6 +55,24 @@ impl Home {
         serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("{output:?}"))
     }
 
+    fn with_input(&self, directory: &str, arguments: &[&str], input: &str) -> Output {
+        use std::io::Write;
+        let mut process = self
+            .command(directory, arguments)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        process
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        process.wait_with_output().unwrap()
+    }
+
     fn error(&self, directory: &str, arguments: &[&str]) -> (String, String) {
         let output = self.run(directory, &[arguments, &["--json"]].concat());
         assert!(!output.status.success(), "{arguments:?}: {output:?}");
@@ -607,5 +625,158 @@ fn booting_again_leaves_no_connections() {
         }
         assert_eq!(count(), 1, "{name}: connections after 20 boots");
         drop(site);
+    }
+}
+
+/// Every command of the console once on every server, with the contents that bring records
+/// with given ids, where PostgreSQL's counters have to follow.
+#[test]
+fn the_commands_of_the_console_on_a_database_server() {
+    for server in services::selected() {
+        let name = server.name();
+        let home = Home::new();
+        let port = server.port.to_string();
+        let databases = [server.create(), server.create()];
+        let new = |directory: &'static str, content: &'static str, database: &str| {
+            let arguments = [
+                "new",
+                directory,
+                "--yes",
+                "--no-start",
+                "--content",
+                content,
+                "--database",
+                server.system,
+                "--database-port",
+                &port,
+                "--database-name",
+                database,
+                "--database-user",
+                user(server),
+            ];
+            home.json("", &arguments)
+        };
+        let ok = |directory: &str, arguments: &[&str]| {
+            let output = home.run(directory, arguments);
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.status.success(), "{name} {arguments:?}: {text}");
+            text
+        };
+        new("camino", "camino", &databases[0].name);
+        new("demo", "demo", &databases[1].name);
+        for (directory, database) in [("camino", &databases[0]), ("demo", &databases[1])] {
+            let look = database.connect();
+            let pages = look
+                .fetch_all("SELECT COUNT(*) AS c FROM pages", &[])
+                .unwrap()[0]["c"]
+                .as_int();
+            assert!(pages > 3, "{name} {directory}: {pages} pages");
+            drop(look);
+
+            // A new record gets an id behind the given ones, also on PostgreSQL.
+            let created = home.with_input(
+                directory,
+                &["user", "create", "bob", "--password-stdin", "--json"],
+                "Bob-secret-12345!\n",
+            );
+            assert!(created.status.success(), "{name}: {created:?}");
+            let changed = home.with_input(
+                directory,
+                &["user", "password", "bob", "--password-stdin", "--json"],
+                "Bob-other-12345!\n",
+            );
+            assert!(changed.status.success(), "{name}: {changed:?}");
+            assert!(ok(directory, &["user", "list"]).contains("bob"), "{name}");
+            ok(directory, &["user", "create", "ann", "--generate"]);
+            ok(directory, &["user", "password", "ann", "--generate"]);
+
+            ok(directory, &["routes"]);
+            ok(directory, &["config", "show"]);
+            ok(directory, &["config", "show", "SYS"]);
+            let shown = ok(directory, &["config", "show", "DB"]);
+            assert!(shown.contains(&database.name), "{name}: {shown}");
+            let doctor = ok(directory, &["doctor"]);
+            assert!(
+                doctor.contains("As the extensions need them"),
+                "{name}: {doctor}"
+            );
+            ok(directory, &["update"]);
+
+            // The site and the backend answer, and the editor's first record does not collide:
+            // a page created by the server gets a new id.
+            let started = home.json(directory, &["start"]);
+            let address = started["url"].as_str().unwrap_or_default().to_string();
+            let site: u16 = address
+                .trim_end_matches('/')
+                .rsplit(':')
+                .next()
+                .unwrap()
+                .parse()
+                .unwrap();
+            assert_eq!(get(site, "/").0, 200, "{name} {directory}");
+            assert_eq!(get(site, "/typo3/login").0, 200, "{name} {directory}");
+            // A second start of the same project changes nothing and says nothing about tables.
+            ok(directory, &["stop"]);
+            let again = ok(directory, &["start"]);
+            assert!(!again.contains("database"), "{name} {directory}: {again}");
+            let logs = ok(directory, &["logs"]);
+            assert!(
+                !logs.contains("not changed") && !logs.contains("database:"),
+                "{name} {directory}: {logs}"
+            );
+            ok(directory, &["stop"]);
+        }
+
+        // The port of another project is refused before the database is touched: the one
+        // named here would have been created.
+        let list = home.json("", &["list"]);
+        let taken = list["projects"][0]["port"].as_u64().unwrap().to_string();
+        let missing = format!("{}_never", databases[0].name);
+        let (error, _) = home.error(
+            "",
+            &[
+                "new",
+                "third",
+                "--yes",
+                "--no-start",
+                "--port",
+                &taken,
+                "--database",
+                server.system,
+                "--database-port",
+                &port,
+                "--database-name",
+                &missing,
+                "--database-user",
+                user(server),
+            ],
+        );
+        assert!(error.contains("belongs to the project"), "{name}: {error}");
+        let admin = connection(
+            server,
+            if server.system == "postgres" {
+                "postgres"
+            } else {
+                ""
+            },
+        );
+        let sql = match server.system {
+            "postgres" => "SELECT datname AS n FROM pg_database WHERE datname = :name",
+            _ => {
+                "SELECT SCHEMA_NAME AS n FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = :name"
+            }
+        };
+        let parameters = [(
+            ":name".to_string(),
+            typo3_database::Value::from(missing.as_str()),
+        )];
+        assert!(
+            admin.fetch_all(sql, &parameters).unwrap().is_empty(),
+            "{name}: the database was created"
+        );
     }
 }

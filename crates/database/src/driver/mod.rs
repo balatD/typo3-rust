@@ -24,7 +24,19 @@ pub(crate) fn hide(message: &str, start: &str, end: &str) -> String {
 pub(crate) trait Backend {
     /// Runs one statement with a value for each placeholder (`?`, on PostgreSQL `$1`) and
     /// returns its rows.
-    fn query(&mut self, sql: &str, parameters: &[Value]) -> Result<Vec<Row>, Error>;
+    fn query(&mut self, sql: &str, parameters: &[Value]) -> Result<Vec<Row>, Error> {
+        let mut rows = Vec::new();
+        self.query_each(sql, parameters, &mut |row| rows.push(row))?;
+        Ok(rows)
+    }
+
+    /// `query()` that hands the rows over one after another, as they arrive.
+    fn query_each(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error>;
 
     /// Runs one statement and returns the number of affected rows.
     fn execute(&mut self, sql: &str, parameters: &[Value]) -> Result<u64, Error>;

@@ -4,7 +4,12 @@ use crate::{Error, ErrorKind, Row, Value};
 pub(crate) struct Sqlite(pub(crate) rusqlite::Connection);
 
 impl Backend for Sqlite {
-    fn query(&mut self, sql: &str, parameters: &[Value]) -> Result<Vec<Row>, Error> {
+    fn query_each(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error> {
         let mut statement = self.0.prepare(sql)?;
         let names: Vec<String> = statement
             .column_names()
@@ -16,15 +21,14 @@ impl Backend for Sqlite {
             [] => statement.raw_query(),
             parameters => statement.query(rusqlite::params_from_iter(parameters))?,
         };
-        let mut result = Vec::new();
         while let Some(row) = rows.next()? {
             let mut fetched = Row::with_capacity(names.len());
             for (index, name) in names.iter().enumerate() {
                 fetched.insert(name.clone(), Value::from(row.get_ref(index)?));
             }
-            result.push(fetched);
+            each(fetched);
         }
-        Ok(result)
+        Ok(())
     }
 
     fn execute(&mut self, sql: &str, parameters: &[Value]) -> Result<u64, Error> {
