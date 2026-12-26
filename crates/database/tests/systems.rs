@@ -519,3 +519,89 @@ fn prepared_statements_are_closed() {
         );
     }
 }
+
+/// Searches of the backend go over all fields of a table: numbers, dates and JSON besides
+/// texts. PostgreSQL has no `LOWER()` and no `LIKE` for them, so the original casts there
+/// (`castFieldToTextType()`, `like()`); with a number, a text, `%`, `_` and a quote as word.
+#[test]
+fn searches_over_columns_that_are_no_text() {
+    for system in common::systems() {
+        let name = &system.name;
+        let connection = &system.connection;
+        let (day, settings) = match system.platform() {
+            Platform::Sqlite => ("TEXT", "TEXT"),
+            _ => ("DATE", "JSON"),
+        };
+        connection
+            .execute_batch(&format!(
+                "CREATE TABLE s (uid INT NOT NULL, number BIGINT NOT NULL, day {day} NOT NULL, settings {settings} NOT NULL, title VARCHAR(50) NOT NULL)"
+            ))
+            .unwrap();
+        for (uid, number, day, settings, title) in [
+            (
+                1,
+                4711,
+                "2026-12-24",
+                "{\"a\": \"Needle 100%\"}",
+                "Needle_x 'q'",
+            ),
+            (2, 12, "2001-02-03", "{\"b\": 2}", "other"),
+        ] {
+            let values = row(&[
+                ("uid", uid.into()),
+                ("number", number.into()),
+                ("day", day.into()),
+                ("settings", settings.into()),
+                ("title", title.into()),
+            ]);
+            connection
+                .insert("s", &values)
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
+        let expr = connection.expr();
+        let found = |condition: &str, pattern: &str| {
+            let sql = format!("SELECT uid FROM s WHERE {condition} ORDER BY uid");
+            let rows = connection
+                .fetch_all(&sql, &named(&[(":p", pattern.into())]))
+                .unwrap_or_else(|error| panic!("{name}: {sql} with {pattern}: {error}"));
+            rows.iter()
+                .map(|row| row["uid"].as_int())
+                .collect::<Vec<i64>>()
+        };
+        for word in ["4711", "needle", "%", "_", "'"] {
+            let pattern = format!("%{}%", connection.escape_like_wildcards(word));
+            for column in ["number", "day", "settings", "title"] {
+                // as the live search and the record list write it
+                let lowered = format!("LOWER({}) LIKE :p", expr.cast_field_to_text_type(column));
+                let lower = found(&lowered, &pattern);
+                // as the record list writes it for a number, and the suggest wizard
+                let like = found(&expr.like(column, ":p"), &pattern);
+                let expected: Option<&[i64]> = match (word, column) {
+                    ("4711", "number") | ("needle", "title") | ("'", "title") => Some(&[1]),
+                    ("4711" | "needle" | "'", "day") | ("needle" | "'", "number") => Some(&[]),
+                    _ => None,
+                };
+                if let Some(expected) = expected {
+                    assert_eq!(lower, expected, "{name}: LOWER of {column} with {word}");
+                    assert_eq!(like, expected, "{name}: like() of {column} with {word}");
+                }
+                // like() names the escape character: a wildcard is the character itself
+                let literal: Option<&[i64]> = match (word, column) {
+                    ("%", "settings") | ("_", "title") => Some(&[1]),
+                    ("%" | "_", "number" | "day") | ("%", "title") => Some(&[]),
+                    _ => None,
+                };
+                if let Some(literal) = literal {
+                    assert_eq!(like, literal, "{name}: like() of {column} with {word}");
+                }
+            }
+        }
+        // Why the cast: without it PostgreSQL refuses the statement, the others do not.
+        let plain = connection.fetch_all("SELECT uid FROM s WHERE LOWER(number) LIKE '%1%'", &[]);
+        assert_eq!(
+            plain.is_err(),
+            system.platform() == Platform::PostgreSql,
+            "{name}"
+        );
+    }
+}

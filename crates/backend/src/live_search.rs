@@ -731,7 +731,14 @@ impl<'h, 's, 'a> Search<'h, 's, 'a> {
                 }
                 None => {
                     let like = query.create_named_parameter(lower.as_str());
-                    format!("LOWER({}) LIKE {like}", connection.quote_identifier(name))
+                    // PostgreSQL has no LOWER() for columns that are no text
+                    let field = match connection.platform() {
+                        typo3_database::Platform::PostgreSql => {
+                            connection.expr().cast_field_to_text_type(name)
+                        }
+                        _ => connection.quote_identifier(name),
+                    };
+                    format!("LOWER({field}) LIKE {like}")
                 }
             };
             // a field counts only in the types that show it

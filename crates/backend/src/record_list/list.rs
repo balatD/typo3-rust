@@ -1042,10 +1042,9 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                         expression.eq(&format!("{alias}.{pid_field}"), current_pid),
                     ])
                 } else {
-                    format!(
-                        "{} LIKE {}",
-                        connection.quote_identifier(&format!("{alias}.{}", field.name)),
-                        connection.quote(&format!("%{}%", self.search_string))
+                    expression.like(
+                        &format!("{alias}.{}", field.name),
+                        &connection.quote(&format!("%{}%", self.search_string)),
                     )
                 };
                 constraints.push(restrict(&field.name, constraint));
@@ -2466,8 +2465,13 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         } else {
             typo3_backend_utility::record::get_record_title_prep(&self.utility, code, 0)
         };
-        let title =
-            typo3_backend_utility::record::get_record_title(&self.utility, table, record, false, true)?;
+        let title = typo3_backend_utility::record::get_record_title(
+            &self.utility,
+            table,
+            record,
+            false,
+            true,
+        )?;
         let label = htmlspecialchars(&self.sl(
             "LLL:EXT:backend/Resources/Private/Language/locallang_browse_links.xlf:addToList",
         )?);
