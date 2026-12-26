@@ -3,6 +3,7 @@
 //! them, from the outermost to the innermost.
 
 pub(crate) mod csp;
+pub use csp::without_nonce;
 mod eid;
 mod page;
 mod prepare;

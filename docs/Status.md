@@ -28,11 +28,11 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Backend
 - MFA providers of extensions, and the command `backend:resetpassword`
-- The live search
 - Workspaces
 - Form functions of extensions
-- "Add" and "Edit" of relations in flex forms
-- QR codes of preview links
+- Classes of extensions for suggestions in relation fields (`receiverClass`, `renderFunc`) and for
+  generated passwords
+- Return addresses with a scheme (`https://…`); local ones work
 
 ### Files
 - Uploading SVG files, because the SVG sanitizer is not ported
@@ -40,15 +40,15 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Whole areas
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
-  linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+  linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
+  styleguide, seo and others
 
 ## What extensions can do
 
-[Backend pages, listeners of 81 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 91 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
-- 9 of the 69 events that decide about access: those of the live search, downloads of records, the Content
-  Security Policy, and of form, indexed_search and lowlevel
+- 3 of the 69 events that decide about access: those of form, indexed_search and lowlevel
 - Other hooks, middlewares, scheduler tasks, FormEngine nodes and login services
 - `before` and `after` of listeners
 
@@ -68,7 +68,11 @@ Browsers report violations to `@http-reporting`. Anybody can call it, so the Rus
   while 50,000 are stored (status 429). "Remove all" in the module makes room.
 
 A semicolon or a comma in an address is encoded in the header, because it would end the directive or the
-policy. The source `'hash-proxy-…'` and listeners of extensions are not supported.
+policy.
+
+A source like `'hash-proxy-{"type":"sha256","glob":"EXT:site/Resources/Public/*.js"}'` stands for the hashes
+of files. With `urls` instead of `glob` the server requests these addresses itself, and uses their hashes for
+a week or until it restarts. `resources` takes `EXT:` and `PKG:` only.
 
 ## The status report
 

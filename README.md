@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
-  <img src="https://img.shields.io/badge/progress-~66%25-ffb066" alt="Progress: about 66 percent">
+  <img src="https://img.shields.io/badge/progress-~67%25-ffb066" alt="Progress: about 67 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
   <img src="https://img.shields.io/badge/database-SQLite-003b57?logo=sqlite" alt="Database: SQLite">
@@ -40,7 +40,7 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 
 ## Progress
 
-**Overall: about 66%**
+**Overall: about 67%**
 
 `██████████████████████████░░░░░░░░░░░░░░`
 
@@ -49,7 +49,7 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 | **Frontend rendering** | `█████████░` 88% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links, website login, page cache | GIFBUILDER, some content objects |
 | **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions, hooks of extensions | workspaces |
-| **Backend** | `██████████` 96% | login with second factor, password reset by mail, page tree, page wizard, Layout, Records and Media modules, users, groups, permissions, user settings, log, page info, preview, sites, TypoScript and Page TSconfig, edit forms with nested records and flex forms, link browser, clipboard, bookmarks, record download, status report, Content Security Policies | live search, some controls in flex forms |
+| **Backend** | `██████████` 99% | login with second factor, password reset by mail, page tree, page wizard, Layout, Records and Media modules, users, groups, permissions, user settings, log, page info, preview, sites, TypoScript and Page TSconfig, edit forms with nested records and flex forms, link browser, clipboard, bookmarks, record download, live search, status report, Content Security Policies | details, see [Status](docs/Status.md#backend) |
 | **Extbase and plugins** | `███████░░░` 72% | plugins, modules and backend pages written in Rust: controllers, models, database access, forms, validation, uploads, mails by SMTP, listeners that decide about access; the login plugin with password recovery | middlewares, scheduler tasks and form functions of extensions |
 | **Setup and configuration** | `█████████░` 90% | new sites, updates of the database and the configuration of all system extensions, without PHP and Docker; converting the configuration of other extensions | Composer installations, an installer in the browser |
 | **System extensions** | `█░░░░░░░░░` 6% | reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate | form, install, workspaces, scheduler, redirects, search and more |

@@ -7,6 +7,7 @@ use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::directive::{self, ancestors, family, is_stand_alone};
+use crate::hash_proxy::HashContents;
 use crate::source::{NONCE_PROXY, REPORT_SAMPLE, STRICT_DYNAMIC, Source};
 
 /// `MutationMode`.
@@ -235,6 +236,8 @@ pub struct Compilation<'c> {
     pub use_nonce: Option<bool>,
     /// The hashes of `DirectiveHashCollection`, with `Behavior::$useHash`.
     pub hashes: &'c [Mutation],
+    /// The files and addresses of `'hash-proxy-…'`.
+    pub contents: &'c dyn HashContents,
 }
 
 /// A policy: directives in insertion order.
@@ -395,7 +398,7 @@ impl Policy {
     }
 
     /// `compile()`: the header.
-    pub fn compile(&self, compilation: &Compilation<'_>) -> String {
+    pub fn compile(&self, compilation: &Compilation<'_>) -> Result<String, Error> {
         let mut parts = Vec::new();
         for (directive, sources) in self.prepare(compilation) {
             let mut compiled: Vec<String> = Vec::new();
@@ -408,7 +411,7 @@ impl Policy {
                         0 => String::new(),
                         _ => format!("'nonce-{}'", compilation.nonce),
                     },
-                    source => source.compile(),
+                    source => source.compile(compilation.contents)?,
                 });
             }
             compiled.retain(|part| !part.is_empty() && part != "0");
@@ -417,7 +420,7 @@ impl Policy {
                 parts.push(compiled.join(" "));
             }
         }
-        parts.join("; ")
+        Ok(parts.join("; "))
     }
 
     /// `contains()`: whether all sources of the other policy are listed.

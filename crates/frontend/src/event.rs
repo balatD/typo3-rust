@@ -2,7 +2,8 @@
 
 use std::rc::Rc;
 
-use typo3_core::{CoreEvent, EventError};
+use typo3_core::{CoreEvent, EventError, Events};
+use typo3_csp::{Behavior, Disposition, Mutation, Policy};
 use typo3_fluid_typo3::resource::Resource;
 use typo3_page::{Context, Record};
 use typo3_site::Site;
@@ -134,6 +135,68 @@ impl CoreEvent for ModifyLoadedPageTsConfigEvent {
 impl CoreEvent for ModifyRecordsAfterFetchingContentEvent {
     const CLASS: &'static str =
         "TYPO3\\CMS\\Frontend\\ContentObject\\Event\\ModifyRecordsAfterFetchingContentEvent";
+}
+
+/// Dispatched when the Content Security Policy of a scope is put together, also to look into a
+/// report about it.
+pub struct PolicyMutatedEvent {
+    /// "backend" or "frontend.<site>".
+    pub scope: String,
+    /// `None` for a report.
+    pub request: Option<ServerRequest>,
+    pub default_policy: Policy,
+    /// `setCurrentPolicy()`: the policy that is sent.
+    pub current_policy: Policy,
+    pub mutations: Vec<Mutation>,
+    /// `stopPropagation()`.
+    pub is_propagation_stopped: bool,
+}
+
+impl CoreEvent for PolicyMutatedEvent {
+    const CLASS: &'static str =
+        "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\PolicyMutatedEvent";
+
+    fn is_propagation_stopped(&self) -> bool {
+        self.is_propagation_stopped
+    }
+}
+
+/// Dispatched when the policies of a request are ready: for a page that is not cached when its
+/// content exists, and for each response.
+pub struct PolicyPreparedEvent {
+    pub scope: String,
+    pub policies: Vec<(Disposition, Policy)>,
+    /// Whether nonces and hashes are used.
+    pub behavior: Behavior,
+    pub request: ServerRequest,
+    /// The content of the page, before there is a response.
+    pub content: Option<String>,
+    pub response: Option<Response>,
+}
+
+impl CoreEvent for PolicyPreparedEvent {
+    const CLASS: &'static str =
+        "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\PolicyPreparedEvent";
+}
+
+/// The policy after the mutations and the listeners (`PolicyProvider::provideFor()`).
+pub fn policy_of_scope(
+    events: &Events,
+    scope: &str,
+    request: Option<&ServerRequest>,
+    mutations: Vec<Mutation>,
+) -> Result<Policy, EventError> {
+    let mut policy = Policy::default();
+    policy.mutate(&mutations);
+    let event = events.dispatch(|| PolicyMutatedEvent {
+        scope: scope.to_string(),
+        request: request.cloned(),
+        default_policy: Policy::default(),
+        current_policy: policy.clone(),
+        mutations,
+        is_propagation_stopped: false,
+    })?;
+    Ok(event.map_or(policy, |event| event.current_policy))
 }
 
 macro_rules! classes {

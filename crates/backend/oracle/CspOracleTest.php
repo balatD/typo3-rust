@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Backend;
 
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use Symfony\Component\Yaml\Yaml;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -71,6 +72,24 @@ final class CspOracleTest extends BackendModulesOracleTest
             ['mode' => 'extend', 'directive' => 'style-src', 'sources' => ["'unsafe-inline'"]],
         ]],
         'default' => [],
+        'files' => ['enforce' => true, 'mutations' => [
+            ['mode' => 'extend', 'directive' => 'script-src', 'sources' => [
+                '\'hash-proxy-{"type":"sha256","glob":"fileadmin/hashes/log[a-z]*.js"}\'',
+                '\'hash-proxy-{"type":"sha384","glob":"fileadmin/hashes/*"}\'',
+                '\'hash-proxy-{"type":"sha256","resources":["EXT:backend/Resources/Public/JavaScript/viewport.js","EXT:backend/Resources/Public/JavaScript/login.js","EXT:backend/Resources/Public/JavaScript/login.js"]}\'',
+            ]],
+            ['mode' => 'extend', 'directive' => 'style-src', 'sources' => ['\'hash-proxy-{"type":"sha512","glob":"fileadmin/*/style.css"}\'']],
+        ]],
+    ];
+
+    private const HASHED_FILES = [
+        'fileadmin/hashes/login.js' => 'console.log("login");',
+        'fileadmin/hashes/logout.js' => 'console.log("logout");',
+        'fileadmin/hashes/log.js' => 'console.log("not matched");',
+        'fileadmin/hashes/copy.js' => 'console.log("login");',
+        'fileadmin/hashes/style.css' => 'b { color: red; }',
+        'fileadmin/hashes/.hidden.js' => 'console.log("hidden");',
+        'fileadmin/hashes/folder/style.css' => 'b { color: blue; }',
     ];
 
     private const TYPOSCRIPT = '
@@ -133,6 +152,10 @@ final class CspOracleTest extends BackendModulesOracleTest
             file_put_contents($this->instancePath . '/' . self::policyFile($name), Yaml::dump(self::SITES[$name], 99, 2));
         }
         $connection->update('sys_template', ['config' => self::TYPOSCRIPT], ['pid' => 1]);
+        foreach (self::HASHED_FILES as $file => $content) {
+            GeneralUtility::mkdir_deep(dirname($this->instancePath . '/' . $file));
+            file_put_contents($this->instancePath . '/' . $file, $content);
+        }
     }
 
     private static function policyFile(string $site): string
@@ -143,6 +166,7 @@ final class CspOracleTest extends BackendModulesOracleTest
     protected function environment(): array
     {
         $environment = parent::environment();
+        $environment['files'] += self::HASHED_FILES;
         foreach (array_keys(self::SITES) as $name) {
             $environment['sites'][$name] = file_get_contents($this->instancePath . '/typo3conf/sites/' . $name . '/config.yaml');
             $environment['files'][self::policyFile($name)] = file_get_contents($this->instancePath . '/' . self::policyFile($name));
@@ -360,6 +384,8 @@ final class CspOracleTest extends BackendModulesOracleTest
             ['GET', 'https://localhost/'],
             ['GET', 'https://localhost/de/missing'],
         ], [], ['SYS' => ['features' => ['security.frontend.enforceContentSecurityPolicy' => true, 'security.frontend.reportContentSecurityPolicy' => true]]]];
+
+        yield 'hashes of files' => [[$page('files'), $page('files', '?type=1')]];
 
         foreach (['BE' => 'backend', 'FE' => 'frontend'] as $scope => $name) {
             $open = $scope === 'BE' ? ['GET', $https . '/typo3/login', ['compare' => false]] : $page('enforce');
