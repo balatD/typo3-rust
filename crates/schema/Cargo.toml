@@ -1,6 +1,6 @@
 [package]
 name = "typo3-schema"
-description = "Database schema of an instance from ext_tables.sql and TCA, ported from typo3/cms-core: parser, default fields of the TCA, creation and update of SQLite databases"
+description = "Database schema of an instance from ext_tables.sql and TCA, ported from typo3/cms-core: parser, default fields of the TCA, creation and update of databases on SQLite, MariaDB, MySQL and PostgreSQL"
 edition.workspace = true
 license.workspace = true
 version.workspace = true

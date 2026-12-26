@@ -5,7 +5,7 @@ mod common;
 use std::path::Path;
 
 use common::*;
-use serde_json::json;
+use serde_json::{Value as Json, json};
 use typo3_core::Tca;
 use typo3_database::Connection;
 use typo3_schema::reader::create_table_statements;
@@ -226,7 +226,7 @@ fn create_on(server: &ServerDatabase) {
 /// does exactly the rest.
 #[test]
 fn on_the_servers_an_update_continues_after_any_statement() {
-    for server in server_databases() {
+    on_each_server(|server| {
         create_on(&server);
         let expected = tables_on(&server, NEW_ON_SERVERS);
         let steps = plan(&server.connection, &expected).unwrap().changes;
@@ -258,14 +258,14 @@ fn on_the_servers_an_update_continues_after_any_statement() {
             server.assert_content_kept(&before, &name);
             assert_eq!((server.stored(), server.content()), complete, "{name}");
         }
-    }
+    });
 }
 
 /// A statement the server refuses: PostgreSQL has nothing of the update then. MariaDB and MySQL
 /// have the changes before it, the message says how many, and the content is untouched.
 #[test]
 fn on_the_servers_a_refused_statement_loses_nothing() {
-    for server in server_databases() {
+    on_each_server(|server| {
         create_on(&server);
         let expected = tables_on(&server, NEW_ON_SERVERS);
         let steps = plan(&server.connection, &expected).unwrap().changes;
@@ -329,5 +329,50 @@ fn on_the_servers_a_refused_statement_loses_nothing() {
             refused += 1;
         }
         assert!(refused >= 6, "{}: {refused}", server.name());
-    }
+    });
+}
+
+/// The statements of `stored_schema()` create the same tables, views and counters in an empty
+/// database.
+#[test]
+fn on_the_servers_the_stored_schema_creates_the_same_database() {
+    on_each_server(|server| {
+        let name = server.name();
+        create_on(&server);
+        let expected = tables_on(&server, NEW_ON_SERVERS);
+        update(&server.connection, &expected).unwrap();
+        server.run("INSERT INTO item (name) VALUES ('one')");
+        server.run("INSERT INTO item (name) VALUES ('two')");
+        server.run(if server.is_postgres() {
+            "COMMENT ON COLUMN page.title IS 'It''s a title'"
+        } else {
+            "ALTER TABLE page COMMENT = 'It''s a table'"
+        });
+        let stored = server.stored();
+        let pending = plan(&server.connection, &expected).unwrap().pending;
+
+        let statements = typo3_schema::stored_schema(&server.connection).unwrap();
+        server.clear();
+        assert_eq!(server.stored(), json!([]), "{name}");
+        for statement in &statements {
+            server.run(statement);
+        }
+        // MySQL shows the character set of a column only when the statement that made it
+        // named one: an added column has it after it was created again
+        let shown = |stored: Json| match server.system {
+            "mysql" => json!(stored.to_string().replace(" CHARACTER SET utf8mb4", "")),
+            _ => stored,
+        };
+        let (stored, created) = (shown(stored), shown(server.stored()));
+        assert!(
+            created == stored,
+            "{name}\n{}",
+            difference(&stored, &created)
+        );
+        let again = plan(&server.connection, &expected).unwrap();
+        assert_eq!((again.changes.len(), again.pending), (0, pending), "{name}");
+        server.run("INSERT INTO item (name) VALUES ('three')");
+        let rows = server.connection.fetch_all("SELECT uid FROM item", &[]);
+        assert_eq!(rows.unwrap()[0]["uid"].as_int(), 3, "{name}");
+    });
 }

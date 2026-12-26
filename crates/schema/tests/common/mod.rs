@@ -244,31 +244,54 @@ pub struct ServerDatabase {
     pub system: &'static str,
 }
 
-/// A new database on each selected server; none without TYPO3_RUST_TEST_DATABASES.
-pub fn server_databases() -> Vec<ServerDatabase> {
-    let servers = services::selected().into_iter();
-    servers
-        .map(|server| {
-            let database = server.create();
-            let connection = database.connect();
-            let oracle = fixture(&format!("migrations.{}.json", server.system));
-            let options = oracle["defaultTableOptions"].as_object().unwrap();
-            let mut target = typo3_schema::Target::of(&connection).unwrap();
-            target.default_table_options = options
-                .iter()
-                .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_string()))
-                .collect();
-            ServerDatabase {
-                database,
-                connection,
-                target,
-                system: server.system,
-            }
-        })
-        .collect()
+/// Runs a test on every selected server at the same time, each with a new database of its own;
+/// on none without TYPO3_RUST_TEST_DATABASES. The servers share nothing.
+pub fn on_each_server(test: impl Fn(ServerDatabase) + Sync) {
+    let failed: Vec<String> = std::thread::scope(|scope| {
+        let servers = services::selected().into_iter();
+        let threads: Vec<_> = servers
+            .map(|server| {
+                let test = &test;
+                let thread = scope.spawn(move || {
+                    let start = std::time::Instant::now();
+                    test(server_database(server));
+                    eprintln!("{}: {} s", server.name(), start.elapsed().as_secs());
+                });
+                (server.name(), thread)
+            })
+            .collect();
+        let failed = threads.into_iter();
+        failed
+            .filter_map(|(name, thread)| thread.join().err().map(|_| name))
+            .collect()
+    });
+    assert!(failed.is_empty(), "failed on {}", failed.join(", "));
+}
+
+fn server_database(server: &'static services::Server) -> ServerDatabase {
+    let database = server.create();
+    let connection = database.connect();
+    let oracle = fixture(&format!("migrations.{}.json", server.system));
+    let options = oracle["defaultTableOptions"].as_object().unwrap();
+    let mut target = typo3_schema::Target::of(&connection).unwrap();
+    target.default_table_options = options
+        .iter()
+        .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_string()))
+        .collect();
+    ServerDatabase {
+        connection,
+        database,
+        target,
+        system: server.system,
+    }
 }
 
 impl ServerDatabase {
+    /// A new connection: the server keeps the prepared statements of one until it ends.
+    pub fn reconnect(&mut self) {
+        self.connection = self.database.connect();
+    }
+
     pub fn is_postgres(&self) -> bool {
         self.system == "postgres"
     }
@@ -396,12 +419,20 @@ impl ServerDatabase {
     /// of the types with long texts of characters of one to four bytes.
     pub fn fill(&self) {
         let sql = if self.is_postgres() {
-            "SELECT c.table_name::text AS table_name, c.column_name::text AS field, c.udt_name::text AS type, c.is_nullable::text AS nullable, c.character_maximum_length::text AS length, c.numeric_precision::text AS digits, c.numeric_scale::text AS scale, '' AS declared FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE' WHERE c.table_schema = 'public' ORDER BY c.table_name, c.ordinal_position"
+            "SELECT c.table_name::text AS table_name, c.column_name::text AS field, c.udt_name::text AS type, c.is_nullable::text AS nullable, c.character_maximum_length::text AS length, c.numeric_precision::text AS digits, c.numeric_scale::text AS scale, '' AS declared, 'utf8mb4' AS charset FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE' WHERE c.table_schema = 'public' ORDER BY c.table_name, c.ordinal_position"
         } else {
-            "SELECT c.TABLE_NAME AS table_name, c.COLUMN_NAME AS field, c.DATA_TYPE AS type, c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS length, c.NUMERIC_PRECISION AS digits, c.NUMERIC_SCALE AS scale, c.COLUMN_TYPE AS declared FROM information_schema.COLUMNS c JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME AND t.TABLE_TYPE = 'BASE TABLE' WHERE c.TABLE_SCHEMA = DATABASE() ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION"
+            "SELECT c.TABLE_NAME AS table_name, c.COLUMN_NAME AS field, c.DATA_TYPE AS type, c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS length, c.NUMERIC_PRECISION AS digits, c.NUMERIC_SCALE AS scale, c.COLUMN_TYPE AS declared, c.CHARACTER_SET_NAME AS charset FROM information_schema.COLUMNS c JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME AND t.TABLE_TYPE = 'BASE TABLE' WHERE c.TABLE_SCHEMA = DATABASE() ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION"
+        };
+        // MariaDB has JSON as a text with a check
+        let json = "IF(c.DATA_TYPE = 'longtext' AND EXISTS(SELECT * FROM information_schema.CHECK_CONSTRAINTS k WHERE k.CONSTRAINT_SCHEMA = DATABASE() AND k.TABLE_NAME = c.TABLE_NAME AND k.CHECK_CLAUSE = CONCAT('json_valid(`', c.COLUMN_NAME, '`)')), 'json', c.DATA_TYPE)";
+        let sql = match self.target.platform {
+            typo3_database::Platform::MariaDb => {
+                sql.replace("c.DATA_TYPE AS type", &format!("{json} AS type"))
+            }
+            _ => sql.to_string(),
         };
         let mut tables: BTreeMap<String, Vec<Row>> = BTreeMap::new();
-        for column in self.rows(sql) {
+        for column in self.rows(&sql) {
             let table = column["table_name"].as_string();
             tables.entry(table).or_default().push(column);
         }
@@ -437,7 +468,11 @@ fn fill_value(column: &Row, number: i64, index: i64) -> Value {
         (_, false) => Value::Int(max),
         (_, true) => Value::Int(unsigned_max),
     };
-    let characters = ['ä', '€', '😀', 'x', '\'', '\\', '"', '\n'];
+    // A column of another character set than utf8mb4 is one of ASCII in TYPO3
+    let characters = match text("charset").as_str() {
+        "utf8mb4" => ['ä', '€', '😀', 'x', '\'', '\\', '"', '\n'],
+        _ => ['a', 'B', '~', 'x', '\'', '\\', '"', '\n'],
+    };
     let long = |length: usize| -> String {
         let start = format!("{number} {} ", text("field"));
         let rest = characters.iter().copied().cycle().take(length);
@@ -557,4 +592,17 @@ fn sort_index_lists(entry: &mut Json) {
             indexes.sort_by_key(Json::to_string);
         }
     }
+}
+
+/// What MariaDB and MySQL store without the positions of the counters, which depend on the
+/// content.
+pub fn without_counters(stored: &Json) -> Json {
+    let text = stored.to_string();
+    let mut result = String::new();
+    let mut rest = text.as_str();
+    while let Some(at) = rest.find(" AUTO_INCREMENT=") {
+        result += &rest[..at];
+        rest = rest[at + 16..].trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    serde_json::from_str(&(result + rest)).unwrap()
 }
