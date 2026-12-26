@@ -438,7 +438,7 @@ impl Postgres {
         let types = parameters.iter().map(|_| 0);
         let formats = parameters.iter().map(|value| i16::from(is_binary(value)));
         let mut message = BytesMut::new();
-        frontend::parse("", c_string(sql), types, &mut message)
+        frontend::parse("", sql, types, &mut message)
             .map_err(|_| Error::new(7, "The statement contains a NUL character."))?;
         let bound = frontend::bind(
             "",
@@ -499,7 +499,7 @@ impl Backend for Postgres {
             return Err(lost("the connection is closed"));
         }
         let mut message = BytesMut::new();
-        frontend::query(c_string(sql), &mut message)
+        frontend::query(sql, &mut message)
             .map_err(|_| Error::new(7, "The statement contains a NUL character."))?;
         self.send(&message)?;
         self.answers().map(|_| ())
@@ -529,7 +529,7 @@ impl Drop for Postgres {
     }
 }
 
-/// libpq takes statements and text values as C strings: they end at a NUL character.
+/// libpq takes text values as C strings: they end at a NUL character.
 fn c_string(text: &str) -> &str {
     text.split('\0').next().unwrap_or_default()
 }

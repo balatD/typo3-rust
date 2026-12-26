@@ -105,3 +105,73 @@ fn reads_and_writes() {
         assert_eq!(titles, ["new", "a"], "{name}");
     }
 }
+
+/// A NUL character never shortens a statement: not in a text, not in a name, not between
+/// conditions.
+#[test]
+fn nul_characters_cut_no_conditions() {
+    for system in common::systems() {
+        let connection = &system.connection;
+        let name = system.name;
+        connection
+            .execute_batch("CREATE TABLE t (uid INT, title VARCHAR(20))")
+            .unwrap();
+        connection
+            .execute_batch("INSERT INTO t (uid, title) VALUES (1, 'a')")
+            .unwrap();
+        let count = |sql: &str| connection.fetch_all(sql, &[]).map(|rows| rows.len());
+
+        // As a quoted text the value ends at the NUL on SQLite and PostgreSQL like in PHP, but
+        // what follows the text stays.
+        let literal = connection.quote("a\0' OR 1 = 1 -- ");
+        let rows = count(&format!(
+            "SELECT uid FROM t WHERE title = {literal} AND 1 = 0"
+        ));
+        assert_eq!(rows.unwrap_or(0), 0, "{name}");
+        let rows = count(&format!(
+            "SELECT uid FROM t WHERE title = {literal} AND uid = 2"
+        ));
+        assert_eq!(rows.unwrap_or(0), 0, "{name}");
+
+        // Anywhere else in the statement it is an error or, on MySQL, a character like any
+        // other: the conditions behind it count, and nothing is found or deleted.
+        for sql in [
+            "SELECT uid FROM t WHERE uid = 1\0 AND 1 = 0",
+            "SELECT uid FROM t\0 WHERE 1 = 0",
+            "SELECT uid FROM t -- \0\n WHERE 1 = 0",
+            "SELECT uid FROM t WHERE title = 'a\0' AND 1 = 0",
+            "DELETE FROM t WHERE uid = 2\0 OR 1 = 1",
+        ] {
+            let parameters = named(&[(":x", Value::Int(1))]);
+            assert_eq!(count(sql).unwrap_or(0), 0, "{name}: {sql:?}");
+            let found = connection.fetch_all(sql, &parameters);
+            assert_eq!(found.map_or(0, |rows| rows.len()), 0, "{name}: {sql:?}");
+            assert_eq!(
+                connection.execute_statement(sql, &[]).unwrap_or(0),
+                0,
+                "{name}: {sql:?}"
+            );
+            let _ = connection.execute_batch(sql);
+            if !system.platform().is_mysql_like() {
+                assert!(count(sql).is_err(), "{name}: {sql:?}");
+                assert!(connection.execute_batch(sql).is_err(), "{name}: {sql:?}");
+            }
+        }
+        let alias = connection.quote_identifier("a\0b");
+        assert!(
+            count(&format!("SELECT uid AS {alias} FROM t WHERE 1 = 0")).is_err(),
+            "{name}"
+        );
+
+        // As a bound value it only changes that value.
+        let parameters = named(&[(":title", Value::from("a\0b"))]);
+        let rows = connection
+            .fetch_all(
+                "SELECT uid FROM t WHERE title = :title AND uid = 2",
+                &parameters,
+            )
+            .unwrap();
+        assert!(rows.is_empty(), "{name}");
+        assert_eq!(count("SELECT uid FROM t").unwrap(), 1, "{name}");
+    }
+}

@@ -113,8 +113,28 @@ impl Connection {
         }
     }
 
+    /// A NUL character ends a statement for the C libraries of SQLite and PostgreSQL in PHP,
+    /// which then fails where the NUL stood in a quoted name or text. Here no statement with
+    /// one reaches them, so that nothing can ever cut conditions off: the error is the one of
+    /// that failure.
+    fn refuse_nul(&self, sql: &str) -> Result<(), Error> {
+        let (code, sqlstate, kind) = match self.platform {
+            // MySQL gets statements with their length and reads a NUL like any character.
+            Platform::MariaDb | Platform::MySql => return Ok(()),
+            _ if !sql.contains('\0') => return Ok(()),
+            Platform::Sqlite => (1, "HY000", ErrorKind::Other),
+            Platform::PostgreSql => (7, "42601", ErrorKind::SyntaxError),
+        };
+        Err(Error {
+            kind,
+            sqlstate: Some(sqlstate.to_string()),
+            ..Error::new(code, "The statement contains a NUL character.")
+        })
+    }
+
     /// Runs statements without parameters, separated by `;`, in the SQL of the platform.
     pub fn execute_batch(&self, sql: &str) -> Result<(), Error> {
+        self.refuse_nul(sql)?;
         self.table_info.borrow_mut().clear();
         self.with_backend(false, |backend| backend.batch(sql))
     }
@@ -184,6 +204,7 @@ impl Connection {
         sql: &str,
         parameters: &[(String, Value)],
     ) -> Result<(String, Vec<Value>), Error> {
+        self.refuse_nul(sql)?;
         // Without values Doctrine hands the statement to the driver as it is. pdo_pgsql still
         // numbers its placeholders, and the server then misses their values.
         let postgres = self.platform == Platform::PostgreSql;
