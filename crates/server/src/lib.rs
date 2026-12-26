@@ -293,10 +293,8 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
 fn boot(
     config: &Config,
     environment: &Json,
-    database: &ConnectionParameters,
-    wait: Duration,
+    connection: typo3_database::Connection,
 ) -> Result<(Instance, Backend), Error> {
-    let connection = crate::database::connect(database, wait)?;
     let (mut instance, mut backend) = typo3_backend::snapshot::configurations(
         environment,
         &config.repository,
@@ -568,10 +566,14 @@ fn start_worker(
         .name("typo3".into())
         .spawn(move || {
             let wait = crate::database::wait_at_start();
-            match boot(&config, &environment, &database, wait) {
+            let booted = crate::database::connect(&database, wait)
+                .and_then(|connection| boot(&config, &environment, connection));
+            match booted {
             Ok((instance, backend)) => {
                 let _ = ready.send(Ok(()));
                 work(&instance, &backend, receiver);
+                // Whatever still refers to the instance, its connection ends with it.
+                instance.connection.close();
             }
             Err(error) => {
                 let _ = ready.send(Err(error));

@@ -356,3 +356,22 @@ fn the_database_of_the_settings_is_opened() {
         "{error}"
     );
 }
+
+/// An instance that is dropped lets go of its database connection and of itself.
+#[test]
+fn a_dropped_instance_is_gone() {
+    use typo3_server::local::LocalInstance;
+    let (_directory, config) = instance();
+    let site = LocalInstance::boot(&config).unwrap();
+    assert_eq!(site.get("http", "localhost", "/").status, 200);
+    assert_eq!(site.get("http", "localhost", "/typo3/login").status, 200);
+    let connection = std::rc::Rc::downgrade(&site.instance.connection);
+    // Nothing a request built still refers to the instance.
+    assert_eq!(connection.strong_count(), 1);
+    drop(site);
+    assert!(
+        connection.upgrade().is_none(),
+        "{} still hold the connection",
+        connection.strong_count()
+    );
+}
