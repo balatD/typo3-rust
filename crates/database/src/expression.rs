@@ -247,6 +247,16 @@ impl ExpressionBuilder<'_> {
         self.alias(&cast, alias)
     }
 
+    /// `QueryBuilder::castFieldToTextType()`
+    pub fn cast_field_to_text_type(&self, field: &str) -> String {
+        let field = self.connection.quote_identifier(field);
+        match self.platform() {
+            Platform::MariaDb | Platform::MySql => format!("CONVERT({field}, CHAR)"),
+            Platform::PostgreSql => format!("{field}::text"),
+            Platform::Sqlite => format!("CAST({field} as TEXT)"),
+        }
+    }
+
     /// `castVarchar()`
     pub fn cast_varchar(&self, value: &str, length: u32, alias: &str) -> String {
         let cast = match self.platform() {

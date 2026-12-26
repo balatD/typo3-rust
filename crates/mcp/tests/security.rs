@@ -11,6 +11,9 @@ use typo3_make::{Answers, Skeleton};
 use typo3_mcp::{Options, Server};
 use typo3_project::{Project, update};
 
+#[path = "../../database/tests/services/mod.rs"]
+mod services;
+
 const KEY: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn repository() -> PathBuf {
@@ -68,7 +71,7 @@ impl Site {
         site.append(
             "instance/typo3conf/system/additional.yaml",
             "- set: {path: [SYS, encryptionKey], value: KEY}
-- set: {path: [DB, Connections, Default, password], value: SECRET-database}
+- set: {path: [DB, Connections, Default], value: {driver: pdo_sqlite, path: database.sqlite, password: SECRET-database}}
 - set: {path: [MAIL, transport_smtp_password], value: SECRET-mail}
 - set: {path: [MAIL, transport_smtp_username], value: SECRET-mail-user}
 - set: {path: [MAIL, dsn], value: 'smtp://a:SECRET-dsn@example.com'}
@@ -774,4 +777,215 @@ fn a_command_without_effect_is_no_success() {
     // There is no such language
     assert!(is_error(&command("translate", json!({"language": 7}))));
     assert_eq!(site.count("tt_content"), 3);
+}
+
+/// On a database server the tools that read go through a connection that cannot write: the
+/// answers are those of a site that works, and no row of any table changes.
+#[test]
+fn reading_a_database_server_changes_nothing() {
+    use typo3_project::database::{Password, Server as DatabaseServer, System};
+    for server in services::selected() {
+        let name = server.name();
+        // SAFETY: as in `Site::new()`
+        static HOME: std::sync::LazyLock<TempDir> =
+            std::sync::LazyLock::new(|| TempDir::new().unwrap());
+        unsafe { std::env::set_var("TYPO3_RUST_HOME", HOME.path()) };
+        let database = server.create();
+        let site = Site {
+            root: TempDir::new().unwrap(),
+        };
+        let answers = Answers::from([("title".into(), "Our Club".into())]);
+        typo3_make::make(
+            Skeleton::Sitepackage,
+            site.root.path(),
+            &repository(),
+            &answers,
+        )
+        .unwrap();
+        let (system, user) = match server.system {
+            "postgres" => (System::Postgres, "typo3rust"),
+            "mysql" => (System::MySql, "root"),
+            _ => (System::MariaDb, "root"),
+        };
+        let settings = DatabaseServer {
+            system,
+            host: "127.0.0.1".into(),
+            port: server.port,
+            name: database.name.clone(),
+            user: user.into(),
+            password: Password::Settings("typo3rust".into()),
+        }
+        .settings();
+        let new = update::NewInstance {
+            site_name: "Our Club",
+            password: "SECRET-password-1",
+            database: Some(&settings),
+        };
+        update::create(&site.project(), &new).unwrap_or_else(|error| panic!("{name}: {error}"));
+
+        let content = || {
+            let connection = database.connect();
+            let mut all = BTreeMap::new();
+            for table in connection.table_names().unwrap() {
+                let sql = format!("SELECT * FROM {}", connection.quote_identifier(&table));
+                let mut rows: Vec<String> = connection
+                    .fetch_all(&sql, &[])
+                    .unwrap()
+                    .iter()
+                    .map(|row| format!("{row:?}"))
+                    .collect();
+                rows.sort();
+                all.insert(table, rows);
+            }
+            all
+        };
+        let before = content();
+        assert!(
+            !before["pages"].is_empty() && before["be_users"].len() == 1,
+            "{name}"
+        );
+        let mcp = site.server(false, None);
+        for (tool, arguments) in reading() {
+            let answer = all(&call(&mcp, tool, arguments.clone()));
+            // the documentation has these words itself
+            let refusals = ["read-only", "READ ONLY", "cannot execute"];
+            for refusal in refusals.into_iter().filter(|_| !tool.starts_with("docs_")) {
+                assert!(
+                    !answer.contains(refusal),
+                    "{name} {tool} {arguments}: {answer}"
+                );
+            }
+            assert!(
+                !answer.contains("typo3rust"),
+                "{name} {tool} {arguments}: {answer}"
+            );
+        }
+        let home = call(&mcp, "render_page", json!({"path": "/"}));
+        assert!(
+            !is_error(&home) && all(&home).contains("Our Club"),
+            "{name}: {}",
+            all(&home)
+        );
+        let tree = call(&mcp, "page_tree", json!({}));
+        assert!(
+            !is_error(&tree) && all(&tree).contains("Home"),
+            "{name}: {}",
+            all(&tree)
+        );
+        let after = content();
+        for (table, rows) in &before {
+            assert_eq!(Some(rows), after.get(table), "{name}: {table} changed");
+        }
+        assert_eq!(before.len(), after.len(), "{name}");
+    }
+}
+
+/// With `--allow-write` on a database server: the snapshot before the first change has the
+/// database and brings it back, a new record gets a free id behind those that were given,
+/// and what the server says about a refused value does not come back with the value.
+#[test]
+fn changing_a_database_server() {
+    use typo3_project::database::{Password, Server as DatabaseServer, System};
+    const VALUE: &str = "SECRET-value-4711";
+    for server in services::selected() {
+        let name = server.name();
+        // SAFETY: as in `Site::new()`
+        static HOME: std::sync::LazyLock<TempDir> =
+            std::sync::LazyLock::new(|| TempDir::new().unwrap());
+        unsafe { std::env::set_var("TYPO3_RUST_HOME", HOME.path()) };
+        let database = server.create();
+        let site = Site {
+            root: TempDir::new().unwrap(),
+        };
+        let answers = Answers::from([("title".into(), "Our Club".into())]);
+        typo3_make::make(
+            Skeleton::Sitepackage,
+            site.root.path(),
+            &repository(),
+            &answers,
+        )
+        .unwrap();
+        let (system, user) = match server.system {
+            "postgres" => (System::Postgres, "typo3rust"),
+            "mysql" => (System::MySql, "root"),
+            _ => (System::MariaDb, "root"),
+        };
+        let settings = DatabaseServer {
+            system,
+            host: "127.0.0.1".into(),
+            port: server.port,
+            name: database.name.clone(),
+            user: user.into(),
+            password: Password::Settings("typo3rust".into()),
+        }
+        .settings();
+        let new = update::NewInstance {
+            site_name: "Our Club",
+            password: "SECRET-password-1",
+            database: Some(&settings),
+        };
+        update::create(&site.project(), &new).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let connection = database.connect();
+        let count = |condition: &str| {
+            let sql = format!("SELECT COUNT(*) AS n FROM tt_content WHERE {condition}");
+            connection.fetch_all(&sql, &[]).unwrap()[0]["n"].as_int()
+        };
+
+        let mcp = site.server(true, Some("admin"));
+        let snapshots = || typo3_project::snapshots::list(&site.project()).unwrap();
+        call(&mcp, "page_tree", json!({}));
+        assert_eq!(snapshots().len(), 0, "{name}");
+        let create = |header: &str| {
+            let fields = json!({"CType": "text", "header": header});
+            call(
+                &mcp,
+                "save_record",
+                json!({"table": "tt_content", "page": 1, "fields": fields}),
+            )
+        };
+        let first = create("First");
+        assert!(!is_error(&first), "{name}: {}", all(&first));
+        assert_eq!(count("header = 'First'"), 1, "{name}");
+        // The pages of a new site have given ids; the next one is behind them.
+        let fields = json!({"table": "pages", "page": 1, "fields": {"title": "Below"}});
+        let page = call(&mcp, "save_record", fields);
+        assert!(!is_error(&page), "{name}: {}", all(&page));
+        assert_eq!(snapshots().len(), 1, "{name}");
+        let saved = snapshots()[0].name.clone();
+        let files = site.root.path().join("snapshots").join(&saved);
+        assert!(files.join("database.dump.gz").is_file(), "{name}");
+
+        // A value the database refuses: the header may occur once from now on.
+        connection
+            .execute_batch("CREATE UNIQUE INDEX t3test_once ON tt_content (header)")
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let once = create(VALUE);
+        assert!(!is_error(&once), "{name}: {}", all(&once));
+        let twice = create(VALUE);
+        assert!(is_error(&twice), "{name}: {}", all(&twice));
+        assert_eq!(count(&format!("header = '{VALUE}'")), 1, "{name}");
+        // What MariaDB and MySQL, and what PostgreSQL say with the value.
+        let repeated = [format!("Duplicate entry '{VALUE}"), format!("=({VALUE}")];
+        let log: Vec<String> = connection
+            .fetch_all("SELECT * FROM sys_log", &[])
+            .unwrap()
+            .iter()
+            .map(|row| format!("{row:?}"))
+            .collect();
+        assert!(!log.is_empty(), "{name}");
+        for phrase in &repeated {
+            assert!(!all(&twice).contains(phrase), "{name}: {}", all(&twice));
+            assert!(
+                !log.iter().any(|row| row.contains(phrase)),
+                "{name}: {log:?}"
+            );
+        }
+        assert_eq!(snapshots().len(), 1, "{name}");
+        drop(mcp);
+
+        typo3_project::snapshots::restore(&site.project(), None, &saved)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(count("header = 'First'"), 0, "{name}");
+        assert_eq!(count(&format!("header = '{VALUE}'")), 0, "{name}");
+    }
 }

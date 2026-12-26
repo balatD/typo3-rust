@@ -18,18 +18,23 @@ const GOOGLE_DOMAINS: [&str; 4] = [
     "maps.gstatic.com",
 ];
 
-/// The suggestions for a report, by the policy of its scope.
-pub fn suggestions(policy: &Policy, report: &Report) -> Result<Vec<Suggestion>, Error> {
+/// The suggestions for a report, by the policy of its scope. Those of listeners stay, unless the
+/// address belongs to Google Maps.
+pub fn suggestions(
+    policy: &Policy,
+    report: &Report,
+    of_listeners: Vec<Suggestion>,
+) -> Result<Vec<Suggestion>, Error> {
     let directive = directive::find(&report.detail("effective-directive")?);
     let blocked = Uri::parse(&report.detail("blocked-uri")?).ok();
     let (Some(directive), Some(blocked)) = (directive, blocked) else {
-        return Ok(Vec::new());
+        return Ok(of_listeners);
     };
     if let Some(suggestions) = google_maps(policy, directive, &blocked)? {
         return Ok(suggestions);
     }
-    if blocked.host.is_empty() || !is_mutation_reasonable(directive) {
-        return Ok(Vec::new());
+    if !of_listeners.is_empty() || blocked.host.is_empty() || !is_mutation_reasonable(directive) {
+        return Ok(of_listeners);
     }
     assets(directive, blocked)
 }

@@ -177,7 +177,7 @@ pub fn query_files(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<Rc<File>>
 
 /// The rows of `FileSearchQuery::createForSearchDemand()`.
 pub fn query_rows(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<typo3_php::Array>, Error> {
-    let (sql, parameters) = build_query(fal, demand, false)?;
+    let (sql, parameters) = build_query(fal, demand, false, true)?;
     Ok(fal
         .connection
         .fetch_all(&sql, &parameters)?
@@ -188,7 +188,16 @@ pub fn query_rows(fal: &Fal, demand: &FileSearchDemand) -> Result<Vec<typo3_php:
 
 /// `FileSearchQuery::createCountForSearchDemand()`: without file mount restriction.
 pub fn count_files(fal: &Fal, demand: &FileSearchDemand) -> Result<i64, Error> {
-    let (sql, parameters) = build_query(fal, demand, true)?;
+    count(fal, demand, false)
+}
+
+/// `createCountForSearchDemand()` with `FolderMountsRestriction`.
+pub fn count_accessible_files(fal: &Fal, demand: &FileSearchDemand) -> Result<i64, Error> {
+    count(fal, demand, true)
+}
+
+fn count(fal: &Fal, demand: &FileSearchDemand, restrict_to_mounts: bool) -> Result<i64, Error> {
+    let (sql, parameters) = build_query(fal, demand, true, restrict_to_mounts)?;
     Ok(fal
         .connection
         .fetch_all(&sql, &parameters)?
@@ -201,6 +210,7 @@ fn build_query(
     fal: &Fal,
     demand: &FileSearchDemand,
     count: bool,
+    restrict_to_mounts: bool,
 ) -> Result<(String, Vec<(String, typo3_database::Value)>), Error> {
     let connection = fal.connection;
     let quote = |value: &str| connection.quote(value);
@@ -260,7 +270,7 @@ fn build_query(
     }
     match &demand.folder {
         Some(folder) => conditions.push(folder_condition(fal, folder, demand.recursive, &quote)?),
-        None if count => {}
+        None if !restrict_to_mounts => {}
         None => {
             let user = fal.user.as_ref().ok_or_else(|| {
                 Error::unsupported("searching files without folder and backend user")

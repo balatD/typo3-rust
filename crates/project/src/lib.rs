@@ -2,6 +2,8 @@
 //! console and the server for AI assistants share.
 
 pub mod control;
+pub mod database;
+pub mod dump;
 mod error;
 pub mod event;
 pub mod files;

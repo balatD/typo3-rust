@@ -43,23 +43,53 @@ impl Drop for Links {
 }
 
 pub struct Reader {
-    copy: TestInstance,
+    site: Site,
     _links: Links,
+}
+
+/// What is read: a copy of the file of SQLite, which a request may write into, or the
+/// database of a server through a connection that cannot write.
+enum Site {
+    Copy(Box<TestInstance>),
+    ReadOnly(Box<LocalInstance>),
+}
+
+/// The instance may outlive the reader in pieces that refer to each other; its connection,
+/// with the transaction that keeps the database as it was, does not.
+impl Drop for Reader {
+    fn drop(&mut self) {
+        self.site().instance.connection.close();
+    }
 }
 
 impl Reader {
     pub fn new(project: &Project) -> Result<Self, Error> {
         let links = Links::new(project)?;
-        let copy = TestInstance::boot_copy(&links.project.config(), |_| Ok(()))
-            .map_err(|error| Error::new(error.0))?;
+        let config = links.project.config();
+        let error = |error: typo3_server::Error| Error::new(error.0);
+        let is_file = typo3_server::database::parameters(&config)
+            .map_err(error)?
+            .driver
+            == typo3_database::Driver::Sqlite;
+        let site = match is_file {
+            true => Site::Copy(Box::new(
+                TestInstance::boot_copy(&config, |_| Ok(())).map_err(error)?,
+            )),
+            false => Site::ReadOnly(Box::new(
+                LocalInstance::boot_read_only(&config).map_err(error)?,
+            )),
+        };
         Ok(Self {
-            copy,
+            site,
             _links: links,
         })
     }
 
     pub fn site(&self) -> &LocalInstance {
-        self.copy.site()
+        match &self.site {
+            Site::Copy(copy) => copy.site(),
+            Site::ReadOnly(site) => site,
+        }
     }
 
     pub fn rows(&self, sql: &str, parameters: &[(&str, i64)]) -> Result<Vec<Row>, Error> {

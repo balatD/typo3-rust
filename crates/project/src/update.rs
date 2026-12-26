@@ -2,17 +2,19 @@
 //! database up to date. `start` and `dev` do the same.
 
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Value as Json, json};
 use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
 use typo3_authentication::php::{gmdate, random_bytes, random_hex};
 use typo3_configuration::{Array, Key, Value, from_json, settings};
 use typo3_core::Tca;
-use typo3_database::{Connection, Row};
+use typo3_database::{Connection, Platform, Row};
 use typo3_schema::reader::{create_table_statements, tables_definition};
-use typo3_schema::{Plan, Table, expected_tables, plan};
+use typo3_schema::{Plan, Table, Target, expected_tables_for, plan};
+use typo3_server::database::connect;
 use typo3_server::environment::{
-    assemble_with, environment_packages, extension_directory, extension_keys, migrate, to_json,
+    assemble_parts, environment_packages, extension_directory, extension_keys, migrate, to_json,
     write_extension_keys,
 };
 
@@ -47,6 +49,8 @@ pub struct Admin {
 pub struct NewInstance<'a> {
     pub site_name: &'a str,
     pub password: &'a str,
+    /// `DB.Connections.Default` of a database server; `None` is the file of SQLite.
+    pub database: Option<&'a Json>,
 }
 
 pub fn text(error: impl std::fmt::Display) -> String {
@@ -61,13 +65,14 @@ pub fn database_error(error: typo3_database::Error) -> String {
 /// password.
 pub fn update(project: &Project, notes: Notes<'_>) -> Result<Option<Admin>, Error> {
     let _lock = lock_instance(&project.instance)?;
-    recover(&project.instance)?;
+    recover(project)?;
     project.link_extensions()?;
     if !project.has_instance() {
         let password = generated_password();
         let new = NewInstance {
             site_name: "TYPO3 Rust project",
             password: &password,
+            database: None,
         };
         return create_unlocked(project, &new).map(Some);
     }
@@ -96,8 +101,10 @@ pub fn update(project: &Project, notes: Notes<'_>) -> Result<Option<Admin>, Erro
             keys.push(key);
         }
     }
-    let environment = assemble_with(&config, &keys).map_err(text)?;
-    update_database(&project.instance, &environment, notes)?;
+    let (environment, database) = assemble_parts(&config, &keys).map_err(text)?;
+    let connection = connect(&database, Duration::ZERO).map_err(text)?;
+    update_database(&project.instance, &connection, &environment, notes)?;
+    drop(connection);
     if keys != current {
         write_extension_keys(&project.instance, &keys).map_err(text)?;
     }
@@ -115,37 +122,67 @@ pub fn check(project: &Project) -> Result<Option<String>, String> {
     let Some(keys) = extension_keys(&project.instance).map_err(text)? else {
         return Ok(None);
     };
-    let environment = assemble_with(&config, &keys).map_err(text)?;
-    let connection = open(&project.instance)?;
-    let plan = plan(&connection, &tables(&environment)?).map_err(database_error)?;
+    let (environment, database) = assemble_parts(&config, &keys).map_err(text)?;
+    let connection = connect(&database, Duration::ZERO).map_err(text)?;
+    let plan = plan(&connection, &tables(&environment, &connection)?).map_err(database_error)?;
     Ok(plan.changes.first().map(|(change, _)| {
         format!("The database is out of date ({change}). Run `typo3-rust update`.")
     }))
 }
 
-pub fn open(instance: &Path) -> Result<Connection, String> {
-    Connection::open(&instance.join(DATABASE).to_string_lossy()).map_err(database_error)
+/// The database of the project: the one of its settings, or the SQLite file of the instance.
+/// What `update` would change, and what differs and stays: both as sentences.
+pub fn differences(project: &Project) -> Result<(Vec<String>, Vec<String>), String> {
+    let config = project.config();
+    let Some(keys) = extension_keys(&project.instance).map_err(text)? else {
+        return Ok(Default::default());
+    };
+    let (environment, database) = assemble_parts(&config, &keys).map_err(text)?;
+    let connection = connect(&database, Duration::ZERO).map_err(text)?;
+    let plan = plan(&connection, &tables(&environment, &connection)?).map_err(database_error)?;
+    let changes = plan.changes.iter().map(|(change, _)| change.to_string());
+    let pending = plan.pending.iter().map(|pending| pending.to_string());
+    Ok((changes.collect(), pending.collect()))
+}
+
+pub fn open(project: &Project) -> Result<Connection, String> {
+    typo3_server::database::open(&project.config()).map_err(text)
+}
+
+/// The SQLite file of an instance or of a snapshot in a directory.
+pub fn open_file(directory: &Path) -> Result<Connection, String> {
+    Connection::open(&directory.join(DATABASE).to_string_lossy()).map_err(database_error)
 }
 
 /// The tables the active extensions need.
-fn tables(environment: &Json) -> Result<Vec<Table>, String> {
+fn tables(environment: &Json, connection: &Connection) -> Result<Vec<Table>, String> {
     let definition =
         tables_definition(&environment_packages(environment), &environment["confVars"])
             .map_err(database_error)?;
     let tca = Tca::new(environment["tca"].as_object().cloned().unwrap_or_default());
-    expected_tables(&create_table_statements(&definition), &tca).map_err(database_error)
+    // Types, table options and the names of indexes are those of the system.
+    let target = Target::of(connection).map_err(database_error)?;
+    expected_tables_for(&create_table_statements(&definition), &tca, &target)
+        .map_err(database_error)
 }
 
 /// Adds what is missing in the database. One with content is copied before.
-fn update_database(instance: &Path, environment: &Json, notes: Notes<'_>) -> Result<(), String> {
-    let tables = tables(environment)?;
-    let connection = open(instance)?;
-    let Plan { changes, pending } = plan(&connection, &tables).map_err(database_error)?;
+fn update_database(
+    instance: &Path,
+    connection: &Connection,
+    environment: &Json,
+    notes: Notes<'_>,
+) -> Result<(), String> {
+    let tables = tables(environment, connection)?;
+    let Plan { changes, pending } = plan(connection, &tables).map_err(database_error)?;
     if !changes.is_empty() {
-        if let Some(copy) = back_up(instance, &connection)? {
+        // The file of SQLite is copied; of a server only its administrator has a copy.
+        if connection.platform() == Platform::Sqlite
+            && let Some(copy) = back_up(instance, connection)?
+        {
             notes(&format!("Copy of the database: {copy}"));
         }
-        typo3_schema::update(&connection, &tables).map_err(database_error)?;
+        typo3_schema::update(connection, &tables).map_err(database_error)?;
     }
     for (change, _) in changes {
         notes(&format!("database: {change}"));
@@ -216,7 +253,7 @@ pub fn create_instance(
     let Some(Value::Array(mut settings)) = factory.map_err(text)? else {
         return Err("The factory configuration is missing.".into());
     };
-    // The server knows only SQLite
+    // The database of the factory is the one of PHP; `additional` names another than the file.
     settings.remove("DB");
     let own = json!({
         "SYS": {
@@ -233,17 +270,27 @@ pub fn create_instance(
     // An existing file has the key of this instance
     settings::create_file(&config_path.to_string_lossy(), &settings).map_err(text)?;
 
-    let environment = assemble_with(&config, keys).map_err(text)?;
-    let connection = open(instance)?;
-    let result = typo3_schema::update(&connection, &tables(&environment)?)
-        .map_err(database_error)
-        .and_then(|_| fill(&connection, &environment));
-    drop(connection);
+    let (environment, database) = assemble_parts(&config, keys).map_err(text)?;
+    let connection = connect(&database, Duration::ZERO).map_err(text)?;
+    // Tables that are there belong to somebody: they stay, whatever happens.
+    let had_tables = !connection.table_names().map_err(database_error)?.is_empty();
+    let result = tables(&environment, &connection)
+        .and_then(|tables| typo3_schema::update(&connection, &tables).map_err(database_error))
+        .and_then(|_| fill(&connection, &environment))
+        .and_then(|()| connection.advance_identities().map_err(database_error));
     if let Err(error) = result {
         // The next attempt starts from the beginning
-        let _ = std::fs::remove_file(instance.join(DATABASE));
+        match connection.platform() {
+            Platform::Sqlite => {
+                drop(connection);
+                let _ = std::fs::remove_file(instance.join(DATABASE));
+            }
+            _ if !had_tables => crate::database::remove_own_tables(&connection),
+            _ => {}
+        }
         return Err(error);
     }
+    drop(connection);
     write_extension_keys(instance, keys).map_err(text)
 }
 
@@ -310,7 +357,11 @@ pub fn insert(connection: &Connection, table: &str, values: &Json) -> Result<i64
     connection
         .insert_typed(table, &row)
         .map_err(database_error)?;
-    connection.last_insert_id().map_err(database_error)
+    // A given uid is the answer; a table without a counter has none.
+    match values.get("uid").and_then(Json::as_i64) {
+        Some(uid) => Ok(uid),
+        None => Ok(connection.last_insert_id().unwrap_or(0)),
+    }
 }
 
 /// The instance of a project: the page "Home", a page with each plugin of the extensions and the
@@ -324,7 +375,10 @@ fn create_unlocked(project: &Project, new: &NewInstance<'_>) -> Result<Admin, Er
     project.link_extensions()?;
     let mut keys: Vec<String> = EXTENSIONS.map(str::to_string).to_vec();
     keys.extend(extension_keys_of(project));
-    let additional = json!({"SYS": {"sitename": new.site_name}});
+    let mut additional = json!({"SYS": {"sitename": new.site_name}});
+    if let Some(database) = new.database {
+        additional["DB"] = json!({"Connections": {"Default": database}});
+    }
     create_instance(project, &keys, &additional, |connection, environment| {
         let admin = json!({"username": "admin", "password": password_hash(new.password)?, "admin": 1, "options": 3});
         insert(connection, "be_users", &admin)?;
@@ -525,7 +579,7 @@ mod tests {
     #[test]
     fn a_database_with_content_is_copied_before() {
         let directory = tempfile::TempDir::new().unwrap();
-        let connection = open(directory.path()).unwrap();
+        let connection = open_file(directory.path()).unwrap();
         connection.execute_batch("CREATE TABLE a (b TEXT)").unwrap();
         assert_eq!(back_up(directory.path(), &connection), Ok(None));
         connection

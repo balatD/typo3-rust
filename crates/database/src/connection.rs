@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use indexmap::IndexMap;
 
@@ -25,6 +26,28 @@ pub struct Connection {
     parameters: Option<ConnectionParameters>,
     table_info: RefCell<HashMap<String, Rc<TableInfo>>>,
     transaction_nesting: Cell<u32>,
+    available: Cell<bool>,
+    last_used: Cell<Instant>,
+    closed: Cell<bool>,
+    discards: Cell<bool>,
+}
+
+/// Servers close connections nobody uses, and restart.
+const IDLE_BEFORE_CHECK: Duration = Duration::from_secs(30);
+
+/// The system and the place, never the user or the password.
+impl std::fmt::Debug for Connection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let parameters = self.parameters.as_ref();
+        f.debug_struct("Connection")
+            .field("platform", &self.platform)
+            .field("server_version", &self.server_version)
+            .field("host", &parameters.map(|parameters| &parameters.host))
+            .field("port", &parameters.and_then(|parameters| parameters.port))
+            .field("dbname", &parameters.map(|parameters| &parameters.dbname))
+            .field("transaction_nesting", &self.transaction_nesting.get())
+            .finish_non_exhaustive()
+    }
 }
 
 impl Connection {
@@ -39,7 +62,33 @@ impl Connection {
             parameters: server.then(|| parameters.clone()),
             table_info: RefCell::new(HashMap::new()),
             transaction_nesting: Cell::new(0),
+            available: Cell::new(true),
+            last_used: Cell::new(Instant::now()),
+            closed: Cell::new(false),
+            discards: Cell::new(false),
         })
+    }
+
+    /// A connection that cannot change anything and sees the database as it was at its first
+    /// statement: the session is read-only, also after connecting again, and one transaction
+    /// with repeatable reads stays open.
+    pub fn connect_read_only(parameters: &ConnectionParameters) -> Result<Self, Error> {
+        let mut parameters = parameters.clone();
+        let commands: &[&str] = match parameters.driver {
+            Driver::Sqlite => &["PRAGMA query_only = ON"],
+            Driver::Mysql => &[
+                "SET SESSION TRANSACTION READ ONLY",
+                "SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+            ],
+            Driver::Postgres => &[
+                "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+            ],
+        };
+        let commands = commands.iter().map(|command| command.to_string());
+        parameters.init_commands.extend(commands);
+        let connection = Self::connect(&parameters)?;
+        connection.begin_transaction()?;
+        Ok(connection)
     }
 
     pub fn open(path: &str) -> Result<Self, Error> {
@@ -48,6 +97,18 @@ impl Connection {
 
     pub fn open_in_memory() -> Result<Self, Error> {
         Self::connect(&ConnectionParameters::sqlite_in_memory())
+    }
+
+    /// Ends the connection to a server now, with its open transaction, whoever else still
+    /// holds this value. Statements fail afterwards.
+    pub fn close(&self) {
+        if self.parameters.is_some() {
+            self.transaction_nesting.set(0);
+            self.closed.set(true);
+            if let Ok(memory) = rusqlite::Connection::open_in_memory() {
+                *self.backend.borrow_mut() = Box::new(Sqlite(memory));
+            }
+        }
     }
 
     /// The system that answers.
@@ -59,6 +120,19 @@ impl Connection {
     /// `10.4.34-MariaDB-1:10.4.34+maria~ubu2004`, `8.4.13` or `18.7`.
     pub fn server_version(&self) -> &str {
         &self.server_version
+    }
+
+    /// `getPlatformServerVersion()`: `MySQL 10.4.34-MariaDB-…` (also for MariaDB),
+    /// `PostgreSQL 18.7`, `SQLite 3.46.0`.
+    pub fn platform_server_version(&self) -> String {
+        let name = match self.platform {
+            Platform::Sqlite => "SQLite",
+            Platform::MariaDb | Platform::MySql => "MySQL",
+            Platform::PostgreSql => "PostgreSQL",
+        };
+        format!("{name} {}", self.server_version.trim())
+            .trim_end()
+            .to_string()
     }
 
     /// `defaultTableOptions` of the settings of MariaDB and MySQL: `charset`, `collation`,
@@ -82,41 +156,112 @@ impl Connection {
         (next(), next(), next())
     }
 
+    /// Whether the server answered the last statement. False while it is away: then every
+    /// statement first tries to connect again.
+    pub fn is_available(&self) -> bool {
+        self.available.get()
+    }
+
+    fn reconnect(&self) -> bool {
+        let Some(parameters) = &self.parameters else {
+            return false;
+        };
+        match backend(parameters) {
+            Ok((backend, ..)) => {
+                *self.backend.borrow_mut() = backend;
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
     /// Runs a function on the driver. When the server went away outside of a transaction, the
-    /// connection is opened again; `retry` then runs the function once more.
+    /// connection is opened again; `retry` then runs the function once more, which only
+    /// statements that change nothing ask for. Before other statements a connection that was
+    /// idle is asked whether it still lives, so that a server that restarted between two
+    /// requests costs no write.
     fn with_backend<T>(
         &self,
         retry: bool,
         function: impl Fn(&mut dyn Backend) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let result = function(self.backend.borrow_mut().as_mut());
-        let Err(error) = result else {
-            return result;
-        };
-        let Some(parameters) = &self.parameters else {
-            return Err(error);
-        };
-        if error.kind != ErrorKind::ConnectionLost {
-            return Err(error);
+        if self.closed.get() {
+            return Err(Error {
+                kind: ErrorKind::Connection,
+                ..Error::new(0, "The connection is closed.")
+            });
         }
-        if self.transaction_nesting.replace(0) > 0 {
-            return Err(error);
+        let server = self.parameters.is_some();
+        let in_transaction = self.transaction_nesting.get() > 0;
+        if server && !in_transaction {
+            let idle = self.last_used.get().elapsed() > IDLE_BEFORE_CHECK;
+            let alive = self.available.get()
+                && (retry || !idle || self.backend.borrow_mut().batch("SELECT 1").is_ok());
+            if !alive {
+                self.reconnect();
+            }
         }
-        let Ok((backend, ..)) = backend(parameters) else {
-            return Err(error);
+        let mut result = function(self.backend.borrow_mut().as_mut());
+        let lost = |result: &Result<T, Error>| {
+            let kind = result.as_ref().err().map(|error| error.kind);
+            server && kind == Some(ErrorKind::ConnectionLost)
         };
-        *self.backend.borrow_mut() = backend;
-        if retry {
-            function(self.backend.borrow_mut().as_mut())
+        if lost(&result) {
+            let was_in_transaction = self.transaction_nesting.replace(0) > 0;
+            let connected = self.reconnect();
+            if connected && retry && !was_in_transaction {
+                result = function(self.backend.borrow_mut().as_mut());
+            }
+            self.available.set(connected);
         } else {
-            Err(error)
+            self.available.set(true);
         }
+        self.last_used.set(Instant::now());
+        result
+    }
+
+    /// From now on statements that write are left out and count as done with no row, and
+    /// no id is generated: for a look at the site whose caches and sessions nobody needs. The
+    /// read-only session of `connect_read_only()` stays behind it.
+    pub fn discard_writes(&self) {
+        self.discards.set(true);
+    }
+
+    /// Runs a statement that is not repeated when the connection was lost.
+    fn write<T: Default>(
+        &self,
+        function: impl Fn(&mut dyn Backend) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        match self.discards.get() {
+            true => Ok(T::default()),
+            false => self.with_backend(false, function),
+        }
+    }
+
+    /// A NUL character ends a statement for the C libraries of SQLite and PostgreSQL in PHP,
+    /// which then fails where the NUL stood in a quoted name or text. Here no statement with
+    /// one reaches them, so that nothing can ever cut conditions off: the error is the one of
+    /// that failure.
+    fn refuse_nul(&self, sql: &str) -> Result<(), Error> {
+        let (code, sqlstate, kind) = match self.platform {
+            // MySQL gets statements with their length and reads a NUL like any character.
+            Platform::MariaDb | Platform::MySql => return Ok(()),
+            _ if !sql.contains('\0') => return Ok(()),
+            Platform::Sqlite => (1, "HY000", ErrorKind::Other),
+            Platform::PostgreSql => (7, "42601", ErrorKind::SyntaxError),
+        };
+        Err(Error {
+            kind,
+            sqlstate: Some(sqlstate.to_string()),
+            ..Error::new(code, "The statement contains a NUL character.")
+        })
     }
 
     /// Runs statements without parameters, separated by `;`, in the SQL of the platform.
     pub fn execute_batch(&self, sql: &str) -> Result<(), Error> {
+        self.refuse_nul(sql)?;
         self.table_info.borrow_mut().clear();
-        self.with_backend(false, |backend| backend.batch(sql))
+        self.write(|backend| backend.batch(sql))
     }
 
     /// `quoteIdentifier()`: "a.b" becomes `"a"."b"`, with the quotes of the platform; only
@@ -184,6 +329,7 @@ impl Connection {
         sql: &str,
         parameters: &[(String, Value)],
     ) -> Result<(String, Vec<Value>), Error> {
+        self.refuse_nul(sql)?;
         // Without values Doctrine hands the statement to the driver as it is. pdo_pgsql still
         // numbers its placeholders, and the server then misses their values.
         let postgres = self.platform == Platform::PostgreSql;
@@ -244,6 +390,22 @@ impl Connection {
         self.with_backend(true, |backend| backend.query(&sql, &values))
     }
 
+    /// `fetch_all()` that hands the rows over one after another, as the server sends them,
+    /// for tables that are larger than memory should be. Nothing else can be asked on this
+    /// connection meanwhile, and a lost connection is not opened again in the middle.
+    pub fn fetch_each(
+        &self,
+        sql: &str,
+        parameters: &[(String, Value)],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error> {
+        let (sql, values) = self.positional(sql, parameters)?;
+        let each = RefCell::new(each);
+        self.with_backend(false, |backend| {
+            backend.query_each(&sql, &values, &mut |row| (each.borrow_mut())(row))
+        })
+    }
+
     /// `executeStatement()`: runs a data manipulation statement with named parameters (`:name`)
     /// and returns the number of affected rows.
     pub fn execute_statement(
@@ -252,7 +414,7 @@ impl Connection {
         parameters: &[(String, Value)],
     ) -> Result<u64, Error> {
         let (sql, values) = self.positional(sql, parameters)?;
-        self.with_backend(false, |backend| backend.execute(&sql, &values))
+        self.write(|backend| backend.execute(&sql, &values))
     }
 
     /// `SchemaInformation::listTableColumnNames()`: the columns in table order.
@@ -310,10 +472,26 @@ impl Connection {
                 }
             }
             Platform::MariaDb | Platform::MySql => {
-                let sql = "SELECT COLUMN_NAME AS name, DATA_TYPE AS type, IS_NULLABLE AS nullable, \
-                    COLUMN_DEFAULT AS dflt, CHARACTER_MAXIMUM_LENGTH AS length \
-                    FROM information_schema.COLUMNS \
-                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table ORDER BY ORDINAL_POSITION";
+                // MariaDB keeps JSON as `longtext` with a check, which is how Doctrine's
+                // `MariaDBPlatform::getColumnTypeSQLSnippet()` tells it apart.
+                let data_type = match self.platform {
+                    Platform::MariaDb => {
+                        "IF(c.DATA_TYPE = 'longtext' AND EXISTS(\
+                            SELECT * FROM information_schema.CHECK_CONSTRAINTS i \
+                            WHERE i.CONSTRAINT_SCHEMA = DATABASE() AND i.TABLE_NAME = c.TABLE_NAME \
+                            AND i.CHECK_CLAUSE = CONCAT('json_valid(`', c.COLUMN_NAME, '`)')\
+                        ), 'json', c.DATA_TYPE)"
+                    }
+                    _ => "c.DATA_TYPE",
+                };
+                let sql = format!(
+                    "SELECT c.COLUMN_NAME AS name, {data_type} AS type, c.IS_NULLABLE AS nullable, \
+                     c.COLUMN_DEFAULT AS dflt, c.CHARACTER_MAXIMUM_LENGTH AS length \
+                     FROM information_schema.COLUMNS c \
+                     WHERE c.TABLE_SCHEMA = DATABASE() AND c.TABLE_NAME = :table \
+                     ORDER BY c.ORDINAL_POSITION"
+                );
+                let sql = sql.as_str();
                 for row in self.fetch_all(sql, &[name])? {
                     columns.insert(
                         text(&row, "name"),
@@ -379,6 +557,143 @@ impl Connection {
         Ok(rows.iter().map(|row| row["name"].as_string()).collect())
     }
 
+    /// What the checks of TYPO3's install tool look at, and the rights the user lacks.
+    pub fn status(&self) -> Result<Status, Error> {
+        let text = |row: &Row, name: &str| row.get(name).map(Value::as_string).unwrap_or_default();
+        let mut status = Status::default();
+        match self.platform {
+            Platform::Sqlite => {
+                status.charset = "utf8".into();
+            }
+            Platform::MariaDb | Platform::MySql => {
+                let rows = self.fetch_all(
+                    "SELECT @@character_set_database AS a, @@collation_database AS b, \
+                     @@character_set_server AS c, @@SESSION.sql_mode AS d, CURRENT_USER() AS e, \
+                     DATABASE() AS f",
+                    &[],
+                )?;
+                let row = &rows[0];
+                status.charset = text(row, "a");
+                status.collation = text(row, "b");
+                status.server_charset = text(row, "c");
+                let modes = text(row, "d");
+                status.sql_modes = modes
+                    .split(',')
+                    .filter(|m| !m.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                // The grants for everything and for this database. A grant for a pattern of
+                // names is not found here, so that a missing right is only a hint.
+                let (user, host) = text(row, "e")
+                    .rsplit_once('@')
+                    .map_or_else(Default::default, |(u, h)| (u.to_string(), h.to_string()));
+                let grantee = format!("'{user}'@'{host}'");
+                let parameters = [
+                    (":grantee".to_string(), Value::from(grantee)),
+                    (":database".to_string(), Value::from(text(row, "f"))),
+                ];
+                let granted = self.fetch_all(
+                    "SELECT PRIVILEGE_TYPE AS p FROM information_schema.USER_PRIVILEGES WHERE GRANTEE = :grantee \
+                     UNION SELECT PRIVILEGE_TYPE FROM information_schema.SCHEMA_PRIVILEGES \
+                     WHERE GRANTEE = :grantee AND TABLE_SCHEMA = :database",
+                    &parameters,
+                )?;
+                let granted: Vec<String> = granted.iter().map(|row| text(row, "p")).collect();
+                for right in [
+                    "SELECT", "INSERT", "UPDATE", "DELETE", "CREATE", "DROP", "INDEX", "ALTER",
+                ] {
+                    if !granted.iter().any(|name| name == right) {
+                        status.missing_rights.push(right.to_string());
+                    }
+                }
+            }
+            Platform::PostgreSql => {
+                let rows = self.fetch_all(
+                    "SELECT pg_encoding_to_char(encoding) AS a, datcollate AS b, \
+                     current_setting('server_encoding') AS c, \
+                     has_schema_privilege(current_schema(), 'CREATE') AS d, \
+                     has_schema_privilege(current_schema(), 'USAGE') AS e, \
+                     (SELECT COUNT(*) FROM pg_tables WHERE schemaname = current_schema() \
+                      AND tableowner <> current_user) AS f \
+                     FROM pg_database WHERE datname = current_database()",
+                    &[],
+                )?;
+                let row = &rows[0];
+                status.charset = text(row, "a");
+                status.collation = text(row, "b");
+                status.server_charset = text(row, "c");
+                if row.get("d") != Some(&Value::Bool(true)) {
+                    status.missing_rights.push("CREATE in the schema".into());
+                }
+                if row.get("e") != Some(&Value::Bool(true)) {
+                    status.missing_rights.push("USAGE of the schema".into());
+                }
+                let foreign = row.get("f").map_or(0, Value::as_int);
+                if foreign > 0 {
+                    status.missing_rights.push(format!(
+                        "ownership of {foreign} tables, which changing them needs"
+                    ));
+                }
+            }
+        }
+        Ok(status)
+    }
+
+    /// MariaDB and MySQL: creates a table from the text `SHOW CREATE TABLE` gave for another
+    /// one, under the name `name`. Returns the name the text has.
+    pub fn create_table_like_statement(
+        &self,
+        statement: &str,
+        name: &str,
+    ) -> Result<String, Error> {
+        let (original, rest) = statement
+            .strip_prefix("CREATE TABLE `")
+            .and_then(|rest| {
+                // a backtick in a name is doubled
+                let mut original = String::new();
+                let mut characters = rest.char_indices().peekable();
+                while let Some((index, character)) = characters.next() {
+                    match (character, characters.peek()) {
+                        ('`', Some((_, '`'))) => {
+                            original.push('`');
+                            characters.next();
+                        }
+                        ('`', _) => return Some((original, &rest[index + 1..])),
+                        (other, _) => original.push(other),
+                    }
+                }
+                None
+            })
+            .filter(|_| self.platform.is_mysql_like())
+            .ok_or_else(|| {
+                Error::unsupported("a statement that creates no table of MariaDB or MySQL")
+            })?;
+        let sql = format!("CREATE TABLE {}{rest}", self.quote_identifier(name));
+        self.execute_batch(&sql)?;
+        Ok(original)
+    }
+
+    /// MariaDB and MySQL: gives tables other names, all at once or none.
+    pub fn rename_tables(&self, names: &[(String, String)]) -> Result<(), Error> {
+        if !self.platform.is_mysql_like() {
+            return Err(Error::unsupported("renaming several tables at once"));
+        }
+        let pairs: Vec<String> = names
+            .iter()
+            .map(|(from, to)| {
+                format!(
+                    "{} TO {}",
+                    self.quote_identifier(from),
+                    self.quote_identifier(to)
+                )
+            })
+            .collect();
+        match pairs.is_empty() {
+            true => Ok(()),
+            false => self.execute_batch(&format!("RENAME TABLE {}", pairs.join(", "))),
+        }
+    }
+
     /// The file of an SQLite database; `None` in memory and for a server.
     pub fn database_file(&self) -> Option<std::path::PathBuf> {
         if self.platform != Platform::Sqlite {
@@ -442,7 +757,7 @@ impl Connection {
             .iter()
             .map(|value| self.driver_value(value))
             .collect();
-        self.with_backend(false, |backend| backend.execute(&sql, &values))
+        self.write(|backend| backend.execute(&sql, &values))
     }
 
     /// `count` placeholders of the driver, the first with the number `first`.
@@ -463,6 +778,17 @@ impl Connection {
             .table_info(table)?
             .column_type(column)
             .map_or(ParameterType::String, ColumnType::binding);
+        let pdo_mysql = self.parameters.as_ref().is_some_and(|p| p.pdo_mysql);
+        if pdo_mysql && binding == ParameterType::Boolean && !value.is_null() {
+            // pdo_mysql writes what PHP takes as true as 1, mysqli the number.
+            let truth = match value {
+                Value::Text(text) => !text.is_empty() && text != "0",
+                Value::Blob(bytes) => !bytes.is_empty() && bytes != b"0",
+                Value::Float(float) => *float != 0.0,
+                other => other.as_int() != 0,
+            };
+            return Ok(Value::Int(i64::from(truth)));
+        }
         binding.bind_on(value, self.platform)
     }
 
@@ -487,6 +813,27 @@ impl Connection {
         rows: &[Vec<Value>],
         columns: &[&str],
     ) -> Result<u64, Error> {
+        self.insert_rows(table, rows, columns, true)
+    }
+
+    /// `bulk_insert()` with the values bound as they are, for rows that come from a table
+    /// with the same columns.
+    pub fn bulk_insert_raw(
+        &self,
+        table: &str,
+        rows: &[Vec<Value>],
+        columns: &[&str],
+    ) -> Result<u64, Error> {
+        self.insert_rows(table, rows, columns, false)
+    }
+
+    fn insert_rows(
+        &self,
+        table: &str,
+        rows: &[Vec<Value>],
+        columns: &[&str],
+        typed: bool,
+    ) -> Result<u64, Error> {
         if columns.is_empty() {
             return Err(Error::unsupported("bulkInsert() without column names"));
         }
@@ -510,7 +857,11 @@ impl Connection {
                     self.placeholders(values.len() + 1, row.len())
                 ));
                 for (column, value) in columns.iter().zip(row) {
-                    values.push(self.driver_value(&self.database_value(table, column, value)?));
+                    let value = match typed {
+                        true => self.database_value(table, column, value)?,
+                        false => value.clone(),
+                    };
+                    values.push(self.driver_value(&value));
                 }
             }
             let sql = format!(
@@ -519,9 +870,74 @@ impl Connection {
                 names.join(", "),
                 groups.join(", ")
             );
-            affected += self.with_backend(false, |backend| backend.execute(&sql, &values))?;
+            affected += self.write(|backend| backend.execute(&sql, &values))?;
         }
         Ok(affected)
+    }
+
+    /// Moves the counters of generated ids behind the highest id of their tables. PostgreSQL
+    /// needs it after rows were inserted with their ids, where its sequences stay behind; the
+    /// other systems count on by themselves.
+    pub fn advance_identities(&self) -> Result<(), Error> {
+        self.advance(None)
+    }
+
+    /// `advance_identities()` for one table, as `DataHandler::postProcessPostgresqlInsert()`
+    /// does it after an insert with a given uid.
+    pub fn advance_identity(&self, table: &str) -> Result<(), Error> {
+        self.advance(Some(table))
+    }
+
+    fn advance(&self, table: Option<&str>) -> Result<(), Error> {
+        if self.platform != Platform::PostgreSql {
+            return Ok(());
+        }
+        let mut sql = "SELECT table_name AS name, column_name AS field \
+             FROM information_schema.columns WHERE table_schema = current_schema() \
+             AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')"
+            .to_string();
+        let mut parameters = Vec::new();
+        if let Some(table) = table {
+            sql.push_str(" AND table_name = :table");
+            parameters.push((":table".to_string(), Value::from(table)));
+        }
+        for column in self.fetch_all(&sql, &parameters)? {
+            let table = self.quote_identifier(&column["name"].as_string());
+            let field = self.quote_identifier(&column["field"].as_string());
+            let names = [
+                (":table".to_string(), Value::from(table.as_str())),
+                (":field".to_string(), column["field"].clone()),
+            ];
+            let sequence = self.fetch_all(
+                "SELECT pg_get_serial_sequence(:table, :field) AS name",
+                &names,
+            )?;
+            let Some(Value::Text(sequence)) = sequence.first().map(|row| row["name"].clone())
+            else {
+                continue;
+            };
+            // The counter never goes back: ids of rows that are gone stay used.
+            let position = self.fetch_all(
+                &format!("SELECT last_value AS last, is_called AS called FROM {sequence}"),
+                &[],
+            )?;
+            let used = match position.first() {
+                Some(row) if row["called"] == Value::Bool(true) => row["last"].as_int(),
+                Some(row) => row["last"].as_int() - 1,
+                None => 0,
+            };
+            let highest =
+                self.fetch_all(&format!("SELECT MAX({field}) AS highest FROM {table}"), &[])?;
+            let highest = highest.first().map_or(0, |row| row["highest"].as_int());
+            if highest > used {
+                let values = [
+                    (":sequence".to_string(), Value::from(sequence.as_str())),
+                    (":highest".to_string(), Value::Int(highest)),
+                ];
+                self.fetch_all("SELECT setval(:sequence, :highest)", &values)?;
+            }
+        }
+        Ok(())
     }
 
     /// `Connection::truncate()`. Sequences of PostgreSQL go on counting.
@@ -597,6 +1013,9 @@ impl Connection {
     /// `lastInsertId()`: the generated value of the last inserted row, and an error when the
     /// last statement generated none; on PostgreSQL when the session has not used a sequence yet.
     pub fn last_insert_id(&self) -> Result<i64, Error> {
+        if self.discards.get() {
+            return Ok(0);
+        }
         match self.with_backend(false, |backend| backend.last_insert_id())? {
             // `Doctrine\DBAL\Driver\Exception\NoIdentityValue`
             0 => Err(Error::new(
@@ -673,6 +1092,36 @@ impl Connection {
                 Err(error)
             }
         }
+    }
+}
+
+/// `Connection::status()`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Status {
+    /// The character set of the database: `utf8mb4`, `UTF8`.
+    pub charset: String,
+    pub collation: String,
+    pub server_charset: String,
+    /// The SQL modes of the session of MariaDB and MySQL.
+    pub sql_modes: Vec<String>,
+    /// Rights the user was not found to have.
+    pub missing_rights: Vec<String>,
+}
+
+impl Status {
+    /// `databaseCharsetToCheck` of the install tool: the character set holds all of Unicode
+    /// or its three byte part.
+    pub fn is_utf8(&self) -> bool {
+        let charset = self.charset.to_ascii_lowercase();
+        ["utf8", "utf8mb3", "utf8mb4"].contains(&charset.as_str())
+    }
+
+    /// `incompatibleSqlModes` of the install tool.
+    pub fn incompatible_sql_modes(&self) -> Vec<&str> {
+        let modes = self.sql_modes.iter().map(String::as_str);
+        modes
+            .filter(|mode| *mode == "NO_BACKSLASH_ESCAPES")
+            .collect()
     }
 }
 

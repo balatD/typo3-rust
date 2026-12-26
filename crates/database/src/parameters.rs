@@ -47,6 +47,8 @@ pub struct Tls {
 #[derive(Clone, PartialEq)]
 pub struct ConnectionParameters {
     pub driver: Driver,
+    /// `pdo_mysql` instead of `mysqli`: the two bind booleans differently.
+    pub pdo_mysql: bool,
     pub host: String,
     pub port: Option<u16>,
     pub unix_socket: Option<PathBuf>,
@@ -115,6 +117,7 @@ impl ConnectionParameters {
     fn empty(driver: Driver) -> Self {
         Self {
             driver,
+            pdo_mysql: false,
             host: String::new(),
             port: None,
             unix_socket: None,
@@ -206,6 +209,7 @@ impl ConnectionParameters {
                 other => return Err(unsupported(other)),
             }
         }
+        parameters.pdo_mysql = driver == "pdo_mysql";
         parameters.host = text("host")?.unwrap_or_default();
         parameters.port = match text("port")? {
             None => None,

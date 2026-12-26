@@ -4,16 +4,19 @@
 
 use typo3_authentication::security::HashAlgo;
 use typo3_csp::{
-    Compilation, Disposition, Features, Mutation, NONCE_PROXY, Policy, Report, ReportingUrl,
-    Reports, Resolution, Resolutions, Source, Status, Submission, Suggestion, mutations_to_value,
+    Behavior, Compilation, Disposition, Features, Mutation, NONCE_PROXY, Policy, Report,
+    ReportingUrl, Reports, Resolution, Resolutions, Source, Status, Submission, Suggestion,
+    mutations_to_value,
 };
 use typo3_fluid_typo3::icon::IconSize;
-use typo3_frontend::Response;
+use typo3_frontend::event::{PolicyPreparedEvent, policy_of_scope};
+use typo3_frontend::{Response, ServerRequest};
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope, backend_uri_from_request};
 use crate::controller::json_response;
+use crate::event::InvestigateMutationsEvent;
 use crate::php::to_string;
 use crate::shell::{Shell, json};
 use crate::template::{Button, LinkButton, ModuleTemplate};
@@ -83,29 +86,52 @@ fn mutations_of_request(scope: &Scope<'_>) -> Vec<Mutation> {
     mutations
 }
 
-/// The `Content-Security-Policy` header of the backend.
-pub(crate) fn backend_policy(
+/// The response with the `Content-Security-Policy` header of the backend.
+pub(crate) fn with_backend_policy(
     scope: &Scope<'_>,
+    request: &ServerRequest,
     reporting_url: &Option<String>,
-) -> Result<String, Error> {
-    let mut policy = Policy::default();
-    policy.mutate(&typo3_csp::mutations_of_backend(
-        &scope.instance.policies,
-        &resolutions(scope)?,
-    ));
-    policy.mutate(&mutations_of_request(scope));
-    if policy.is_empty() {
-        return Ok(String::new());
-    }
-    if let Some(url) = reporting_url {
+    mut response: Response,
+) -> Result<Response, Error> {
+    let mut mutations =
+        typo3_csp::mutations_of_backend(&scope.instance.policies, &resolutions(scope)?);
+    mutations.extend(mutations_of_request(scope));
+    let events = &scope.instance.events;
+    let mut policy = policy_of_scope(events, BACKEND, Some(request), mutations)?;
+    if let Some(url) = reporting_url
+        && !policy.is_empty()
+    {
         policy.report(url);
     }
-    Ok(policy.compile(&Compilation {
-        nonce: &scope.globals.request_id.nonce,
+    let event = events.dispatch(|| PolicyPreparedEvent {
+        scope: BACKEND.to_string(),
+        policies: vec![(Disposition::Enforce, policy.clone())],
+        behavior: Behavior::default(),
+        request: request.clone(),
+        content: None,
+        response: Some(response.clone()),
+    })?;
+    let use_nonce = event.and_then(|event| event.behavior.use_nonce);
+    let nonce = &scope.globals.request_id.nonce;
+    let is_html = response
+        .headers
+        .line("Content-Type")
+        .starts_with("text/html");
+    if policy.is_empty() {
+        return Ok(response);
+    }
+    let compilation = Compilation {
+        nonce,
         nonce_count: scope.nonce.borrow().count(),
-        use_nonce: None,
+        use_nonce,
         hashes: &[],
-    }))
+        contents: scope.instance,
+    };
+    let header = policy.compile(&compilation).map_err(error)?;
+    if use_nonce == Some(false) && is_html {
+        response.body = typo3_frontend::without_nonce(&response.body, nonce);
+    }
+    Ok(response.with_header("Content-Security-Policy", &header))
 }
 
 /// `ContentSecurityPolicyReporter`: the response of the reporting endpoint, `None` for other
@@ -257,16 +283,16 @@ fn policy_of(
         Error::exception("LogicException", 1677424928, message)
     })?;
     let packages = &scope.instance.policies;
-    let mut policy = Policy::default();
+    let mut mutations = Vec::new();
     if name == BACKEND && report.disposition() == Disposition::Enforce {
-        policy.mutate(&typo3_csp::mutations_of_backend(packages, resolutions));
+        mutations = typo3_csp::mutations_of_backend(packages, resolutions);
     } else if name.starts_with("frontend") {
         let sites = scope.instance.sites();
         let site = match typo3_csp::site_of_scope(&name) {
             Some(identifier) => match sites.by_identifier(identifier) {
                 Ok(site) => Some(site),
                 // a site that was removed has no policy
-                Err(_) => return Ok(policy),
+                Err(_) => return Ok(Policy::default()),
             },
             None => None,
         };
@@ -275,17 +301,38 @@ fn policy_of(
             let configuration = configuration.and_then(typo3_site::Value::as_array);
             (site.identifier.as_str(), configuration)
         });
-        let mutations = typo3_csp::mutations_of_site(
+        let of_site = typo3_csp::mutations_of_site(
             packages,
             resolutions,
             site,
             report.disposition(),
             features(scope),
         );
-        policy.mutate(&mutations.map_err(error)?);
+        mutations = of_site.map_err(error)?;
     }
-    policy.mutate(&mutations_of_request(scope));
-    Ok(policy)
+    mutations.extend(mutations_of_request(scope));
+    Ok(policy_of_scope(
+        &scope.instance.events,
+        &name,
+        None,
+        mutations,
+    )?)
+}
+
+/// `InvestigateMutationsEvent`: what the listeners, else the core, suggest for a report.
+fn suggestions(
+    scope: &Scope<'_>,
+    policy: &Policy,
+    report: &Report,
+) -> Result<Vec<Suggestion>, Error> {
+    let events = &scope.instance.events;
+    let event = events.dispatch(|| InvestigateMutationsEvent {
+        policy: policy.clone(),
+        report: report.clone(),
+        mutation_suggestions: Vec::new(),
+    })?;
+    let of_listeners = event.map_or_else(Vec::new, |event| event.mutation_suggestions);
+    typo3_csp::suggestions(policy, report, of_listeners).map_err(error)
 }
 
 fn json_of(value: Array) -> Response {
@@ -406,8 +453,7 @@ fn fetch_reports(scope: &Scope<'_>, own_scope: Option<&str>) -> Result<Response,
     let mut list = Array::new();
     for (report, count) in reports {
         let policy = policy_of(scope, &resolutions, &report)?;
-        let hashes: Array = typo3_csp::suggestions(&policy, &report)
-            .map_err(error)?
+        let hashes: Array = suggestions(scope, &policy, &report)?
             .iter()
             .map(|suggestion| Value::from(suggestion.hash()))
             .collect();
@@ -433,7 +479,7 @@ fn handle_report(scope: &Scope<'_>, uuid: &str) -> Result<Response, Error> {
         return Ok(json_of(Array::new()));
     };
     let policy = policy_of(scope, &resolutions(scope)?, &report)?;
-    let mut suggestions = typo3_csp::suggestions(&policy, &report).map_err(error)?;
+    let mut suggestions = suggestions(scope, &policy, &report)?;
     suggestions.sort_by_key(|suggestion| std::cmp::Reverse(suggestion.priority));
     let list = suggestions
         .iter()

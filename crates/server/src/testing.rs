@@ -55,6 +55,14 @@ impl TestInstance {
     ) -> Result<Self, Error> {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
         let source = &project.instance;
+        // The copy would have the settings of the instance, and write into its database.
+        let database = crate::database::parameters(project)?;
+        if database.driver != typo3_database::Driver::Sqlite {
+            return Err(Error(format!(
+                "unsupported: a copy of an instance whose database is on a server ({}); tests run on a copy of the file of SQLite only. Run them in a project without `DB.Connections.Default`, for example a new one of `typo3-rust new` without `--database`",
+                crate::database::describe(&database)
+            )));
+        }
         let directory = Copy(std::env::temp_dir().join(format!(
             "typo3-rust-{}-{}",
             std::process::id(),

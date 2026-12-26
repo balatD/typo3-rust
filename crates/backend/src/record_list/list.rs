@@ -778,12 +778,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             }
         }
         if table == "pages" && self.show_only_translated_records && schema.is_language_aware() {
-            let mut ids: Vec<String> = self
-                .languages_allowed_for_user
-                .keys()
-                .map(i64::to_string)
-                .collect();
-            ids.extend(self.orphaned_language_ids.iter().map(i64::to_string));
+            let mut ids: Vec<i64> = self.languages_allowed_for_user.keys().copied().collect();
+            ids.extend(self.orphaned_language_ids.iter().copied());
+            // no language at all is `IN (NULL)`, which finds nothing
+            let ids = query.create_named_parameter_array(ids);
             let condition = query
                 .expr()
                 .in_list(&schema.language_field().unwrap_or_default(), &ids);
@@ -1013,28 +1011,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             .iter()
             .filter(|field| is_searchable(field))
             .collect();
-        // getSchemaFieldSubSchemaTypes()
-        let mut divisor = String::new();
-        let mut field_types: IndexMap<String, Vec<String>> = IndexMap::new();
-        if schema.supports_sub_schema() && !schema.type_is_foreign_pointer() {
-            divisor = schema.type_field().unwrap_or_default();
-            let mut count = 0;
-            if let Some(Value::Array(types)) = schema.definition().get(&Key::from("types")) {
-                for (record_type, _) in types.iter() {
-                    count += 1;
-                    let record_type = key_string(record_type);
-                    if let Some(sub) = schema.sub_schema(&record_type) {
-                        for field in sub.fields() {
-                            field_types
-                                .entry(field.name.clone())
-                                .or_default()
-                                .push(record_type.clone());
-                        }
-                    }
-                }
-            }
-            field_types.retain(|_, types| types.len() < count);
-        }
+        let (divisor, field_types) = types_of_fields(&schema);
         let restrict = |field: &str, constraint: String| -> String {
             match field_types.get(field) {
                 Some(types) if !divisor.is_empty() && !types.is_empty() => {
@@ -1081,10 +1058,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 .replace('%', "\\%");
             let like = connection.quote(&format!("%{escaped}%"));
             for field in &fields {
-                let constraint = format!(
-                    "LOWER(CAST({} AS TEXT)) LIKE LOWER({like})",
-                    connection.quote_identifier(&format!("{alias}.{}", field.name))
-                );
+                let text = connection
+                    .expr()
+                    .cast_field_to_text_type(&format!("{alias}.{}", field.name));
+                let constraint = format!("LOWER({text}) LIKE LOWER({like})");
                 constraints.push(restrict(&field.name, constraint));
             }
         }
@@ -3881,7 +3858,7 @@ pub(crate) fn label_fields_of_all_types(schema: &TcaSchema) -> Vec<String> {
 }
 
 /// `TcaSchema` fields the search matches (`isSearchable()`).
-fn is_searchable(field: &typo3_backend_utility::Field) -> bool {
+pub(crate) fn is_searchable(field: &typo3_backend_utility::Field) -> bool {
     let searchable = || field.config("searchable").is_none_or(Value::to_bool);
     match field.kind().as_str() {
         "input" | "text" | "json" | "flex" | "email" | "link" | "color" | "slug" | "uuid" => {
@@ -3896,6 +3873,32 @@ fn is_searchable(field: &typo3_backend_utility::Field) -> bool {
         "number" => field.config("format").map(to_string).as_deref() == Some("integer"),
         _ => false,
     }
+}
+
+/// `SearchableSchemaFieldsCollector::getSchemaFieldSubSchemaTypes()`: the type field, and the types
+/// of the fields that not every type shows.
+pub(crate) fn types_of_fields(schema: &TcaSchema) -> (String, IndexMap<String, Vec<String>>) {
+    let mut field_types: IndexMap<String, Vec<String>> = IndexMap::new();
+    if !schema.supports_sub_schema() || schema.type_is_foreign_pointer() {
+        return (String::new(), field_types);
+    }
+    let mut count = 0;
+    if let Some(Value::Array(types)) = schema.definition().get(&Key::from("types")) {
+        for (record_type, _) in types.iter() {
+            count += 1;
+            let record_type = key_string(record_type);
+            if let Some(sub) = schema.sub_schema(&record_type) {
+                for field in sub.fields() {
+                    field_types
+                        .entry(field.name.clone())
+                        .or_default()
+                        .push(record_type.clone());
+                }
+            }
+        }
+    }
+    field_types.retain(|_, types| types.len() < count);
+    (schema.type_field().unwrap_or_default(), field_types)
 }
 
 /// `QueryHelper::parseOrderBy()`.

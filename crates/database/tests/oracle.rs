@@ -137,6 +137,7 @@ fn expression(query: &mut QueryBuilder, node: &[Json]) -> Result<String, Error> 
         "castText" => query
             .expr()
             .cast_text(&operand(query, argument(0))?, text(argument(1))),
+        "castFieldToTextType" => query.expr().cast_field_to_text_type(field),
         "castVarchar" => {
             let length = argument(1).as_u64().unwrap_or(255) as u32;
             query
@@ -227,6 +228,10 @@ fn select<'a>(
     } else {
         let fields = names(&step["select"]);
         query.select(&fields.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+    if let Some(fields) = step.get("addSelect") {
+        let fields = names(fields);
+        query.add_select(&fields.iter().map(String::as_str).collect::<Vec<_>>());
     }
     let from = names(&step["from"]);
     query.from(&from[0], from.get(1).map(String::as_str));
@@ -433,6 +438,51 @@ fn run(connection: &Connection, tca: &Tca, step: &Json) -> Result<Json, Error> {
             Ok(id) => serde_json::json!({"lastInsertId": id.to_string()}),
             Err(_) => serde_json::json!({"lastInsertId": {"$error": "DriverException"}}),
         },
+        "tableInfo" => {
+            let info = connection.table_info(table)?;
+            let columns: Vec<Json> = info
+                .columns
+                .values()
+                .map(|column| {
+                    serde_json::json!([column.name, column.column_type.map(|t| t.name())])
+                })
+                .collect();
+            serde_json::json!({"columns": columns})
+        }
+        "builder" => {
+            let mut query = QueryBuilder::new(connection, tca, Restrictions::default());
+            match text(&step["type"]) {
+                "update" => query.update(table),
+                _ => query.delete(table),
+            };
+            for pair in step
+                .get("set")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                query.set(text(&pair[0]), value(&pair[1]));
+            }
+            for pair in step
+                .get("setLiteral")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let expression = operand(&mut query, &pair[1])?;
+                query.set_literal(text(&pair[0]), &expression);
+            }
+            for node in step
+                .get("where")
+                .and_then(Json::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let condition = operand(&mut query, node)?;
+                query.and_where(condition);
+            }
+            serde_json::json!({"sql": query.get_sql()?, "affected": query.execute_statement()?})
+        }
         "quote" => serde_json::json!({"sql": connection.quote(&value(&step["value"]).as_string())}),
         "quoteIdentifier" => {
             serde_json::json!({"sql": connection.quote_identifier(text(&step["value"]))})
@@ -511,13 +561,6 @@ fn replay(name: &str) {
             let Some(expected) = of(system.name) else {
                 continue;
             };
-            // mysqli and pdo_mysql have to agree, or the recording says which one is meant.
-            if let Some(pdo) = of(&format!("{}-pdo", system.name)) {
-                assert_eq!(
-                    pdo, expected,
-                    "{name} step {index}: pdo_mysql differs from mysqli"
-                );
-            }
             compared += 1;
             let problem = match run(&system.connection, &tca, step) {
                 Ok(answer) if normalized(&answer) == normalized(expected) => continue,
@@ -568,4 +611,9 @@ fn identity() {
 #[test]
 fn assumptions() {
     replay("assumptions");
+}
+
+#[test]
+fn queries() {
+    replay("queries");
 }

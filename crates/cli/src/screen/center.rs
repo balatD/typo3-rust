@@ -756,7 +756,7 @@ impl Contents {
     fn read(entry: &Entry) -> Result<Self, Error> {
         let project = entry.open()?;
         project.check_exists()?;
-        let connection = update::open(&project.instance)?;
+        let connection = update::open(&project)?;
         let count = |table: &str| {
             let sql = format!("SELECT COUNT(*) AS number FROM {table} WHERE deleted = 0");
             let rows = connection.fetch_all(&sql, &[]);

@@ -24,7 +24,7 @@ use rustls::{
 };
 use rustls::{StreamOwned, crypto};
 
-use super::Backend;
+use super::{Backend, hide};
 use crate::{ConnectionParameters, Error, ErrorKind, Row, Tls, TlsMode, Value};
 
 enum Stream {
@@ -105,7 +105,6 @@ const LIMIT: usize = (1 << 30) + 64 * 1024;
 #[derive(Default)]
 struct Answer {
     columns: Vec<(String, u32)>,
-    rows: Vec<Vec<Option<Vec<u8>>>>,
     tag: String,
 }
 
@@ -314,12 +313,14 @@ impl Postgres {
 
     fn receive(&mut self) -> Result<Message, Error> {
         loop {
-            let header = postgres_protocol::message::backend::Header::parse(&self.incoming);
-            if let Ok(Some(header)) = header
-                && header.len() as usize > self.limit
-            {
-                self.broken = true;
-                return Err(lost("a message of the server is too long"));
+            // The length counts itself: less than 4 is no message, and more than the limit
+            // is nothing to wait for.
+            if let Some(length) = self.incoming.get(1..5) {
+                let length = i32::from_be_bytes([length[0], length[1], length[2], length[3]]);
+                if length < 4 || length as usize > self.limit {
+                    self.broken = true;
+                    return Err(lost("a message of the server has an impossible length"));
+                }
             }
             match Message::parse(&mut self.incoming) {
                 Ok(Some(message)) => return Ok(message),
@@ -362,6 +363,23 @@ impl Postgres {
                 _ => {}
             }
         }
+        // Values of rows and pieces of statements stay with the server: "Key (a)=(value)
+        // already exists.", "Failing row contains (…)", `at or near "…"`, `integer: "value"`.
+        let state = sqlstate.as_deref().unwrap_or_default();
+        let message = match state {
+            state if state.starts_with("22") => hide(&message, ": \"", ""),
+            _ => hide(&message, " at or near ", ""),
+        };
+        let detail = detail
+            .filter(|detail| !detail.starts_with("Failing row contains"))
+            .map(|detail| match detail.find(")=(") {
+                Some(index) => format!(
+                    "{}{}",
+                    &detail[..=index],
+                    hide(&detail[index + 1..], "=", ") ").replacen("=(not shown)", "", 1)
+                ),
+                None => detail,
+            });
         let mut text = format!("{severity}:  {message}");
         for (label, part) in [("DETAIL", detail), ("HINT", hint)] {
             if let Some(part) = part {
@@ -371,7 +389,6 @@ impl Postgres {
         if !self.secret.is_empty() {
             text = text.replace(&self.secret, "***");
         }
-        let state = sqlstate.as_deref().unwrap_or_default();
         let kind = kind(state, &text);
         let message = format!("SQLSTATE[{state}]: 7 {text}");
         Error {
@@ -383,7 +400,7 @@ impl Postgres {
 
     /// Reads the answers up to `ReadyForQuery`. The first error counts; the server skips the
     /// rest of the messages itself.
-    fn answers(&mut self) -> Result<Answer, Error> {
+    fn answers(&mut self, each: &mut dyn FnMut(Row)) -> Result<Answer, Error> {
         let mut answer = Answer::default();
         let mut failure = None;
         loop {
@@ -400,11 +417,16 @@ impl Postgres {
                 Message::DataRow(body) => {
                     let buffer = body.buffer();
                     let mut ranges = body.ranges();
-                    let mut row = Vec::with_capacity(answer.columns.len());
+                    let mut row = Row::with_capacity(answer.columns.len());
+                    let mut columns = answer.columns.iter();
                     while let Some(range) = ranges.next().map_err(lost)? {
-                        row.push(range.map(|range| buffer[range].to_vec()));
+                        let Some((name, oid)) = columns.next() else {
+                            break;
+                        };
+                        let value = range.map(|range| buffer[range].to_vec());
+                        row.insert(name.clone(), result_value(*oid, value));
                     }
-                    answer.rows.push(row);
+                    each(row);
                 }
                 Message::CommandComplete(body) => {
                     answer.tag = body.tag().map_err(lost)?.to_string()
@@ -429,7 +451,12 @@ impl Postgres {
     }
 
     /// `PQexecParams()`: the unnamed statement with parameters as text, large objects as bytes.
-    fn run(&mut self, sql: &str, parameters: &[Value]) -> Result<Answer, Error> {
+    fn run(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<Answer, Error> {
         if self.broken {
             return Err(lost("the connection is closed"));
         }
@@ -438,7 +465,7 @@ impl Postgres {
         let types = parameters.iter().map(|_| 0);
         let formats = parameters.iter().map(|value| i16::from(is_binary(value)));
         let mut message = BytesMut::new();
-        frontend::parse("", c_string(sql), types, &mut message)
+        frontend::parse("", sql, types, &mut message)
             .map_err(|_| Error::new(7, "The statement contains a NUL character."))?;
         let bound = frontend::bind(
             "",
@@ -464,27 +491,23 @@ impl Postgres {
         frontend::execute("", 0, &mut message).map_err(lost)?;
         frontend::sync(&mut message);
         self.send(&message)?;
-        self.answers()
+        self.answers(each)
     }
 }
 
 impl Backend for Postgres {
-    fn query(&mut self, sql: &str, parameters: &[Value]) -> Result<Vec<Row>, Error> {
-        let answer = self.run(sql, parameters)?;
-        let mut rows = Vec::with_capacity(answer.rows.len());
-        for values in answer.rows {
-            let mut row = Row::with_capacity(values.len());
-            for ((name, oid), value) in answer.columns.iter().zip(values) {
-                row.insert(name.clone(), result_value(*oid, value));
-            }
-            rows.push(row);
-        }
-        Ok(rows)
+    fn query_each(
+        &mut self,
+        sql: &str,
+        parameters: &[Value],
+        each: &mut dyn FnMut(Row),
+    ) -> Result<(), Error> {
+        self.run(sql, parameters, each).map(|_| ())
     }
 
     /// The number at the end of the tag: `INSERT 0 2`, `UPDATE 3`, `SELECT 1`.
     fn execute(&mut self, sql: &str, parameters: &[Value]) -> Result<u64, Error> {
-        let answer = self.run(sql, parameters)?;
+        let answer = self.run(sql, parameters, &mut |_| {})?;
         let count = answer
             .tag
             .rsplit(' ')
@@ -499,10 +522,10 @@ impl Backend for Postgres {
             return Err(lost("the connection is closed"));
         }
         let mut message = BytesMut::new();
-        frontend::query(c_string(sql), &mut message)
+        frontend::query(sql, &mut message)
             .map_err(|_| Error::new(7, "The statement contains a NUL character."))?;
         self.send(&message)?;
-        self.answers().map(|_| ())
+        self.answers(&mut |_| {}).map(|_| ())
     }
 
     /// As pdo_pgsql answers `lastInsertId()` without the name of a sequence.
@@ -529,7 +552,7 @@ impl Drop for Postgres {
     }
 }
 
-/// libpq takes statements and text values as C strings: they end at a NUL character.
+/// libpq takes text values as C strings: they end at a NUL character.
 fn c_string(text: &str) -> &str {
     text.split('\0').next().unwrap_or_default()
 }

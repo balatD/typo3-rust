@@ -91,6 +91,7 @@ pub struct Instance {
     /// The mutations of Content Security Policies the packages bring.
     pub policies: typo3_csp::PackageMutations,
     pub report_limiter: typo3_csp::ReportLimiter,
+    pub(crate) url_hashes: crate::hash_contents::UrlHashes,
     /// The page cache; the backend flushes it.
     pub page_cache: crate::PageCache,
     /// The login rate limiter storage (the "ratelimiter" cache).
@@ -236,6 +237,7 @@ impl Instance {
             hash,
             policies,
             report_limiter: Default::default(),
+            url_hashes: Default::default(),
             page_cache: crate::PageCache::default(),
             rate_limits: Default::default(),
             extbase: Default::default(),

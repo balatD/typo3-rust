@@ -6,6 +6,8 @@
 use std::rc::Rc;
 
 use typo3_core::CoreEvent;
+use typo3_csp::{Policy, Report, Suggestion};
+use typo3_frontend::ServerRequest;
 use typo3_php::Array;
 use typo3_resource::{File, Folder};
 
@@ -44,7 +46,173 @@ pub struct FileStorageTreeItem {
     pub values: Array,
 }
 
+/// Dispatched for a report of a violation, before the core looks for suggestions itself.
+pub struct InvestigateMutationsEvent {
+    pub policy: Policy,
+    pub report: Report,
+    /// `setMutationSuggestions()`: what a system maintainer can add to the policy.
+    pub mutation_suggestions: Vec<Suggestion>,
+}
+
+impl CoreEvent for InvestigateMutationsEvent {
+    const CLASS: &'static str =
+        "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\InvestigateMutationsEvent";
+}
+
+/// The columns of a download of records, by the page TSconfig.
+#[derive(Clone)]
+pub struct DownloadPreset {
+    pub identifier: String,
+    pub label: String,
+    pub columns: Vec<String>,
+}
+
+impl DownloadPreset {
+    pub fn new(label: &str, columns: &[&str], identifier: &str) -> Self {
+        let columns: Vec<String> = columns.iter().map(ToString::to_string).collect();
+        let identifier = match identifier {
+            "" | "0" => crate::file_list::md5(&format!("{label}{}", columns.concat())),
+            identifier => identifier.to_string(),
+        };
+        Self {
+            identifier,
+            label: label.to_string(),
+            columns,
+        }
+    }
+}
+
+/// `SearchDemand`: what the live search looks for.
+#[derive(Clone)]
+pub struct SearchDemand {
+    pub query: String,
+    pub page_id: i64,
+    pub limit: i64,
+    pub offset: i64,
+    /// The PHP classes of the wanted providers, all without any.
+    pub search_providers: Vec<String>,
+}
+
+impl SearchDemand {
+    pub fn new(query: &str) -> Self {
+        Self {
+            query: query.to_string(),
+            page_id: 0,
+            limit: 20,
+            offset: 0,
+            search_providers: Vec::new(),
+        }
+    }
+}
+
+/// A result of the live search.
+#[derive(Clone)]
+pub struct ResultItem {
+    /// The PHP class of the provider.
+    pub provider: String,
+    pub item_title: String,
+    pub type_label: String,
+    /// The identifiers of the icon and its overlay.
+    pub icon: Option<(String, Option<String>)>,
+    pub thumbnail_url: Option<String>,
+    /// Texts by label.
+    pub properties: Array,
+    pub actions: Vec<ResultItemAction>,
+    /// The first action without one.
+    pub default_action: Option<ResultItemAction>,
+    pub language: Option<Array>,
+    /// What the browser gets in addition, e.g. `table`.
+    pub extra_data: Array,
+    /// What the browser does not get, e.g. `row`.
+    pub internal_data: Array,
+}
+
+impl ResultItem {
+    pub(crate) fn new(provider: &str) -> Self {
+        Self {
+            provider: provider.to_string(),
+            item_title: String::new(),
+            type_label: String::new(),
+            icon: None,
+            thumbnail_url: None,
+            properties: Array::new(),
+            actions: Vec::new(),
+            default_action: None,
+            language: None,
+            extra_data: Array::new(),
+            internal_data: Array::new(),
+        }
+    }
+}
+
+/// A link of a [`ResultItem`].
+#[derive(Clone)]
+pub struct ResultItemAction {
+    pub identifier: String,
+    pub label: String,
+    /// The identifiers of the icon and its overlay.
+    pub icon: Option<(String, Option<String>)>,
+    pub url: String,
+}
+
 events! {
+    /// Dispatched before the form of the live search is shown.
+    BeforeLiveSearchFormIsBuiltEvent("Search\\Event") {
+        /// `setHints()`: labels, the form shows one of them.
+        hints: Vec<String>,
+        request: ServerRequest,
+        search_demand: SearchDemand,
+        /// `setAdditionalViewData()`: more variables for the template.
+        additional_view_data: Array,
+    }
+    /// Dispatched before the live search looks for records other than pages. A search reads this
+    /// twice, for the number of records and for the records.
+    BeforeSearchInDatabaseRecordProviderEvent("Search\\Event") {
+        /// `setSearchPageIds()`: the pages whose records a user finds who is no administrator.
+        search_page_ids: Vec<i64>,
+        search_demand: SearchDemand,
+        ignored_tables: Vec<String>,
+    }
+    /// Dispatched for each table of a live search. A record has to meet one of the constraints.
+    ModifyConstraintsForLiveSearchEvent("Search\\Event") {
+        /// SQL conditions; quote values with `Connection::quote()`.
+        constraints: Vec<String>,
+        table_name: String,
+        search_demand: SearchDemand,
+    }
+    /// Dispatched with the query for each table of a live search.
+    ModifyQueryForLiveSearchEvent("Search\\Event") {
+        table_name: String,
+        /// SQL that each record has to meet in addition.
+        conditions: Vec<String>,
+    }
+    /// Dispatched for each result of a live search.
+    ModifyResultItemInLiveSearchEvent("Search\\Event") {
+        result_item: ResultItem,
+    }
+    /// Dispatched with the presets for a download of records, for the form and the download.
+    BeforeRecordDownloadPresetsAreDisplayedEvent("RecordList\\Event") {
+        database_table: String,
+        /// `setPresets()`.
+        presets: Vec<DownloadPreset>,
+        id: i64,
+    }
+    /// Dispatched before records are written to a download.
+    BeforeRecordDownloadIsExecutedEvent("RecordList\\Event") {
+        /// `setHeaderRow()`: the labels by column.
+        header_row: Array,
+        /// `setRecords()`.
+        records: Vec<Array>,
+        table: String,
+        /// "csv" or "json".
+        format: String,
+        filename: String,
+        id: i64,
+        /// `mod.web_list` with dots.
+        mod_ts_config: Array,
+        columns_to_render: Vec<String>,
+        hide_translations: bool,
+    }
     /// Dispatched when a user has a new password from the link in a mail.
     PasswordHasBeenResetEvent("Authentication\\Event") {
         user_id: i64,

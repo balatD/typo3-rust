@@ -206,6 +206,7 @@ fn a_project_question_by_question() {
     terminal.answer("Once more", "typed-two\r");
     terminal.wait("The two passwords differ");
     terminal.press("typed-one\rtyped-one\r");
+    terminal.answer("Which database?", "\r");
     let text = terminal.wait("Your files are in");
     assert_eq!(terminal.end(), 0);
     assert!(!text.contains("typed-one"), "{text}");
@@ -352,8 +353,8 @@ fn pasted_and_early_keys_are_not_lost() {
         terminal.press(&paste);
         terminal.wait(title);
         terminal.press("\r");
-        // Three answers before their questions are there
-        terminal.press(&format!("{DOWN}\r{DOWN}{DOWN}{DOWN}\rearly_bird\r\r"));
+        // Answers before their questions are there; the last one takes SQLite
+        terminal.press(&format!("{DOWN}\r{DOWN}{DOWN}{DOWN}\rearly_bird\r\r\r"));
         let text = terminal.wait("Created the project");
         for answer in [title, "Demo", "Sitepackage", "early_bird", "Generate one"] {
             assert!(text.contains(answer), "no {answer}:\n{text}");

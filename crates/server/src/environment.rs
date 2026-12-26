@@ -17,6 +17,7 @@ use typo3_configuration::{
     Array, Instance, Key, TimeZone, Value, load, merge, settings, site_tca, tca, uncalled,
 };
 use typo3_core::{Package, PackageManager};
+use typo3_database::ConnectionParameters;
 
 use crate::{Config, Error, now};
 
@@ -129,6 +130,17 @@ fn context() -> String {
 }
 
 /// The environment of an instance, from its files or the recording of PHP.
+/// The environment of an instance and the parameters of its database.
+pub fn load_with_database(config: &Config) -> Result<(Json, ConnectionParameters), Error> {
+    match extension_keys(&config.instance)? {
+        Some(keys) => assemble_parts(config, &keys),
+        None => Ok((
+            crate::read_snapshot(config)?,
+            crate::database::parameters_of(config, None)?,
+        )),
+    }
+}
+
 pub fn load_environment(config: &Config) -> Result<Json, Error> {
     if let Some(environment) = assemble(config)? {
         return Ok(environment);
@@ -146,6 +158,15 @@ pub fn assemble(config: &Config) -> Result<Option<Json>, Error> {
 
 /// `assemble()` with these extensions instead of those in the list.
 pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
+    Ok(assemble_parts(config, keys)?.0)
+}
+
+/// The environment, and beside it the database of the settings: its credentials are no part
+/// of what the environment hands on.
+pub fn assemble_parts(
+    config: &Config,
+    keys: &[String],
+) -> Result<(Json, ConnectionParameters), Error> {
     let extensions = activate(config, keys).map_err(|error| {
         let file = config.instance.join(EXTENSIONS_FILE);
         Error(format!("{}: {error}", file.display()))
@@ -184,6 +205,8 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
         .collect();
     let conf = localconf.conf;
     require_encryption_key(&conf, &config_path)?;
+    let database = typo3_configuration::array::at(&conf, &["DB", "Connections", "Default"]);
+    let database = crate::database::parameters_of(config, database.map(to_json).as_ref())?;
     let instance = Instance {
         packages: &manager,
         conf: &conf,
@@ -237,7 +260,7 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
         project_path: INSTANCE,
         packages: &identifier,
     };
-    Ok(json!({
+    let environment = json!({
         "projectPath": INSTANCE,
         "publicPath": INSTANCE,
         "labelsPath": system::labels_path(INSTANCE),
@@ -258,7 +281,8 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
         "maxRequestSize": max_request_size(&conf)?,
         "uncalled": uncalled,
         "dataHandlerHooks": hooks,
-    }))
+    });
+    Ok((environment, database))
 }
 
 /// The active packages of an environment, with their real directories.
