@@ -126,6 +126,17 @@ fn strs(arguments: &[String]) -> Vec<&str> {
     arguments.iter().map(String::as_str).collect()
 }
 
+/// The database the tool creates in a test; removed with the value, also after a failure.
+struct Created<'a>(&'a services::Server, String);
+
+impl Drop for Created<'_> {
+    fn drop(&mut self) {
+        let postgres = self.0.system == "postgres";
+        let admin = connection(self.0, if postgres { "postgres" } else { "" });
+        let _ = admin.execute_batch(&format!("DROP DATABASE IF EXISTS {}", self.1));
+    }
+}
+
 #[test]
 fn a_project_on_a_database_server() {
     let _alone = alone();
@@ -135,6 +146,7 @@ fn a_project_on_a_database_server() {
         // The name of a database that does not exist yet: the tool creates it.
         let existing = server.create();
         let database = format!("{}_new", existing.name);
+        let _created = Created(server, database.clone());
         let port = server.port.to_string();
         let arguments = |directory: &'static str, database: &str| {
             let fixed = [
@@ -237,18 +249,6 @@ fn a_project_on_a_database_server() {
                 > 30,
             "{name}"
         );
-
-        let admin = connection(
-            server,
-            if server.system == "postgres" {
-                "postgres"
-            } else {
-                ""
-            },
-        );
-        admin
-            .execute_batch(&format!("DROP DATABASE {database}"))
-            .unwrap();
     }
 }
 
