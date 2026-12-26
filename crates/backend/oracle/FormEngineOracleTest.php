@@ -31,6 +31,8 @@ use TYPO3\TestingFramework\Core\Functional\Framework\FrameworkState;
 use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestContext;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * Records editing records in the backend (`record_edit`, `EditDocumentController` with FormEngine):
  * the edit forms of pages and content elements, new records with default values, saving through
@@ -717,9 +719,7 @@ final class FormEngineOracleTest extends FunctionalTestCase
             ];
         }
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
-        $schema = $connection
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
+        $schema = \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($connection);
         $routes = [];
         foreach ($this->get(Router::class)->getRoutes() as $identifier => $route) {
             $options = $route->getOptions();

@@ -36,6 +36,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\Framework\FrameworkState;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * Records backend requests (login screen, login, logout) through TYPO3's `Core\Http\Application`
  * with the database changes they cause, plus password hash verification for every hash format.
@@ -622,9 +624,7 @@ final class BackendLoginOracleTest extends FunctionalTestCase
             ];
         }
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
-        $schema = $connection
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
+        $schema = \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($connection);
         $routes = [];
         foreach ($this->get(Router::class)->getRoutes() as $identifier => $route) {
             $options = $route->getOptions();

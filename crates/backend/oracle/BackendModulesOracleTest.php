@@ -31,6 +31,8 @@ use TYPO3\TestingFramework\Core\Functional\Framework\FrameworkState;
 use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestContext;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * Records the content of the Page module (`web_layout`) and the List module (`records`), the
  * context menu of records and the AJAX endpoints these modules call, for an administrator and an
@@ -670,9 +672,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
             ];
         }
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
-        $schema = $connection
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
+        $schema = \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($connection);
         $routes = [];
         foreach ($this->get(Router::class)->getRoutes() as $identifier => $route) {
             $options = $route->getOptions();

@@ -19,6 +19,8 @@ use TYPO3\CMS\Frontend\Page\CacheHashCalculator;
 use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequest;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * Records the eID scripts `tx_cms_showpic` and `dumpFile` with valid, rejected and tampered
  * requests on a public and a non-public storage, and pages with record links (page TSconfig from
@@ -631,9 +633,7 @@ final class EidAndLinksOracleTest extends FunctionalTestCase
                 'realPath' => realpath($package->getPackagePath()) . '/',
             ];
         }
-        $schema = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME)
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
+        $schema = \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME));
         return [
             'projectPath' => Environment::getProjectPath(),
             'publicPath' => Environment::getPublicPath(),
