@@ -30,6 +30,20 @@ pub fn parameters_of(
     settings: Option<&Json>,
 ) -> Result<ConnectionParameters, Error> {
     let empty = |settings: &&Json| settings.as_object().is_none_or(|map| map.is_empty());
+    // Settings that choose no system are broken, not SQLite.
+    if let Some(map) = settings
+        .and_then(Json::as_object)
+        .filter(|map| !map.is_empty())
+    {
+        let chosen = ["driver", "url"];
+        if !chosen.iter().any(|key| map.contains_key(*key)) {
+            let names: Vec<&str> = map.keys().map(String::as_str).collect();
+            return Err(Error(format!(
+                "typo3conf/system: DB.Connections.Default has {} but no `driver` (mysqli, pdo_mysql, pdo_pgsql or pdo_sqlite). Name the driver, or remove these settings to use the file of SQLite.",
+                names.join(", ")
+            )));
+        }
+    }
     match settings.filter(|settings| !empty(settings)) {
         None => Ok(ConnectionParameters::sqlite(
             config.instance.join(SQLITE_FILE),

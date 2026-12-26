@@ -29,6 +29,8 @@ const MARK: &str = "typo3_restore_mark";
 
 /// Rows in one `INSERT`.
 const CHUNK: usize = 200;
+/// And the bytes of one, where rows are large.
+const CHUNK_BYTES: usize = 4 << 20;
 
 fn database(error: typo3_database::Error) -> String {
     format!("database: {}", error.message)
@@ -54,6 +56,15 @@ fn to_json(value: &Value) -> Json {
             let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
             json!({"b": hex})
         }
+    }
+}
+
+/// The bytes a value takes in a statement, about.
+fn size_of(value: &Value) -> usize {
+    match value {
+        Value::Text(text) => text.len(),
+        Value::Blob(bytes) => bytes.len(),
+        _ => 16,
     }
 }
 
@@ -250,19 +261,38 @@ pub fn prepare(
             .map(str::to_string)
             .collect();
         let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
+        let largest = connection.statement_limit().map_err(database)?;
         let mut chunk: Vec<Vec<Value>> = Vec::new();
+        let mut bytes = 0;
         let mut count = 0;
         loop {
             let line = lines.next()?;
             let rows = line.as_array();
             if let Some(values) = rows {
                 let row: Result<Vec<Value>, String> = values.iter().map(from_json).collect();
-                chunk.push(
-                    row.map_err(|reason| format!("{}: {reason} in {table}", file.display()))?,
-                );
+                let row =
+                    row.map_err(|reason| format!("{}: {reason} in {table}", file.display()))?;
+                let size: usize = row.iter().map(size_of).sum();
+                if size > largest {
+                    return Err(format!(
+                        "A row of {table} has {size} bytes, and the server takes {largest} in one statement (max_allowed_packet). Raise it on the server and restore again."
+                    ));
+                }
+                // One statement stays below what the server takes.
+                if !chunk.is_empty() && bytes + size > largest.min(CHUNK_BYTES) {
+                    step(&format!("rows {table}"))?;
+                    connection
+                        .bulk_insert_raw(&target, &chunk, &columns)
+                        .map_err(database)?;
+                    chunk.clear();
+                    bytes = 0;
+                }
+                bytes += size;
+                chunk.push(row);
                 count += 1;
             }
             if chunk.len() == CHUNK || (rows.is_none() && !chunk.is_empty()) {
+                bytes = 0;
                 step(&format!("rows {table}"))?;
                 connection
                     .bulk_insert_raw(&target, &chunk, &columns)

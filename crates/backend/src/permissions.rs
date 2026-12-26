@@ -45,8 +45,8 @@ struct PageTree {
 }
 
 impl PageTree {
-    /// `getTree()`. The last page of a level is no special case: upstream compares its position
-    /// with `Result::rowCount()`, which SQLite does not know.
+    /// `getTree()`. Upstream compares the position of a page with `Result::rowCount()` to find
+    /// the last one of a level.
     fn collect(
         &mut self,
         shell: &Shell<'_, '_>,
@@ -69,6 +69,13 @@ impl PageTree {
         let rows = query
             .fetch_all()
             .map_err(typo3_backend_utility::database_error)?;
+        // `$res->rowCount()`: the servers count the rows of a result, SQLite answers 0, so
+        // that no page is known as the last one there.
+        let count = match shell.scope.instance.connection.platform() {
+            typo3_database::Platform::Sqlite => 0,
+            _ => rows.len(),
+        };
+        let mut shown = 0;
         for row in rows {
             let row = typo3_authentication::row_to_array(&row);
             let is_mounted = {
@@ -80,13 +87,19 @@ impl PageTree {
             if !is_mounted {
                 continue;
             }
+            shown += 1;
+            let is_last = shown == count;
             let uid = get_int(&row, "uid");
             let is_open = depth > 1 && !get(&row, "php_tree_stop").is_some_and(Value::to_bool);
             self.ids.push((depth, uid));
             let entry: Array = [
                 (
                     "HTML",
-                    "<span class=\"treeline-icon treeline-icon-join\"></span>".into(),
+                    format!(
+                        "<span class=\"treeline-icon treeline-icon-join{}\"></span>",
+                        if is_last { "bottom" } else { "" }
+                    )
+                    .into(),
                 ),
                 ("icon", page_icon(shell, &row)?.into()),
                 ("depthData", depth_data.into()),
@@ -96,8 +109,10 @@ impl PageTree {
             .collect();
             self.entries.push(Value::Array(entry));
             if is_open {
-                let depth_data =
-                    format!("{depth_data}<span class=\"treeline-icon treeline-icon-line\"></span>");
+                let depth_data = format!(
+                    "{depth_data}<span class=\"treeline-icon treeline-icon-{}\"></span>",
+                    if is_last { "clear" } else { "line" }
+                );
                 self.collect(shell, uid, depth - 1, &depth_data)?;
             }
         }

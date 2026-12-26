@@ -27,6 +27,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Frontend\Event\BeforePageIsResolvedEvent;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/Scenarios/SuggestedUidTest.php';
 
 /**
  * Records what the DataHandler does in the upstream functional test scenarios, for the Rust port.
@@ -122,6 +123,8 @@ final class DataHandlerOracleTest extends TestCase
         'Localization/SynchronizedTranslationField' => 'DataHandling\\Localization\\SynchronizedTranslationFieldTest',
         'ColumnsOverrides' => 'DataHandling\\ColumnsOverridesTest',
         'TypeSpecificTcaDefaults' => 'DataHandling\\TypeSpecificTcaDefaultsIntegrationTest',
+        // Scenarios of this port, for what no upstream test does; their classes are named in full.
+        'Oracle/SuggestedUid' => '\\' . Scenarios\SuggestedUidTest::class,
     ];
 
     /** @var array<string, list<array>> */
@@ -147,7 +150,7 @@ final class DataHandlerOracleTest extends TestCase
             if ($selected !== null && !in_array($group, $selected, true)) {
                 continue;
             }
-            $class = self::FUNCTIONAL . $relativeClass;
+            $class = str_starts_with($relativeClass, '\\') ? $relativeClass : self::FUNCTIONAL . $relativeClass;
             $reflection = new \ReflectionClass($class);
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->getAttributes(Test::class) === []) {

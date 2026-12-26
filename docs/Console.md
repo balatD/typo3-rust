@@ -43,6 +43,36 @@ typo3-rust new shop --content camino --extension sitepackage --title "My shop" -
 - `typo3-rust` in an empty directory offers the same.
 - If something fails, the directory is as before.
 
+### On a database server
+
+Without `--database` the site keeps its database in a file of SQLite. With it, it uses a server:
+
+```bash
+export TYPO3_DB_PASSWORD=…
+typo3-rust new shop --database mariadb --database-host 127.0.0.1 --database-port 3306 \
+    --database-name shop --database-user shop --yes
+```
+
+- `--database` takes `sqlite`, `mariadb`, `mysql` or `postgres`. On a terminal the tool asks for host,
+  port, name, user and password; the password is not shown while you type.
+- **The password is not written into the project** unless you choose that. By default
+  `settings.yaml` only names an environment variable, `TYPO3_DB_PASSWORD` or the one of
+  `--database-password-env`, which has to be set whenever the project runs. If you choose the file, the
+  password is in `settings.yaml`, which only you can read and which Git ignores.
+- The database is created if the user may do that. If not, the tool prints the statement an
+  administrator has to run, and changes nothing.
+- **A database that has tables is not used** unless you confirm it, or pass `--database-with-tables`:
+  then what TYPO3 needs is added and nothing is removed. No command ever drops a database.
+- Port, name, directory and extension key are checked before the database is touched. If something
+  fails later, the tool says what is left in the database; it removes only tables it created itself,
+  and only when the database had none before.
+- `start` and `dev` wait up to 30 seconds for a database that is not there yet
+  (`TYPO3_RUST_DATABASE_WAIT` in seconds changes that), then end with an error that has no password.
+  While the database is away later, the site answers 503 and goes on when it is back.
+- `doctor` shows version, character set, collation, SQL mode, missing rights and differences to the
+  schema. `config show` hides the password.
+- `demo` always uses SQLite.
+
 ## Control center
 
 `typo3-rust` without a command shows all projects. The panels follow the size of the terminal.
@@ -113,6 +143,15 @@ typo3-rust snapshot restore "before the new design"
 - Snapshots are in `snapshots/` of the project, readable only for you and ignored by Git, because they
   have the encryption key and the password hashes.
 - File storages outside of `fileadmin/` and extensions are not part of it.
+- **The database of a server** is saved through the connection as `database.dump.gz`: tables as the
+  server describes them and rows as values, read at one moment and row by row, without `mysqldump` or
+  `pg_dump`. Restoring is complete or undone here, too: PostgreSQL takes it in one transaction; on
+  MariaDB and MySQL the tables are loaded under other names and swapped with one `RENAME TABLE`.
+  Tables named `typo3_restore_…` and `typo3_old_…` belong to that and are removed afterwards.
+- A file of SQLite at another place than `database.sqlite` of the instance is not saved: `snapshot` says so
+  and ends.
+- A snapshot goes back only into the kind of database it came from: one of SQLite is refused by a
+  project on a server, and the other way round.
 
 ## Users
 

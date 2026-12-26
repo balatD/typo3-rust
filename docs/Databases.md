@@ -2,10 +2,20 @@
 
 [Back to the README](../README.md)
 
-**State: being built.** Today only SQLite works. This page is the plan the work follows.
+A project uses a SQLite file unless you choose a server: MariaDB from 10.4.3, MySQL from 8.0.17 or
+PostgreSQL from 10, the versions TYPO3 v14 supports.
 
-The goal is that an existing TYPO3 site runs with the database it has: MariaDB, MySQL or PostgreSQL, in
-the versions TYPO3 v14 supports, besides SQLite.
+```bash
+export TYPO3_DB_PASSWORD=...
+typo3-rust new shop --database mariadb --database-user root
+```
+
+The tool creates the database when it is missing, and the settings only name the variable with the
+password. [Console](Console.md#on-a-database-server) has all options, [Settings](#settings) the
+configuration by hand.
+
+**Missing:** the import of an existing TYPO3 project. The sections below describe how it works and what
+is tested.
 
 ## Principles
 
@@ -101,8 +111,8 @@ PostgreSQL 10 and 18.
 ## Connection and SQL
 
 **State:** `typo3-database` connects to SQLite, MariaDB from 10.4.3, MySQL from 8.0.17 and PostgreSQL from
-10, the versions the install tool of TYPO3 v14 accepts. The server and the console still open SQLite only;
-they follow with the part "Console".
+10, the versions the install tool of TYPO3 v14 accepts. The server and the console open the database of
+`DB.Connections.Default`, see [Console](#console).
 
 ### Settings
 
@@ -217,3 +227,39 @@ types, affected rows, generated ids, and class, code and SQLSTATE of exceptions.
 once with the names of their systems. `crates/database/tests/oracle.rs` replays them on SQLite and on the
 servers `TYPO3_RUST_TEST_DATABASES` names. `Build/Scripts/rustDatabaseTls.sh up` starts a PostgreSQL with
 TLS for `tests/tls.rs`.
+
+## Console
+
+**State:** the server and the commands of the console work with the database of the settings.
+
+| Command | On a database server |
+|---|---|
+| `new --database` | asks for the connection, creates the database if it may, never uses one with tables unasked, see [Console](Console.md#on-a-database-server) |
+| `start`, `dev`, `serve` | wait for the database at the start; 503 while it is away later |
+| `update` | creates and changes tables with the statements of the system |
+| `user …`, `routes`, `config show` | as on SQLite; the password of the database is hidden |
+| `doctor` | version, character set, collation, SQL mode, missing rights, differences to the schema |
+| `snapshot` | an own dump through the connection; a restoration is complete or undone |
+| `package` | the database stays on its server; the package connects with the settings of the instance |
+| `demo` | always SQLite |
+| assistants (MCP) | read in a read-only transaction of one moment; writes of a rendering are discarded |
+
+- The password is nowhere but in the environment or in `settings.yaml`: not in messages, the log, the
+  503 page, `doctor`, `config show` or the answers of the assistants.
+- Messages of a server lose the values they repeat (`near '…'`, `Duplicate entry '…'`, `Key (…)=(…)`);
+  names of tables and columns stay.
+- A dump is read and written row by row. Measured with 500 MB in 250 rows on MariaDB 11.8, MySQL 8.4 and
+  PostgreSQL 18: at most 38 MB of memory while dumping and 92 to 143 MB while restoring. One row is in
+  memory several times: with a field of 50 MB it was 392 to 485 MB.
+- A row larger than `max_allowed_packet` of MariaDB or MySQL is refused when the dump is loaded, before
+  anything has changed; the message names the table and the limit.
+- Tests of a project (`typo3-rust test`) run on a copy of the SQLite file; a project on a server is
+  refused with that reason.
+- The recorded scenarios of the DataHandler replay on all six servers with the fixtures of SQLite:
+  rows are compared by uid, and the sessions on MariaDB and MySQL have the `sql_mode` of the
+  original's functional tests. `DataHandler-DatetimeLegacy` is not compared on PostgreSQL, where the
+  original does not run it.
+- Prepared statements are closed after each use: MariaDB and MySQL have one limit for those of all
+  connections.
+- PostgreSQL keeps the times of TYPO3 in 32 bits. The demo content has one start time in 2100, which
+  becomes the last possible one there, in 2038.

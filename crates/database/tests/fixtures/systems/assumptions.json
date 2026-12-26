@@ -3276,5 +3276,315 @@
                 }
             }
         ]
+    },
+    {
+        "step": {
+            "op": "batch",
+            "sql": {
+                "all": [
+                    "CREATE TABLE tr (uid INT NOT NULL, parent VARCHAR(50) NOT NULL, number INT NOT NULL)",
+                    "INSERT INTO tr (uid, parent, number) VALUES (1, '', 0), (2, '0', 0), (3, '123', 123), (4, ' 5', 5), (5, '  ', 0), (6, '12,34', 12)"
+                ]
+            }
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo",
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": []
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT uid FROM tr WHERE CAST(parent AS CHAR) = '' ORDER BY uid"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mysql-8.0",
+                    "mysql-8.4"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 1
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 1
+                        },
+                        {
+                            "uid": 5
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 1
+                        },
+                        {
+                            "uid": 4
+                        },
+                        {
+                            "uid": 5
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT uid FROM tr WHERE CAST(parent AS CHAR) = '1' ORDER BY uid"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "rows": []
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 3
+                        },
+                        {
+                            "uid": 6
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT uid, CAST(parent AS CHAR) AS c FROM tr ORDER BY uid"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 1,
+                            "c": ""
+                        },
+                        {
+                            "uid": 2,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 3,
+                            "c": "123"
+                        },
+                        {
+                            "uid": 4,
+                            "c": " 5"
+                        },
+                        {
+                            "uid": 5,
+                            "c": "  "
+                        },
+                        {
+                            "uid": 6,
+                            "c": "12,34"
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 1,
+                            "c": " "
+                        },
+                        {
+                            "uid": 2,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 3,
+                            "c": "1"
+                        },
+                        {
+                            "uid": 4,
+                            "c": " "
+                        },
+                        {
+                            "uid": 5,
+                            "c": " "
+                        },
+                        {
+                            "uid": 6,
+                            "c": "1"
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT uid, CAST(number AS CHAR) AS c FROM tr ORDER BY uid"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 1,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 2,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 3,
+                            "c": "123"
+                        },
+                        {
+                            "uid": 4,
+                            "c": "5"
+                        },
+                        {
+                            "uid": 5,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 6,
+                            "c": "12"
+                        }
+                    ]
+                }
+            },
+            {
+                "systems": [
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "rows": [
+                        {
+                            "uid": 1,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 2,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 3,
+                            "c": "1"
+                        },
+                        {
+                            "uid": 4,
+                            "c": "5"
+                        },
+                        {
+                            "uid": 5,
+                            "c": "0"
+                        },
+                        {
+                            "uid": 6,
+                            "c": "1"
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    {
+        "step": {
+            "op": "sql",
+            "sql": "SELECT uid FROM tr WHERE CAST(number AS CHAR) = '' ORDER BY uid"
+        },
+        "answers": [
+            {
+                "systems": [
+                    "sqlite",
+                    "mariadb-10.4",
+                    "mariadb-10.4-pdo",
+                    "mariadb-11.8",
+                    "mysql-8.0",
+                    "mysql-8.4",
+                    "mysql-8.4-pdo",
+                    "postgres-10",
+                    "postgres-18"
+                ],
+                "answer": {
+                    "rows": []
+                }
+            }
+        ]
     }
 ]

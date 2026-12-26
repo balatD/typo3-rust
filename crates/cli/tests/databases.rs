@@ -16,6 +16,16 @@ use typo3_database::{Connection, ConnectionParameters};
 
 const PASSWORD: &str = "typo3rust";
 
+/// Each test has its own list of projects, and each list starts at the same port: one test
+/// at a time.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn alone() -> std::sync::MutexGuard<'static, ()> {
+    ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 struct Home {
     root: TempDir,
 }
@@ -41,6 +51,10 @@ impl Home {
             .env("CARGO", "/nowhere/cargo")
             .env("TYPO3_DB_PASSWORD", PASSWORD)
             .stdin(Stdio::null());
+        // Every list of projects starts at the same port, and other tests run meanwhile.
+        if arguments.first() == Some(&"new") && !arguments.contains(&"--port") {
+            command.args(["--port", &support::free_port().to_string()]);
+        }
         command
     }
 
@@ -112,14 +126,27 @@ fn strs(arguments: &[String]) -> Vec<&str> {
     arguments.iter().map(String::as_str).collect()
 }
 
+/// The database the tool creates in a test; removed with the value, also after a failure.
+struct Created<'a>(&'a services::Server, String);
+
+impl Drop for Created<'_> {
+    fn drop(&mut self) {
+        let postgres = self.0.system == "postgres";
+        let admin = connection(self.0, if postgres { "postgres" } else { "" });
+        let _ = admin.execute_batch(&format!("DROP DATABASE IF EXISTS {}", self.1));
+    }
+}
+
 #[test]
 fn a_project_on_a_database_server() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
         // The name of a database that does not exist yet: the tool creates it.
         let existing = server.create();
         let database = format!("{}_new", existing.name);
+        let _created = Created(server, database.clone());
         let port = server.port.to_string();
         let arguments = |directory: &'static str, database: &str| {
             let fixed = [
@@ -222,18 +249,6 @@ fn a_project_on_a_database_server() {
                 > 30,
             "{name}"
         );
-
-        let admin = connection(
-            server,
-            if server.system == "postgres" {
-                "postgres"
-            } else {
-                ""
-            },
-        );
-        admin
-            .execute_batch(&format!("DROP DATABASE {database}"))
-            .unwrap();
     }
 }
 
@@ -289,6 +304,7 @@ impl Proxy {
 /// While the database server is away the site answers 503, and it goes on when it is back.
 #[test]
 fn a_database_server_that_goes_away_and_comes_back() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -345,6 +361,7 @@ fn a_database_server_that_goes_away_and_comes_back() {
 struct Account<'a> {
     server: &'a services::Server,
     name: String,
+    database: String,
 }
 
 const SECRET: &str = "SECRET-pass-4711";
@@ -375,16 +392,25 @@ impl<'a> Account<'a> {
                 .execute_batch(&statement)
                 .unwrap_or_else(|error| panic!("{statement}: {error}"));
         }
-        Self { server, name }
+        Self {
+            server,
+            name,
+            database: database.to_string(),
+        }
     }
 }
 
 impl Drop for Account<'_> {
     fn drop(&mut self) {
         let postgres = self.server.system == "postgres";
+        if postgres {
+            // What the role owns in the database of the test keeps it alive.
+            let inside = connection(self.server, &self.database);
+            let _ = inside.execute_batch(&format!("REASSIGN OWNED BY {} TO typo3rust", self.name));
+            inside.close();
+        }
         let admin = connection(self.server, if postgres { "postgres" } else { "" });
         let statements: Vec<String> = match postgres {
-            // the database goes with the test; its owner can only go after it
             true => vec![
                 format!("REASSIGN OWNED BY {} TO typo3rust", self.name),
                 format!("DROP ROLE {}", self.name),
@@ -401,6 +427,7 @@ impl Drop for Account<'_> {
 /// it comes from the environment or stands in settings.yaml.
 #[test]
 fn the_password_of_the_database_appears_nowhere() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -564,6 +591,7 @@ fn the_password_of_the_database_appears_nowhere() {
 /// connection of the instance before has to end, or the server runs out of connections.
 #[test]
 fn booting_again_leaves_no_connections() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -632,6 +660,7 @@ fn booting_again_leaves_no_connections() {
 /// with given ids, where PostgreSQL's counters have to follow.
 #[test]
 fn the_commands_of_the_console_on_a_database_server() {
+    let _alone = alone();
     for server in services::selected() {
         let name = server.name();
         let home = Home::new();
@@ -706,6 +735,21 @@ fn the_commands_of_the_console_on_a_database_server() {
             );
             ok(directory, &["update"]);
 
+            // A snapshot and its way back: the user created after it is gone again.
+            ok(directory, &["snapshot", "before ann"]);
+            ok(directory, &["user", "create", "late", "--generate"]);
+            assert!(ok(directory, &["user", "list"]).contains("late"), "{name}");
+            ok(directory, &["snapshot", "restore", "before ann", "--yes"]);
+            let users = ok(directory, &["user", "list"]);
+            assert!(
+                !users.contains("late") && users.contains("bob"),
+                "{name}: {users}"
+            );
+            assert!(
+                ok(directory, &["snapshot", "list"]).contains("before ann"),
+                "{name}"
+            );
+
             // The site and the backend answer, and the editor's first record does not collide:
             // a page created by the server gets a new id.
             let started = home.json(directory, &["start"]);
@@ -778,5 +822,139 @@ fn the_commands_of_the_console_on_a_database_server() {
             admin.fetch_all(sql, &parameters).unwrap().is_empty(),
             "{name}: the database was created"
         );
+    }
+}
+
+/// What a server says about a statement it refuses does not reach a page or the log with
+/// the value in it, and a package says that the database stays where it is.
+#[test]
+fn errors_and_packages_on_a_database_server() {
+    const VALUE: &str = "SECRET-value-4711";
+    let _alone = alone();
+    for server in services::selected() {
+        let name = server.name();
+        let home = Home::new();
+        let port = server.port.to_string();
+        let database = server.create();
+        let free = support::free_port().to_string();
+        let arguments = [
+            "new",
+            "site",
+            "--yes",
+            "--no-start",
+            "--port",
+            &free,
+            "--extension",
+            "sitepackage",
+            "--database",
+            server.system,
+            "--database-port",
+            &port,
+            "--database-name",
+            &database.name,
+            "--database-user",
+            user(server),
+        ];
+        home.json("", &arguments);
+        let ok = |arguments: &[&str]| {
+            let output = home.run("site", arguments);
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.status.success(), "{name} {arguments:?}: {text}");
+            text
+        };
+
+        // Cargo is a script that writes an empty program: the package is about the instance.
+        let cargo = home.path("cargo");
+        let script = "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --target-dir) target=$2;; --bin) bin=$2;; esac\n  shift\ndone\nmkdir -p \"$target/debug\"\nprintf '#!/bin/sh\\n' > \"$target/debug/$bin\"\nchmod +x \"$target/debug/$bin\"\n";
+        std::fs::write(&cargo, script).unwrap();
+        let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&cargo, executable).unwrap();
+        let output = home
+            .command("site", &["package", "--debug", "--output", "out/site"])
+            .env("CARGO", &cargo)
+            .output()
+            .unwrap();
+        let packaged = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.status.success(), "{name}: {packaged}");
+        assert!(
+            packaged.contains("the database is not part of the package: it stays on its server"),
+            "{name}: {packaged}"
+        );
+        assert!(
+            packaged.contains(&database.name) && !packaged.contains(PASSWORD),
+            "{name}: {packaged}"
+        );
+        let listed = Command::new("tar")
+            .arg("-tzf")
+            .arg(home.path("site/out/site.tar.gz"))
+            .output()
+            .unwrap();
+        let listed = String::from_utf8(listed.stdout).unwrap();
+        assert!(
+            listed.contains("settings.yaml") && !listed.contains("database.sqlite"),
+            "{name}: {listed}"
+        );
+
+        // A page whose TypoScript has a condition that does not end: the server repeats the
+        // rest of the statement, with the value.
+        let sets = home.path("site/packages");
+        let found = Command::new("find")
+            .arg(&sets)
+            .args(["-name", "setup.typoscript"])
+            .output()
+            .unwrap();
+        let setup = String::from_utf8(found.stdout).unwrap();
+        let setup = setup
+            .lines()
+            .next()
+            .unwrap_or_else(|| panic!("{name}: no setup.typoscript"));
+        let before = std::fs::read_to_string(setup).unwrap();
+        let broken = format!(
+            "\npage.5 = CONTENT\npage.5 {{\n    table = tt_content\n    select.where = header = '{VALUE}\n}}\n"
+        );
+        std::fs::write(setup, before + &broken).unwrap();
+        // In the development context the page says why a content element failed.
+        let started = home
+            .command("site", &["start", "--json"])
+            .env("TYPO3_CONTEXT", "Development")
+            .output()
+            .unwrap();
+        assert!(started.status.success(), "{name}: {started:?}");
+        let started: Json = serde_json::from_slice(&started.stdout).unwrap();
+        let address = started["url"].as_str().unwrap_or_default().to_string();
+        let site: u16 = address
+            .trim_end_matches('/')
+            .rsplit(':')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let (status, _, page) = get(site, "/");
+        // The line of the request is written after its answer.
+        let mut logs = String::new();
+        for _ in 0..50 {
+            logs = ok(&["logs"]);
+            if logs.contains("GET / 500") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert_eq!(status, 500, "{name}: {page}");
+        // The server's own words are there, without the piece of the statement.
+        assert!(
+            page.contains("(not shown)") && logs.contains("(not shown)"),
+            "{name}: {page}\n{logs}"
+        );
+        assert!(!page.contains(VALUE), "{name}: {page}");
+        assert!(!logs.contains(VALUE), "{name}: {logs}");
+        ok(&["stop"]);
     }
 }

@@ -19,3 +19,4 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 [dev-dependencies]
 typo3-html = { path = "../html", features = ["datahandler"] }
 typo3-site = { path = "../site" }
+typo3-schema = { path = "../schema" }

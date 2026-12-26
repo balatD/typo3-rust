@@ -7,15 +7,14 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use typo3_database::Connection;
+use typo3_database::{Connection, ConnectionParameters, Driver};
 
 use crate::control::{self, lock_instance};
+use crate::dump::{self, DUMP};
 use crate::event::{Record, local};
 use crate::files::failed;
 use crate::projects::{Entry, private_directory};
-use crate::update::{DATABASE, database_error, open};
-#[cfg(test)]
-use crate::update::open_file;
+use crate::update::{DATABASE, database_error, open_file};
 use crate::{Error, Project, event::Event};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -88,7 +87,7 @@ pub fn create(
     reason: Option<&str>,
 ) -> Result<Snapshot, Error> {
     let _lock = lock_instance(&project.instance)?;
-    recover(&project.instance)?;
+    recover(project)?;
     save(project, title, reason)
 }
 
@@ -148,11 +147,23 @@ fn fill(
     created: i64,
     reason: Option<&str>,
 ) -> Result<Snapshot, Error> {
-    let copy = target.join(DATABASE);
-    let connection = open(project)?;
-    connection.copy_into(&copy).map_err(database_error)?;
-    drop(connection);
-    forget_processed_files(&copy)?;
+    let copy = match server(project)? {
+        None => {
+            let copy = target.join(DATABASE);
+            let connection = open_file(&project.instance)?;
+            connection.copy_into(&copy).map_err(database_error)?;
+            drop(connection);
+            forget_processed_files(&copy)?;
+            copy
+        }
+        // The database of a server: a dump through the connection, without the rows TYPO3
+        // makes again.
+        Some(parameters) => {
+            let copy = target.join(DUMP);
+            dump::dump(&parameters, &copy, &[PROCESSED_FILES])?;
+            copy
+        }
+    };
     set_mode(&copy, 0o600)?;
     let mut size = copy.metadata().map_err(failed(&copy))?.len();
     for part in PARTS {
@@ -175,9 +186,34 @@ fn fill(
     Ok(snapshot)
 }
 
+const PROCESSED_FILES: &str = "sys_file_processedfile";
+
+/// The parameters of the database when it is one of a server, `None` for the file of SQLite.
+fn server(project: &Project) -> Result<Option<ConnectionParameters>, Error> {
+    // The tests of this file have instances without TYPO3 around them, all on SQLite.
+    #[cfg(test)]
+    if !project.repository.join("typo3/sysext").is_dir() {
+        return Ok(None);
+    }
+    let parameters = typo3_server::database::parameters(&project.config())
+        .map_err(|error| Error::new(error.0))?;
+    if parameters.driver != Driver::Sqlite {
+        return Ok(Some(parameters));
+    }
+    // Only this file is saved and brought back.
+    let file = project.instance.join(DATABASE);
+    match parameters.path {
+        Some(path) if path != file => Err(Error::new(format!(
+            "unsupported: snapshots of a SQLite file other than {DATABASE} in the instance. The settings name {}.",
+            path.display()
+        ))),
+        _ => Ok(None),
+    }
+}
+
 /// Processed images are not saved. TYPO3 creates them again when the database does not know them.
 fn forget_processed_files(database: &Path) -> Result<(), Error> {
-    let table = "sys_file_processedfile";
+    let table = PROCESSED_FILES;
     let copy = Connection::open(&database.to_string_lossy()).map_err(database_error)?;
     let columns = copy.table_column_names(table).map_err(database_error)?;
     if !columns.is_empty() {
@@ -236,19 +272,29 @@ fn file_name(title: &str) -> String {
 /// Brings back a snapshot and returns the one it takes of the present state before. A running
 /// project ends its server meanwhile.
 pub fn restore(project: &Project, entry: Option<&Entry>, name: &str) -> Result<Snapshot, Error> {
+    restore_with(project, entry, name, &mut |_| Ok(()))
+}
+
+/// `restore()` that tells `step` where it is, for tests that stop it there.
+pub fn restore_with(
+    project: &Project,
+    entry: Option<&Entry>,
+    name: &str,
+    step: Step<'_>,
+) -> Result<Snapshot, Error> {
     let snapshot = find(project, name)?;
     let paused = match entry {
         Some(entry) => control::pause(&entry.name)?,
         None => None,
     };
     let lock = lock_instance(&project.instance)?;
-    recover(&project.instance)?;
+    recover(project)?;
     let before = save(
         project,
         None,
         Some(&format!("before restoring {}", snapshot.label())),
     )?;
-    replace(&project.instance, &directory(project).join(&snapshot.name))?;
+    replace(project, &directory(project).join(&snapshot.name), step)?;
     drop(lock);
     drop(paused);
     Ok(before)
@@ -281,8 +327,37 @@ fn replaced() -> impl Iterator<Item = String> {
     database.into_iter().chain(PARTS.map(str::to_string))
 }
 
-/// Replaces the parts of an instance by those of a snapshot, all or none.
-fn replace(instance: &Path, snapshot: &Path) -> Result<(), Error> {
+/// Where a restoration is, for tests that stop it there.
+pub type Step<'a> = &'a mut dyn FnMut(&str) -> Result<(), String>;
+
+/// Replaces the parts of an instance by those of a snapshot, all or none. The database of a
+/// server is loaded beside the present one first, and counts when all files are in place;
+/// from then on the restoration is complete, whatever happens.
+fn replace(project: &Project, snapshot: &Path, step: Step<'_>) -> Result<(), Error> {
+    replace_in(&project.instance, snapshot, &|| server(project), step)
+}
+
+/// The database of an instance, asked for when it is needed: its settings are among the
+/// files that move.
+type Database<'a> = &'a dyn Fn() -> Result<Option<ConnectionParameters>, Error>;
+
+fn replace_in(
+    instance: &Path,
+    snapshot: &Path,
+    load: Database<'_>,
+    step: Step<'_>,
+) -> Result<(), Error> {
+    let database = load()?;
+    let file = snapshot.join(DUMP);
+    match (&database, file.is_file()) {
+        (Some(_), false) => {
+            return Err("This snapshot has the file of SQLite, and the project uses a database server now. Nothing was restored.".into());
+        }
+        (None, true) => {
+            return Err("This snapshot has the database of a server, and the project uses the file of SQLite now. Nothing was restored.".into());
+        }
+        _ => {}
+    }
     let work = instance.join(WORK);
     let (new, old) = (work.join("new"), work.join("old"));
     let mode = |path: &Path| match path.file_name().and_then(|name| name.to_str()) {
@@ -310,6 +385,12 @@ fn replace(instance: &Path, snapshot: &Path) -> Result<(), Error> {
         std::fs::write(&plan, serde_json::json!(present).to_string()).map_err(failed(&plan))
     })();
     let result = prepared.and_then(|()| {
+        step("the database is loaded")?;
+        let pending = match &database {
+            Some(parameters) => Some(dump::prepare(parameters, &file, &mut |_| Ok(()))?),
+            None => None,
+        };
+        step("the files are replaced")?;
         for part in replaced() {
             for (from, to) in [
                 (instance.join(&part), old.join(&part)),
@@ -320,20 +401,69 @@ fn replace(instance: &Path, snapshot: &Path) -> Result<(), Error> {
                 }
             }
         }
+        step("the database counts")?;
+        if let Some(pending) = pending {
+            pending.commit(&mut |_| Ok(()))?;
+        }
+        step("the plan is removed")?;
         // From here on it counts
         let plan = work.join(PLAN);
         std::fs::remove_file(&plan).map_err(failed(&plan))
     });
     if let Err(message) = result {
-        recover(instance)?;
-        return Err(Error::new(format!("Nothing was restored. {message}")));
+        // With the database of a server the restoration may have counted already.
+        let counted = match &database {
+            Some(parameters) => dump::has_counted(parameters).unwrap_or(false),
+            None => false,
+        };
+        recover_in(instance, load)?;
+        return match counted {
+            true => Ok(()),
+            false => Err(Error::new(format!("Nothing was restored. {message}"))),
+        };
+    }
+    step("what is left is removed")?;
+    if let Some(parameters) = &database {
+        dump::clean(parameters, &mut |_| Ok(()))?;
     }
     let _ = std::fs::remove_dir_all(&work);
     Ok(())
 }
 
-/// Undoes a restoration that was interrupted.
-pub(crate) fn recover(instance: &Path) -> Result<(), Error> {
+/// Finishes or undoes a restoration that was interrupted: the database of a server knows
+/// whether it counted. Then the files are complete, and only the plan is left to remove;
+/// otherwise the files go back.
+pub(crate) fn recover(project: &Project) -> Result<(), Error> {
+    recover_in(&project.instance, &|| server(project))
+}
+
+fn recover_in(instance: &Path, load: Database<'_>) -> Result<(), Error> {
+    let work = instance.join(WORK);
+    if !work.exists() {
+        return Ok(());
+    }
+    // In the middle of the files the settings may be away. Then nothing counted yet: the
+    // database counts after the last file.
+    let database = match load() {
+        Ok(database) => database,
+        Err(_) => {
+            recover_files(instance)?;
+            load()?
+        }
+    };
+    if let Some(parameters) = &database {
+        if dump::has_counted(parameters)? {
+            let _ = std::fs::remove_file(work.join(PLAN));
+        }
+        recover_files(instance)?;
+        dump::clean(parameters, &mut |_| Ok(()))?;
+        return Ok(());
+    }
+    recover_files(instance)
+}
+
+/// Undoes the files of a restoration that was interrupted.
+fn recover_files(instance: &Path) -> Result<(), Error> {
     let work = instance.join(WORK);
     if !work.exists() {
         return Ok(());
@@ -464,7 +594,7 @@ mod tests {
         assert_eq!(mode & 0o777, 0o700);
 
         change(root.path(), "two");
-        replace(root.path(), &saved).unwrap();
+        replace_in(root.path(), &saved, &|| Ok(None), &mut |_| Ok(())).unwrap();
         assert_eq!(state(root.path()), ["one"; 3]);
         assert!(!root.path().join("fileadmin/new.txt").exists());
         assert!(!root.path().join(WORK).exists());
@@ -515,7 +645,7 @@ mod tests {
                 }
             }
             assert!(is_interrupted(root.path()));
-            recover(root.path()).unwrap();
+            recover_in(root.path(), &|| Ok(None)).unwrap();
             assert_eq!(state(root.path()), ["two"; 3], "after {steps} steps");
             assert!(!root.path().join("instance.json").exists());
             assert!(!work.exists());
@@ -530,7 +660,8 @@ mod tests {
         change(root.path(), "two");
         let file = root.path().join("snapshots/first/fileadmin/a.txt");
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let error = replace(root.path(), &root.path().join("snapshots/first")).unwrap_err();
+        let first = root.path().join("snapshots/first");
+        let error = replace_in(root.path(), &first, &|| Ok(None), &mut |_| Ok(())).unwrap_err();
         assert!(
             error.message.starts_with("Nothing was restored."),
             "{error}"

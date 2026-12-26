@@ -997,6 +997,13 @@ impl Controller<'_, '_, '_> {
         tree: &mut Vec<TreeItem>,
     ) -> Result<(), Error> {
         let pages = self.pages(&[("pid", pid), ("sys_language_uid", 0)], true)?;
+        // `$res->rowCount()`: the servers count the rows of a result, SQLite answers 0, so
+        // that no page is known as the last one there.
+        let count = match self.shell.scope.instance.connection.platform() {
+            typo3_database::Platform::Sqlite => 0,
+            _ => pages.len(),
+        };
+        let mut shown = 0;
         for row in &pages {
             let is_mounted = {
                 let user = self.shell.scope.user.borrow();
@@ -1011,19 +1018,25 @@ impl Controller<'_, '_, '_> {
             let known =
                 |(field, _): &(&Key, &Value)| TREE_FIELDS.iter().any(|f| **field == Key::from(*f));
             let fields = row.iter().filter(known);
-            // SQLite does not count the rows of a result, so that no page is known as the last one
+            shown += 1;
+            let is_last = shown == count;
             tree.push(TreeItem {
                 row: fields
                     .map(|(field, value)| (field.clone(), value.clone()))
                     .collect(),
-                lines: format!("{lines}<span class=\"treeline-icon treeline-icon-join\"></span>"),
+                lines: format!(
+                    "{lines}<span class=\"treeline-icon treeline-icon-join{}\"></span>",
+                    if is_last { "bottom" } else { "" }
+                ),
             });
             let stops = row
                 .get(&Key::from("php_tree_stop"))
                 .is_some_and(Value::to_bool);
             if depth > 1 && !stops {
-                let lines =
-                    format!("{lines}<span class=\"treeline-icon treeline-icon-line\"></span>");
+                let lines = format!(
+                    "{lines}<span class=\"treeline-icon treeline-icon-{}\"></span>",
+                    if is_last { "clear" } else { "line" }
+                );
                 self.collect_tree(int(row, "uid"), depth - 1, &lines, tree)?;
             }
         }

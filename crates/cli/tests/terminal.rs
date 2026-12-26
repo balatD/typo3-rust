@@ -174,8 +174,7 @@ impl Drop for Terminal {
 }
 
 fn free_port() -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap().port()
+    support::free_port()
 }
 
 #[test]

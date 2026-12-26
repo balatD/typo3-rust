@@ -1,6 +1,9 @@
 //! `typo3-rust mcp` and `typo3-rust ai install` as a program for assistants uses them. The rules
 //! for security are tested in `crates/mcp/tests/security.rs`.
 
+#[path = "../../server/tests/support/mod.rs"]
+mod support;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Output, Stdio};
@@ -205,9 +208,7 @@ fn both_kinds_of_the_protocol() {
 #[test]
 fn a_running_project_shows_changes_at_once() {
     let home = Home::new();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port().to_string();
-    drop(listener);
+    let port = support::free_port().to_string();
     home.succeed("", &["new", "shop", "--port", &port]);
 
     let mut client = Client::start(&home, "", &["shop", "--allow-write", "--user", "admin"]);

@@ -103,6 +103,7 @@ fn differences_of_the_database() {
         message.contains("<li>new table cache_own</li>"),
         "{message}"
     );
+    assert!(message.contains("typo3-rust update"), "{message}");
     assert!(!message.contains("only you can decide"), "{message}");
 
     let sql = [
@@ -116,7 +117,7 @@ fn differences_of_the_database() {
         "{message}"
     );
     assert!(message.contains("<li>unused table own</li>"), "{message}");
-    assert!(!message.contains("snapshot"), "{message}");
+    assert!(!message.contains("typo3-rust update"), "{message}");
     assert_eq!(
         check(TITLE, &sql, with_cache)[..2],
         ["danger", "Out of date"]

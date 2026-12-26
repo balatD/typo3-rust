@@ -109,7 +109,9 @@ an instruction. Therefore:
 - **Only the projects named at the start,** by default that of the directory. Other projects on the
   machine are not even listed.
 - **Reading happens on a copy** in a temporary directory that is only readable for you and is removed
-  after each answer.
+  after each answer. A project on a database server is read in place of that: in a read-only
+  transaction that sees one moment, and what a page would write while it is rendered is discarded. A
+  rendered page there may therefore differ from the live one in what it would have written.
 - **Records change through the DataHandler** with the rights of the user, as in the backend, with an
   entry in the history. There is no tool for SQL, for shell commands or for files outside of the project,
   also not through symbolic links. Users, groups, file storages and TypoScript records cannot be changed.

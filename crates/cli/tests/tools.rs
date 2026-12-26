@@ -122,10 +122,7 @@ struct Dev<'p> {
 
 impl<'p> Dev<'p> {
     fn start(project: &'p Project) -> Self {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .unwrap()
-            .port();
+        let port = support::free_port();
         let log = std::fs::File::create(project.path("dev.log")).unwrap();
         let process = project
             .command(&["dev", "--port", &port.to_string()])

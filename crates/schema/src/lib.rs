@@ -1,6 +1,7 @@
 //! The database schema of an instance, ported from `typo3/sysext/core/Classes/Database/Schema`
-//! for SQLite: the `CREATE TABLE` statements of the active packages ([`reader`]), their parser
-//! ([`parser`]), the fields the TCA adds ([`expected_tables`]), and the creation and update of a
+//! with the platform classes of Doctrine DBAL for SQLite, MariaDB, MySQL and PostgreSQL: the
+//! `CREATE TABLE` statements of the active packages ([`reader`]), their parser ([`parser`]), the
+//! fields the TCA adds ([`expected_tables_for`] a [`Target`]), and the creation and update of a
 //! database ([`update`]), which never removes or changes what is there.
 
 mod expected;

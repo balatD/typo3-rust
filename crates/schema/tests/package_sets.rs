@@ -4,6 +4,7 @@ mod common;
 
 use std::sync::LazyLock;
 
+use common::recorded as recorded_of;
 use common::*;
 use serde_json::{Map, Value as Json, json};
 use typo3_core::{Package, PackageManager, Tca};
@@ -257,7 +258,7 @@ fn pooled_of(oracle: &Json, hashes: &Json) -> Vec<Json> {
 /// pending, as far as the original finds no difference in its own database either.
 #[test]
 fn new_databases_are_those_of_the_original_on_the_servers() {
-    for server in server_databases() {
+    on_each_server(|server| {
         let oracle = fixture(&format!("package-sets.{}.json", server.system));
         let sets = oracle["sets"].as_array().unwrap();
         assert_eq!(sets.len(), 36);
@@ -288,20 +289,18 @@ fn new_databases_are_those_of_the_original_on_the_servers() {
                 assert!(again.pending.is_empty(), "{name}: {:?}", again.pending);
             }
         }
-    }
+    });
 }
 
 /// The statements of some lists of the suggestions of the original, sorted.
-fn suggested(suggestions: &Json, lists: &[(usize, &str)]) -> Vec<String> {
+fn suggested(oracle: &Json, suggestions: &Json, lists: &[(usize, &str)]) -> Vec<String> {
     let mut statements: Vec<String> = lists
         .iter()
         .flat_map(|(part, list)| match &suggestions[part][list] {
-            Json::Object(map) => map
-                .values()
-                .map(|s| s.as_str().unwrap().to_string())
-                .collect(),
+            Json::Object(map) => pooled_of(oracle, &map.values().cloned().collect()),
             _ => Vec::new(),
         })
+        .map(|statement| statement.as_str().unwrap().to_string())
         .collect();
     statements.sort();
     statements
@@ -309,7 +308,7 @@ fn suggested(suggestions: &Json, lists: &[(usize, &str)]) -> Vec<String> {
 
 #[test]
 fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content() {
-    for server in server_databases() {
+    on_each_server(|server| {
         let oracle = fixture(&format!("package-sets.{}.json", server.system));
         let updates = oracle["updates"].as_array().unwrap();
         assert_eq!(updates.len(), 69);
@@ -334,7 +333,11 @@ fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content()
             let suggestions = &recorded["suggestions"];
             assert_eq!(
                 json!(additions),
-                json!(suggested(suggestions, &[(0, "create_table"), (0, "add")])),
+                json!(suggested(
+                    &oracle,
+                    suggestions,
+                    &[(0, "create_table"), (0, "add")]
+                )),
                 "{name}"
             );
             let mut pending: Vec<&String> = (planned.pending.iter())
@@ -350,7 +353,7 @@ fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content()
             ];
             assert_eq!(
                 json!(pending),
-                json!(suggested(suggestions, &lists)),
+                json!(suggested(&oracle, suggestions, &lists)),
                 "{name}"
             );
 
@@ -359,15 +362,47 @@ fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content()
             assert_eq!(result, planned, "{name}");
             server.assert_content_kept(&before, &name);
             let schema = pooled_of(&oracle, &recorded["schema"]);
-            let stored = server.stored();
+            let stored = without_counters(&server.stored());
+            // The original changes the storage engine of a table even when it only adds; here
+            // that is pending, and the table keeps its engine
+            let kept: Vec<&String> = (result.pending.iter())
+                .filter_map(|pending| match &pending.difference {
+                    typo3_schema::Difference::ChangedTableOptions { table } => Some(table),
+                    _ => None,
+                })
+                .collect();
             for (stored, schema) in stored.as_array().unwrap().iter().zip(&schema) {
-                assert!(stored == schema, "{name}\n{}", difference(schema, stored));
+                let is_kept = kept.iter().any(|table| stored[1] == **table);
+                assert!(
+                    stored == schema || is_kept,
+                    "{name}\n{}",
+                    difference(schema, stored)
+                );
             }
             assert_eq!(stored.as_array().unwrap().len(), schema.len(), "{name}");
 
             let again = plan(&server.connection, &expected).unwrap();
             assert!(again.changes.is_empty(), "{name}: {:?}", again.changes);
-            assert_eq!(again.pending, result.pending, "{name}");
+            // What was pending stays so. A new field can be pending right away: the original
+            // finds a decimal number different on PostgreSQL in the database it created itself.
+            let sets = oracle["sets"].as_array().unwrap();
+            let created = sets.iter().find(|set| set["name"] == case["to"]).unwrap();
+            let created = &recorded_of(created, &server.target)["differences"]["tables"];
+            for pending in &again.pending {
+                let known = match &pending.difference {
+                    typo3_schema::Difference::ChangedField { table, field, .. } => {
+                        !created[table]["changedColumns"][field].is_null()
+                    }
+                    _ => false,
+                };
+                assert!(
+                    result.pending.contains(pending) || known,
+                    "{name}: {pending:?}"
+                );
+            }
+            for pending in &result.pending {
+                assert!(again.pending.contains(pending), "{name}: {pending:?}");
+            }
         }
-    }
+    });
 }

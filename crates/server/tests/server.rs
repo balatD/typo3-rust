@@ -345,6 +345,31 @@ fn the_database_of_the_settings_is_opened() {
     assert!(!error.contains("secret-user"), "{error}");
     assert!(!error.contains(&std::env::var("PATH").unwrap()), "{error}");
 
+    // Tests run on a copy, and there is no copy of the database of a server: nothing is booted
+    // that would write into the one of the instance.
+    let copy = typo3_server::testing::TestInstance::boot_copy(&config, |_| Ok(()));
+    let error = copy.err().expect("no copy").to_string();
+    assert!(
+        error.starts_with("unsupported: a copy of an instance whose database is on a server"),
+        "{error}"
+    );
+    assert!(!error.contains("secret-user"), "{error}");
+
+    // A password alone chooses no database: that is said, and not answered with the file.
+    with("DB: {Connections: {Default: {password: SECRET-unused, port: 3306}}}");
+    let error = typo3_server::database::parameters(&config)
+        .expect_err("no driver")
+        .to_string();
+    assert!(
+        error.contains("DB.Connections.Default has password, port but no `driver`"),
+        "{error}"
+    );
+    assert!(!error.contains("SECRET-unused"), "{error}");
+    // Nothing set is the file.
+    with("DB: {Connections: {Default: {}}}");
+    let chosen = typo3_server::database::parameters(&config).unwrap();
+    assert_eq!(chosen.path, Some(directory.path().join("database.sqlite")));
+
     // A setting this port does not have is named.
     with("DB: {Connections: {Default: {driver: mysqli, host: db, persistent: true}}}");
     let error = LocalInstance::boot(&config)
