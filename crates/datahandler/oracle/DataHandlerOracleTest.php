@@ -26,6 +26,8 @@ use TYPO3\CMS\Core\Site\SiteFinder;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Frontend\Event\BeforePageIsResolvedEvent;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * Records what the DataHandler does in the upstream functional test scenarios, for the Rust port.
  *
@@ -125,6 +127,18 @@ final class DataHandlerOracleTest extends TestCase
     /** @var array<string, list<array>> */
     private static array $tests = [];
 
+    /**
+     * The groups of upstream tests that do not run on the system of this recording.
+     */
+    private static function excludedGroups(): array
+    {
+        return match (getenv('typo3DatabaseDriver') ?: 'pdo_sqlite') {
+            'pdo_sqlite' => ['not-sqlite', 'not-pdo_sqlite'],
+            'pdo_pgsql' => ['not-postgres', 'not-pdo_pgsql'],
+            default => ['not-mysql', 'not-mariadb', 'not-' . getenv('typo3DatabaseDriver')],
+        };
+    }
+
     public static function scenarios(): \Generator
     {
         $only = getenv('RUST_ORACLE_GROUPS') ?: '';
@@ -141,7 +155,7 @@ final class DataHandlerOracleTest extends TestCase
                 }
                 $excluded = false;
                 foreach ($method->getAttributes(Group::class) as $groupAttribute) {
-                    if (in_array($groupAttribute->getArguments()[0] ?? '', ['not-sqlite', 'not-pdo_sqlite'], true)) {
+                    if (in_array($groupAttribute->getArguments()[0] ?? '', self::excludedGroups(), true)) {
                         $excluded = true;
                     }
                 }
@@ -502,9 +516,11 @@ final class Recorder
     private static function environment(): array
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionByName('Default');
-        $schema = $connection->executeQuery(
-            'SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE \'sqlite_%\' ORDER BY rowid'
-        )->fetchFirstColumn();
+        $schema = self::isSqlite()
+            ? $connection->executeQuery(
+                'SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE \'sqlite_%\' ORDER BY rowid'
+            )->fetchFirstColumn()
+            : \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($connection);
         $columnTypes = [];
         foreach (self::tables() as $table) {
             $tableInfo = $connection->getSchemaInformation()->getTableInfo($table);
@@ -604,9 +620,11 @@ final class Recorder
     private static function tables(): array
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionByName('Default');
-        $tables = $connection->executeQuery(
-            'SELECT name FROM sqlite_master WHERE type = \'table\' AND name NOT LIKE \'sqlite_%\' ORDER BY rowid'
-        )->fetchFirstColumn();
+        $tables = self::isSqlite()
+            ? $connection->executeQuery(
+                'SELECT name FROM sqlite_master WHERE type = \'table\' AND name NOT LIKE \'sqlite_%\' ORDER BY rowid'
+            )->fetchFirstColumn()
+            : $connection->createSchemaManager()->listTableNames();
         return array_values(array_filter(
             $tables,
             static fn(string $table): bool => !str_starts_with($table, 'cache_')
@@ -614,21 +632,73 @@ final class Recorder
         ));
     }
 
+    private static function isSqlite(): bool
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionByName('Default');
+        return $connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\SQLitePlatform;
+    }
+
     /**
-     * All rows of all non-empty tables in rowid order, plus the AUTOINCREMENT counters.
+     * The order of the rows of a snapshot: on SQLite that of their creation. The other systems
+     * have none, there it is the primary key, or all columns of a table without one.
+     */
+    private static function order(string $table): string
+    {
+        static $orders = [];
+        if (self::isSqlite()) {
+            return 'rowid';
+        }
+        if (!isset($orders[$table])) {
+            $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionByName('Default');
+            $definition = $connection->createSchemaManager()->introspectTable($table);
+            $columns = $definition->getPrimaryKey()?->getColumns() ?? array_keys($definition->getColumns());
+            $orders[$table] = implode(', ', array_map($connection->quoteIdentifier(...), $columns));
+        }
+        return $orders[$table];
+    }
+
+    /**
+     * The highest value each table has given out, as SQLite keeps it in `sqlite_sequence`.
+     */
+    private static function sequences(): array
+    {
+        $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionByName('Default');
+        $platform = $connection->getDatabasePlatform();
+        if ($platform instanceof \Doctrine\DBAL\Platforms\SQLitePlatform) {
+            return $connection->executeQuery('SELECT name, seq FROM sqlite_sequence ORDER BY name')->fetchAllAssociative();
+        }
+        if ($platform instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform) {
+            return $connection->executeQuery(
+                'SELECT c.relname AS name, s.last_value AS seq FROM pg_sequences s'
+                . ' JOIN pg_class q ON q.relname = s.sequencename JOIN pg_depend d ON d.objid = q.oid AND d.deptype IN (\'a\', \'i\')'
+                . ' JOIN pg_class c ON c.oid = d.refobjid WHERE s.schemaname = current_schema() AND s.last_value IS NOT NULL ORDER BY c.relname'
+            )->fetchAllAssociative();
+        }
+        try {
+            // MySQL 8 answers from a cache otherwise
+            $connection->executeStatement('SET SESSION information_schema_stats_expiry = 0');
+        } catch (\Throwable) {
+        }
+        return $connection->executeQuery(
+            'SELECT TABLE_NAME AS name, AUTO_INCREMENT - 1 AS seq FROM information_schema.TABLES'
+            . ' WHERE TABLE_SCHEMA = DATABASE() AND AUTO_INCREMENT > 1 ORDER BY TABLE_NAME'
+        )->fetchAllAssociative();
+    }
+
+    /**
+     * All rows of all non-empty tables in the order of `order()`, plus the counters of the tables.
      */
     private static function snapshot(): array
     {
         $connection = GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionByName('Default');
         $snapshot = [];
         foreach (self::tables() as $table) {
-            $rows = $connection->executeQuery('SELECT * FROM ' . $connection->quoteIdentifier($table) . ' ORDER BY rowid')->fetchAllAssociative();
+            $rows = $connection->executeQuery('SELECT * FROM ' . $connection->quoteIdentifier($table) . ' ORDER BY ' . self::order($table))->fetchAllAssociative();
             if ($rows !== []) {
                 $snapshot[$table] = $rows;
             }
         }
-        $sequence = $connection->executeQuery('SELECT name, seq FROM sqlite_sequence ORDER BY name')->fetchAllAssociative();
-        $sequence = array_values(array_filter($sequence, static fn(array $row): bool => !str_starts_with($row['name'], 'cache_')));
+        $sequence = array_values(array_filter(self::sequences(), static fn(array $row): bool => !str_starts_with($row['name'], 'cache_')));
         if ($sequence !== []) {
             $snapshot['sqlite_sequence'] = $sequence;
         }

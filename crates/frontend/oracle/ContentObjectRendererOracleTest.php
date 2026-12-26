@@ -40,6 +40,8 @@ use TYPO3\CMS\Frontend\Page\PageParts;
 use TYPO3\CMS\Frontend\Tests\Functional\ContentObject\ContentObjectRendererTest as Upstream;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * User functions; the Rust test registers callbacks with the same behaviour.
  */
@@ -234,10 +236,8 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
                 'realPath' => realpath($package->getPackagePath()) . '/',
             ];
         }
-        $schema = $this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class)
-            ->getConnectionByName(\TYPO3\CMS\Core\Database\ConnectionPool::DEFAULT_CONNECTION_NAME)
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
+        $schema = \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($this->get(\TYPO3\CMS\Core\Database\ConnectionPool::class)
+            ->getConnectionByName(\TYPO3\CMS\Core\Database\ConnectionPool::DEFAULT_CONNECTION_NAME));
         return [
             'projectPath' => Environment::getProjectPath(),
             'publicPath' => Environment::getPublicPath(),

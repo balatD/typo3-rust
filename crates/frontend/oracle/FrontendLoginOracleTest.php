@@ -39,6 +39,8 @@ use TYPO3\TestingFramework\Core\Functional\Framework\FrameworkState;
 use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestContext;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 // The autoloader of the repository does not know the classes of the fixture extension.
 require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/PageCacheIdentifier.php';
 require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/UserFunctions.php';
@@ -1122,9 +1124,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             'publicPath' => Environment::getPublicPath(),
             'context' => (string)Environment::getContext(),
             'packages' => $packages,
-            'schema' => $this->connection()
-                ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-                ->fetchFirstColumn(),
+            'schema' => \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($this->connection()),
             'tca' => $GLOBALS['TCA'],
             'confVars' => [
                 'FE' => $GLOBALS['TYPO3_CONF_VARS']['FE'],
