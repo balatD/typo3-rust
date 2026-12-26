@@ -19,18 +19,15 @@ use typo3_frontend::ExtbaseSettings;
 /// The scenarios that wait for a part of Extbase that is not ported yet: "name: reason".
 const PENDING: &str = include_str!("extbase_pending.txt");
 
-/// The page links an icon of EXT:extbase with its modification time.
-fn restore_recorded_mtime(fixture: &serde_json::Value) {
+/// The page links an icon of EXT:extbase with its modification time; names the recorded one.
+fn record_mtime(fixture: &mut serde_json::Value) {
     const ICON: &str = "typo3/sysext/extbase/Resources/Public/Icons/Extension.svg";
     let recording = fixture["scenarios"].to_string();
     let link = regex::Regex::new(&format!(r"{ICON}\?([0-9]+)")).unwrap();
-    let mtime = link.captures(&recording).expect("linked icon")[1].parse();
-    let mtime = std::time::Duration::from_secs(mtime.unwrap());
-    let icon = std::fs::OpenOptions::new()
-        .write(true)
-        .open(common::repository_root().join(ICON))
+    let mtime: u64 = link.captures(&recording).expect("linked icon")[1]
+        .parse()
         .unwrap();
-    icon.set_modified(std::time::UNIX_EPOCH + mtime).unwrap();
+    fixture["environment"]["mtimes"] = serde_json::json!({ format!("/repository/{ICON}"): mtime });
 }
 
 /// `EXTCONF` of the environment with that of the scenario.
@@ -54,8 +51,8 @@ fn settings(environment: &serde_json::Value, scenario: &serde_json::Value) -> Ex
 
 #[test]
 fn replays_requests_of_extbase_plugins() {
-    let fixture = common::fixture("frontend-extbase.json");
-    restore_recorded_mtime(&fixture);
+    let mut fixture = common::fixture("frontend-extbase.json");
+    record_mtime(&mut fixture);
     let environment = &fixture["environment"];
     let pending: Vec<&str> = PENDING
         .lines()

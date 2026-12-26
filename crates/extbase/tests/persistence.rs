@@ -180,6 +180,7 @@ impl HostServices for Host {
                 project_path: "/instance".into(),
                 public_path: "/instance".into(),
                 mounts: Vec::new(),
+                mtimes: Default::default(),
             },
             backend: self.application == ApplicationType::Backend,
         }))

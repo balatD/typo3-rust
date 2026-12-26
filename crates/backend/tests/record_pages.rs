@@ -27,11 +27,7 @@ use typo3_frontend::{Instance, Response};
 fn fixture(name: &str) -> Json {
     let path = format!("{}/tests/fixtures/{name}.json", env!("CARGO_MANIFEST_DIR"));
     let recording = std::fs::read_to_string(path).expect("fixture exists");
-    common::restore_recorded_mtimes(
-        &recording,
-        &[("typo3/sysext/", repository_root().join("typo3/sysext"))],
-    );
-    serde_json::from_str(&recording).expect("valid JSON")
+    common::recording(&recording)
 }
 
 fn repository_root() -> PathBuf {

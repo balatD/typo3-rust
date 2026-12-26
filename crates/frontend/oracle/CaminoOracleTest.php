@@ -20,6 +20,8 @@ use TYPO3\CMS\Impexp\Utility\ImportExportUtility;
 use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequest;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * Records complete frontend responses of a site with the set `typo3/theme-camino` and the
  * distribution of EXT:theme_camino, imported by EXT:impexp like the distribution import of the
@@ -789,9 +791,7 @@ final class CaminoOracleTest extends FunctionalTestCase
                 'realPath' => realpath($package->getPackagePath()) . '/',
             ];
         }
-        $schema = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME)
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
+        $schema = \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME));
         return [
             'projectPath' => Environment::getProjectPath(),
             'publicPath' => Environment::getPublicPath(),

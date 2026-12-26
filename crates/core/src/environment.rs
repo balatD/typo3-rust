@@ -1,7 +1,10 @@
 //! `TYPO3\CMS\Core\Core\Environment`, plus file system access through mounts.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 
 /// Paths as TYPO3 reports them. File access goes through `mounts`, which map path
 /// prefixes to real directories, so paths of another instance can be reproduced exactly.
@@ -11,6 +14,9 @@ pub struct Environment {
     pub public_path: String,
     /// Path prefix ending with "/" → real directory. The longest matching prefix wins.
     pub mounts: Vec<(String, PathBuf)>,
+    /// Modification times by real path that stand for those of the file system. The replay of
+    /// a recording names the times its files had, so that no test has to change a file.
+    pub mtimes: Arc<HashMap<PathBuf, u64>>,
 }
 
 impl Environment {
@@ -21,6 +27,16 @@ impl Environment {
             .max_by_key(|(prefix, _)| prefix.len())
             .map(|(prefix, directory)| directory.join(path.get(prefix.len()..).unwrap_or("")))
             .unwrap_or_else(|| PathBuf::from(path))
+    }
+
+    /// `filemtime()`.
+    pub fn mtime(&self, path: &str) -> Option<u64> {
+        let path = self.real_path(path);
+        if let Some(mtime) = self.mtimes.get(&path) {
+            return Some(*mtime);
+        }
+        let modified = fs::metadata(path).ok()?.modified().ok()?;
+        Some(modified.duration_since(UNIX_EPOCH).ok()?.as_secs())
     }
 
     pub fn is_file(&self, path: &str) -> bool {

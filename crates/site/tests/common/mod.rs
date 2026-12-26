@@ -55,6 +55,7 @@ pub fn context(environment: &Json, env: &Json, sites: Option<PathBuf>) -> Contex
             project_path: string(&environment["projectPath"]),
             public_path: string(&environment["publicPath"]),
             mounts,
+            mtimes: Default::default(),
         },
         packages: PackageManager {
             active: packages

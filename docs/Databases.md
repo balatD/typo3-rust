@@ -24,11 +24,31 @@ the versions TYPO3 v14 supports, besides SQLite.
 ## Tests
 
 - `cargo test` needs no database server and runs everything on SQLite, as today.
-- `Build/Scripts/rustDatabases.sh up` starts MariaDB, MySQL and PostgreSQL in Docker, reachable only from
-  this machine. `TYPO3_RUST_TEST_DATABASES=mariadb,mysql,postgres` then runs the suites on them, too.
+- `Build/Scripts/rustDatabases.sh up` starts MariaDB 10.4 and 11.8, MySQL 8.0 and 8.4 and PostgreSQL
+  10 and 18 in Docker, reachable only from this machine: the oldest and the newest version TYPO3 v14
+  supports. `TYPO3_RUST_TEST_DATABASES=mariadb,mysql,postgres` then runs the suites on them, too;
+  `Build/Scripts/rustTest.sh -d mariadb,mysql,postgres` does both.
 - Each test has a database of its own, so suites run at the same time.
 - A recording that is equal on all systems after normalization is stored once, with the systems it was
-  recorded on. Differences are stored per system, never hidden by a weaker comparison.
+  recorded on. Differences are stored per system, never hidden by a weaker comparison:
+  `<fixture>.systems.json` beside the fixture lists groups of servers and, for each group, the changes
+  that turn the SQLite recording into theirs. [Building and testing](Building.md) describes how they
+  are recorded.
+- Rows of a table are compared in the order of their creation on SQLite only. The other systems
+  return rows without `ORDER BY` in an order of their own, so there the rows are compared by `uid`.
+
+### What the systems answer differently
+
+Found by recording the same requests of the original on all systems:
+
+| Difference | Systems |
+|---|---|
+| Texts compare without case: a login with the user name in another case succeeds | MariaDB, MySQL |
+| Columns of TCA type `json` have a JSON type; the server returns the text with sorted keys and spaces | MySQL |
+| Times are stored in 32 bit columns: a start or end time after 2038-01-19 is refused | PostgreSQL |
+| Floating point and decimal columns come back as text, such as `"0"` | PostgreSQL |
+| Rows without `ORDER BY` come in the order of the primary key, or of the storage after updates | all but SQLite |
+| The system information names the server: `MySQL 8.4.13`, `PostgreSQL 18.7` | all |
 
 ## Parts
 

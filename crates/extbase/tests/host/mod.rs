@@ -114,6 +114,7 @@ impl Host {
             project_path: "/instance".into(),
             public_path: "/instance".into(),
             mounts,
+            mtimes: Default::default(),
         };
         let connection = Rc::new(database(environment));
         let tca = Rc::new(Tca::new(

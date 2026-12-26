@@ -15,6 +15,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequest;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+
 /**
  * Records complete frontend responses with everything needed to reproduce them: the
  * target of the Rust request pipeline.
@@ -228,9 +230,7 @@ final class PageRenderingOracleTest extends FunctionalTestCase
                 'realPath' => realpath($package->getPackagePath()) . '/',
             ];
         }
-        $schema = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME)
-            ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
-            ->fetchFirstColumn();
+        $schema = \TYPO3\CMS\RustOracle\Schema\StoredSchema::statements($this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME));
         return [
             'projectPath' => Environment::getProjectPath(),
             'mtime' => self::MTIME,

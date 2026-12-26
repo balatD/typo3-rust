@@ -3,7 +3,6 @@
 //! the `_assets/<hash>/` publishing of package resources and cache busting.
 
 use std::fmt;
-use std::time::UNIX_EPOCH;
 
 use typo3_core::Environment;
 use typo3_core::path::valid_path_str;
@@ -658,19 +657,6 @@ impl SystemResources {
         })
     }
 
-    /// `filemtime()` through the environment mounts.
-    fn mtime(&self, path: &str) -> Option<u64> {
-        let metadata = std::fs::metadata(self.environment.real_path(path)).ok()?;
-        Some(
-            metadata
-                .modified()
-                .ok()?
-                .duration_since(UNIX_EPOCH)
-                .ok()?
-                .as_secs(),
-        )
-    }
-
     /// `DefaultSystemResourcePublisher::generateUri()`; `request` is the explicit request or,
     /// upstream, `$GLOBALS['TYPO3_REQUEST']`.
     pub fn generate_uri(
@@ -837,7 +823,7 @@ impl SystemResources {
         if !self.environment.is_file(&path) {
             return uri;
         }
-        let Some(mtime) = self.mtime(&path) else {
+        let Some(mtime) = self.environment.mtime(&path) else {
             return uri;
         };
         let rewrite = if frontend {

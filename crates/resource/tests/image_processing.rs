@@ -186,6 +186,7 @@ impl Replay {
                 (DIRECT_PATH.into(), direct.path().to_path_buf()),
                 ("/repository/".into(), repository()),
             ],
+            mtimes: Default::default(),
         };
         let connection = Connection::open_in_memory().expect("database");
         for sql in recording["environment"]["schema"]

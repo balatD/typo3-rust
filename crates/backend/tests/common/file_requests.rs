@@ -22,16 +22,22 @@ use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
 use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_frontend::{Instance, Response};
 
-fn fixture(name: &str) -> Json {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+#[path = "../../../database/tests/services/recordings.rs"]
+mod recordings;
+#[path = "../../../database/tests/services/mod.rs"]
+mod services;
+
+use services::{Server, TestDatabase};
+
+fn fixture_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
-        .join(name);
-    let recording = std::fs::read_to_string(path).expect("fixture exists");
-    super::common::restore_recorded_mtimes(
-        &recording,
-        &[("typo3/sysext/", repository_root().join("typo3/sysext"))],
-    );
-    serde_json::from_str(&recording).expect("valid JSON")
+        .join(name)
+}
+
+fn fixture(name: &str) -> Json {
+    let recording = std::fs::read_to_string(fixture_path(name)).expect("fixture exists");
+    super::common::recording(&recording)
 }
 
 fn repository_root() -> PathBuf {
@@ -41,8 +47,18 @@ fn repository_root() -> PathBuf {
         .expect("repository root")
 }
 
-fn database(environment: &Json, scenario: &Json) -> Connection {
-    let connection = Connection::open_in_memory().expect("SQLite");
+/// The database of a scenario: in memory, or a database of its own on a server, which is
+/// dropped with the returned value.
+fn database(
+    environment: &Json,
+    scenario: &Json,
+    server: Option<&'static Server>,
+) -> (Connection, Option<TestDatabase>) {
+    let own = server.map(Server::create);
+    let connection = match &own {
+        Some(own) => own.connect(),
+        None => Connection::open_in_memory().expect("SQLite"),
+    };
     for statement in environment["schema"].as_array().expect("schema") {
         connection
             .execute_batch(statement.as_str().expect("statement"))
@@ -68,7 +84,7 @@ fn database(environment: &Json, scenario: &Json) -> Connection {
             connection.insert(table, &row).expect("row");
         }
     }
-    connection
+    (connection, own)
 }
 
 /// Writes the recorded files of the instance and gives them their recorded modification times.
@@ -169,7 +185,12 @@ fn recorded_file_system(files: &Json) -> IndexMap<String, Json> {
 
 /// The instance of the oracle's environment with the scenario's database, files and the
 /// recorded site configuration.
-fn boot(environment: &Json, scenario: &Json, directory: &Path) -> (Instance, Backend) {
+fn boot(
+    environment: &Json,
+    scenario: &Json,
+    directory: &Path,
+    server: Option<&'static Server>,
+) -> (Option<TestDatabase>, Instance, Backend) {
     let site = directory
         .join("typo3conf/sites")
         .join(environment["site"].as_str().expect("site"));
@@ -180,20 +201,16 @@ fn boot(environment: &Json, scenario: &Json, directory: &Path) -> (Instance, Bac
     std::fs::create_dir_all(directory.join("typo3temp/var/transient")).unwrap();
     write_files(directory, &scenario["files"]);
     let environment = environment.clone();
-    let (instance, mut backend) = configurations(
-        &environment,
-        &repository_root(),
-        directory,
-        database(&environment, scenario),
-        0,
-    );
+    let (connection, own) = database(&environment, scenario, server);
+    let (instance, mut backend) =
+        configurations(&environment, &repository_root(), directory, connection, 0);
     // the oracle runs on the command line: flash messages are plain text
     backend.cli = true;
     // the recording comes from Linux
     backend.case_sensitive_file_system = true;
     let instance = Instance::boot(instance).expect("instance boots");
     let backend = Backend::boot(&instance, backend).expect("backend boots");
-    (instance, backend)
+    (own, instance, backend)
 }
 
 /// Numbers random values by first appearance.
@@ -632,7 +649,13 @@ fn uploaded_files(
 }
 
 /// Runs a scenario; the differences found.
-fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -> Vec<String> {
+fn run_scenario(
+    environment: &Json,
+    name: &str,
+    scenario: &Json,
+    limit: usize,
+    server: Option<&'static Server>,
+) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
         .ok()
         .and_then(|only| only.parse().ok());
@@ -644,7 +667,8 @@ fn run_scenario(environment: &Json, name: &str, scenario: &Json, limit: usize) -
         .unwrap_or(replay_start);
     let start = replay_start.min(recorded_start);
     let mtime = environment["mtime"].as_u64().unwrap();
-    let (instance, backend) = boot(environment, scenario, directory.path());
+    // declared before the instance, so that the database is dropped after its connection
+    let (_database, instance, backend) = boot(environment, scenario, directory.path(), server);
     let mut failures = Vec::new();
     let mut jar: IndexMap<String, String> = IndexMap::new();
     let mut bodies: Vec<String> = Vec::new();
@@ -911,7 +935,24 @@ fn first_difference(expected: &str, actual: &str) -> String {
 const THREADS: usize = 4;
 
 pub fn replay(name: &str) {
+    use std::io::Write;
     let fixture = fixture(name);
+    replay_recording(None, &fixture);
+    for server in services::selected() {
+        match recordings::of_server(&fixture_path(name), &fixture, &server.name()) {
+            Some(recording) => replay_recording(Some(server), &recording),
+            // not through the capture of the test, which hides the output of a passing test
+            None => writeln!(
+                std::io::stderr(),
+                "{name}: not recorded on {}",
+                server.name()
+            )
+            .unwrap(),
+        }
+    }
+}
+
+fn replay_recording(server: Option<&'static Server>, fixture: &Json) {
     let environment = &fixture["environment"];
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")
@@ -938,7 +979,7 @@ pub fn replay(name: &str) {
                     while let Some((name, scenario)) =
                         scenarios.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
                     {
-                        failures.extend(run_scenario(environment, name, scenario, limit));
+                        failures.extend(run_scenario(environment, name, scenario, limit, server));
                     }
                     failures
                 })
@@ -951,7 +992,8 @@ pub fn replay(name: &str) {
     });
     assert!(
         failures.is_empty(),
-        "{} differences in {} scenarios ({steps} requests):\n{}",
+        "{}{} differences in {} scenarios ({steps} requests):\n{}",
+        server.map_or_else(String::new, |server| format!("on {}: ", server.name())),
         failures.len(),
         scenarios.len(),
         failures.join("\n\n")

@@ -367,6 +367,7 @@ impl Instance {
                 ("/instance/".into(), root.path().to_path_buf()),
                 ("/repository/".into(), repository()),
             ],
+            mtimes: Default::default(),
         };
         Instance {
             root,
@@ -815,6 +816,7 @@ impl Instance {
                 ("/instance/".into(), root.path().to_path_buf()),
                 ("/repository/".into(), repository()),
             ],
+            mtimes: Default::default(),
         };
         Instance {
             root,

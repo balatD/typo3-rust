@@ -100,12 +100,24 @@ pub fn configurations(
         });
     }
     mounts.sort_by_key(|mount| std::cmp::Reverse(mount.0.len()));
+    // the times a recording names for files of the repository and of the instance
+    let mtimes = environment["mtimes"].as_object().into_iter().flatten();
+    let mtimes = mtimes
+        .filter_map(|(path, mtime)| {
+            let real = match path.strip_prefix("/repository/") {
+                Some(rest) => repository.join(rest),
+                None => instance_directory.join(path.strip_prefix("/instance/")?),
+            };
+            Some((real, mtime.as_u64()?))
+        })
+        .collect();
     let conf = &environment["confVars"];
     let instance = InstanceConfiguration {
         environment: Environment {
             project_path: string(&environment["projectPath"]),
             public_path: string(&environment["publicPath"]),
             mounts,
+            mtimes: std::sync::Arc::new(mtimes),
         },
         application_context: string(&environment["context"]),
         packages,

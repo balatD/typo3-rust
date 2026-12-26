@@ -76,6 +76,7 @@ fn an_error_in_any_statement_undoes_all() {
         let obstacle = match change {
             Change::Table { table } => Some(format!("INDEX \"{table}\"")),
             Change::Index { index, .. } => Some(format!("INDEX \"{index}\"")),
+            Change::Comment { .. } => unreachable!("SQLite has no comment statements"),
             Change::Field { field, .. } => {
                 let field = format!("{field} ");
                 sql = sql.replacen(&field, &format!("{field}INT DEFAULT 'a b', x{field}"), 1);

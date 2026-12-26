@@ -16,6 +16,40 @@ use typo3_frontend::{
     ServerRequest,
 };
 
+#[path = "../../../database/tests/services/recordings.rs"]
+pub mod recordings;
+#[path = "../../../database/tests/services/mod.rs"]
+pub mod services;
+
+use services::TestDatabase;
+
+/// The recordings of a fixture on the servers `TYPO3_RUST_TEST_DATABASES` selects, each with
+/// the name of its server in `environment.server`. Says so where a server has no recording;
+/// `Build/Scripts/rustTest.sh` counts it.
+pub fn server_recordings(name: &str, sqlite: &Json) -> Vec<Json> {
+    use std::io::Write;
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    let mut recordings = Vec::new();
+    for server in services::selected() {
+        match recordings::of_server(&path, sqlite, &server.name()) {
+            Some(mut recording) => {
+                recording["environment"]["server"] = server.name().into();
+                recordings.push(recording);
+            }
+            // not through the capture of the test, which hides the output of a passing test
+            None => writeln!(
+                std::io::stderr(),
+                "{name}: not recorded on {}",
+                server.name()
+            )
+            .unwrap(),
+        }
+    }
+    recordings
+}
+
 pub fn fixture(name: &str) -> Json {
     let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     serde_json::from_str(&std::fs::read_to_string(path).expect("fixture exists"))
@@ -56,31 +90,69 @@ pub fn php_array(object: &serde_json::Map<String, Json>) -> typo3_php::Array {
         .collect()
 }
 
-/// A fixture extension's files get the modification time the oracle gave them.
-pub fn touch_fixture_files(extension: &str, mtime: u64) {
-    fn walk(path: &Path, time: std::time::SystemTime) {
+/// Names the modification time the oracle gave the files of a fixture extension in
+/// `environment.mtimes`, by their paths below `/repository/`.
+pub fn record_fixture_mtimes(fixture: &mut Json, extension: &str) {
+    fn walk(path: &Path, root: &Path, mtime: u64, mtimes: &mut Json) {
         for entry in std::fs::read_dir(path).expect("fixture directory") {
             let path = entry.expect("entry").path();
             if path.is_dir() {
-                walk(&path, time);
+                walk(&path, root, mtime, mtimes);
             } else {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .open(&path)
-                    .expect("writable fixture file")
-                    .set_modified(time)
-                    .expect("set mtime");
+                let relative = path.strip_prefix(root).expect("below the repository");
+                mtimes[format!("/repository/{}", relative.display())] = mtime.into();
             }
         }
     }
     let extension = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("oracle/Extensions")
-        .join(extension);
-    walk(&extension, UNIX_EPOCH + Duration::from_secs(mtime));
+        .join(extension)
+        .canonicalize()
+        .expect("fixture extension");
+    let environment = &mut fixture["environment"];
+    let mtime = environment["mtime"].as_u64().expect("mtime");
+    if !environment["mtimes"].is_object() {
+        environment["mtimes"] = Json::Object(Default::default());
+    }
+    walk(
+        &extension,
+        &repository_root(),
+        mtime,
+        &mut environment["mtimes"],
+    );
 }
 
-pub fn database(environment: &Json, scenario: &Json) -> Connection {
-    let connection = Connection::open_in_memory().expect("SQLite");
+/// The modification times `environment.mtimes` names for files of the repository; they stand
+/// for those of the checkout, which no test may change.
+fn recorded_mtimes(environment: &Json) -> std::sync::Arc<HashMap<PathBuf, u64>> {
+    let root = repository_root();
+    let mtimes = environment["mtimes"].as_object().into_iter().flatten();
+    std::sync::Arc::new(
+        mtimes
+            .filter_map(|(path, mtime)| {
+                Some((
+                    root.join(path.strip_prefix("/repository/")?),
+                    mtime.as_u64()?,
+                ))
+            })
+            .collect(),
+    )
+}
+
+/// The database of a scenario: in memory, or a database of its own on the server
+/// `environment.server` names, which is dropped with the returned value.
+pub fn database(environment: &Json, scenario: &Json) -> (Connection, Option<TestDatabase>) {
+    let server = environment["server"].as_str().map(|name| {
+        let mut servers = services::SERVERS.iter();
+        servers
+            .find(|server| server.name() == name)
+            .expect("server")
+    });
+    let own = server.map(services::Server::create);
+    let connection = match &own {
+        Some(own) => own.connect(),
+        None => Connection::open_in_memory().expect("SQLite"),
+    };
     for statement in environment["schema"].as_array().expect("schema") {
         connection
             .execute_batch(statement.as_str().expect("statement"))
@@ -106,7 +178,7 @@ pub fn database(environment: &Json, scenario: &Json) -> Connection {
             connection.insert(table, &row).expect("row");
         }
     }
-    connection
+    (connection, own)
 }
 
 /// Fake image processing binaries: they log their arguments and write the output (and print
@@ -220,6 +292,15 @@ pub fn fake_executions(directory: &Path) -> Vec<Vec<String>> {
 /// An instance of the oracle's environment with the scenario's database and site files; the
 /// instance directory (sites, `typo3temp/`, `fileadmin/`) lives in `directory`.
 pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instance {
+    instance_with_database(environment, scenario, directory).1
+}
+
+/// The instance and, on a server, its database; the caller keeps it as long as the instance.
+fn instance_with_database(
+    environment: &Json,
+    scenario: &Json,
+    directory: &Path,
+) -> (Option<TestDatabase>, Instance) {
     let root = repository_root().to_string_lossy().into_owned();
     provide_files(scenario, directory);
     let host_binary_path = fake_binaries(scenario, directory);
@@ -259,16 +340,18 @@ pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instan
         http_client: None,
     };
     fal.configuration.graphics.host_binary_path = host_binary_path;
+    let (connection, own) = database(environment, scenario);
     let instance = Instance::boot(InstanceConfiguration {
         environment: Environment {
             project_path: string(&environment["projectPath"]),
             public_path: string(&environment["publicPath"]),
             mounts,
+            mtimes: recorded_mtimes(environment),
         },
         application_context: string(&environment["context"]),
         packages,
         tca: Tca::new(environment["tca"].as_object().expect("TCA").clone()),
-        connection: database(environment, scenario),
+        connection,
         frontend: php_array(confvars["FE"].as_object().expect("FE")),
         system: php_array(confvars["SYS"].as_object().expect("SYS")),
         backend: confvars["BE"]
@@ -280,7 +363,7 @@ pub fn instance(environment: &Json, scenario: &Json, directory: &Path) -> Instan
     })
     .expect("instance boots");
     instance.set_fal(fal);
-    instance
+    (own, instance)
 }
 
 /// The random parts of a request (`RequestId`), as far as the recorded response shows them.
@@ -340,7 +423,8 @@ pub fn run(
     scenario: &Json,
     directory: &Path,
 ) -> Result<Response, typo3_frontend::Error> {
-    let instance = instance(environment, scenario, directory);
+    // declared before the instance, so that the database is dropped after its connection
+    let (_database, instance) = instance_with_database(environment, scenario, directory);
     let globals = RequestGlobals {
         exec_time: scenario["execTime"].as_i64().unwrap(),
         sim_access_time: scenario["simAccessTime"].as_i64().unwrap(),

@@ -5,15 +5,26 @@ use std::collections::HashSet;
 
 use indexmap::IndexMap;
 use typo3_core::Tca;
+use typo3_database::Platform;
 use typo3_datahandler::schema::{Schema, SchemaFactory};
 
 use crate::Error;
 use crate::parser::parse;
+use crate::platform::Target;
 use crate::table::{Column, Index, Table, Type, unique};
 use crate::tca::{SystemFields, Tables, enrich};
 
 /// The tables of the statements (see [`crate::reader`]) and the TCA, as SQLite stores them.
 pub fn expected_tables(statements: &[String], tca: &Tca) -> Result<Vec<Table>, Error> {
+    expected_tables_for(statements, tca, &Target::sqlite())
+}
+
+/// The tables of the statements and the TCA, as the database of `target` stores them.
+pub fn expected_tables_for(
+    statements: &[String],
+    tca: &Tca,
+    target: &Target,
+) -> Result<Vec<Table>, Error> {
     let schemata = SchemaFactory::new(tca);
     let mut tables = Tables::new();
     for statement in statements {
@@ -34,7 +45,7 @@ pub fn expected_tables(statements: &[String], tca: &Tca) -> Result<Vec<Table>, E
             tables.insert(name.clone(), Table::new(name));
         }
     }
-    enrich(&mut tables, &schemata)?;
+    enrich(&mut tables, &schemata, target.platform)?;
 
     let mut names = HashSet::new();
     let mut result = Vec::new();
@@ -44,10 +55,14 @@ pub fn expected_tables(statements: &[String], tca: &Tca) -> Result<Vec<Table>, E
         }
         assert_index_columns(&table)?;
         if !names.insert(name.to_ascii_lowercase()) {
-            let message = format!("The table with name \"{name}\" already exists.");
+            let schema = match target.platform {
+                Platform::PostgreSql => "public.",
+                _ => "",
+            };
+            let message = format!("The table with name \"{schema}{name}\" already exists.");
             return Err(Error::new(0, message));
         }
-        result.push(for_sqlite(table));
+        result.push(target.normalize(table));
     }
     Ok(result)
 }
@@ -125,7 +140,7 @@ fn with_system_fields_first(table: Table, schema: &Schema) -> Result<Table, Erro
 }
 
 /// The column of an index without its length.
-fn column_name(column: &str) -> &str {
+pub(crate) fn column_name(column: &str) -> &str {
     column
         .strip_suffix(')')
         .and_then(|column| column.rsplit_once('('))
@@ -153,7 +168,7 @@ fn assert_index_columns(table: &Table) -> Result<(), Error> {
 
 /// `normalizeTableForSQLite()` and `normalizeTableIndex()`: a single integer primary key counts
 /// up, index names are unique in the database and SQLite has no index lengths.
-fn for_sqlite(mut table: Table) -> Table {
+pub(crate) fn for_sqlite(mut table: Table) -> Table {
     let primary = table.primary_key().map(|index| index.columns.clone());
     if let Some([name]) = primary.as_deref()
         && let Some(column) = table
