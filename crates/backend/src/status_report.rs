@@ -330,7 +330,7 @@ impl Report<'_, '_, '_> {
             return Status::new(
                 title,
                 "Unknown",
-                "This instance uses the recording of PHP. <code>typo3-rust snapshot</code> gives it files of its own, which can be checked.",
+                "This instance uses the recording of PHP. <code>typo3-rust update</code> gives it files of its own, which can be checked.",
                 Severity::Notice,
             );
         };
@@ -447,7 +447,7 @@ impl Report<'_, '_, '_> {
         let mut message = String::new();
         if !plan.changes.is_empty() {
             let changes = plan.changes.iter().map(|(change, _)| change.to_string());
-            message += "The database lacks this, <code>typo3-rust snapshot</code> adds it:";
+            message += "The database lacks this, <code>typo3-rust update</code> adds it:";
             message += &list(changes);
         }
         if !plan.pending.is_empty() {

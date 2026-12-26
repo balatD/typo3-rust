@@ -7,7 +7,7 @@
   <img src="https://img.shields.io/badge/progress-~67%25-ffb066" alt="Progress: about 67 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
-  <img src="https://img.shields.io/badge/database-SQLite-003b57?logo=sqlite" alt="Database: SQLite">
+  <img src="https://img.shields.io/badge/database-SQLite%20%7C%20MariaDB%20%7C%20MySQL%20%7C%20PostgreSQL-003b57" alt="Databases: SQLite, MariaDB, MySQL, PostgreSQL">
   <img src="https://img.shields.io/badge/license-GPL--2.0--or--later-blue" alt="License: GPL-2.0-or-later">
 </p>
 
@@ -98,7 +98,7 @@ curl -fsSL https://raw.githubusercontent.com/balatD/typo3-rust/main/install.sh |
 | Command | What it does |
 |---|---|
 | `typo3-rust` | opens the control center; in an empty directory it offers to create a project |
-| `typo3-rust new` | creates a project: empty, demo or Camino, with an extension or a sitepackage |
+| `typo3-rust new` | creates a project: empty, demo or Camino, with an extension or a sitepackage, on SQLite, MariaDB, MySQL or PostgreSQL |
 | `typo3-rust dev` | shows requests live, reloads on changes and rebuilds Rust code |
 | `typo3-rust make` | adds an extension, sitepackage, plugin, backend module or content element |
 | `typo3-rust snapshot` | saves database, settings and files; `snapshot restore` brings them back |

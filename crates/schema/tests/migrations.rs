@@ -78,7 +78,7 @@ fn tca_creates_the_recorded_fields() {
 fn updates_have_the_recorded_result() {
     let oracle = fixture("migrations.json");
     let cases = oracle["updates"].as_array().unwrap();
-    assert_eq!(cases.len(), 31);
+    assert_eq!(cases.len(), 32);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let connection = Connection::open_in_memory().unwrap();
@@ -163,8 +163,8 @@ fn failed_statement(recorded: &Json) -> Option<usize> {
 /// tables before it.
 #[test]
 fn single_cases_create_the_recorded_database_on_the_servers() {
-    let mut failures = Vec::new();
-    for server in server_databases() {
+    on_each_server(|server| {
+        let mut failures = Vec::new();
         let oracle = fixture(&format!("migrations.{}.json", server.system));
         let mut checked = 0;
         for group in ["sql", "tca"] {
@@ -232,8 +232,8 @@ fn single_cases_create_the_recorded_database_on_the_servers() {
             "{}: {checked}",
             server.name()
         );
-    }
-    assert_none_failed(&failures);
+        assert_none_failed(&failures);
+    });
 }
 
 /// Every statement of a plan, each list sorted.
@@ -254,11 +254,11 @@ fn sorted(lists: &[&Json]) -> Vec<String> {
 
 #[test]
 fn updates_have_the_recorded_result_on_the_servers() {
-    let mut failures = Vec::new();
-    for server in server_databases() {
+    on_each_server(|server| {
+        let mut failures = Vec::new();
         let oracle = fixture(&format!("migrations.{}.json", server.system));
         let cases = oracle["updates"].as_array().unwrap();
-        assert_eq!(cases.len(), 31);
+        assert_eq!(cases.len(), 32);
         for case in cases {
             let label = format!("{} {}", server.name(), case["name"]);
             check(&mut failures, &label, || {
@@ -366,8 +366,8 @@ fn updates_have_the_recorded_result_on_the_servers() {
                 assert_eq!(json!(rows), recorded["content"], "{name}");
             });
         }
-    }
-    assert_none_failed(&failures);
+        assert_none_failed(&failures);
+    });
 }
 
 /// A record as the oracle stores it: every value as text.

@@ -8,7 +8,8 @@ status 501 ("Not supported by the Rust port yet").
 
 ## Limits
 
-- **Database:** SQLite only. MySQL, MariaDB and PostgreSQL are not supported.
+- **Database:** SQLite, MariaDB, MySQL and PostgreSQL, one connection. The database of an existing TYPO3
+  project cannot be imported yet. [Databases](Databases.md) names what is compared with the original on each system.
 - **One request at a time:** the server handles TYPO3 requests on a single thread.
 - **Cache:** the page cache lives in memory and is empty after a restart.
 - **Extensions:** PHP code does not run, so extensions need a [Rust version](Extensions.md).
@@ -91,7 +92,7 @@ WebP and AVIF support, conflicting redirects (with EXT:redirects).
 | Checks of extensions | The part of these that takes part in permissions. An error: what such a check forbids is allowed. |
 | Server | The version of the server and of SQLite, the operating system and the application context. |
 | Image library | GraphicsMagick or ImageMagick as `GFX/processor` says, and whether the server found it and can run it. |
-| Database schema | An error when tables, fields or indexes are missing, which `typo3-rust snapshot` adds. A notice for what is unused or different. |
+| Database schema | An error when tables, fields or indexes are missing, which `typo3-rust update` adds. A notice for what is unused or different. |
 | Well-known password | Backend users that can log in with the password of the demo. At most 10 users are checked at a time, because each takes a moment; the others follow when the report is opened again. |
 
 Left out, because they are only about PHP: replaced classes (part of the registrations), PHP modules,
