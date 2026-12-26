@@ -15,8 +15,8 @@ Two recordings of the same system are never equal: tokens, hashes of passwords a
 differ. Such values are recognized where the two sides differ at the same place and both
 values have the same shape; "report" lists how many of each shape were set aside. Everything
 else is a difference of the system. "store" writes <fixture>.systems.json beside the fixture:
-the systems the recording was made on and, as changes of the SQLite recording, what a system
-answers differently. The values set aside are those of the SQLite recording there, so a wrong
+the servers the recording was made on and, as changes of the SQLite recording, what groups of
+servers answer differently. The values set aside are those of the SQLite recording there, so a wrong
 guess shows as a failing replay on that system, never as a weaker comparison.
 """
 
@@ -77,6 +77,8 @@ class Comparison:
         self.differences = []
         # tables whose rows the other system returned in another order
         self.row_orders = []
+        # whether short numbers beside ":" and "-" are parts of a date
+        self.dates = True
 
     def noise_class(self, a, b, before, after):
         """The shape two differing tokens share when they are a random value or a time."""
@@ -88,7 +90,7 @@ class Comparison:
         if DIGITS.match(a) and DIGITS.match(b):
             if len(a) >= 9 and len(b) >= 9 and abs(int(b[:10]) - int(a[:10]) - self.shift) <= 900:
                 return "timestamp"
-            if len(a) <= 4 and len(b) <= 4 and (before in tuple(":-T") or after in tuple(":-T")):
+            if self.dates and len(a) <= 4 and len(b) <= 4 and (before in tuple(":-T") or after in tuple(":-T")):
                 return "date"
             return None
         if (MIXED.match(a) and MIXED.match(b)) or (SECRET.match(a) and SECRET.match(b)):
@@ -104,7 +106,14 @@ class Comparison:
             differs = False
             for x, y in zip(a.split("\n"), b.split("\n")):
                 if x != y:
-                    y, line_differs = self.text(x, y)
+                    noise = self.noise.copy()
+                    other, line_differs = self.text(x, y)
+                    if line_differs and self.dates:
+                        # a line that differs anyway keeps its dates: they may be the difference
+                        self.noise, self.dates = noise, False
+                        other, line_differs = self.text(x, y)
+                        self.dates = True
+                    y = other
                     differs = differs or line_differs
                 lines.append(y)
             return "\n".join(lines), differs
@@ -357,36 +366,41 @@ def store(fixtures):
             if kept.read() != fixture.read():
                 print("%s: skipped, the fixture is not the SQLite recording of this run" % relative)
                 continue
-        entries = collections.OrderedDict()
+        servers = collections.OrderedDict()
+        groups = collections.OrderedDict()
         for server in SERVERS:
             comparison = compare(relative, server)
             if comparison is None:
                 continue
             out = []
             changes(comparison.base, comparison.result, [], out)
-            schema = None
+            servers[server] = None
             if comparison.schema:
                 statements = json.dumps(comparison.schema["statements"], ensure_ascii=False)
-                schema = hashlib.sha1(statements.encode()).hexdigest()[:16]
+                servers[server] = hashlib.sha1(statements.encode()).hexdigest()[:16]
                 os.makedirs(os.path.join(schemas, server), exist_ok=True)
-                with open(os.path.join(schemas, server, schema + ".json"), "w", encoding="utf-8") as file:
+                with open(os.path.join(schemas, server, servers[server] + ".json"), "w", encoding="utf-8") as file:
                     file.write(json.dumps(comparison.schema, ensure_ascii=False, indent=1) + "\n")
-            key = json.dumps(out, ensure_ascii=False)
-            entry = entries.setdefault(key, {"systems": [], "schemas": {}, "differences": out})
-            entry["systems"].append(server)
-            if schema:
-                entry["schemas"][server] = schema
-        if not entries:
+            # a change that several servers share is stored once
+            for change in out:
+                groups.setdefault(json.dumps(change, ensure_ascii=False), (change, []))[1].append(server)
+        if not servers:
             continue
+        entries = collections.OrderedDict()
+        for change, sharing in groups.values():
+            entries.setdefault(tuple(sharing), []).append(change)
         target = os.path.join(ROOT, relative[:-len(".json")] + ".systems.json")
+        compact = {"ensure_ascii": False, "separators": (",", ":")}
         with open(target, "w", encoding="utf-8") as file:
-            lines = [json.dumps(entry, ensure_ascii=False, separators=(",", ":")) for entry in entries.values()]
-            file.write("[\n" + ",\n".join(lines) + "\n]\n")
+            file.write('{"servers":%s,\n"differences":[\n' % json.dumps(servers, **compact))
+            file.write(",\n".join(
+                json.dumps({"servers": list(sharing), "changes": found}, **compact) for sharing, found in entries.items()
+            ))
+            file.write("\n]}\n")
         print("%s: %d bytes; %s" % (
             os.path.relpath(target, ROOT), os.path.getsize(target),
-            "; ".join("%s: %d differences" % (",".join(entry["systems"]), len(entry["differences"])) for entry in entries.values()),
+            "; ".join("%s: %d changes" % (",".join(sharing), len(found)) for sharing, found in entries.items()),
         ))
-
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in ("report", "store"):

@@ -669,7 +669,10 @@ fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
     }
     let columns = |table: &str| {
         let row = recorded[table].as_array()?.first()?.as_object()?;
-        let columns: Vec<String> = row.keys().map(|name| format!("\"{name}\"")).collect();
+        let columns: Vec<String> = row
+            .keys()
+            .map(|name| connection.quote_identifier(name))
+            .collect();
         Some(columns.join(", "))
     };
     if let Some(columns) = columns("be_users") {

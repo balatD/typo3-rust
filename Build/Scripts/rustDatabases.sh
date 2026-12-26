@@ -8,7 +8,7 @@
 #   up      starts the servers and waits until they accept connections
 #   down    removes them; only containers named typo3-rust-test-* are touched
 #   status  lists them
-#   clean   drops databases that tests left behind (named t3rt_*)
+#   clean   drops databases that tests left behind (named t3rt_*); not while tests run
 #
 # Without systems all three are meant. The tests reach them with
 # TYPO3_RUST_TEST_DATABASES=mariadb,mysql,postgres; see docs/Building.md.

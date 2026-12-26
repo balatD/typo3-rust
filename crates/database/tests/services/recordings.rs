@@ -1,6 +1,7 @@
 //! Recordings on the other database systems. A fixture holds the SQLite recording; beside it,
-//! `<fixture>.systems.json` lists the servers it was recorded on as well and what each of them
-//! answers differently (`Build/Scripts/rustRecordingDifferences.py store`). Included as
+//! `<fixture>.systems.json` lists the servers it was recorded on as well (with the file of
+//! their schema) and the changes groups of servers share: what they answer differently
+//! (`Build/Scripts/rustRecordingDifferences.py store`). Included as
 //! `#[path = "../../database/tests/services/recordings.rs"] mod recordings;`
 
 #![allow(dead_code)]
@@ -15,15 +16,17 @@ use serde_json::Value as Json;
 pub fn of_server(fixture: &Path, sqlite: &Json, server: &str) -> Option<Json> {
     let file = fixture.with_extension("systems.json");
     let systems: Json = serde_json::from_str(&std::fs::read_to_string(file).ok()?).expect("JSON");
-    let entry = systems.as_array()?.iter().find(|entry| {
-        let mut servers = entry["systems"].as_array().into_iter().flatten();
-        servers.any(|name| name == server)
-    })?;
+    let schema = systems["servers"].as_object()?.get(server)?;
     let mut recording = sqlite.clone();
-    for difference in entry["differences"].as_array().expect("differences") {
-        apply(&mut recording, difference);
+    for group in systems["differences"].as_array().expect("differences") {
+        let mut servers = group["servers"].as_array().expect("servers").iter();
+        if servers.any(|name| name == server) {
+            for change in group["changes"].as_array().expect("changes") {
+                apply(&mut recording, change);
+            }
+        }
     }
-    if let Some(schema) = entry["schemas"][server].as_str() {
+    if let Some(schema) = schema.as_str() {
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../schema/tests/fixtures/systems")
             .join(server)
@@ -36,7 +39,7 @@ pub fn of_server(fixture: &Path, sqlite: &Json, server: &str) -> Option<Json> {
     Some(recording)
 }
 
-/// One difference: `{"at": [<key or index>...]}` with `"value"` (the value there), `"edits"`
+/// One change: `{"at": [<key or index>...]}` with `"value"` (the value there), `"edits"`
 /// (`[offset, removed, inserted]` in characters of the text there, last first) or `"remove"`.
 fn apply(recording: &mut Json, difference: &Json) {
     let path = difference["at"].as_array().expect("path");
