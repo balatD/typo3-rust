@@ -18,18 +18,25 @@ use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
 use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_frontend::{Instance, Response};
 
-pub type Prepare<'a> = &'a dyn Fn(&Json, &mut Instance);
+#[path = "../../../database/tests/services/recordings.rs"]
+mod recordings;
+#[path = "../../../database/tests/services/mod.rs"]
+mod services;
+
+use services::{Server, TestDatabase};
+
+pub type Prepare<'a> = &'a (dyn Fn(&Json, &mut Instance) + Sync);
+
+fn fixture_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
 
 pub fn fixture(name: &str) -> Json {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(name);
+    let path = fixture_path(name);
     let recording = std::fs::read_to_string(path).expect("fixture exists");
-    super::common::restore_recorded_mtimes(
-        &recording,
-        &[("typo3/sysext/", repository_root().join("typo3/sysext"))],
-    );
-    serde_json::from_str(&recording).expect("valid JSON")
+    super::common::recording(&recording)
 }
 
 fn repository_root() -> PathBuf {
@@ -39,8 +46,18 @@ fn repository_root() -> PathBuf {
         .expect("repository root")
 }
 
-fn database(environment: &Json, scenario: &Json) -> Connection {
-    let connection = Connection::open_in_memory().expect("SQLite");
+/// The database of a scenario: in memory, or a database of its own on a server, which is
+/// dropped with the returned value.
+fn database(
+    environment: &Json,
+    scenario: &Json,
+    server: Option<&'static Server>,
+) -> (Connection, Option<TestDatabase>) {
+    let own = server.map(Server::create);
+    let connection = match &own {
+        Some(own) => own.connect(),
+        None => Connection::open_in_memory().expect("SQLite"),
+    };
     for statement in environment["schema"].as_array().expect("schema") {
         connection
             .execute_batch(statement.as_str().expect("statement"))
@@ -66,7 +83,7 @@ fn database(environment: &Json, scenario: &Json) -> Connection {
             connection.insert(table, &row).expect("row");
         }
     }
-    connection
+    (connection, own)
 }
 
 /// The instance of the oracle's environment with the scenario's database and the recorded
@@ -77,7 +94,8 @@ fn boot(
     scenario: &Json,
     directory: &Path,
     prepare: Prepare<'_>,
-) -> (Instance, Backend) {
+    server: Option<&'static Server>,
+) -> (Option<TestDatabase>, Instance, Backend) {
     for (identifier, yaml) in environment["sites"].as_object().expect("sites") {
         let site = directory.join("typo3conf/sites").join(identifier);
         std::fs::create_dir_all(&site).unwrap();
@@ -110,13 +128,9 @@ fn boot(
             &scenario["configuration"],
         );
     }
-    let (mut instance, mut backend) = configurations(
-        &environment,
-        &repository_root(),
-        directory,
-        database(&environment, scenario),
-        0,
-    );
+    let (connection, own) = database(&environment, scenario, server);
+    let (mut instance, mut backend) =
+        configurations(&environment, &repository_root(), directory, connection, 0);
     instance.env = environment["env"]
         .as_object()
         .into_iter()
@@ -128,7 +142,7 @@ fn boot(
     let mut instance = Instance::boot(instance).expect("instance boots");
     prepare(&environment, &mut instance);
     let backend = Backend::boot(&instance, backend).expect("backend boots");
-    (instance, backend)
+    (own, instance, backend)
 }
 
 const SITES: &str = "typo3conf/sites";
@@ -296,6 +310,8 @@ impl Normalizer {
                 r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
             ),
             ("uniqid", r"(?:NEW|slug-id|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
+            // The day a file was written: today in a replay
+            ("day", r#"nameplate-activity">\d{4}-\d\d-\d\d<"#),
             (
                 "md5",
                 r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}",
@@ -633,8 +649,13 @@ fn normalize_session(row: &mut Json) {
 /// further tables as far as the suite records them.
 fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
     let connection = &instance.connection;
+    // Only SQLite keeps the order in which sessions were created
+    let sessions = match connection.platform() {
+        typo3_database::Platform::Sqlite => "rowid",
+        _ => "ses_id",
+    };
     let mut tables = serde_json::json!({
-        "be_sessions": table_rows(connection, "be_sessions", "*", "rowid"),
+        "be_sessions": table_rows(connection, "be_sessions", "*", sessions),
         "sys_log": table_rows(connection, "sys_log", "*", "uid"),
         "be_users": table_rows(connection, "be_users", "uid, username, lastlogin, uc, user_settings", "uid"),
         "sys_registry": table_rows(connection, "sys_registry", "*", "uid"),
@@ -676,6 +697,7 @@ fn run_scenario(
     scenario: &Json,
     limit: usize,
     prepare: Prepare<'_>,
+    server: Option<&'static Server>,
     observe: &mut dyn FnMut(&Response),
 ) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
@@ -683,7 +705,15 @@ fn run_scenario(
         .and_then(|only| only.parse().ok());
     let filter = std::env::var("COMPARE").ok();
     let directory = TempDir::new().unwrap();
-    let (instance, backend) = boot(environment, name, scenario, directory.path(), prepare);
+    // declared before the instance, so that the database is dropped after its connection
+    let (_database, instance, backend) = boot(
+        environment,
+        name,
+        scenario,
+        directory.path(),
+        prepare,
+        server,
+    );
     let mut failures = Vec::new();
     let mut jars: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
     let mut pages: IndexMap<String, Vec<String>> = IndexMap::new();
@@ -930,8 +960,13 @@ fn run_scenario(
         if !selected {
             continue;
         }
-        let expected_tables = expected_normalizer.normalize(&step["database"].to_string());
+        let mut expected_tables = step["database"].clone();
         let mut actual_tables = observed_tables(&instance, &step["database"]);
+        if server.is_some() {
+            sort_rows(&mut expected_tables);
+            sort_rows(&mut actual_tables);
+        }
+        let expected_tables = expected_normalizer.normalize(&expected_tables.to_string());
         if step["database"]["siteFiles"].is_object() {
             actual_tables["siteFiles"] = site_files(&directory.path().join(SITES));
         }
@@ -957,6 +992,25 @@ fn run_scenario(
         }
     }
     failures
+}
+
+/// Orders the rows of every table alike: by `uid`, else by their values without random ones.
+/// Only SQLite returns rows in the order of their creation; a recording of another system has
+/// them in an order of that server, which says nothing about TYPO3.
+fn sort_rows(tables: &mut Json) {
+    let random = Regex::new(r"[0-9]{9,}|[0-9a-f]{32,}").unwrap();
+    for rows in tables.as_object_mut().into_iter().flatten() {
+        let Some(rows) = rows.1.as_array_mut() else {
+            continue;
+        };
+        rows.sort_by_cached_key(|row| match row["uid"].as_i64() {
+            Some(uid) => (uid, String::new()),
+            None => (
+                i64::MAX,
+                random.replace_all(&row.to_string(), "").into_owned(),
+            ),
+        });
+    }
 }
 
 /// Checks of the status report that only PHP has.
@@ -1032,20 +1086,51 @@ fn first_difference(expected: &str, actual: &str) -> String {
 /// Replays the scenarios of a recording; `prepare` completes the instance.
 #[allow(dead_code)]
 pub fn replay(name: &str, prepare: Prepare<'_>) {
-    replay_recording(&fixture(name), prepare);
+    let fixture = fixture(name);
+    replay_recording(&fixture, prepare);
+    replay_on_servers(name, &fixture, &|_| {}, prepare);
+}
+
+/// Replays the recording on the servers `TYPO3_RUST_TEST_DATABASES` selects, as each of them
+/// recorded it, `select` choosing the scenarios. Says so where a server has no recording;
+/// `Build/Scripts/rustTest.sh` counts it.
+fn replay_on_servers(name: &str, sqlite: &Json, select: &dyn Fn(&mut Json), prepare: Prepare<'_>) {
+    use std::io::Write;
+    for server in services::selected() {
+        match recordings::of_server(&fixture_path(name), sqlite, &server.name()) {
+            Some(mut recording) => {
+                select(&mut recording);
+                replay_recording_on(Some(server), &recording, prepare);
+            }
+            // not through the capture of the test, which hides the output of a passing test
+            None => writeln!(
+                std::io::stderr(),
+                "{name}: not recorded on {}",
+                server.name()
+            )
+            .unwrap(),
+        }
+    }
 }
 
 /// Replays every n-th scenario of a recording, for tests that share a long one.
 #[allow(dead_code)]
 pub fn replay_part(name: &str, part: usize, parts: usize, prepare: Prepare<'_>) {
-    let mut fixture = fixture(name);
-    let scenarios = fixture["scenarios"].as_object_mut().unwrap();
-    let mut index = 0;
-    scenarios.retain(|_, _| {
-        index += 1;
-        index % parts == part
-    });
-    replay_recording(&fixture, prepare);
+    let select = |recording: &mut Json| {
+        let mut index = 0;
+        recording["scenarios"]
+            .as_object_mut()
+            .unwrap()
+            .retain(|_, _| {
+                index += 1;
+                index % parts == part
+            });
+    };
+    let fixture = fixture(name);
+    let mut selected = fixture.clone();
+    select(&mut selected);
+    replay_recording(&selected, prepare);
+    replay_on_servers(name, &fixture, &select, prepare);
 }
 
 /// The last response of a scenario a test has changed.
@@ -1060,6 +1145,7 @@ pub fn last_response(fixture: &Json, name: &str) -> Response {
         scenario,
         usize::MAX,
         &|_, _| {},
+        None,
         observe,
     );
     last.expect("a response")
@@ -1067,32 +1153,55 @@ pub fn last_response(fixture: &Json, name: &str) -> Response {
 
 /// Replays the scenarios of a recording a test may have changed.
 pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
+    replay_recording_on(None, fixture, prepare);
+}
+
+fn replay_recording_on(server: Option<&'static Server>, fixture: &Json, prepare: Prepare<'_>) {
     let environment = &fixture["environment"];
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")
         .ok()
         .and_then(|steps| steps.parse().ok())
         .unwrap_or(usize::MAX);
-    let mut failures = Vec::new();
-    let mut steps = 0;
     let scenarios = fixture["scenarios"].as_object().unwrap();
-    for (name, scenario) in scenarios {
-        if filter.as_deref().is_some_and(|filter| name != filter) {
-            continue;
+    let selected: Vec<(&String, &Json)> = scenarios
+        .iter()
+        .filter(|(name, _)| filter.as_deref().is_none_or(|filter| *name == filter))
+        .collect();
+    let steps: usize = selected
+        .iter()
+        .map(|(_, scenario)| scenario["steps"].as_array().unwrap().len().min(limit))
+        .sum();
+    // Scenarios are independent of each other: each has its own instance and database.
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results = std::sync::Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism().map_or(1, usize::from);
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(selected.len()) {
+            scope.spawn(|| {
+                loop {
+                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some((name, scenario)) = selected.get(index) else {
+                        break;
+                    };
+                    let observe = &mut |_: &Response| {};
+                    let failures =
+                        run_scenario(environment, name, scenario, limit, prepare, server, observe);
+                    results.lock().unwrap().push((index, failures));
+                }
+            });
         }
-        steps += scenario["steps"].as_array().unwrap().len().min(limit);
-        failures.extend(run_scenario(
-            environment,
-            name,
-            scenario,
-            limit,
-            prepare,
-            &mut |_| {},
-        ));
-    }
+    });
+    let mut results = results.into_inner().unwrap();
+    results.sort_by_key(|(index, _)| *index);
+    let failures: Vec<String> = results
+        .into_iter()
+        .flat_map(|(_, failures)| failures)
+        .collect();
     assert!(
         failures.is_empty(),
-        "{} differences in {} scenarios ({steps} requests):\n{}",
+        "{}{} differences in {} scenarios ({steps} requests):\n{}",
+        server.map_or_else(String::new, |server| format!("on {}: ", server.name())),
         failures.len(),
         scenarios.len(),
         failures.join("\n\n")

@@ -40,6 +40,7 @@ use TYPO3\TestingFramework\Core\Functional\Framework\Frontend\InternalRequestCon
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 
 require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
+require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 // The autoloader of the repository does not know the classes of the fixture extension.
 require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/PageCacheIdentifier.php';
@@ -55,6 +56,8 @@ require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/UserFunctions.php'
  */
 class FrontendLoginOracleTest extends FunctionalTestCase
 {
+    use \TYPO3\CMS\RustOracle\Schema\DataSetsOfTheSystem;
+
     use SiteBasedTestTrait;
 
     protected const LANGUAGE_PRESETS = [
@@ -1070,7 +1073,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             'fe_sessions' => $rows('SELECT * FROM fe_sessions ORDER BY ses_id'),
             'fe_users' => $rows('SELECT uid, password, lastlogin, is_online, uc FROM fe_users ORDER BY uid'),
             'sys_log' => $rows('SELECT * FROM sys_log WHERE type NOT IN (1, 2) ORDER BY uid'),
-            'pages' => $rows('SELECT uid, SYS_LASTCHANGED FROM pages ORDER BY uid'),
+            'pages' => $rows('SELECT uid, ' . $connection->quoteIdentifier('SYS_LASTCHANGED') . ' FROM pages ORDER BY uid'),
             'cache' => array_map(static fn(array $entry): array => $entry + [
                 'tags' => array_column(
                     $connection->executeQuery('SELECT tag FROM cache_pages_tags WHERE identifier = ? ORDER BY tag', [$entry['identifier']])->fetchAllAssociative(),

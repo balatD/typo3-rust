@@ -39,6 +39,7 @@ fn localization(environment: &Json, configuration: &Json) -> Localization {
         project_path: string(&environment["projectPath"]),
         public_path: string(&environment["publicPath"]),
         mounts,
+        mtimes: Default::default(),
     };
     let packages = PackageManager {
         active: packages

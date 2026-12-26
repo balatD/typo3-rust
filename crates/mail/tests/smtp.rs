@@ -41,6 +41,7 @@ fn mailer(settings: &Json) -> typo3_mail::Result<Mailer> {
         project_path: "/".into(),
         public_path: "/".into(),
         mounts: Vec::new(),
+        mtimes: Default::default(),
     };
     let variables = json!({"MAIL": settings, "BE": {"fileDenyPattern": "\\.(php)$"}});
     let Value::Array(variables) = php(&variables) else {

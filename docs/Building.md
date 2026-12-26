@@ -7,10 +7,11 @@
 | Tool | Used for |
 |---|---|
 | Rust, edition 2024 (developed with 1.100) | building and testing the port |
-| Docker, only for recordings and `typo3-rust convert` | installing the PHP packages and running the PHP original |
+| Docker, only for recordings, the other database systems and `typo3-rust convert` | installing the PHP packages and running the PHP original |
 | GraphicsMagick or ImageMagick, optional | scaling images, found in `PATH`; without them the original files are shown |
 
 There is no Cargo feature to choose and no database server to set up: SQLite is built in.
+The other database systems are optional and run in Docker, see below.
 
 ## Build
 
@@ -40,11 +41,44 @@ The PHP original stays in `typo3/sysext/`.
 ## Test
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets
+Build/Scripts/rustTest.sh                                   # everything: tests, clippy, checkout unchanged
+Build/Scripts/rustTest.sh -C -- -p typo3-backend            # one crate, without clippy
+Build/Scripts/rustTest.sh -d mariadb,mysql,postgres         # also on the database servers
+cargo test -p typo3-backend --test backend_login            # one test binary, as usual
 ```
 
 The tests replay recordings. They need the files in `vendor/`, but neither Docker nor PHP.
+
+`rustTest.sh` builds all test binaries and runs several of them at the same time (`-j`), where
+`cargo test` runs one after the other. Then it runs clippy and checks that no test changed a file
+of the checkout or its modification time. Its exit code is 0 only when all of that holds. The
+output of every test binary is in `target/rust-test/`. With `-m <file>` it afterwards applies
+the mutations of the file one at a time and expects a test to fail for each: a line holds the
+source file, a perl substitution, the package and the test binary, separated by tabs.
+
+Tests are built with optimization (`[profile.test]` in `Cargo.toml`), because the replays run
+thousands of requests; `cargo build` stays unoptimized.
+
+No test writes into the checkout. Where a page shows the modification time of a file, as in
+`backend.css?1797929237`, the replay names the recorded time in the table
+`Environment::mtimes`, and the port reads it from there.
+
+### Other database systems
+
+```bash
+Build/Scripts/rustDatabases.sh up        # MariaDB 10.4 and 11.8, MySQL 8.0 and 8.4, PostgreSQL 10 and 18
+Build/Scripts/rustDatabases.sh status
+Build/Scripts/rustDatabases.sh clean     # drops databases that tests left behind
+Build/Scripts/rustDatabases.sh down      # removes the containers named typo3-rust-test-*
+TYPO3_RUST_TEST_DATABASES=mariadb,mysql,postgres cargo test -p typo3-backend --test backend_login
+```
+
+The servers are the oldest and the newest version of each system TYPO3 v14 supports. They
+listen on 127.0.0.1 only (ports 13310, 13311, 13320, 13321, 13330, 13331), keep their data in
+memory and have throwaway passwords. Without `TYPO3_RUST_TEST_DATABASES` the tests run on
+SQLite and need no Docker. With it, a replay also runs on both servers of each system named:
+every scenario creates a database of its own (`t3rt_…`) and drops it afterwards, so suites
+run at the same time. `crates/database/tests/services/mod.rs` is the one helper for that.
 
 ## How the comparison works
 
@@ -59,3 +93,25 @@ Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/LinkBrowserOracleTes
 ```
 
 Recording overwrites the fixtures in `crates/<crate>/tests/fixtures/`.
+
+### Recordings of the other database systems
+
+```bash
+Build/Scripts/rustFunctionalOracle.sh -j 3 -d sqlite,mariadb,mysql,postgres crates/backend/oracle/BackendLoginOracleTest.php
+Build/Scripts/rustRecordingDifferences.py report    # what differs, and what was set aside as random or time
+Build/Scripts/rustRecordingDifferences.py store     # writes <fixture>.systems.json
+```
+
+The fixture stays the SQLite recording. The other systems record into
+`var/recordings/<system>-<version>/` (`-i <version>` for one version, `-j` for several
+recordings at the same time). `store` writes `<fixture>.systems.json` beside the fixture: the
+servers the recording holds for and, as changes of the SQLite recording, what a server answers
+differently. The `CREATE` statements of a server are stored once per set of extensions in
+`crates/schema/tests/fixtures/systems/<system>-<version>/`. SQLite has to be recorded in the
+same run, because times of files and of the clock are part of a recording.
+
+Two recordings never agree in tokens, password hashes and times. `store` sets such values
+aside where both sides have a value of the same shape at the same place, and keeps the value
+of the SQLite recording. A wrong guess therefore shows as a failing replay on that system; the
+comparison itself is never weaker. On systems other than SQLite the rows of a table are
+compared in the order of their `uid`, because only SQLite returns rows as they were created.

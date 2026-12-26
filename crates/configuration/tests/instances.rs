@@ -315,6 +315,7 @@ fn import_maps() {
             project_path: "/instance".into(),
             public_path: "/instance".into(),
             mounts: Vec::new(),
+            mtimes: Default::default(),
         };
         let recorded = instance.expected(&values, &["packages"]);
         let extensions = packages::sort(instance.extensions(&values)).unwrap();

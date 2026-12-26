@@ -75,6 +75,7 @@ fn context(environment: &Value, frontend: &Value) -> Context {
             project_path: string(&environment["projectPath"]),
             public_path: string(&environment["publicPath"]),
             mounts,
+            mtimes: Default::default(),
         },
         packages: PackageManager { active: packages },
         file_name_validator: FileNameValidator::new(

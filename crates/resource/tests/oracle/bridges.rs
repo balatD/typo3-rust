@@ -17,6 +17,7 @@ fn instance() -> (tempfile::TempDir, Environment) {
         project_path: "/instance".into(),
         public_path: "/instance".into(),
         mounts: vec![("/instance/".into(), root.path().to_path_buf())],
+        mtimes: Default::default(),
     };
     (root, environment)
 }

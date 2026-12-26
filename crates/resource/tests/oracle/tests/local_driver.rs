@@ -287,6 +287,7 @@ fn public_url_with_base_paths_and_uris(t: &Instance, arguments: &[Json]) -> Outc
         project_path: project,
         public_path: public,
         mounts: t.environment.mounts.clone(),
+        mtimes: Default::default(),
     };
     let mut fal = Fal::new(
         &t.connection,

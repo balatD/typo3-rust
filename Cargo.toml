@@ -16,3 +16,35 @@ opt-level = 3
 
 [profile.dev.package.blake2]
 opt-level = 3
+
+# measurement only
+[profile.t0]
+inherits = "test"
+
+[profile.d3]
+inherits = "test"
+[profile.d3.package."*"]
+opt-level = 3
+
+[profile.t1]
+inherits = "test"
+opt-level = 1
+[profile.t1.package."*"]
+opt-level = 3
+
+[profile.t1n]
+inherits = "test"
+opt-level = 1
+debug = false
+[profile.t1n.package."*"]
+opt-level = 3
+
+[profile.t2]
+inherits = "test"
+opt-level = 2
+[profile.t2.package."*"]
+opt-level = 3
+
+[profile.t3]
+inherits = "test"
+opt-level = 3

@@ -60,6 +60,7 @@ fn site_context() -> typo3_site::Context {
             project_path: root.clone(),
             public_path: root,
             mounts: Vec::new(),
+            mtimes: Default::default(),
         },
         packages: typo3_core::package::PackageManager { active },
         sites_path: String::new(),

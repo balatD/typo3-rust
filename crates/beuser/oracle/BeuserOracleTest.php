@@ -66,7 +66,18 @@ class BeuserOracleTest extends BackendModulesOracleTest
         // Only administrators see them
         $connection->update('be_users', ['uc' => serialize(['recentSwitchedToUsers' => [1]])], ['uid' => 2]);
         // The recording gives all users a password, this one has none
-        $connection->executeStatement("CREATE TRIGGER no_password AFTER UPDATE OF password ON be_users WHEN NEW.uid = 19 AND NEW.password <> '' BEGIN UPDATE be_users SET password = '' WHERE uid = 19; END");
+        $platform = $connection->getDatabasePlatform();
+        if ($platform instanceof \Doctrine\DBAL\Platforms\SQLitePlatform) {
+            $connection->executeStatement("CREATE TRIGGER no_password AFTER UPDATE OF password ON be_users WHEN NEW.uid = 19 AND NEW.password <> '' BEGIN UPDATE be_users SET password = '' WHERE uid = 19; END");
+        } elseif ($platform instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform) {
+            // The other systems keep the tables between the tests of a class
+            $connection->executeStatement("CREATE OR REPLACE FUNCTION no_password() RETURNS trigger AS 'BEGIN IF NEW.uid = 19 THEN NEW.password := ''''; END IF; RETURN NEW; END' LANGUAGE plpgsql");
+            $connection->executeStatement('DROP TRIGGER IF EXISTS no_password ON be_users');
+            $connection->executeStatement('CREATE TRIGGER no_password BEFORE UPDATE ON be_users FOR EACH ROW EXECUTE PROCEDURE no_password()');
+        } else {
+            $connection->executeStatement('DROP TRIGGER IF EXISTS no_password');
+            $connection->executeStatement("CREATE TRIGGER no_password BEFORE UPDATE ON be_users FOR EACH ROW SET NEW.password = IF(NEW.uid = 19, '', NEW.password)");
+        }
         if ($this->dataName() === 'admin pages of a list') {
             for ($number = 1; $number <= 101; $number++) {
                 $connection->insert('be_users', ['uid' => 100 + $number, 'username' => sprintf('bulk-%03d', $number)]);

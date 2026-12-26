@@ -21,7 +21,7 @@ cd "$root"
 
 # One recording: its directory below var/recordings ("-": the fixtures themselves) and the test file.
 record() {
-    local directory="$1" system="${1%%-*}" test_file="$2" crate target instances status=0
+    local directory="$1" system="${1%%-*}" test_file="$2" crate target instances log status=0
     local server=(-d "$system")
     if [ "$directory" = "-" ]; then
         CI=true Build/Scripts/runTests.sh -b docker -s functional -d sqlite "$test_file"
@@ -31,9 +31,19 @@ record() {
     crate="$(echo "$test_file" | sed -E 's|^crates/([^/]+)/.*|\1|')"
     target="$root/var/recordings/$directory/crates/$crate/tests/fixtures"
     instances="$(mktemp -d "$root/var/recordings/instances.XXXXXX")"
-    CI=true CONTAINER_COMMON_PARAMS_CI="-v $target:$root/crates/$crate/tests/fixtures -v $instances:$root/typo3temp/var/tests" \
-        Build/Scripts/runTests.sh -b docker -s functional "${server[@]}" "$test_file" || status=$?
+    log="$root/var/recordings/$directory/$(basename "$test_file" .php).log"
+    # runTests.sh may find a MySQL server that still restarts after its setup: one more attempt
+    for _ in 1 2; do
+        status=0
+        CI=true CONTAINER_COMMON_PARAMS_CI="-v $target:$root/crates/$crate/tests/fixtures -v $instances:$root/typo3temp/var/tests" \
+            Build/Scripts/runTests.sh -b docker -s functional "${server[@]}" "$test_file" >"$log" 2>&1 && break || status=$?
+    done
     rm -rf "$instances"
+    if [ "$status" -eq 0 ]; then
+        echo "recorded $directory $test_file"
+    else
+        echo "FAILED   $directory $test_file: $log"
+    fi
     return "$status"
 }
 
