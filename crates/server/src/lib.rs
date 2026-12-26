@@ -10,6 +10,7 @@
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
+pub mod database;
 pub mod environment;
 pub mod event;
 mod http_client;
@@ -18,7 +19,6 @@ mod run;
 pub mod session;
 pub mod testing;
 
-use environment::load_environment;
 
 pub use run::{Options, run};
 
@@ -44,6 +44,7 @@ use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::items_processor::ItemsProcessor;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals};
 use typo3_configuration::uncalled::Registration as Registered;
+use typo3_database::ConnectionParameters;
 use typo3_extbase::Extension;
 use typo3_frontend::{Instance, Response, UserFunctions};
 use typo3_php::{Array, Key, Value};
@@ -139,7 +140,7 @@ struct Booted {
 
 impl Booted {
     fn new(config: &Config) -> Result<Self, Error> {
-        let environment = load_environment(config)?;
+        let (environment, database) = environment::load_with_database(config)?;
         let public_directories = public_directories(config, &environment);
         let max_request_size = environment["maxRequestSize"]
             .as_u64()
@@ -148,7 +149,7 @@ impl Booted {
         Ok(Self {
             uncalled,
             max_request_size,
-            worker: start_worker(config.clone(), environment)?,
+            worker: start_worker(config.clone(), environment, database)?,
             public_directories,
         })
     }
@@ -289,10 +290,13 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
 }
 
 /// Boots the instance from the snapshot.
-fn boot(config: &Config, environment: &Json) -> Result<(Instance, Backend), Error> {
-    let database = config.instance.join("database.sqlite");
-    let connection = typo3_database::Connection::open(&database.to_string_lossy())
-        .map_err(|error| Error(format!("cannot open {}: {error:?}", database.display())))?;
+fn boot(
+    config: &Config,
+    environment: &Json,
+    database: &ConnectionParameters,
+    wait: Duration,
+) -> Result<(Instance, Backend), Error> {
+    let connection = crate::database::connect(database, wait)?;
     let (mut instance, mut backend) = typo3_backend::snapshot::configurations(
         environment,
         &config.repository,
@@ -553,18 +557,25 @@ fn uploaded_file(
 }
 
 /// Starts the worker thread with the booted instance; fails if the instance does not boot.
-fn start_worker(config: Config, environment: Json) -> Result<mpsc::Sender<Job>, Error> {
+fn start_worker(
+    config: Config,
+    environment: Json,
+    database: ConnectionParameters,
+) -> Result<mpsc::Sender<Job>, Error> {
     let (sender, receiver) = mpsc::channel::<Job>();
     let (ready, booted) = mpsc::channel::<Result<(), Error>>();
     std::thread::Builder::new()
         .name("typo3".into())
-        .spawn(move || match boot(&config, &environment) {
+        .spawn(move || {
+            let wait = crate::database::wait_at_start();
+            match boot(&config, &environment, &database, wait) {
             Ok((instance, backend)) => {
                 let _ = ready.send(Ok(()));
                 work(&instance, &backend, receiver);
             }
             Err(error) => {
                 let _ = ready.send(Err(error));
+            }
             }
         })
         .map_err(|error| Error(error.to_string()))?;

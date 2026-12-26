@@ -5,7 +5,6 @@ use typo3_backend::Backend;
 use typo3_backend::http::IncomingRequest;
 use typo3_frontend::{Instance, Response};
 
-use crate::environment::load_environment;
 use crate::session::BackendSession;
 use crate::{Config, Error, boot, handle};
 
@@ -16,7 +15,8 @@ pub struct LocalInstance {
 
 impl LocalInstance {
     pub fn boot(config: &Config) -> Result<Self, Error> {
-        let (instance, backend) = boot(config, &load_environment(config)?)?;
+        let (environment, database) = crate::environment::load_with_database(config)?;
+        let (instance, backend) = boot(config, &environment, &database, std::time::Duration::ZERO)?;
         Ok(Self { instance, backend })
     }
 
