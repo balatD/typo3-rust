@@ -31,8 +31,12 @@ record() {
     crate="$(echo "$test_file" | sed -E 's|^crates/([^/]+)/.*|\1|')"
     target="$root/var/recordings/$directory/crates/$crate/tests/fixtures"
     instances="$(mktemp -d "$root/var/recordings/instances.XXXXXX")"
-    CI=true CONTAINER_COMMON_PARAMS_CI="-v $target:$root/crates/$crate/tests/fixtures -v $instances:$root/typo3temp/var/tests" \
-        Build/Scripts/runTests.sh -b docker -s functional "${server[@]}" "$test_file" || status=$?
+    # runTests.sh may find a MySQL server that still restarts after its setup: one more attempt
+    for _ in 1 2; do
+        status=0
+        CI=true CONTAINER_COMMON_PARAMS_CI="-v $target:$root/crates/$crate/tests/fixtures -v $instances:$root/typo3temp/var/tests" \
+            Build/Scripts/runTests.sh -b docker -s functional "${server[@]}" "$test_file" && break || status=$?
+    done
     rm -rf "$instances"
     return "$status"
 }

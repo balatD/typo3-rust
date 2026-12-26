@@ -36,11 +36,14 @@ SERVERS = ["mariadb-10.4", "mariadb-11.8", "mysql-8.0", "mysql-8.4", "postgres-1
 SHAPES = [
     ("argon2", r"\$argon2id?\$v=19\$m=\d+,t=\d+,p=\d+\$(?:\\*[A-Za-z0-9+/])+\$(?:\\*[A-Za-z0-9+/])+"),
     ("bcrypt", r"\$2[abxy]\$\d\d\$[./A-Za-z0-9]{53}"),
+    ("crypt", r"\$(?:P|H|1|5|6)\$[./A-Za-z0-9$=]{20,}"),
+    ("pbkdf2", r"\$pbkdf2-sha256\$\d+\$[./A-Za-z0-9]+\$[./A-Za-z0-9]+"),
     ("jwt", r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*"),
     ("nonce", r"(?:__Secure-)?typo3nonce_[A-Za-z0-9_-]{22}"),
     ("uuid", r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"),
     ("recovery_codes", r"\b\d{8}(?:(?:\s|\\n)\d{8}){7}\b"),
     ("qr_code", r'fill-rule=\\?"evenodd\\?" d=\\?"[MLZ0-9 ]{2000,}'),
+    ("uniqid", r"[0-9a-f]{14}\.[0-9]{8}"),
     ("base64", r"[A-Za-z0-9+/_-]{43,}={0,2}"),
 ]
 SHAPE = re.compile("|".join("(?P<%s>%s)" % shape for shape in SHAPES))
@@ -71,6 +74,8 @@ class Comparison:
         self.shift = shift
         self.noise = collections.Counter()
         self.differences = []
+        # tables whose rows the other system returned in another order
+        self.row_orders = []
 
     def noise_class(self, a, b, before, after):
         """The shape two differing tokens share when they are a random value or a time."""
@@ -82,7 +87,7 @@ class Comparison:
         if DIGITS.match(a) and DIGITS.match(b):
             if len(a) >= 9 and len(b) >= 9 and abs(int(b[:10]) - int(a[:10]) - self.shift) <= 900:
                 return "timestamp"
-            if len(a) <= 4 and len(b) <= 4 and (before in tuple(":-./ T") or after in tuple(":-./ T")):
+            if len(a) <= 4 and len(b) <= 4 and (before in tuple(":-T") or after in tuple(":-T")):
                 return "date"
             return None
         if (MIXED.match(a) and MIXED.match(b)) or (SECRET.match(a) and SECRET.match(b)):
@@ -92,6 +97,16 @@ class Comparison:
     def text(self, a, b):
         """The other text with the values that are noise replaced by those of this side, and
         whether anything else differs."""
+        if a.count("\n") == b.count("\n") and "\n" in a:
+            # line by line: most lines of two bodies are equal
+            lines = []
+            differs = False
+            for x, y in zip(a.split("\n"), b.split("\n")):
+                if x != y:
+                    y, line_differs = self.text(x, y)
+                    differs = differs or line_differs
+                lines.append(y)
+            return "\n".join(lines), differs
         ta, tb = tokens(a), tokens(b)
         if len(ta) == len(tb):
             operations = [("replace", 0, len(ta), 0, len(tb))]
@@ -102,7 +117,7 @@ class Comparison:
         for operation, a1, a2, b1, b2 in operations:
             if operation == "equal":
                 out.extend(tb[b1:b2])
-            elif operation == "replace" and a2 - a1 == b2 - b1:
+            elif operation == "replace" and a2 - a1 == b2 - b1 and (a2 - a1 == 1 or len(ta) == len(tb)):
                 for index in range(a2 - a1):
                     x, y = ta[a1 + index], tb[b1 + index]
                     if x == y:
@@ -130,23 +145,44 @@ class Comparison:
                 self.differences.append((path, "type" if type(a) is not type(b) else "value", a, b))
             return b
         if isinstance(a, dict):
+            # a key may hold a random value, as the name of a cookie does
+            free = [key for key in a if key not in b]
             out = {}
+            names = []
             for key, other in b.items():
-                if key in a:
-                    out[key] = self.value(a[key], other, path + [key])
-                else:
-                    self.differences.append((path + [key], "added", None, other))
-                    out[key] = other
-            for key in a:
-                if key not in b:
-                    self.differences.append((path + [key], "removed", a[key], None))
-            if set(a) == set(b) and list(a) != list(b):
-                self.differences.append((path, "key order", list(a), list(b)))
+                name = key
+                if key not in a:
+                    shape = SHAPE.sub(lambda found: found.lastgroup, key)
+                    same = [free_key for free_key in free if SHAPE.sub(lambda found: found.lastgroup, free_key) == shape]
+                    if shape != key and same:
+                        name = same[0]
+                        free.remove(name)
+                        self.noise["key"] += 1
+                    else:
+                        self.differences.append((path + [key], "added", None, other))
+                        out[key] = other
+                        continue
+                names.append(name)
+                out[name] = self.value(a[name], other, path + [name])
+            for key in free:
+                self.differences.append((path + [key], "removed", a[key], None))
+            if not free and names != [key for key in a if key in names]:
+                self.differences.append((path, "key order", list(a), names))
             return out
         if isinstance(a, list):
             if len(a) != len(b):
                 self.differences.append((path, "length", a, b))
                 return b
+            if "database" in path and a != b and all(isinstance(row, dict) for row in a + b):
+                # the rows of a table: other systems return them in another order
+                order = sorted(range(len(b)), key=lambda index: row_key(b[index]))
+                base = sorted(range(len(a)), key=lambda index: row_key(a[index]))
+                rows = [None] * len(a)
+                for from_index, to_index in zip(order, base):
+                    rows[to_index] = b[from_index]
+                if rows != b:
+                    self.row_orders.append(path)
+                b = rows
             return [self.value(x, y, path + [index]) for index, (x, y) in enumerate(zip(a, b))]
         if a == b:
             return b
@@ -165,6 +201,14 @@ class Comparison:
         return b
 
 
+def row_key(row):
+    """Orders the rows of a table alike on both sides: by uid, else by their values without
+    long numbers, which may be times."""
+    if isinstance(row.get("uid"), int):
+        return (0, row["uid"], "")
+    return (1, 0, re.sub(r"[0-9]{9,}", "", json.dumps(row, sort_keys=True)))
+
+
 def load(path):
     """A recording and the first time it names."""
     with open(path, encoding="utf-8") as file:
@@ -174,7 +218,10 @@ def load(path):
 
 
 def general(path):
-    return "/" + "/".join("#" if isinstance(part, int) else str(part) for part in path)
+    parts = ["#" if isinstance(part, int) else str(part) for part in path]
+    if len(parts) > 1 and parts[0] == "scenarios":
+        parts[1] = "*"
+    return "/" + "/".join(parts)
 
 
 def excerpt(a, b):
@@ -232,6 +279,9 @@ def report(fixtures):
                 continue
             noise = ", ".join("%s %d" % item for item in sorted(comparison.noise.items()))
             print("  %s: %d differences; set aside: %s" % (server, len(comparison.differences), noise or "nothing"))
+            if comparison.row_orders:
+                tables = collections.Counter(path[-1] for path in comparison.row_orders)
+                print("    rows in another order: %s" % ", ".join("%s %d" % item for item in sorted(tables.items())))
             groups = collections.OrderedDict()
             for path, kind, a, b in comparison.differences:
                 groups.setdefault((general(path), kind), []).append((path, a, b))
