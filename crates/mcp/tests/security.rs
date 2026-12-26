@@ -879,3 +879,109 @@ fn reading_a_database_server_changes_nothing() {
         assert_eq!(before.len(), after.len(), "{name}");
     }
 }
+
+/// With `--allow-write` on a database server: the snapshot before the first change has the
+/// database and brings it back, a new record gets a free id behind those that were given,
+/// and what the server says about a refused value does not come back with the value.
+#[test]
+fn changing_a_database_server() {
+    use typo3_project::database::{Password, Server as DatabaseServer, System};
+    const VALUE: &str = "SECRET-value-4711";
+    for server in services::selected() {
+        let name = server.name();
+        // SAFETY: as in `Site::new()`
+        static HOME: std::sync::LazyLock<TempDir> =
+            std::sync::LazyLock::new(|| TempDir::new().unwrap());
+        unsafe { std::env::set_var("TYPO3_RUST_HOME", HOME.path()) };
+        let database = server.create();
+        let site = Site {
+            root: TempDir::new().unwrap(),
+        };
+        let answers = Answers::from([("title".into(), "Our Club".into())]);
+        typo3_make::make(
+            Skeleton::Sitepackage,
+            site.root.path(),
+            &repository(),
+            &answers,
+        )
+        .unwrap();
+        let (system, user) = match server.system {
+            "postgres" => (System::Postgres, "typo3rust"),
+            "mysql" => (System::MySql, "root"),
+            _ => (System::MariaDb, "root"),
+        };
+        let settings = DatabaseServer {
+            system,
+            host: "127.0.0.1".into(),
+            port: server.port,
+            name: database.name.clone(),
+            user: user.into(),
+            password: Password::Settings("typo3rust".into()),
+        }
+        .settings();
+        let new = update::NewInstance {
+            site_name: "Our Club",
+            password: "SECRET-password-1",
+            database: Some(&settings),
+        };
+        update::create(&site.project(), &new).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let connection = database.connect();
+        let count = |condition: &str| {
+            let sql = format!("SELECT COUNT(*) AS n FROM tt_content WHERE {condition}");
+            connection.fetch_all(&sql, &[]).unwrap()[0]["n"].as_int()
+        };
+
+        let mcp = site.server(true, Some("admin"));
+        let snapshots = || typo3_project::snapshots::list(&site.project()).unwrap();
+        call(&mcp, "page_tree", json!({}));
+        assert_eq!(snapshots().len(), 0, "{name}");
+        let create = |header: &str| {
+            let fields = json!({"CType": "text", "header": header});
+            call(
+                &mcp,
+                "save_record",
+                json!({"table": "tt_content", "page": 1, "fields": fields}),
+            )
+        };
+        let first = create("First");
+        assert!(!is_error(&first), "{name}: {}", all(&first));
+        assert_eq!(count("header = 'First'"), 1, "{name}");
+        assert_eq!(snapshots().len(), 1, "{name}");
+        let saved = snapshots()[0].name.clone();
+        let files = site.root.path().join("snapshots").join(&saved);
+        assert!(files.join("database.dump.gz").is_file(), "{name}");
+
+        // A value the database refuses: the header may occur once from now on.
+        connection
+            .execute_batch("CREATE UNIQUE INDEX t3test_once ON tt_content (header)")
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        let once = create(VALUE);
+        assert!(!is_error(&once), "{name}: {}", all(&once));
+        let twice = create(VALUE);
+        assert!(is_error(&twice), "{name}: {}", all(&twice));
+        assert_eq!(count(&format!("header = '{VALUE}'")), 1, "{name}");
+        // What MariaDB and MySQL, and what PostgreSQL say with the value.
+        let repeated = [format!("Duplicate entry '{VALUE}"), format!("=({VALUE}")];
+        let log: Vec<String> = connection
+            .fetch_all("SELECT * FROM sys_log", &[])
+            .unwrap()
+            .iter()
+            .map(|row| format!("{row:?}"))
+            .collect();
+        assert!(!log.is_empty(), "{name}");
+        for phrase in &repeated {
+            assert!(!all(&twice).contains(phrase), "{name}: {}", all(&twice));
+            assert!(
+                !log.iter().any(|row| row.contains(phrase)),
+                "{name}: {log:?}"
+            );
+        }
+        assert_eq!(snapshots().len(), 1, "{name}");
+        drop(mcp);
+
+        typo3_project::snapshots::restore(&site.project(), None, &saved)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(count("header = 'First'"), 0, "{name}");
+        assert_eq!(count(&format!("header = '{VALUE}'")), 0, "{name}");
+    }
+}
