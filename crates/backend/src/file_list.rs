@@ -876,7 +876,7 @@ impl FileList<'_, '_, '_> {
             .instance
             .connection
             .fetch_all(
-                "SELECT COUNT(*) AS \"count\" FROM \"sys_refindex\" WHERE (\"ref_table\" = 'sys_file') AND (\"ref_uid\" = :uid) AND (\"tablename\" <> 'sys_file_metadata')",
+                "SELECT COUNT(*) AS count FROM sys_refindex WHERE (ref_table = 'sys_file') AND (ref_uid = :uid) AND (tablename <> 'sys_file_metadata')",
                 &[(":uid".into(), typo3_database::Value::Int(uid))],
             )
             .map_err(typo3_backend_utility::database_error)?;
@@ -2168,7 +2168,7 @@ impl FileList<'_, '_, '_> {
             .instance
             .connection
             .fetch_all(
-                "SELECT * FROM \"sys_file_metadata\" WHERE (\"l10n_parent\" = :uid) AND (\"sys_language_uid\" > 0)",
+                "SELECT * FROM sys_file_metadata WHERE (l10n_parent = :uid) AND (sys_language_uid > 0)",
                 &[(":uid".into(), typo3_database::Value::Int(uid))],
             )
             .map_err(typo3_backend_utility::database_error)?;

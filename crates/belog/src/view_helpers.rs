@@ -28,7 +28,9 @@ fn field_of(this: &Invocation, table: &str, field: &str, uid: i64) -> Result<Str
     let rows = connection
         .fetch_all(
             &format!(
-                "SELECT \"{field}\" FROM \"{table}\" WHERE \"uid\" = :uid AND \"deleted\" = 0"
+                "SELECT {} FROM {} WHERE uid = :uid AND deleted = 0",
+                connection.quote_identifier(field),
+                connection.quote_identifier(table)
             ),
             &[(":uid".into(), DbValue::Int(uid))],
         )

@@ -536,6 +536,7 @@ fn processed_file_rows(replay: &Replay) -> Map<String, Json> {
                         DbValue::Int(i) => json!(i),
                         DbValue::Float(f) => json!(f),
                         DbValue::Text(text) => Json::String(text.clone()),
+                        DbValue::Bool(b) => json!(b),
                         DbValue::Blob(bytes) => {
                             Json::String(String::from_utf8_lossy(bytes).into_owned())
                         }

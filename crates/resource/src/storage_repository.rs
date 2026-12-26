@@ -240,7 +240,7 @@ pub fn create_local_storage(
     set("is_writable", 1.into());
     set("is_default", i64::from(default).into());
     fal.connection.insert_typed("sys_file_storage", &row)?;
-    let uid = fal.connection.last_insert_id();
+    let uid = fal.connection.last_insert_id()?;
     flush(fal);
     Ok(uid)
 }

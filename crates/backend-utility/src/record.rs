@@ -617,7 +617,7 @@ pub fn is_record_locked(ctx: &Context<'_>, table: &str, uid: i64) -> Result<Opti
         .database
         .connection
         .fetch_all(
-            "SELECT * FROM \"sys_lockedrecords\" WHERE (\"sys_lockedrecords\".\"userid\" <> :user) AND (\"sys_lockedrecords\".\"tstamp\" > :time)",
+            "SELECT * FROM sys_lockedrecords WHERE (sys_lockedrecords.userid <> :user) AND (sys_lockedrecords.tstamp > :time)",
             &[
                 (":user".into(), typo3_database::Value::Int(user_id)),
                 (":time".into(), typo3_database::Value::Int(ctx.auth.exec_time - 2 * 3600)),
@@ -706,9 +706,9 @@ pub fn is_record_locked(ctx: &Context<'_>, table: &str, uid: i64) -> Result<Opti
 
 /// `BackendUtility::referenceCount($table, $ref)`: the number of references to a record.
 pub fn reference_count(ctx: &Context<'_>, table: &str, uid: i64) -> Result<i64, Error> {
-    let mut sql = "SELECT COUNT(*) AS \"count\" FROM \"sys_refindex\" WHERE (\"ref_table\" = :table) AND (\"ref_uid\" = :uid)".to_string();
+    let mut sql = "SELECT COUNT(*) AS count FROM sys_refindex WHERE (ref_table = :table) AND (ref_uid = :uid)".to_string();
     if table == "sys_file" {
-        sql.push_str(" AND (\"tablename\" <> 'sys_file_metadata')");
+        sql.push_str(" AND (tablename <> 'sys_file_metadata')");
     }
     Ok(ctx
         .auth
@@ -734,7 +734,7 @@ pub fn unlock_records(ctx: &Context<'_>) -> Result<(), Error> {
         return Ok(());
     };
     ctx.auth.database.execute(
-        "DELETE FROM \"sys_lockedrecords\" WHERE \"userid\" = :userid",
+        "DELETE FROM sys_lockedrecords WHERE userid = :userid",
         &[("userid", typo3_database::Value::Int(user_id))],
     )
 }

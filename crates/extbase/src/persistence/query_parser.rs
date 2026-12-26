@@ -337,7 +337,7 @@ impl Parser<'_> {
                 let Some(parent) = &column.parent_key_field_name else {
                     let field = format!("{}.{column_name}", path.table);
                     let literal = expression.literal(&string(&value));
-                    return Ok(expression.in_set(&field, &literal));
+                    return Ok(expression.in_set(&field, &literal)?);
                 };
                 let mut children =
                     QueryBuilder::new(self.connection, self.tca, Restrictions::default());
@@ -592,7 +592,7 @@ impl Parser<'_> {
                 expression.eq(&uid, quote(format!("{alias}.{key}")))
             }
             (Relation::HasOne, None) => expression.eq(&own_column, child_uid),
-            (Relation::HasMany, None) => expression.in_set_column(&own_column, &child_uid),
+            (Relation::HasMany, None) => expression.in_set_column(&own_column, &child_uid)?,
             (Relation::HasAndBelongsToMany, key) => {
                 let table = column.relation_table_name.as_deref().unwrap_or_default();
                 let mm_path = format!("{}_mm", path.parent_path);

@@ -1,9 +1,11 @@
-/// A column value as PHP's PDO SQLite driver returns it.
+/// A column value with the type the driver of PHP returns for it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Null,
     Int(i64),
     Float(f64),
+    /// A boolean column of PostgreSQL.
+    Bool(bool),
     Text(String),
     Blob(Vec<u8>),
 }
@@ -15,6 +17,7 @@ impl Value {
             Value::Null => 0,
             Value::Int(i) => *i,
             Value::Float(f) => *f as i64,
+            Value::Bool(b) => i64::from(*b),
             Value::Text(s) => leading_int(s),
             Value::Blob(b) => leading_int(&String::from_utf8_lossy(b)),
         }
@@ -26,6 +29,8 @@ impl Value {
             Value::Null => String::new(),
             Value::Int(i) => i.to_string(),
             Value::Float(f) => php_float(*f),
+            Value::Bool(true) => "1".to_string(),
+            Value::Bool(false) => String::new(),
             Value::Text(s) => s.clone(),
             Value::Blob(b) => String::from_utf8_lossy(b).into_owned(),
         }
@@ -68,7 +73,7 @@ impl From<f64> for Value {
 
 impl From<bool> for Value {
     fn from(value: bool) -> Self {
-        Value::Int(i64::from(value))
+        Value::Bool(value)
     }
 }
 
@@ -81,31 +86,5 @@ impl From<&str> for Value {
 impl From<String> for Value {
     fn from(value: String) -> Self {
         Value::Text(value)
-    }
-}
-
-impl rusqlite::ToSql for Value {
-    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
-        use rusqlite::types::{ToSqlOutput, ValueRef};
-        Ok(ToSqlOutput::Borrowed(match self {
-            Value::Null => ValueRef::Null,
-            Value::Int(i) => ValueRef::Integer(*i),
-            Value::Float(f) => ValueRef::Real(*f),
-            Value::Text(s) => ValueRef::Text(s.as_bytes()),
-            Value::Blob(b) => ValueRef::Blob(b),
-        }))
-    }
-}
-
-impl From<rusqlite::types::ValueRef<'_>> for Value {
-    fn from(value: rusqlite::types::ValueRef<'_>) -> Self {
-        use rusqlite::types::ValueRef;
-        match value {
-            ValueRef::Null => Value::Null,
-            ValueRef::Integer(i) => Value::Int(i),
-            ValueRef::Real(f) => Value::Float(f),
-            ValueRef::Text(t) => Value::Text(String::from_utf8_lossy(t).into_owned()),
-            ValueRef::Blob(b) => Value::Blob(b.to_vec()),
-        }
     }
 }

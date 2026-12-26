@@ -211,7 +211,7 @@ fn insert_record(fal: &Fal, data: &Array) -> Result<i64, Error> {
     row.insert("tstamp", fal.now());
     fal.connection
         .insert_typed("sys_file", &values::array_to_row(&row))?;
-    let uid = fal.connection.last_insert_id();
+    let uid = fal.connection.last_insert_id()?;
     refindex::update_ref_index_table(fal, "sys_file", uid)?;
     Ok(uid)
 }
