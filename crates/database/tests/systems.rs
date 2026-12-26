@@ -37,6 +37,19 @@ fn reads_and_writes() {
             ["uid", "pid", "title"],
             "{name}"
         );
+        let version = connection.platform_server_version();
+        let prefix = match system.platform() {
+            Platform::Sqlite => "SQLite 3.",
+            Platform::PostgreSql => "PostgreSQL 1",
+            _ => "MySQL ",
+        };
+        assert!(version.starts_with(prefix), "{name}: {version}");
+        assert_eq!(
+            name.contains("mariadb"),
+            version.contains("MariaDB"),
+            "{version}"
+        );
+        assert!(connection.server_version_number() >= (3, 0, 0), "{name}");
 
         let inserted = connection.insert_typed(
             "t",

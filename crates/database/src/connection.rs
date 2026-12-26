@@ -69,6 +69,19 @@ impl Connection {
         &self.server_version
     }
 
+    /// `getPlatformServerVersion()`: `MySQL 10.4.34-MariaDB-…` (also for MariaDB),
+    /// `PostgreSQL 18.7`, `SQLite 3.46.0`.
+    pub fn platform_server_version(&self) -> String {
+        let name = match self.platform {
+            Platform::Sqlite => "SQLite",
+            Platform::MariaDb | Platform::MySql => "MySQL",
+            Platform::PostgreSql => "PostgreSQL",
+        };
+        format!("{name} {}", self.server_version.trim())
+            .trim_end()
+            .to_string()
+    }
+
     /// `defaultTableOptions` of the settings of MariaDB and MySQL: `charset`, `collation`,
     /// `engine`. Empty on the other systems.
     pub fn default_table_options(&self) -> &[(String, String)] {
