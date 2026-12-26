@@ -1,0 +1,42 @@
+# Databases
+
+[Back to the README](../README.md)
+
+**State: being built.** Today only SQLite works. This page is the plan the work follows.
+
+The goal is that an existing TYPO3 site runs with the database it has: MariaDB, MySQL or PostgreSQL, in
+the versions TYPO3 v14 supports, besides SQLite.
+
+## Principles
+
+- **The same answers as the original on the same database.** The original is recorded on each system
+  (`runTests.sh -d mariadb|mysql|postgres`), and the Rust server on that system has to match. Where
+  systems differ in TYPO3, such as sorting and comparison of texts, they differ here in the same way.
+- **One connection type with a platform,** as Doctrine DBAL has it: quoting of names, limits, text
+  functions, `FIND_IN_SET`, types of result values, last insert id, transactions, error classes and codes.
+  Values come back with the types the PHP drivers return, because the code above depends on them.
+- **No SQL of one system outside `typo3-database` and `typo3-schema`.** A test enforces it.
+- **Values are always bound,** names are quoted by the platform, and `LIKE` is escaped by the platform.
+- **Credentials** are in `settings.yaml` as `DB.Connections.Default`, as in TYPO3, the password from an
+  environment variable. They never appear in logs, errors, `config show` or answers to assistants.
+- **Limits that stay:** one connection (no table mapping to a second one), requests one after another.
+
+## Tests
+
+- `cargo test` needs no database server and runs everything on SQLite, as today.
+- `Build/Scripts/rustDatabases.sh up` starts MariaDB, MySQL and PostgreSQL in Docker, reachable only from
+  this machine. `TYPO3_RUST_TEST_DATABASES=mariadb,mysql,postgres` then runs the suites on them, too.
+- Each test has a database of its own, so suites run at the same time.
+- A recording that is equal on all systems after normalization is stored once, with the systems it was
+  recorded on. Differences are stored per system, never hidden by a weaker comparison.
+
+## Parts
+
+| Part | Content |
+|---|---|
+| Connection and SQL | platforms, drivers, query and expression builder, restrictions, raw SQL of all crates |
+| Schema | `CREATE TABLE` and updates per system from `ext_tables.sql` and TCA; what could lose content is only reported |
+| Tests | services, recordings per system, parallel suites |
+| Sessions, caches, locks | what TYPO3 stores in the database and how it behaves with several requests |
+| Console | `new --database`, `update`, snapshots, `doctor`, `package`, assistants read in a read-only transaction |
+| Import | an existing TYPO3 project: database, files, sites, settings; follows after the parts above |
