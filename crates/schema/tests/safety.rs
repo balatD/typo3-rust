@@ -226,7 +226,7 @@ fn create_on(server: &ServerDatabase) {
 /// does exactly the rest.
 #[test]
 fn on_the_servers_an_update_continues_after_any_statement() {
-    for server in server_databases() {
+    on_each_server(|server| {
         create_on(&server);
         let expected = tables_on(&server, NEW_ON_SERVERS);
         let steps = plan(&server.connection, &expected).unwrap().changes;
@@ -258,14 +258,14 @@ fn on_the_servers_an_update_continues_after_any_statement() {
             server.assert_content_kept(&before, &name);
             assert_eq!((server.stored(), server.content()), complete, "{name}");
         }
-    }
+    });
 }
 
 /// A statement the server refuses: PostgreSQL has nothing of the update then. MariaDB and MySQL
 /// have the changes before it, the message says how many, and the content is untouched.
 #[test]
 fn on_the_servers_a_refused_statement_loses_nothing() {
-    for server in server_databases() {
+    on_each_server(|server| {
         create_on(&server);
         let expected = tables_on(&server, NEW_ON_SERVERS);
         let steps = plan(&server.connection, &expected).unwrap().changes;
@@ -329,14 +329,14 @@ fn on_the_servers_a_refused_statement_loses_nothing() {
             refused += 1;
         }
         assert!(refused >= 6, "{}: {refused}", server.name());
-    }
+    });
 }
 
 /// The statements of `stored_schema()` create the same tables, views and counters in an empty
 /// database.
 #[test]
 fn on_the_servers_the_stored_schema_creates_the_same_database() {
-    for server in server_databases() {
+    on_each_server(|server| {
         let name = server.name();
         create_on(&server);
         let expected = tables_on(&server, NEW_ON_SERVERS);
@@ -374,5 +374,5 @@ fn on_the_servers_the_stored_schema_creates_the_same_database() {
         server.run("INSERT INTO item (name) VALUES ('three')");
         let rows = server.connection.fetch_all("SELECT uid FROM item", &[]);
         assert_eq!(rows.unwrap()[0]["uid"].as_int(), 3, "{name}");
-    }
+    });
 }

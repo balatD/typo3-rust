@@ -244,28 +244,46 @@ pub struct ServerDatabase {
     pub system: &'static str,
 }
 
-/// A new database on each selected server; none without TYPO3_RUST_TEST_DATABASES.
-pub fn server_databases() -> Vec<ServerDatabase> {
-    let servers = services::selected().into_iter();
-    servers
-        .map(|server| {
-            let database = server.create();
-            let connection = database.connect();
-            let oracle = fixture(&format!("migrations.{}.json", server.system));
-            let options = oracle["defaultTableOptions"].as_object().unwrap();
-            let mut target = typo3_schema::Target::of(&connection).unwrap();
-            target.default_table_options = options
-                .iter()
-                .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_string()))
-                .collect();
-            ServerDatabase {
-                database,
-                connection,
-                target,
-                system: server.system,
-            }
-        })
-        .collect()
+/// Runs a test on every selected server at the same time, each with a new database of its own;
+/// on none without TYPO3_RUST_TEST_DATABASES. The servers share nothing.
+pub fn on_each_server(test: impl Fn(ServerDatabase) + Sync) {
+    let failed: Vec<String> = std::thread::scope(|scope| {
+        let servers = services::selected().into_iter();
+        let threads: Vec<_> = servers
+            .map(|server| {
+                let test = &test;
+                let thread = scope.spawn(move || {
+                    let start = std::time::Instant::now();
+                    test(server_database(server));
+                    eprintln!("{}: {} s", server.name(), start.elapsed().as_secs());
+                });
+                (server.name(), thread)
+            })
+            .collect();
+        let failed = threads.into_iter();
+        failed
+            .filter_map(|(name, thread)| thread.join().err().map(|_| name))
+            .collect()
+    });
+    assert!(failed.is_empty(), "failed on {}", failed.join(", "));
+}
+
+fn server_database(server: &'static services::Server) -> ServerDatabase {
+    let database = server.create();
+    let connection = database.connect();
+    let oracle = fixture(&format!("migrations.{}.json", server.system));
+    let options = oracle["defaultTableOptions"].as_object().unwrap();
+    let mut target = typo3_schema::Target::of(&connection).unwrap();
+    target.default_table_options = options
+        .iter()
+        .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_string()))
+        .collect();
+    ServerDatabase {
+        connection,
+        database,
+        target,
+        system: server.system,
+    }
 }
 
 impl ServerDatabase {

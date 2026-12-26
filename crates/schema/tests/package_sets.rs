@@ -4,6 +4,7 @@ mod common;
 
 use std::sync::LazyLock;
 
+use common::recorded as recorded_of;
 use common::*;
 use serde_json::{Map, Value as Json, json};
 use typo3_core::{Package, PackageManager, Tca};
@@ -257,7 +258,7 @@ fn pooled_of(oracle: &Json, hashes: &Json) -> Vec<Json> {
 /// pending, as far as the original finds no difference in its own database either.
 #[test]
 fn new_databases_are_those_of_the_original_on_the_servers() {
-    for server in server_databases() {
+    on_each_server(|server| {
         let oracle = fixture(&format!("package-sets.{}.json", server.system));
         let sets = oracle["sets"].as_array().unwrap();
         assert_eq!(sets.len(), 36);
@@ -288,7 +289,7 @@ fn new_databases_are_those_of_the_original_on_the_servers() {
                 assert!(again.pending.is_empty(), "{name}: {:?}", again.pending);
             }
         }
-    }
+    });
 }
 
 /// The statements of some lists of the suggestions of the original, sorted.
@@ -307,7 +308,7 @@ fn suggested(oracle: &Json, suggestions: &Json, lists: &[(usize, &str)]) -> Vec<
 
 #[test]
 fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content() {
-    for mut server in server_databases() {
+    on_each_server(|mut server| {
         let oracle = fixture(&format!("package-sets.{}.json", server.system));
         let updates = oracle["updates"].as_array().unwrap();
         assert_eq!(updates.len(), 69);
@@ -383,7 +384,26 @@ fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content()
 
             let again = plan(&server.connection, &expected).unwrap();
             assert!(again.changes.is_empty(), "{name}: {:?}", again.changes);
-            assert_eq!(again.pending, result.pending, "{name}");
+            // What was pending stays so. A new field can be pending right away: the original
+            // finds a decimal number different on PostgreSQL in the database it created itself.
+            let sets = oracle["sets"].as_array().unwrap();
+            let created = sets.iter().find(|set| set["name"] == case["to"]).unwrap();
+            let created = &recorded_of(created, &server.target)["differences"]["tables"];
+            for pending in &again.pending {
+                let known = match &pending.difference {
+                    typo3_schema::Difference::ChangedField { table, field, .. } => {
+                        !created[table]["changedColumns"][field].is_null()
+                    }
+                    _ => false,
+                };
+                assert!(
+                    result.pending.contains(pending) || known,
+                    "{name}: {pending:?}"
+                );
+            }
+            for pending in &result.pending {
+                assert!(again.pending.contains(pending), "{name}: {pending:?}");
+            }
         }
-    }
+    });
 }
