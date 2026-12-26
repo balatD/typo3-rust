@@ -424,6 +424,9 @@ impl Reports<'_> {
     }
 
     pub fn update_status(&self, status: Status, uuids: &[String], now: i64) -> Result<(), Error> {
+        if uuids.is_empty() {
+            return Ok(());
+        }
         let uuids: Vec<&str> = uuids.iter().map(String::as_str).collect();
         let (names, values) = parameters(&uuids);
         let sql = format!(

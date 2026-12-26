@@ -778,12 +778,10 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             }
         }
         if table == "pages" && self.show_only_translated_records && schema.is_language_aware() {
-            let mut ids: Vec<String> = self
-                .languages_allowed_for_user
-                .keys()
-                .map(i64::to_string)
-                .collect();
-            ids.extend(self.orphaned_language_ids.iter().map(i64::to_string));
+            let mut ids: Vec<i64> = self.languages_allowed_for_user.keys().copied().collect();
+            ids.extend(self.orphaned_language_ids.iter().copied());
+            // no language at all is `IN (NULL)`, which finds nothing
+            let ids = query.create_named_parameter_array(ids);
             let condition = query
                 .expr()
                 .in_list(&schema.language_field().unwrap_or_default(), &ids);
