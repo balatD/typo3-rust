@@ -960,13 +960,21 @@ fn run_scenario(
                     incoming.url
                 ));
             }
-            let storage_order = databases.is_some_and(|databases| {
-                ROWS_IN_STORAGE_ORDER.contains(&(&databases.server().name(), name, index))
+            let storage_order = databases.and_then(|databases| {
+                let server = databases.server().name();
+                let mut requests = ROWS_IN_STORAGE_ORDER.iter();
+                let request = requests.find(|(prefix, scenario, step, _)| {
+                    server.starts_with(prefix) && *scenario == name && *step == index
+                });
+                request.map(|request| &request.3)
             });
             let comparable = |body: &str| match incoming.url.contains("/system/reports/status") {
                 true => kept_checks(body),
-                false if storage_order => without_order_of_lines(body),
-                false => body.to_string(),
+                false => match storage_order {
+                    Some(Unordered::Lines) => without_order_of_lines(body),
+                    Some(Unordered::Sessions) => without_order_of_sessions(body),
+                    None => body.to_string(),
+                },
             };
             let expected_body = comparable(response["body"].as_str().unwrap());
             let expected_body = expected_normalizer.normalize(&expected_body);
@@ -1021,19 +1029,82 @@ fn run_scenario(
     failures
 }
 
-/// Requests that list rows in the order of the storage, by server, scenario and step: their
-/// statement orders by a field that is equal for these rows, as the original does (the list
-/// of content of a page orders by `sorting` alone, and the records 40, 43 and 45 of page 4
-/// have the same). PostgreSQL 10 returned them to the original in the order its storage had
-/// after the updates of the recording, which the database of a replay has not seen. The lines
-/// of these answers are compared without their order.
-const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize); 1] =
-    [("postgres-10", "editor without translations", 5)];
+/// Requests that list rows in the order of the storage, by server, scenario and step: the
+/// original has no order for them, and PostgreSQL returned them in the order its storage had
+/// after the updates of the recording, which the database of a replay has not seen. These
+/// answers are compared without the order of those rows; a missing, additional or changed
+/// row still differs.
+/// - The list of content of a page orders by `sorting` alone, and the records 40, 43 and 45
+///   of page 4 have the same.
+/// - The users to compare are read by `uid IN (...)` without an order
+///   (`BackendUserRepository::findByUidList()`).
+/// - The sessions are read without an order and sorted by a timestamp that several have
+///   (`BackendUserSessionRepository::findAllActive()`); sessions of a user that follow each
+///   other share his cells, so the grouping follows the order, too.
+const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize, Unordered); 6] = [
+    (
+        "postgres-10",
+        "editor without translations",
+        5,
+        Unordered::Lines,
+    ),
+    ("postgres", "admin compares", 14, Unordered::Lines),
+    ("postgres", "admin sessions", 3, Unordered::Sessions),
+    ("postgres", "admin sessions", 4, Unordered::Sessions),
+    ("postgres", "admin sessions", 10, Unordered::Sessions),
+    ("postgres", "admin sessions", 13, Unordered::Sessions),
+];
+
+enum Unordered {
+    /// Rows whose lines are the same wherever the row stands.
+    Lines,
+    /// The sessions of the backend users, grouped by user.
+    Sessions,
+}
+
+/// The list of sessions with every session beside its user, in an order that does not
+/// depend on the order of the sessions or on random values; the rest of the body as it is.
+/// The written time of a session is left out: in a row that stands elsewhere the recording
+/// of the server has the time of its own clock, which cannot be told from a wrong time. The
+/// times themselves are compared with the table `be_sessions` after the same request.
+fn without_order_of_sessions(body: &str) -> String {
+    let groups = Regex::new(r"(?s)<tbody>.*?</tbody>").unwrap();
+    let rows = Regex::new(r"(?s)<tr[ >].*?</tr>").unwrap();
+    let cells_of_user =
+        Regex::new(r#"(?s)<td[^>]*class="col-(?:avatar|min)[^"]*"[^>]*>.*?</td>"#).unwrap();
+    let grouping = Regex::new(r#" rowspan="\d+"| align-top| border-end"#).unwrap();
+    let uid = Regex::new(r#"data-contextmenu-uid="(\d+)""#).unwrap();
+    let space = Regex::new(r"\s+").unwrap();
+    let random = Regex::new(r"[0-9a-f]{8,}").unwrap();
+    let written = Regex::new(r#"(class="col-datetime">\s*)\d{4}-\d\d-\d\d \d\d:\d\d"#).unwrap();
+    let mut entries = Vec::new();
+    for group in groups.find_iter(body) {
+        let group = group.as_str();
+        let user = uid
+            .captures(group)
+            .map_or("", |found| found.get(1).unwrap().as_str());
+        for cells in cells_of_user.find_iter(group) {
+            let cells = grouping.replace_all(cells.as_str(), "");
+            entries.push(format!("user {user}: {}", space.replace_all(&cells, " ")));
+        }
+        for row in rows.find_iter(group) {
+            let session = cells_of_user.replace_all(row.as_str(), "");
+            let session = written.replace_all(&session, "$1");
+            entries.push(format!(
+                "session of {user}: {}",
+                space.replace_all(&session, " ")
+            ));
+        }
+    }
+    entries.sort_by_cached_key(|entry| random.replace_all(entry, "").into_owned());
+    entries.dedup();
+    format!("{}\n{}", groups.replace_all(body, ""), entries.join("\n"))
+}
 
 /// The lines of a body in an order that does not depend on the order of its rows or on
 /// random values.
 fn without_order_of_lines(body: &str) -> String {
-    let random = Regex::new(r"[0-9a-f]{8,}|[0-9]+").unwrap();
+    let random = Regex::new(r"[0-9a-f]{8,}").unwrap();
     let mut lines: Vec<&str> = body.lines().collect();
     lines.sort_by_cached_key(|line| random.replace_all(line, "").into_owned());
     lines.join("\n")

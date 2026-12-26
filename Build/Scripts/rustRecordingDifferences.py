@@ -29,6 +29,7 @@ import json
 import os
 import re
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RECORDINGS = os.path.join(ROOT, "var", "recordings")
@@ -72,14 +73,17 @@ def moment(tokens, index):
     and the seconds it can mean (year-month-day or day-month-year)."""
     start = max(0, index - 12)
     offset = sum(len(token) for token in tokens[start:index])
-    for found in MOMENT.finditer("".join(tokens[start:index + 13])):
+    window = "".join(tokens[start:index + 13])
+    for found in MOMENT.finditer(window):
         if found.start() <= offset < found.end():
             break
     else:
         return None
+    # the text of the date and the place of the token in it
+    place = found.group(), len(TOKEN.findall(window[found.start():offset]))
     part = found.groupdict()
     if part["h3"]:
-        return False, True, [int(part["h3"]) * 3600 + int(part["mi3"]) * 60 + int(part["s3"] or 0)]
+        return False, True, [int(part["h3"]) * 3600 + int(part["mi3"]) * 60 + int(part["s3"] or 0)], place
     if part["d2"]:
         dates = [(2000 + int(part["y2"]), int(part["mo2"]), int(part["d2"]))]
         time = int(part["h2"]) * 3600 + int(part["mi2"]) * 60
@@ -98,7 +102,7 @@ def moment(tokens, index):
             seconds.append(calendar.timegm((year, month, day, 0, 0, 0)) + time)
         except (ValueError, OverflowError):
             pass
-    return True, bool(part["h"] or part["h2"]), seconds
+    return True, bool(part["h"] or part["h2"]), seconds, place
 
 
 def comparable(a, b):
@@ -146,8 +150,14 @@ class Comparison:
         self.local_shift = shift
         # random values of the other recording and the values this one has in their place
         self.random = {}
-        # the clocks of the requests: the time in the other recording and in this one
+        # the clocks of the requests of the scenario at the place of the comparison: the time
+        # in the other recording and in this one; and those of every scenario
         self.clocks = {}
+        self.scenarios = {}
+        # written dates and times of the other recording, and how this one writes them
+        self.moments = {}
+        # times both recordings have at the same place: the other one's and this one's
+        self.times = {}
         # the request at the place of the comparison: its time in the other recording, and
         # the seconds between the recordings when it had ended
         self.local_time = 0
@@ -175,6 +185,7 @@ class Comparison:
             return "hex"
         if DIGITS.match(a) and DIGITS.match(b):
             if len(a) >= 10 and len(b) >= 10 and self.same_time(int(a[:10]), int(b[:10])):
+                self.times[int(b[:10])] = int(a[:10])
                 return "timestamp"
             if len(a) <= 4 and len(b) <= 4 and self.same_moment(*moments):
                 return "date"
@@ -182,6 +193,17 @@ class Comparison:
         if (MIXED.match(a) and MIXED.match(b) and scrambled(a) and scrambled(b)) or (SECRET.match(a) and SECRET.match(b)):
             return "token"
         return None
+
+    def written(self, text):
+        """A date with hour and minute of the other recording as this recording writes it:
+        the date of a time both have, where all such times agree. Else as it is."""
+        form = "%Y-%m-%d %H:%M"
+        here = {
+            time.strftime(form, time.gmtime(base))
+            for other, base in self.times.items()
+            if time.strftime(form, time.gmtime(other)) == text
+        }
+        return here.pop() if len(here) == 1 else text
 
     def same_time(self, a, b):
         """Whether two times are the same moment of the two recordings: as far from the
@@ -215,6 +237,8 @@ class Comparison:
             # numbers random values by their first appearance
             parts = [self.random.get(token.split("\0", 2)[-1], token) for token in tokens(value)]
             value = "".join(part.split("\0", 2)[-1] for part in parts)
+            # a date this recording writes, too, as it writes it
+            value = MOMENT.sub(lambda found: self.moments.get(found.group()) or self.written(found.group()), value)
             return re.sub(
                 # not the time of a file behind "?", which is no time of the recording
                 r"(?<![0-9?])1[0-9]{9}(?![0-9])",
@@ -279,7 +303,10 @@ class Comparison:
                     if x == y:
                         out.append(y)
                         continue
-                    shape = self.noise_class(x, y, (moment(ta, a1 + index), moment(tb, b1 + index)))
+                    moments = moment(ta, a1 + index), moment(tb, b1 + index)
+                    shape = self.noise_class(x, y, moments)
+                    if shape == "date":
+                        self.moments[moments[1][3][0]] = moments[0][3][0]
                     if shape and shape not in ("timestamp", "date", "remaining"):
                         self.random[y.split("\0", 2)[-1]] = x.split("\0", 2)[-1]
                     if shape:
@@ -289,7 +316,13 @@ class Comparison:
                         differs = True
                         before = tb[b1 + index - 1] if b1 + index else ""
                         plain = y.split("\0", 2)[-1]
-                        out.append(plain if before == "?" else self.moved(plain))
+                        if moments[1]:
+                            # a part of a written date: the part of the date as it is here
+                            written, place = moments[1][3]
+                            here = TOKEN.findall(self.moments.get(written) or self.written(written))
+                            out.append(here[place] if place < len(here) else plain)
+                        else:
+                            out.append(plain if before == "?" else self.moved(plain))
             else:
                 differs = True
                 before = tb[b1 - 1] if b1 else ""
@@ -306,6 +339,9 @@ class Comparison:
             return b
         if isinstance(a, dict):
             # the clock of a request: what the request writes has its time
+            # times are compared with the clocks of their own scenario only: any two times
+            # are as far apart as two requests somewhere in the recordings
+            self.clocks = self.scenarios.setdefault(tuple(path[:2]), {})
             clocks = [step_clock(a), step_clock(b)]
             if None not in clocks:
                 self.local_time = clocks[1][0]
@@ -376,6 +412,7 @@ class Comparison:
             return text
         if 1_000_000_000 < a < 10_000_000_000 and self.same_time(int(a), int(b)):
             self.noise["timestamp"] += 1
+            self.times[int(b)] = int(a)
             return a
         if 1e15 < a < 3e15 and abs(b - a - self.shift * 1_000_000) <= 900_000_000:
             self.noise["microtime"] += 1
