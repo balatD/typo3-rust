@@ -50,7 +50,7 @@ impl Target {
     ) -> Result<Self, Error> {
         let version = match connection.platform() {
             Platform::Sqlite => String::new(),
-            _ => connection.server_version()?,
+            _ => connection.server_version().to_string(),
         };
         Ok(Self::new(
             connection.platform(),

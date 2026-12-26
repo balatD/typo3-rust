@@ -48,7 +48,7 @@ pub fn create(
     std::fs::create_dir_all(&directory).map_err(failed(&directory))?;
     let project = Project::of_instance(&directory, repository)?;
     let step = Step::start("Creating the demo");
-    let (_, users) = fill(name, &project, PASSWORD, None)?;
+    let (_, users) = fill(name, &project, PASSWORD, None, None)?;
     step.done(&format!(
         "Created `{}` with the users {}, all with the password \"{PASSWORD}\"",
         project.instance.display(),
@@ -84,6 +84,7 @@ pub fn fill(
     project: &Project,
     password: &str,
     title: Option<&str>,
+    database: Option<&Json>,
 ) -> Result<(Admin, Vec<String>), Error> {
     let (directory, repository) = (&project.instance, &project.repository);
     let path = repository.join(format!("crates/server/demo/content/{}.json", name.text()));
@@ -107,6 +108,9 @@ pub fn fill(
     let mut settings = content["settings"].clone();
     if let Some(title) = title {
         settings["SYS"]["sitename"] = title.into();
+    }
+    if let Some(database) = database {
+        settings["DB"] = serde_json::json!({"Connections": {"Default": database}});
     }
     create_instance(project, &keys, &settings, |connection, _| {
         let password = password_hash(password)?;

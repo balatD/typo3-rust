@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::{Args, ValueEnum, ValueHint};
 use serde_json::json;
 use typo3_make::{Answers, Skeleton, questions};
+use typo3_project::database::{Found, PASSWORD_VARIABLE, Password, Server, System, prepare};
 use typo3_project::files::{canonical, failed};
 use typo3_project::project::{PROJECT_FILE, is_extension_key};
 use typo3_project::projects::{self, Entry, default_name};
@@ -42,6 +43,47 @@ pub struct New {
     /// Only create the project
     #[arg(long)]
     no_start: bool,
+    /// The database: a file of SQLite in the project (default), or a server
+    #[arg(long, value_enum)]
+    database: Option<Database>,
+    /// The host of the database server (default: 127.0.0.1)
+    #[arg(long)]
+    database_host: Option<String>,
+    /// The port of the database server (default: 3306, PostgreSQL 5432)
+    #[arg(long)]
+    database_port: Option<u16>,
+    /// The name of the database (default: from the directory); it is created when it is missing
+    #[arg(long)]
+    database_name: Option<String>,
+    /// The user of the database server (default: root, PostgreSQL postgres)
+    #[arg(long)]
+    database_user: Option<String>,
+    /// The environment variable with the password of that user (default: TYPO3_DB_PASSWORD)
+    #[arg(long)]
+    database_password_env: Option<String>,
+    /// Use a database that has tables: what TYPO3 needs is added, nothing is removed
+    #[arg(long)]
+    database_with_tables: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Database {
+    /// SQLite: a file in the project, nothing to set up
+    Sqlite,
+    /// MariaDB: a server you run, from version 10.4
+    Mariadb,
+    /// MySQL: a server you run, from version 8.0
+    Mysql,
+    /// PostgreSQL: a server you run, from version 10
+    Postgres,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum PasswordStore {
+    /// An environment variable you set where the server starts; the settings only name it
+    Environment,
+    /// The file settings.yaml of the project, which only you can read and Git ignores
+    Settings,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -75,6 +117,8 @@ struct Plan {
     port: Option<u16>,
     password: Option<String>,
     start: bool,
+    /// A database server that was found usable; `None` is the file of SQLite.
+    database: Option<Server>,
 }
 
 pub fn run(new: New, context: &Context) -> Result<(), Error> {
@@ -217,6 +261,30 @@ fn options(new: New, repository: &Path) -> Result<Plan, Error> {
         true => Some(password_from_input()?),
         false => None,
     };
+    let database = match system(new.database) {
+        None => None,
+        Some(system) => {
+            let server = Server {
+                system,
+                host: new.database_host.unwrap_or_else(|| "127.0.0.1".into()),
+                port: new.database_port.unwrap_or(system.default_port()),
+                name: new.database_name.unwrap_or_else(|| default_key(&directory)),
+                user: new
+                    .database_user
+                    .unwrap_or_else(|| system.default_user().into()),
+                password: Password::Environment(
+                    new.database_password_env
+                        .unwrap_or_else(|| PASSWORD_VARIABLE.into()),
+                ),
+            };
+            if let Found::Tables(tables) = prepare(&server.parameters()?)?
+                && !new.database_with_tables
+            {
+                return Err(has_tables(&server, &tables));
+            }
+            Some(server)
+        }
+    };
     Ok(Plan {
         directory,
         title,
@@ -225,7 +293,119 @@ fn options(new: New, repository: &Path) -> Result<Plan, Error> {
         port: new.port,
         password,
         start: !new.no_start,
+        database,
     })
+}
+
+fn system(database: Option<Database>) -> Option<System> {
+    match database? {
+        Database::Sqlite => None,
+        Database::Mariadb => Some(System::MariaDb),
+        Database::Mysql => Some(System::MySql),
+        Database::Postgres => Some(System::Postgres),
+    }
+}
+
+/// A database with tables belongs to somebody.
+fn has_tables(server: &Server, tables: &[String]) -> Error {
+    let some: Vec<&str> = tables.iter().take(3).map(String::as_str).collect();
+    let more = if tables.len() > 3 { ", …" } else { "" };
+    Error::new(format!(
+        "The database \"{}\" has {} tables already ({}{more}).",
+        server.name,
+        tables.len(),
+        some.join(", ")
+    ))
+    .next("Name an empty or a new database. `--database-with-tables` uses this one: what TYPO3 needs is added, nothing is removed.")
+}
+
+/// The questions about a database server. The password is asked for when its variable is not
+/// set; it then counts for this run, and the server needs the variable when it starts again.
+fn database_questions(new: &New, directory: &Path) -> Result<Option<Server>, Error> {
+    let database = match new.database {
+        Some(database) => database,
+        None => ask::choice("Which database?")?,
+    };
+    let Some(system) = system(Some(database)) else {
+        return Ok(None);
+    };
+    let nothing = |_: &str| Ok(());
+    let host = match &new.database_host {
+        Some(host) => host.clone(),
+        None => ask::text("The host of the database server?", "127.0.0.1", nothing)?,
+    };
+    let port = match new.database_port {
+        Some(port) => port,
+        None => {
+            let check = |text: &str| match text.parse::<u16>() {
+                Ok(port) if port > 0 => Ok(()),
+                _ => Err(Error::new("A port is a number from 1 to 65535.")),
+            };
+            let port = ask::text("Its port?", &system.default_port().to_string(), check)?;
+            port.parse().unwrap_or(system.default_port())
+        }
+    };
+    let name = match &new.database_name {
+        Some(name) => name.clone(),
+        None => ask::text(
+            "The name of the database? It is created when it is missing.",
+            &default_key(directory),
+            |name| match name.is_empty() {
+                true => Err(Error::new("Name the database.")),
+                false => Ok(()),
+            },
+        )?,
+    };
+    let user = match &new.database_user {
+        Some(user) => user.clone(),
+        None => ask::text(
+            "The user of the database server?",
+            system.default_user(),
+            nothing,
+        )?,
+    };
+    let variable = new
+        .database_password_env
+        .clone()
+        .unwrap_or_else(|| PASSWORD_VARIABLE.into());
+    let password = match ask::choice(&format!(
+        "Where does the server get the password of \"{user}\" from?"
+    ))? {
+        PasswordStore::Settings => {
+            Password::Settings(ask::password("The password of the database user")?)
+        }
+        PasswordStore::Environment => {
+            if std::env::var_os(&variable).is_none() {
+                let password = ask::password(&format!(
+                    "{variable} is not set. The password, for this run"
+                ))?;
+                // SAFETY: the command has one thread while it asks its questions.
+                unsafe { std::env::set_var(&variable, password) };
+            }
+            Password::Environment(variable)
+        }
+    };
+    let server = Server {
+        system,
+        host,
+        port,
+        name,
+        user,
+        password,
+    };
+    if let Found::Tables(tables) = prepare(&server.parameters()?)?
+        && !new.database_with_tables
+    {
+        let question = format!(
+            "The database \"{}\" has {} tables already. Use it? What TYPO3 needs is added, nothing is removed.",
+            server.name,
+            tables.len()
+        );
+        if !ask::confirm(&question, false)? {
+            return Err(has_tables(&server, &tables));
+        }
+    }
+    Ok(Some(server))
 }
 
 /// The first line of the standard input.
@@ -256,7 +436,7 @@ fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, E
     let logotype = format!("\n{}\n\n", depth.logotype()).replace('\n', "\r\n");
     eprint!("{logotype}");
     ask::intro("A new project")?;
-    let directory = match new.directory {
+    let directory = match new.directory.clone() {
         Some(directory) => {
             check_directory(&directory)?;
             directory
@@ -271,7 +451,7 @@ fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, E
             expand(&directory)
         }
     };
-    let title = match new.title {
+    let title = match new.title.clone() {
         Some(title) => title,
         None => ask::text(
             "What is the site called?",
@@ -287,7 +467,7 @@ fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, E
         Some(extension) => extension,
         None => ask::choice("An extension for your own code?")?,
     };
-    let extension = match (extension, new.extension_key) {
+    let extension = match (extension, new.extension_key.clone()) {
         (Extension::None, _) => None,
         (kind, Some(key)) => Some((kind, key)),
         (kind, None) => {
@@ -320,6 +500,7 @@ fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, E
             (!password.is_empty()).then_some(password)
         }
     };
+    let database = database_questions(&new, &directory)?;
     ask::outro("Here we go")?;
     Ok(Plan {
         directory,
@@ -329,6 +510,7 @@ fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, E
         port: Some(port),
         password,
         start: !new.no_start,
+        database,
     })
 }
 
@@ -414,17 +596,37 @@ fn fill(plan: &Plan, directory: &Path, repository: &Path) -> Result<(Entry, Admi
     std::fs::create_dir_all(&project.instance).map_err(failed(&project.instance))?;
     let password = plan.password.clone().unwrap_or_else(generated_password);
     let title = Some(plan.title.as_str());
+    let database = plan.database.as_ref().map(Server::settings);
     let step = Step::start("Creating the site");
     let admin = match plan.content {
         Content::Empty => {
             let new = NewInstance {
                 site_name: &plan.title,
                 password: &password,
+                database: database.as_ref(),
             };
             create(&project, &new)?
         }
-        Content::Demo => demo::fill(demo::Name::Demo, &project, &password, title)?.0,
-        Content::Camino => demo::fill(demo::Name::Camino, &project, &password, title)?.0,
+        Content::Demo => {
+            demo::fill(
+                demo::Name::Demo,
+                &project,
+                &password,
+                title,
+                database.as_ref(),
+            )?
+            .0
+        }
+        Content::Camino => {
+            demo::fill(
+                demo::Name::Camino,
+                &project,
+                &password,
+                title,
+                database.as_ref(),
+            )?
+            .0
+        }
     };
     step.done("Created the site with its database");
     Ok((projects::add(directory, None, plan.port)?, admin))

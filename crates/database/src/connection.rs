@@ -620,6 +620,34 @@ impl Connection {
         Ok(affected)
     }
 
+    /// Moves the counters of generated ids behind the highest id of their tables. PostgreSQL
+    /// needs it after rows were inserted with their ids, where its sequences stay behind; the
+    /// other systems count on by themselves.
+    pub fn advance_identities(&self) -> Result<(), Error> {
+        if self.platform != Platform::PostgreSql {
+            return Ok(());
+        }
+        let columns = self.fetch_all(
+            "SELECT table_name AS name, column_name AS field FROM information_schema.columns \
+             WHERE table_schema = current_schema() \
+             AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')",
+            &[],
+        )?;
+        for column in columns {
+            let table = self.quote_identifier(&column["name"].as_string());
+            let field = self.quote_identifier(&column["field"].as_string());
+            // `setval()` to the highest id; an empty table keeps its counter.
+            let sql = format!(
+                "SELECT setval(pg_get_serial_sequence({}, {}), MAX({field})) FROM {table} \
+                 HAVING MAX({field}) IS NOT NULL",
+                self.quote(&table),
+                self.quote(&column["field"].as_string()),
+            );
+            self.fetch_all(&sql, &[])?;
+        }
+        Ok(())
+    }
+
     /// `Connection::truncate()`. Sequences of PostgreSQL go on counting.
     pub fn truncate(&self, table: &str, cascade: bool) -> Result<u64, Error> {
         let table = self.quote_identifier(table);

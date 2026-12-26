@@ -11,10 +11,10 @@ use typo3_configuration::{Array, Key, Value, from_json, settings};
 use typo3_core::Tca;
 use typo3_database::{Connection, Platform, Row};
 use typo3_schema::reader::{create_table_statements, tables_definition};
-use typo3_schema::{Plan, Table, expected_tables, plan};
+use typo3_schema::{Plan, Table, Target, expected_tables_for, plan};
 use typo3_server::database::connect;
 use typo3_server::environment::{
-    assemble_parts, assemble_with, environment_packages, extension_directory, extension_keys, migrate, to_json,
+    assemble_parts, environment_packages, extension_directory, extension_keys, migrate, to_json,
     write_extension_keys,
 };
 
@@ -49,6 +49,8 @@ pub struct Admin {
 pub struct NewInstance<'a> {
     pub site_name: &'a str,
     pub password: &'a str,
+    /// `DB.Connections.Default` of a database server; `None` is the file of SQLite.
+    pub database: Option<&'a Json>,
 }
 
 pub fn text(error: impl std::fmt::Display) -> String {
@@ -70,6 +72,7 @@ pub fn update(project: &Project, notes: Notes<'_>) -> Result<Option<Admin>, Erro
         let new = NewInstance {
             site_name: "TYPO3 Rust project",
             password: &password,
+            database: None,
         };
         return create_unlocked(project, &new).map(Some);
     }
@@ -121,7 +124,7 @@ pub fn check(project: &Project) -> Result<Option<String>, String> {
     };
     let (environment, database) = assemble_parts(&config, &keys).map_err(text)?;
     let connection = connect(&database, Duration::ZERO).map_err(text)?;
-    let plan = plan(&connection, &tables(&environment)?).map_err(database_error)?;
+    let plan = plan(&connection, &tables(&environment, &connection)?).map_err(database_error)?;
     Ok(plan.changes.first().map(|(change, _)| {
         format!("The database is out of date ({change}). Run `typo3-rust update`.")
     }))
@@ -138,12 +141,17 @@ pub fn open_file(directory: &Path) -> Result<Connection, String> {
 }
 
 /// The tables the active extensions need.
-fn tables(environment: &Json) -> Result<Vec<Table>, String> {
+fn tables(environment: &Json, connection: &Connection) -> Result<Vec<Table>, String> {
     let definition =
         tables_definition(&environment_packages(environment), &environment["confVars"])
             .map_err(database_error)?;
     let tca = Tca::new(environment["tca"].as_object().cloned().unwrap_or_default());
-    expected_tables(&create_table_statements(&definition), &tca).map_err(database_error)
+    // Types, table options and the names of indexes are those of the system.
+    let options = connection.default_table_options();
+    let options: Vec<(&str, &str)> = options.iter().map(|(n, v)| (&**n, &**v)).collect();
+    let target = Target::of(connection, &options).map_err(database_error)?;
+    expected_tables_for(&create_table_statements(&definition), &tca, &target)
+        .map_err(database_error)
 }
 
 /// Adds what is missing in the database. One with content is copied before.
@@ -153,7 +161,7 @@ fn update_database(
     environment: &Json,
     notes: Notes<'_>,
 ) -> Result<(), String> {
-    let tables = tables(environment)?;
+    let tables = tables(environment, connection)?;
     let Plan { changes, pending } = plan(connection, &tables).map_err(database_error)?;
     if !changes.is_empty() {
         // The file of SQLite is copied; of a server only its administrator has a copy.
@@ -233,7 +241,7 @@ pub fn create_instance(
     let Some(Value::Array(mut settings)) = factory.map_err(text)? else {
         return Err("The factory configuration is missing.".into());
     };
-    // The server knows only SQLite
+    // The database of the factory is the one of PHP; `additional` names another than the file.
     settings.remove("DB");
     let own = json!({
         "SYS": {
@@ -250,17 +258,27 @@ pub fn create_instance(
     // An existing file has the key of this instance
     settings::create_file(&config_path.to_string_lossy(), &settings).map_err(text)?;
 
-    let environment = assemble_with(&config, keys).map_err(text)?;
-    let connection = open_file(instance)?;
-    let result = typo3_schema::update(&connection, &tables(&environment)?)
-        .map_err(database_error)
-        .and_then(|_| fill(&connection, &environment));
-    drop(connection);
+    let (environment, database) = assemble_parts(&config, keys).map_err(text)?;
+    let connection = connect(&database, Duration::ZERO).map_err(text)?;
+    // Tables that are there belong to somebody: they stay, whatever happens.
+    let had_tables = !connection.table_names().map_err(database_error)?.is_empty();
+    let result = tables(&environment, &connection)
+        .and_then(|tables| typo3_schema::update(&connection, &tables).map_err(database_error))
+        .and_then(|_| fill(&connection, &environment))
+        .and_then(|()| connection.advance_identities().map_err(database_error));
     if let Err(error) = result {
         // The next attempt starts from the beginning
-        let _ = std::fs::remove_file(instance.join(DATABASE));
+        match connection.platform() {
+            Platform::Sqlite => {
+                drop(connection);
+                let _ = std::fs::remove_file(instance.join(DATABASE));
+            }
+            _ if !had_tables => crate::database::remove_own_tables(&connection),
+            _ => {}
+        }
         return Err(error);
     }
+    drop(connection);
     write_extension_keys(instance, keys).map_err(text)
 }
 
@@ -341,7 +359,10 @@ fn create_unlocked(project: &Project, new: &NewInstance<'_>) -> Result<Admin, Er
     project.link_extensions()?;
     let mut keys: Vec<String> = EXTENSIONS.map(str::to_string).to_vec();
     keys.extend(extension_keys_of(project));
-    let additional = json!({"SYS": {"sitename": new.site_name}});
+    let mut additional = json!({"SYS": {"sitename": new.site_name}});
+    if let Some(database) = new.database {
+        additional["DB"] = json!({"Connections": {"Default": database}});
+    }
     create_instance(project, &keys, &additional, |connection, environment| {
         let admin = json!({"username": "admin", "password": password_hash(new.password)?, "admin": 1, "options": 3});
         insert(connection, "be_users", &admin)?;
