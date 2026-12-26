@@ -66,6 +66,49 @@ The answers to requests were otherwise the same on all systems in what was recor
 with content elements and menus, the page and list modules, the form engine, the logins and the
 operations of the DataHandler.
 
+### What is compared on the servers
+
+Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
+
+| Suite | Test |
+|---|---|
+| Frontend: content elements, menus, links | `typo3-frontend`, `content_rendering` |
+| Frontend: logins, sessions, page cache | `typo3-frontend`, `frontend_login` |
+| Backend: login | `typo3-backend`, `backend_login` |
+| Backend: page and list module | `typo3-backend`, `backend_modules` |
+| Backend: form engine | `typo3-backend`, `form_engine` |
+| Backend: download of records | `typo3-backend`, `record_download` |
+| Backend: live search | `typo3-backend`, `live_search` |
+| Backend users, groups, permissions | `typo3-beuser`, `beuser` |
+| DataHandler | `typo3-datahandler`, `datahandler_oracle`, with the SQLite recordings |
+| Schema and connection | `typo3-schema`, `typo3-database` |
+
+The other recordings are compared on SQLite only. `Build/Scripts/rustTest.sh -d` lists them at its
+end as replays without a recording on a server. By the name of their oracle:
+
+| Crate | Not compared on servers |
+|---|---|
+| `backend` | AccessListeners, BackendAccess, BackendActions, BackendExtbase, BackendFiles, BackendGaps, BackendShell, Bookmarks, Camino, Csp, FormEngineFiles, FormEngineStyleguide, InfoModules, LinkBrowser, LiveSearchListeners, LoginListeners, Mfa, PasswordReset, PolicyListeners, RecordPages, RecordTools, SiteConfiguration, StatusReport, SudoMode, TypoScriptModules, UserRecords, UserSettings |
+| `belog` | Belog |
+| `beuser` | BeuserDebug, InitiatePasswordReset, SwitchUser |
+| `extbase` | Mvc, Persistence, Property, Validation |
+| `felogin` | Felogin |
+| `fluid-typo3` | FluidTypo3 |
+| `frontend` | Camino, ContentObjectRenderer, EidAndLinks, FrontendExtbase, FrontendLoginStorage, PageRendering |
+| `page` | Page |
+| `resource` | ImageProcessing, Resource |
+| `routing` | Routing |
+| `site` | Site, SiteWriter |
+| `typoscript` | FrontendTypoScript |
+
+RecordPages is recorded on the servers, but its fixtures leave out the database of a step that
+changed nothing, and two recordings do not agree on these steps; its replay on servers is open.
+Bookmarks writes values in its setup that PostgreSQL refuses for a `uuid` column.
+
+One request is compared without the order of its rows: the list of the content of a page orders by
+`sorting` alone, as the original does, and PostgreSQL 10 returned records with the same sorting in the
+order of its storage (`ROWS_IN_STORAGE_ORDER` in `crates/backend/tests/common/module_requests.rs`).
+
 ## Schema
 
 `typo3-schema` creates and updates the tables of an instance on every system, from the
