@@ -285,7 +285,11 @@ def report(fixtures):
                 print("  %s: not recorded" % server)
                 continue
             noise = ", ".join("%s %d" % item for item in sorted(comparison.noise.items()))
-            print("  %s: %d differences; set aside: %s" % (server, len(comparison.differences), noise or "nothing"))
+            stored = []
+            changes(comparison.base, comparison.result, [], stored)
+            size = len(json.dumps(stored, ensure_ascii=False, separators=(",", ":")).encode())
+            print("  %s: %d differences, %d bytes to store; set aside: %s" % (
+                server, len(comparison.differences), size, noise or "nothing"))
             if comparison.row_orders:
                 tables = collections.Counter(path[-1] for path in comparison.row_orders)
                 print("    rows in another order: %s" % ", ".join("%s %d" % item for item in sorted(tables.items())))

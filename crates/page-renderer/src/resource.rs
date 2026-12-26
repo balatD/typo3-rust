@@ -3,7 +3,6 @@
 //! the `_assets/<hash>/` publishing of package resources and cache busting.
 
 use std::fmt;
-use std::time::UNIX_EPOCH;
 
 use typo3_core::Environment;
 use typo3_core::path::valid_path_str;
