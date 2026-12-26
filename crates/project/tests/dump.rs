@@ -298,5 +298,241 @@ fn a_dump_comes_back_or_nothing_changes() {
             dump::clean(&parameters, &mut |_| Ok(())).unwrap();
             assert!(state(&connection) == before, "{name}: {}", broken.display());
         }
+
+        // A row the server does not take in one statement is refused before anything changes.
+        if connection.platform() != Platform::PostgreSql {
+            use std::io::{BufRead, Write};
+            let limit = connection.statement_limit().unwrap();
+            let large = directory.path().join("large.gz");
+            let read = std::io::BufReader::new(flate2::read::GzDecoder::new(
+                std::fs::File::open(&file).unwrap(),
+            ));
+            let written = std::fs::File::create(&large).unwrap();
+            let mut written = flate2::write::GzEncoder::new(written, flate2::Compression::fast());
+            for line in read.lines() {
+                let line = line.unwrap();
+                if line.contains("\"end\":\"cache\"") {
+                    writeln!(
+                        written,
+                        "[\"large\",{{\"b\":\"{}\"}}]",
+                        "00".repeat(limit + 1)
+                    )
+                    .unwrap();
+                    writeln!(written, "{{\"end\":\"cache\",\"rows\":1}}").unwrap();
+                } else {
+                    writeln!(written, "{line}").unwrap();
+                }
+            }
+            written.finish().unwrap();
+            let result = dump::prepare(&parameters, &large, &mut |_| Ok(()))
+                .and_then(|pending| pending.commit(&mut |_| Ok(())));
+            let error = result
+                .err()
+                .unwrap_or_else(|| panic!("{name}: a row of {limit} bytes and more was taken"));
+            assert!(
+                error.contains("max_allowed_packet") && error.contains("cache"),
+                "{name}: {error}"
+            );
+            dump::clean(&parameters, &mut |_| Ok(())).unwrap();
+            assert!(state(&connection) == before, "{name}: refused, and changed");
+        }
     }
+}
+
+/// The memory of this process now, in megabytes.
+fn memory() -> u64 {
+    let pid = std::process::id().to_string();
+    let output = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &pid])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse::<u64>()
+        .unwrap()
+        / 1024
+}
+
+/// Runs `work` and answers with the highest memory seen meanwhile.
+fn highest<T>(work: impl FnOnce() -> T) -> (T, u64) {
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let watch = scope.spawn(|| {
+            let mut most = memory();
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                most = most.max(memory());
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            most
+        });
+        let result = work();
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        (result, watch.join().unwrap())
+    })
+}
+
+/// A megabyte of text that differs from row to row.
+fn megabyte(row: i64) -> String {
+    let piece = format!("row {row:06} äöü \"quoted\" \\ and more; ");
+    piece.repeat((1 << 20) / piece.len())
+}
+
+/// Some hundred megabytes, and one field of fifty: `TYPO3_RUST_LARGE` names the server, for
+/// example `mariadb-11.8`, `TYPO3_RUST_LARGE_ROWS` the megabytes (500). Prints what it measures.
+#[test]
+#[ignore = "fills a server with 500 MB"]
+fn large_data() {
+    let wanted = std::env::var("TYPO3_RUST_LARGE").expect("TYPO3_RUST_LARGE names the server");
+    let megabytes: i64 =
+        std::env::var("TYPO3_RUST_LARGE_ROWS").map_or(500, |rows| rows.parse().unwrap());
+    let server = services::SERVERS
+        .iter()
+        .find(|server| server.name() == wanted)
+        .expect("a server of the list");
+    let name = server.name();
+    let database = server.create();
+    let parameters = ConnectionParameters::from_url(&database.url()).unwrap();
+    let connection = database.connect();
+    let postgres = connection.platform() == Platform::PostgreSql;
+    connection
+        .execute_batch(match postgres {
+            true => "CREATE TABLE big (uid INT NOT NULL, body TEXT, data BYTEA, PRIMARY KEY(uid))",
+            false => "CREATE TABLE big (uid INT NOT NULL, body LONGTEXT, data LONGBLOB, PRIMARY KEY(uid)) ENGINE = InnoDB",
+        })
+        .unwrap();
+    let rows = megabytes / 2;
+    for uid in 1..=rows {
+        // bytes without a pattern, so that the file has a size
+        let mut state = (uid as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        let noise = (0..1 << 20).map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state as u8
+        });
+        let data = Value::Blob(noise.collect());
+        let row = row(&[
+            ("uid", uid.into()),
+            ("body", megabyte(uid).into()),
+            ("data", data),
+        ]);
+        connection
+            .insert("big", &row)
+            .unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
+    let sizes = |connection: &Connection| {
+        let length = if postgres { "OCTET_LENGTH" } else { "LENGTH" };
+        let sql = format!(
+            "SELECT COUNT(*) AS n, SUM({length}(body)) AS body, SUM({length}(data)) AS data FROM big"
+        );
+        let row = &connection.fetch_all(&sql, &[]).unwrap()[0];
+        (
+            row["n"].as_int(),
+            row["body"].as_int(),
+            row["data"].as_int(),
+        )
+    };
+    let before = sizes(&connection);
+    assert_eq!(before.0, rows, "{name}");
+    println!(
+        "{name}: {} rows, {} MB of text and {} MB of bytes on the server",
+        before.0,
+        before.1 >> 20,
+        before.2 >> 20
+    );
+    println!(
+        "{name}: memory of the process after filling: {} MB",
+        memory()
+    );
+
+    let directory = tempfile::TempDir::new().unwrap();
+    let file = directory.path().join(DUMP);
+    let start = std::time::Instant::now();
+    let (dumped, most) = highest(|| dump::dump(&parameters, &file, &[]));
+    assert_eq!(
+        dumped.unwrap_or_else(|error| panic!("{name}: {error}")),
+        rows as u64,
+        "{name}"
+    );
+    println!(
+        "{name}: dump in {:?}, file of {} MB, highest memory {most} MB",
+        start.elapsed(),
+        file.metadata().unwrap().len() >> 20
+    );
+
+    connection
+        .execute_batch("DELETE FROM big WHERE uid > 3")
+        .unwrap();
+    connection
+        .execute_batch("UPDATE big SET body = 'changed'")
+        .unwrap();
+    let start = std::time::Instant::now();
+    let (restored, most) = highest(|| {
+        dump::prepare(&parameters, &file, &mut |_| Ok(()))
+            .and_then(|pending| pending.commit(&mut |_| Ok(())))
+            .and_then(|()| dump::clean(&parameters, &mut |_| Ok(())))
+    });
+    restored.unwrap_or_else(|error| panic!("{name}: {error}"));
+    println!(
+        "{name}: restore in {:?}, highest memory {most} MB",
+        start.elapsed()
+    );
+    assert_eq!(sizes(&connection), before, "{name}");
+    for uid in [1, rows] {
+        let found = connection
+            .fetch_all(&format!("SELECT body FROM big WHERE uid = {uid}"), &[])
+            .unwrap();
+        assert!(
+            found[0]["body"].as_string() == megabyte(uid),
+            "{name}: row {uid}"
+        );
+    }
+
+    // One field of 50 MB: it comes back, or the restoration says why not before anything
+    // has changed.
+    connection
+        .execute_batch("DELETE FROM big WHERE uid > 3")
+        .unwrap();
+    let field = Value::Blob((0..50 << 20).map(|byte| (byte % 253) as u8).collect());
+    let limit = connection.statement_limit().unwrap();
+    match connection.insert("big", &row(&[("uid", 1000.into()), ("data", field)])) {
+        Err(error) => println!(
+            "{name}: a field of 50 MB cannot be stored here (statement limit {limit}): {error}"
+        ),
+        Ok(_) => {
+            let before = sizes(&connection);
+            let file = directory.path().join("field.gz");
+            let (dumped, most) = highest(|| dump::dump(&parameters, &file, &[]));
+            dumped.unwrap_or_else(|error| panic!("{name}: {error}"));
+            println!("{name}: dump with a field of 50 MB, highest memory {most} MB");
+            connection
+                .execute_batch("DELETE FROM big WHERE uid = 1000")
+                .unwrap();
+            let changed = sizes(&connection);
+            let (restored, most) = highest(|| {
+                dump::prepare(&parameters, &file, &mut |_| Ok(()))
+                    .and_then(|pending| pending.commit(&mut |_| Ok(())))
+            });
+            dump::clean(&parameters, &mut |_| Ok(())).unwrap();
+            match restored {
+                Ok(()) => {
+                    println!(
+                        "{name}: restore with a field of 50 MB works, highest memory {most} MB"
+                    );
+                    assert_eq!(sizes(&connection), before, "{name}");
+                }
+                Err(error) => {
+                    println!("{name}: restore with a field of 50 MB refused: {error}");
+                    assert_eq!(sizes(&connection), changed, "{name}: refused, and changed");
+                }
+            }
+        }
+    }
+    let left: Vec<String> = connection
+        .table_names()
+        .unwrap()
+        .into_iter()
+        .filter(|table| table != "big")
+        .collect();
+    assert!(left.is_empty(), "{name}: {left:?}");
 }

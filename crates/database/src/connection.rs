@@ -882,6 +882,17 @@ impl Connection {
         self.advance(None)
     }
 
+    /// The bytes the values of one statement may have: `max_allowed_packet` of MariaDB and
+    /// MySQL without room for the statement itself, no limit that matters elsewhere.
+    pub fn statement_limit(&self) -> Result<usize, Error> {
+        if !self.platform.is_mysql_like() {
+            return Ok(usize::MAX);
+        }
+        let rows = self.fetch_all("SELECT @@max_allowed_packet AS bytes", &[])?;
+        let bytes = rows.first().map_or(0, |row| row["bytes"].as_int());
+        Ok(usize::try_from(bytes).unwrap_or(0).saturating_sub(64 << 10))
+    }
+
     /// `advance_identities()` for one table, as `DataHandler::postProcessPostgresqlInsert()`
     /// does it after an insert with a given uid.
     pub fn advance_identity(&self, table: &str) -> Result<(), Error> {

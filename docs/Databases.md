@@ -233,6 +233,13 @@ TLS for `tests/tls.rs`.
   503 page, `doctor`, `config show` or the answers of the assistants.
 - Messages of a server lose the values they repeat (`near '…'`, `Duplicate entry '…'`, `Key (…)=(…)`);
   names of tables and columns stay.
+- A dump is read and written row by row. Measured with 500 MB in 250 rows on MariaDB 11.8, MySQL 8.4 and
+  PostgreSQL 18: at most 38 MB of memory while dumping and 92 to 143 MB while restoring. One row is in
+  memory several times: with a field of 50 MB it was 392 to 485 MB.
+- A row larger than `max_allowed_packet` of MariaDB or MySQL is refused when the dump is loaded, before
+  anything has changed; the message names the table and the limit.
+- Tests of a project (`typo3-rust test`) run on a copy of the SQLite file; a project on a server is
+  refused with that reason.
 - Prepared statements are closed after each use: MariaDB and MySQL have one limit for those of all
   connections.
 - PostgreSQL keeps the times of TYPO3 in 32 bits. The demo content has one start time in 2100, which
