@@ -249,7 +249,7 @@ impl CurrentTable {
 
 /// `buildSchemaDiff()` with the reductions of `install($createOnly = true)`.
 pub fn plan(connection: &Connection, expected: &[Table]) -> Result<Plan, Error> {
-    let target = Target::of(connection, &[])?;
+    let target = Target::of(connection)?;
     let current = match target.platform {
         Platform::Sqlite => sqlite::introspect(connection)?,
         Platform::MariaDb | Platform::MySql => mysql::introspect(connection, &target)?,

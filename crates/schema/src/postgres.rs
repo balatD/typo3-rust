@@ -373,7 +373,7 @@ pub(crate) fn introspect(connection: &Connection, target: &Target) -> Result<Cur
 /// their counters and the views. PostgreSQL stores no statements, so they are built from what it
 /// has; a column Doctrine has no type for is an error.
 pub(crate) fn stored_schema(connection: &Connection) -> Result<Vec<String>, Error> {
-    let target = Target::of(connection, &[])?;
+    let target = Target::of(connection)?;
     let current = introspect(connection, &target)?;
     let mut statements = Vec::new();
     for current in &current.tables {

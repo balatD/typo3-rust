@@ -239,3 +239,135 @@ fn caches_need_tables_only_in_the_database_backend() {
     );
     assert!(!sql(&["core"], conf).unwrap().contains("FULLTEXT"));
 }
+
+fn tables_on(server: &ServerDatabase, set: &Json) -> Vec<Table> {
+    typo3_schema::expected_tables_for(&statements(set), &tca(set), &server.target).unwrap()
+}
+
+/// The values of a recording of a server by their hashes.
+fn pooled_of(oracle: &Json, hashes: &Json) -> Vec<Json> {
+    let hashes = hashes.as_array().unwrap().iter();
+    hashes
+        .map(|hash| oracle["pool"][hash.as_str().unwrap()].clone())
+        .collect()
+}
+
+/// On MariaDB, MySQL and PostgreSQL: the statements of the original create the database of each
+/// package set, the server stores what it stored for the original, and nothing is left to do or
+/// pending, as far as the original finds no difference in its own database either.
+#[test]
+fn new_databases_are_those_of_the_original_on_the_servers() {
+    for server in server_databases() {
+        let oracle = fixture(&format!("package-sets.{}.json", server.system));
+        let sets = oracle["sets"].as_array().unwrap();
+        assert_eq!(sets.len(), 36);
+        for case in sets {
+            let name = format!("{} {}", server.name(), case["name"]);
+            let recorded = recorded(case, &server.target);
+            let expected = tables_on(&server, &ORACLE["sets"][case["name"].as_str().unwrap()]);
+            server.clear();
+            let result = update(&server.connection, &expected);
+            let result = result.unwrap_or_else(|error| panic!("{name}: {error}"));
+            let run = pooled_of(&oracle, &recorded["statements"]);
+            for ((_, statement), run) in result.changes.iter().zip(&run) {
+                assert_eq!(json!([statement, ""]), *run, "{name}");
+            }
+            assert_eq!(result.changes.len(), run.len(), "{name}");
+            let schema = pooled_of(&oracle, &recorded["schema"]);
+            let stored = server.stored();
+            for (stored, schema) in stored.as_array().unwrap().iter().zip(&schema) {
+                assert!(stored == schema, "{name}\n{}", difference(schema, stored));
+            }
+            assert_eq!(stored.as_array().unwrap().len(), schema.len(), "{name}");
+
+            let again = plan(&server.connection, &expected).unwrap();
+            assert!(again.changes.is_empty(), "{name}: {:?}", again.changes);
+            let remaining = recorded_differences(&recorded["differences"]);
+            assert_eq!(differences(&again), remaining, "{name}");
+            if remaining == json!({"droppedTables": [], "tables": {}}) {
+                assert!(again.pending.is_empty(), "{name}: {:?}", again.pending);
+            }
+        }
+    }
+}
+
+/// The statements of some lists of the suggestions of the original, sorted.
+fn suggested(suggestions: &Json, lists: &[(usize, &str)]) -> Vec<String> {
+    let mut statements: Vec<String> = lists
+        .iter()
+        .flat_map(|(part, list)| match &suggestions[part][list] {
+            Json::Object(map) => map
+                .values()
+                .map(|s| s.as_str().unwrap().to_string())
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect();
+    statements.sort();
+    statements
+}
+
+#[test]
+fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content() {
+    for server in server_databases() {
+        let oracle = fixture(&format!("package-sets.{}.json", server.system));
+        let updates = oracle["updates"].as_array().unwrap();
+        assert_eq!(updates.len(), 69);
+        for case in updates {
+            let name = format!("{} {} to {}", server.name(), case["from"], case["to"]);
+            let recorded = recorded(case, &server.target);
+            let set = |key: &str| &ORACLE["sets"][case[key].as_str().unwrap()];
+            server.clear();
+            update(&server.connection, &tables_on(&server, set("from"))).unwrap();
+            server.fill();
+            let before = server.content();
+            let expected = tables_on(&server, set("to"));
+
+            let planned = plan(&server.connection, &expected).unwrap();
+            assert_eq!(
+                differences(&planned),
+                recorded_differences(&recorded["differences"]),
+                "{name}"
+            );
+            let mut additions: Vec<&String> = planned.changes.iter().map(|(_, s)| s).collect();
+            additions.sort();
+            let suggestions = &recorded["suggestions"];
+            assert_eq!(
+                json!(additions),
+                json!(suggested(suggestions, &[(0, "create_table"), (0, "add")])),
+                "{name}"
+            );
+            let mut pending: Vec<&String> = (planned.pending.iter())
+                .flat_map(|pending| &pending.statements)
+                .collect();
+            pending.sort();
+            let lists = [
+                (0, "change"),
+                (1, "change"),
+                (1, "change_table"),
+                (1, "drop"),
+                (1, "drop_table"),
+            ];
+            assert_eq!(
+                json!(pending),
+                json!(suggested(suggestions, &lists)),
+                "{name}"
+            );
+
+            let result = update(&server.connection, &expected);
+            let result = result.unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert_eq!(result, planned, "{name}");
+            server.assert_content_kept(&before, &name);
+            let schema = pooled_of(&oracle, &recorded["schema"]);
+            let stored = server.stored();
+            for (stored, schema) in stored.as_array().unwrap().iter().zip(&schema) {
+                assert!(stored == schema, "{name}\n{}", difference(schema, stored));
+            }
+            assert_eq!(stored.as_array().unwrap().len(), schema.len(), "{name}");
+
+            let again = plan(&server.connection, &expected).unwrap();
+            assert!(again.changes.is_empty(), "{name}: {:?}", again.changes);
+            assert_eq!(again.pending, result.pending, "{name}");
+        }
+    }
+}

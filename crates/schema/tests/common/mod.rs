@@ -163,11 +163,8 @@ pub fn differences(plan: &Plan) -> Json {
     for (table, key, name, value) in maps {
         tables.entry(table.clone()).or_insert_with(|| json!({}))[key][name] = value;
     }
-    // Blocked indexes are listed apart from the others
     for entry in tables.values_mut() {
-        if let Some(indexes) = entry.get_mut("addedIndexes").and_then(Json::as_array_mut) {
-            indexes.sort_by_key(Json::to_string);
-        }
+        sort_index_lists(entry);
     }
     json!({"droppedTables": dropped, "tables": tables})
 }
@@ -176,9 +173,7 @@ pub fn differences(plan: &Plan) -> Json {
 pub fn recorded_differences(recorded: &Json) -> Json {
     let mut recorded = recorded.clone();
     for entry in recorded["tables"].as_object_mut().unwrap().values_mut() {
-        if let Some(indexes) = entry.get_mut("addedIndexes").and_then(Json::as_array_mut) {
-            indexes.sort_by_key(Json::to_string);
-        }
+        sort_index_lists(entry);
     }
     recorded
 }
@@ -234,4 +229,332 @@ pub fn difference(expected: &Json, actual: &Json) -> String {
     }
     let part = |text: &str| text[from..].chars().take(220).collect::<String>();
     format!("expected …{}\n     got …{}", part(&expected), part(&actual))
+}
+
+// The test servers of `Build/Scripts/rustDatabases.sh`, selected with TYPO3_RUST_TEST_DATABASES.
+#[path = "../../../database/tests/services/mod.rs"]
+pub mod services;
+
+/// A database of its own on a test server, with the target the recordings were made for.
+pub struct ServerDatabase {
+    // Closed before the database is dropped
+    pub connection: Connection,
+    pub database: services::TestDatabase,
+    pub target: typo3_schema::Target,
+    pub system: &'static str,
+}
+
+/// A new database on each selected server; none without TYPO3_RUST_TEST_DATABASES.
+pub fn server_databases() -> Vec<ServerDatabase> {
+    let servers = services::selected().into_iter();
+    servers
+        .map(|server| {
+            let database = server.create();
+            let connection = database.connect();
+            let oracle = fixture(&format!("migrations.{}.json", server.system));
+            let options = oracle["defaultTableOptions"].as_object().unwrap();
+            let mut target = typo3_schema::Target::of(&connection).unwrap();
+            target.default_table_options = options
+                .iter()
+                .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_string()))
+                .collect();
+            ServerDatabase {
+                database,
+                connection,
+                target,
+                system: server.system,
+            }
+        })
+        .collect()
+}
+
+impl ServerDatabase {
+    pub fn is_postgres(&self) -> bool {
+        self.system == "postgres"
+    }
+
+    pub fn name(&self) -> String {
+        self.database.server.name()
+    }
+
+    fn rows(&self, sql: &str) -> Vec<Row> {
+        let rows = self.connection.fetch_all(sql, &[]);
+        rows.unwrap_or_else(|error| panic!("{}: {error} in {sql}", self.name()))
+    }
+
+    pub fn run(&self, sql: &str) {
+        let result = self.connection.execute_batch(sql);
+        result.unwrap_or_else(|error| panic!("{}: {error} in {sql}", self.name()));
+    }
+
+    pub fn quote(&self, name: &str) -> String {
+        self.target.platform.quote_single_identifier(name)
+    }
+
+    /// Tables and views by name: `SchemaRecording::tableNames()`.
+    pub fn table_names(&self) -> Vec<(String, bool)> {
+        let sql = if self.is_postgres() {
+            "SELECT table_name::text AS name, table_type::text AS type FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name"
+        } else {
+            "SELECT TABLE_NAME AS name, TABLE_TYPE AS type FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME"
+        };
+        let rows = self.rows(sql);
+        rows.iter()
+            .map(|row| (row["name"].as_string(), row["type"].as_string() == "VIEW"))
+            .collect()
+    }
+
+    /// Removes everything, as `SchemaRecording::replaceSchema([])`.
+    pub fn clear(&self) {
+        for (name, is_view) in self.table_names() {
+            let kind = if is_view { "VIEW" } else { "TABLE" };
+            let cascade = if self.is_postgres() { " CASCADE" } else { "" };
+            self.run(&format!(
+                "DROP {kind} IF EXISTS {}{cascade}",
+                self.quote(&name)
+            ));
+        }
+    }
+
+    /// What the server stores: `SchemaRecording::storedSchema()`.
+    pub fn stored(&self) -> Json {
+        let mut lists: BTreeMap<String, serde_json::Map<String, Json>> = BTreeMap::new();
+        if self.is_postgres() {
+            for (list, sql) in POSTGRES_SCHEMA {
+                for row in self.rows(sql) {
+                    let mut values = row.values().map(|value| match value {
+                        Value::Null => Json::Null,
+                        value => json!(value.as_string()),
+                    });
+                    let table = values.next().unwrap();
+                    let entry = lists
+                        .entry(table.as_str().unwrap().to_string())
+                        .or_default();
+                    let rows = entry.entry(list).or_insert_with(|| json!([]));
+                    rows.as_array_mut().unwrap().push(values.collect());
+                }
+            }
+        }
+        let tables = self.table_names().into_iter().map(|(name, is_view)| {
+            let kind = if is_view { "view" } else { "table" };
+            let definition = if is_view && self.is_postgres() {
+                Json::Null
+            } else if self.is_postgres() {
+                lists.remove(&name).map_or(Json::Null, Json::Object)
+            } else {
+                let created = self.rows(&format!("SHOW CREATE TABLE {}", self.quote(&name)));
+                json!(created[0].values().nth(1).unwrap().as_string())
+            };
+            json!([kind, name, definition])
+        });
+        tables.collect()
+    }
+
+    /// All records of all tables, ordered by their first column.
+    pub fn content(&self) -> BTreeMap<String, Vec<Row>> {
+        let tables = self.table_names().into_iter();
+        tables
+            .filter(|(_, is_view)| !is_view)
+            .map(|(name, _)| {
+                let rows = self.rows(&format!("SELECT * FROM {} ORDER BY 1", self.quote(&name)));
+                (name, rows)
+            })
+            .collect()
+    }
+
+    /// Requires every record of `before` with the same values and types, in any order.
+    pub fn assert_content_kept(&self, before: &BTreeMap<String, Vec<Row>>, name: &str) {
+        let after = self.content();
+        for (table, rows) in before {
+            let now = after
+                .get(table)
+                .unwrap_or_else(|| panic!("{name}: table {table} is gone"));
+            assert_eq!(rows.len(), now.len(), "{name}: records of {table}");
+            let fields: Vec<&String> = rows.first().into_iter().flat_map(Row::keys).collect();
+            let sorted = |rows: &[Row]| {
+                let mut rows: Vec<Vec<Option<Value>>> = rows
+                    .iter()
+                    .map(|row| {
+                        fields
+                            .iter()
+                            .map(|field| row.get(*field).cloned())
+                            .collect()
+                    })
+                    .collect();
+                rows.sort_by_key(|row| format!("{row:?}"));
+                rows
+            };
+            for (old, new) in sorted(rows).iter().zip(sorted(now)) {
+                for ((field, old), new) in fields.iter().zip(old).zip(new) {
+                    assert_eq!(old, &new, "{name}: {table}.{field}");
+                }
+            }
+        }
+    }
+
+    /// Three records in each table: ordinary values, NULL wherever it is allowed, and the limits
+    /// of the types with long texts of characters of one to four bytes.
+    pub fn fill(&self) {
+        let sql = if self.is_postgres() {
+            "SELECT c.table_name::text AS table_name, c.column_name::text AS field, c.udt_name::text AS type, c.is_nullable::text AS nullable, c.character_maximum_length::text AS length, c.numeric_precision::text AS digits, c.numeric_scale::text AS scale, '' AS declared FROM information_schema.columns c JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE' WHERE c.table_schema = 'public' ORDER BY c.table_name, c.ordinal_position"
+        } else {
+            "SELECT c.TABLE_NAME AS table_name, c.COLUMN_NAME AS field, c.DATA_TYPE AS type, c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS length, c.NUMERIC_PRECISION AS digits, c.NUMERIC_SCALE AS scale, c.COLUMN_TYPE AS declared FROM information_schema.COLUMNS c JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME AND t.TABLE_TYPE = 'BASE TABLE' WHERE c.TABLE_SCHEMA = DATABASE() ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION"
+        };
+        let mut tables: BTreeMap<String, Vec<Row>> = BTreeMap::new();
+        for column in self.rows(sql) {
+            let table = column["table_name"].as_string();
+            tables.entry(table).or_default().push(column);
+        }
+        for (table, columns) in &tables {
+            for number in 1..=3 {
+                let row: Row = columns
+                    .iter()
+                    .enumerate()
+                    .map(|(index, column)| {
+                        let value = fill_value(column, number, index as i64);
+                        (column["field"].as_string(), value)
+                    })
+                    .collect();
+                let result = self.connection.insert(table, &row);
+                result.unwrap_or_else(|error| panic!("{}: {table}: {error}", self.name()));
+            }
+        }
+    }
+}
+
+/// A value for a column of `ServerDatabase::fill()`.
+fn fill_value(column: &Row, number: i64, index: i64) -> Value {
+    let text = |name: &str| column[name].as_string();
+    let amount = |name: &str| text(name).parse::<usize>().unwrap_or(0);
+    if text("nullable") == "YES" && number == 2 {
+        return Value::Null;
+    }
+    let unsigned = text("declared").contains("unsigned");
+    let integer = |max: i64, unsigned_max: i64| match (number, unsigned) {
+        (1, _) => Value::Int(100 + index),
+        (2, false) => Value::Int(-max - 1),
+        (2, true) => Value::Int(0),
+        (_, false) => Value::Int(max),
+        (_, true) => Value::Int(unsigned_max),
+    };
+    let characters = ['ä', '€', '😀', 'x', '\'', '\\', '"', '\n'];
+    let long = |length: usize| -> String {
+        let start = format!("{number} {} ", text("field"));
+        let rest = characters.iter().copied().cycle().take(length);
+        start.chars().chain(rest).take(length).collect()
+    };
+    match text("type").as_str() {
+        "tinyint" => integer(127, 255),
+        "smallint" | "int2" => integer(32767, 65535),
+        "year" => Value::Int(2000 + number),
+        "mediumint" => integer(8388607, 16777215),
+        "int" | "int4" => integer(2147483647, 4294967295),
+        "bigint" | "int8" => integer(i64::MAX, i64::MAX),
+        "decimal" | "numeric" => {
+            let (digits, scale) = (amount("digits"), amount("scale"));
+            let nines = format!("{}.{}", "9".repeat(digits - scale), "9".repeat(scale));
+            let nines = nines.trim_end_matches('.').to_string();
+            Value::Text(match (number, unsigned) {
+                (1, _) => "1".into(),
+                (2, false) => format!("-{nines}"),
+                (2, true) => "0".into(),
+                _ => nines,
+            })
+        }
+        "float" | "double" | "float4" | "float8" => Value::Float(match number {
+            3 => 1.5e10,
+            number => number as f64 + 0.25,
+        }),
+        "date" => {
+            Value::Text(["2024-02-29", "1000-01-01", "9999-12-31"][number as usize - 1].into())
+        }
+        "datetime" | "timestamp" => Value::Text(
+            [
+                "2024-02-29 23:59:59",
+                "1000-01-01 00:00:00",
+                "9999-12-31 23:59:59",
+            ][number as usize - 1]
+                .into(),
+        ),
+        "time" => Value::Text(format!("23:59:0{number}")),
+        "json" => Value::Text(format!("{{\"n\": [{number}, \"ä😀\", null]}}")),
+        "uuid" => Value::Text(format!(
+            "00000000-0000-4000-8000-{:012}",
+            number * 1000 + index
+        )),
+        "enum" | "set" => {
+            let declared = text("declared");
+            let mut values = declared.split('\'');
+            Value::Text(values.nth(1).unwrap_or_default().to_string())
+        }
+        "binary" | "varbinary" | "tinyblob" | "blob" | "mediumblob" | "longblob" | "bytea" => {
+            let length = match amount("length") {
+                0 => 70000,
+                length => length.min(70000),
+            };
+            let length = if number == 3 { length } else { length.min(6) };
+            let bytes = [number as u8, 0, 255, b'\'', b'\\', 0x80];
+            Value::Blob(bytes.iter().cycle().take(length).copied().collect())
+        }
+        // Texts: MariaDB and MySQL count the bytes of `TEXT` types, the characters of `VARCHAR`
+        kind => {
+            let length = match (kind, amount("length")) {
+                ("tinytext", _) => 60,
+                ("text", 65535) => 16000,
+                (_, 0) | ("mediumtext" | "longtext", _) => 70000,
+                (_, length) => length,
+            };
+            Value::Text(long(if number == 3 { length } else { length.min(40) }))
+        }
+    }
+}
+
+/// The lists of `SchemaRecording::POSTGRES_SCHEMA`.
+const POSTGRES_SCHEMA: [(&str, &str); 5] = [
+    (
+        "columns",
+        "SELECT table_name::text, column_name::text, column_default::text, is_nullable::text, udt_name::text, character_maximum_length::text, numeric_precision::text, numeric_scale::text, datetime_precision::text, is_identity::text, identity_generation::text FROM information_schema.columns WHERE table_schema = 'public' ORDER BY table_name, ordinal_position",
+    ),
+    (
+        "indexes",
+        "SELECT tablename::text, indexname::text, indexdef FROM pg_indexes WHERE schemaname = 'public' ORDER BY tablename, indexname",
+    ),
+    (
+        "constraints",
+        "SELECT conrelid::regclass::text, conname::text, contype::text, pg_get_constraintdef(oid) FROM pg_constraint WHERE connamespace = 'public'::regnamespace AND contype <> 'n' ORDER BY 1, 2",
+    ),
+    (
+        "comments",
+        "SELECT c.relname::text, COALESCE(a.attname::text, ''), d.description FROM pg_description d JOIN pg_class c ON c.oid = d.objoid AND d.classoid = 'pg_class'::regclass LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.objsubid AND d.objsubid > 0 WHERE c.relnamespace = 'public'::regnamespace ORDER BY 1, 2",
+    ),
+    (
+        "sequences",
+        "SELECT t.relname::text AS table_name, s.relname::text AS sequence_name, q.data_type::text, q.start_value::text, q.increment_by::text FROM pg_class s JOIN pg_depend d ON d.objid = s.oid AND d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_class'::regclass AND d.deptype IN ('a', 'i') JOIN pg_class t ON t.oid = d.refobjid JOIN pg_sequences q ON q.schemaname = 'public' AND q.sequencename = s.relname WHERE s.relkind = 'S' AND s.relnamespace = 'public'::regnamespace ORDER BY 1, 2",
+    ),
+];
+
+/// Runs one case of many and keeps its name when it fails, so that a run shows all failures.
+pub fn check(failures: &mut Vec<String>, name: &str, case: impl FnOnce()) {
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(case)).is_err() {
+        failures.push(name.chars().take(200).collect());
+    }
+}
+
+pub fn assert_none_failed(failures: &[String]) {
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+/// Blocked indexes are listed apart from the new ones, and MariaDB and MySQL list the indexes of
+/// a table in no fixed order.
+fn sort_index_lists(entry: &mut Json) {
+    for list in ["addedIndexes", "modifiedIndexes", "droppedIndexes"] {
+        if let Some(indexes) = entry.get_mut(list).and_then(Json::as_array_mut) {
+            indexes.sort_by_key(Json::to_string);
+        }
+    }
 }

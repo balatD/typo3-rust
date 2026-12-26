@@ -43,20 +43,13 @@ impl Target {
         }
     }
 
-    /// The target of a connection with the default options of its tables.
-    pub fn of(
-        connection: &Connection,
-        default_table_options: &[(&str, &str)],
-    ) -> Result<Self, Error> {
-        let version = match connection.platform() {
-            Platform::Sqlite => String::new(),
-            _ => connection.server_version()?,
-        };
-        Ok(Self::new(
-            connection.platform(),
-            &version,
-            default_table_options,
-        ))
+    /// The target of a connection, with the `defaultTableOptions` of its parameters.
+    pub fn of(connection: &Connection) -> Result<Self, Error> {
+        Ok(Self {
+            platform: connection.platform(),
+            version: connection.server_version_number(),
+            default_table_options: connection.default_table_options().to_vec(),
+        })
     }
 
     pub(crate) fn default_option(&self, name: &str) -> Option<&str> {
