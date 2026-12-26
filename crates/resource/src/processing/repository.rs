@@ -210,7 +210,7 @@ pub fn add(fal: &Fal, processed_file: &Rc<ProcessedFile>, task: &Task) -> Result
     let fields = clean_unavailable_columns(fal, &fields)?;
     fal.connection
         .insert_typed("sys_file_processedfile", &values::array_to_row(&fields))?;
-    let uid = fal.connection.last_insert_id();
+    let uid = fal.connection.last_insert_id()?;
     processed_file
         .update_properties(fal, &values::array([("uid", Value::from(uid.to_string()))]))?;
     flush_runtime_cache_of_original(fal, processed_file);

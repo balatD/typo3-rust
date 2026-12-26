@@ -552,7 +552,11 @@ impl<'h, 's, 'a> Bookmarks<'h, 's, 'a> {
         connection
             .insert_typed(TABLE, &row)
             .map_err(database_error)?;
-        Ok(Some(connection.last_insert_id()))
+        Ok(Some(
+            connection
+                .last_insert_id()
+                .map_err(typo3_authentication::database::database_error)?,
+        ))
     }
 
     /// `updateBookmark()`: the label of the error, if it is refused.

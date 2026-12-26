@@ -1223,11 +1223,11 @@ impl Handler<'_, '_> {
                 .get("_LOCALIZED_UID")
                 .filter(|value| **value != typo3_page::Field::Null)
                 .map_or(self.information.id, typo3_page::Field::as_int);
-            self.scope
-                .instance
-                .connection
+            let connection = &self.scope.instance.connection;
+            let field = connection.quote_identifier("SYS_LASTCHANGED");
+            connection
                 .execute_batch(&format!(
-                    "UPDATE \"pages\" SET \"SYS_LASTCHANGED\" = {last_changed} WHERE \"uid\" = {uid}"
+                    "UPDATE pages SET {field} = {last_changed} WHERE uid = {uid}"
                 ))
                 .map_err(|error| Error::exception(error.code, error.message))?;
         }

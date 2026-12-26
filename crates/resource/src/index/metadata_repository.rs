@@ -82,25 +82,10 @@ fn enrich(fal: &Fal, record: Array) -> Result<Array, Error> {
 
 /// The columns of `sys_file_metadata` with the length of `VARCHAR` columns.
 fn table_columns(fal: &Fal) -> Result<Vec<(String, Option<usize>)>, Error> {
-    let rows = fal
-        .connection
-        .fetch_all("PRAGMA table_info(\"sys_file_metadata\")", &[])?;
-    Ok(rows
-        .iter()
-        .map(|row| {
-            let name = row.get("name").map(|v| v.as_string()).unwrap_or_default();
-            let declared = row
-                .get("type")
-                .map(|v| v.as_string())
-                .unwrap_or_default()
-                .to_ascii_uppercase();
-            let length = declared
-                .strip_prefix("VARCHAR(")
-                .or_else(|| declared.strip_prefix("CHAR("))
-                .and_then(|rest| rest.strip_suffix(')'))
-                .and_then(|length| length.parse().ok());
-            (name, length)
-        })
+    let info = fal.connection.table_info("sys_file_metadata")?;
+    let columns = info.columns.values();
+    Ok(columns
+        .map(|column| (column.name.clone(), column.length))
         .collect())
 }
 
@@ -141,7 +126,7 @@ pub fn create_metadata_record(
     fal.connection
         .insert_typed("sys_file_metadata", &values::array_to_row(&record))?;
     let mut record = record;
-    let uid = fal.connection.last_insert_id();
+    let uid = fal.connection.last_insert_id()?;
     record.insert("uid", uid.to_string());
     crate::events::flush_metadata(fal, file_uid, Some(uid));
     Ok(record)

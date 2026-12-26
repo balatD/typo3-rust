@@ -1,0 +1,22 @@
+{
+  "include": "_table",
+  "steps": [
+    {"op": "select", "select": ["*"], "from": ["tt"], "orderBy": [["uid", "ASC"]]},
+    {"op": "select", "count": "*", "from": ["tt"]},
+    {"op": "select", "count": "bodytext", "from": ["tt"]},
+    {"op": "select", "selectLiteral": [["min", "uid", "a"], ["max", "uid", "b"], ["sum", "flags", "c"], ["avg", "flags", "d"], ["sum", "price", "e"], ["sum", "ratio", "f"], ["avg", "ratio", "g"], ["max", "title", "h"], ["count", "uid", "i"], ["sum", "big", "j"], ["max", "bodytext", "k"]], "from": ["tt"]},
+    {"op": "select", "selectLiteral": [["sum", "flags", "c"], ["max", "price", "e"]], "from": ["tt"], "where": [["eq", "uid", 0]]},
+    {"op": "select", "selectLiteral": [["raw", "1 AS a"], ["raw", "1 + 1 AS b"], ["raw", "1.5 AS c"], ["raw", "'x' AS d"], ["raw", "NULL AS e"], ["raw", "7 / 2 AS f"], ["raw", "7 * 1.0 AS g"], ["raw", "-9223372036854775807 AS h"]], "from": ["tt"], "limit": 1},
+    {"op": "select", "selectLiteral": [["as", ["param", 5], "a"], ["as", ["param", "5"], "b"], ["as", ["param", null], "c"], ["as", ["param", true], "d"], ["as", ["param", "text"], "e"]], "from": ["tt"], "limit": 1},
+    {"op": "select", "selectLiteral": [["as", ["castInt", ["id", "title"]], "a"], ["as", ["castInt", ["id", "price"]], "b"], ["as", ["castText", ["id", "uid"]], "c"], ["as", ["castVarchar", ["id", "ratio"], 20], "d"], ["as", ["castText", ["id", "price"]], "e"]], "from": ["tt"], "orderBy": [["uid", "ASC"]], "limit": 2, "only": ["sqlite", "mysql"]},
+    {"op": "select", "selectLiteral": [["as", ["castInt", ["id", "flags"]], "a"], ["as", ["castText", ["id", "uid"]], "c"], ["as", ["castVarchar", ["id", "ratio"], 20], "d"], ["as", ["castText", ["id", "price"]], "e"]], "from": ["tt"], "orderBy": [["uid", "ASC"]], "limit": 2},
+    {"op": "select", "selectLiteral": [["raw", "uid = 1 AS a"], ["raw", "uid IN (1, 2) AS b"], ["raw", "bodytext IS NULL AS c"]], "from": ["tt"], "orderBy": [["uid", "ASC"]], "limit": 3},
+    {"op": "sql", "sql": "SELECT uid, title FROM tt WHERE pid = :pid AND flags > :flags ORDER BY uid", "params": {"pid": 3, "flags": "1"}},
+    {"op": "sql", "sql": "UPDATE tt SET flags = flags + 1 WHERE pid = :pid", "params": {"pid": 3}, "statement": true},
+    {"op": "sql", "sql": "UPDATE tt SET flags = flags WHERE pid = :pid", "params": {"pid": 3}, "statement": true},
+    {"op": "update", "table": "tt", "data": {"title": "same"}, "where": {"uid": 5}},
+    {"op": "update", "table": "tt", "data": {"title": "same"}, "where": {"uid": 5}},
+    {"op": "delete", "table": "tt", "where": {"pid": 3}},
+    {"op": "select", "count": "*", "from": ["tt"]}
+  ]
+}

@@ -6,7 +6,7 @@
 use typo3_core::Tca;
 
 use crate::expression::ExpressionBuilder;
-use crate::{Connection, Error, Restrictions, Row, Value};
+use crate::{Connection, Error, Platform, Restrictions, Row, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
@@ -74,6 +74,11 @@ impl<'a> QueryBuilder<'a> {
         }
     }
 
+    /// `getConnection()`
+    pub fn connection(&self) -> &'a Connection {
+        self.connection
+    }
+
     /// `quoteIdentifier()`.
     pub fn quote_identifier(&self, identifier: &str) -> String {
         self.connection.quote_identifier(identifier)
@@ -102,19 +107,36 @@ impl<'a> QueryBuilder<'a> {
         placeholders
     }
 
+    /// `quoteIdentifiersForSelect()` of one field: "a.*" keeps its star, "a AS b" is taken
+    /// apart, and more than one " AS " is an error like upstream's 1461170686.
+    fn quote_for_select(&self, select: &str) -> String {
+        let lower = select.to_ascii_lowercase();
+        let (field, alias) = match lower.find(" as ") {
+            Some(at) => (select[..at].trim(), select[at + 4..].trim()),
+            None => (select.trim(), ""),
+        };
+        let quote = |identifier: &str| self.connection.quote_identifier(identifier);
+        let mut quoted = match field.strip_suffix(".*") {
+            Some(table) => format!("{}.*", quote(table)),
+            None => quote(field),
+        };
+        // PHP `empty()`
+        if !alias.is_empty() && alias != "0" {
+            quoted.push_str(&format!(" AS {}", quote(alias)));
+        }
+        quoted
+    }
+
     /// `select()`: identifiers are quoted.
     pub fn select(&mut self, fields: &[&str]) -> &mut Self {
-        self.select = fields
-            .iter()
-            .map(|field| self.connection.quote_identifier(field))
-            .collect();
+        self.select = fields.iter().map(|f| self.quote_for_select(f)).collect();
         self
     }
 
     /// `addSelect()`: identifiers are quoted.
     pub fn add_select(&mut self, fields: &[&str]) -> &mut Self {
         for field in fields {
-            self.select.push(self.connection.quote_identifier(field));
+            self.select.push(self.quote_for_select(field));
         }
         self
     }
@@ -295,7 +317,7 @@ impl<'a> QueryBuilder<'a> {
                     self.connection.quote_identifier(table),
                     sets.join(", ")
                 );
-                let condition = self.expr().and(self.conditions.clone());
+                let condition = predicates(&self.conditions);
                 if !condition.is_empty() {
                     sql.push_str(&format!(" WHERE {condition}"));
                 }
@@ -303,7 +325,7 @@ impl<'a> QueryBuilder<'a> {
             }
             Statement::Delete { table } => {
                 let mut sql = format!("DELETE FROM {}", self.connection.quote_identifier(table));
-                let condition = self.expr().and(self.conditions.clone());
+                let condition = predicates(&self.conditions);
                 if !condition.is_empty() {
                     sql.push_str(&format!(" WHERE {condition}"));
                 }
@@ -327,8 +349,10 @@ impl<'a> QueryBuilder<'a> {
         let expression = self.expr();
         let restrictions = self.restrictions.build(&queried, self.tca, &expression)?;
         let mut conditions = self.conditions.clone();
-        conditions.push(restrictions);
-        let condition = expression.and(conditions);
+        if !restrictions.is_empty() {
+            conditions.push(restrictions);
+        }
+        let condition = predicates(&conditions);
 
         let quote = |identifier: &str| self.connection.quote_identifier(identifier);
         let mut sql = String::new();
@@ -381,10 +405,17 @@ impl<'a> QueryBuilder<'a> {
         if !self.order_by.is_empty() {
             sql.push_str(&format!(" ORDER BY {}", self.order_by.join(", ")));
         }
-        match (self.max_results, self.first_result) {
-            (Some(max), offset) => sql.push_str(&format!(" LIMIT {max} OFFSET {offset}")),
-            (None, 0) => {}
-            (None, offset) => sql.push_str(&format!(" LIMIT -1 OFFSET {offset}")),
+        // `doModifyLimitQuery()` of the platforms
+        let platform = self.connection.platform();
+        match (self.max_results, self.first_result, platform) {
+            (None, 0, _) => {}
+            (Some(max), 0, _) => sql.push_str(&format!(" LIMIT {max}")),
+            (Some(max), offset, _) => sql.push_str(&format!(" LIMIT {max} OFFSET {offset}")),
+            (None, offset, Platform::Sqlite) => sql.push_str(&format!(" LIMIT -1 OFFSET {offset}")),
+            (None, offset, Platform::PostgreSql) => sql.push_str(&format!(" OFFSET {offset}")),
+            (None, offset, Platform::MariaDb | Platform::MySql) => {
+                sql.push_str(&format!(" LIMIT 18446744073709551615 OFFSET {offset}"))
+            }
         }
         Ok(sql)
     }
@@ -413,5 +444,15 @@ impl<'a> QueryBuilder<'a> {
     /// `fetchOne()`: the first column of the first row.
     pub fn fetch_one_value(&self) -> Result<Option<Value>, Error> {
         Ok(self.fetch_one()?.and_then(|row| row.into_values().next()))
+    }
+}
+
+/// The `CompositeExpression` of Doctrine that `where()` and `andWhere()` build: without the
+/// outer parentheses of TYPO3's own.
+fn predicates(conditions: &[String]) -> String {
+    match conditions {
+        [] => String::new(),
+        [condition] => condition.clone(),
+        conditions => format!("({})", conditions.join(") AND (")),
     }
 }

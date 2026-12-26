@@ -1064,7 +1064,7 @@ fn latest_errors(shell: &Shell<'_, '_>) -> Result<i64, Error> {
         .instance
         .connection
         .fetch_all(
-            "SELECT COUNT(\"error\") AS \"count\" FROM \"sys_log\" WHERE (\"tstamp\" >= :time) AND (\"error\" IN (-1, 1, 2)) AND (\"channel\" = 'php')",
+            "SELECT COUNT(error) AS count FROM sys_log WHERE (tstamp >= :time) AND (error IN (-1, 1, 2)) AND (channel = 'php')",
             &[(":time".into(), typo3_database::Value::Int(last_access))],
         )
         .map_err(typo3_authentication::database::database_error)?;

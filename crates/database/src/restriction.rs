@@ -123,7 +123,7 @@ impl Restriction {
                     ];
                     for id in group_ids {
                         constraints
-                            .push(expression.in_set(&f, &expression.literal(&id.to_string())));
+                            .push(expression.in_set(&f, &expression.literal(&id.to_string()))?);
                     }
                     expression.or(constraints)
                 }

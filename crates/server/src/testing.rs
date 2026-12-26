@@ -98,12 +98,7 @@ impl TestInstance {
         let copy = directory.0.join("database.sqlite");
         let connection = Connection::open(&source.join("database.sqlite").to_string_lossy())
             .map_err(database)?;
-        connection
-            .execute_batch(&format!(
-                "VACUUM INTO {}",
-                connection.quote(&copy.to_string_lossy())
-            ))
-            .map_err(database)?;
+        connection.copy_into(&copy).map_err(database)?;
         prepare(&Connection::open(&copy.to_string_lossy()).map_err(database)?).map_err(database)?;
         Ok(Self {
             site: LocalInstance::boot(&config)?,

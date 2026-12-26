@@ -203,6 +203,7 @@ pub fn from_db(value: &DbValue) -> Value {
         DbValue::Int(i) => Value::Int(*i),
         DbValue::Float(f) => Value::Float(*f),
         DbValue::Text(s) => Value::from(s.as_str()),
+        DbValue::Bool(b) => Value::Bool(*b),
         DbValue::Blob(b) => Value::String(b.clone()),
     }
 }

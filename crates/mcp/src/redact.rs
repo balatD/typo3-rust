@@ -59,6 +59,7 @@ pub fn record(tca: &typo3_core::Tca, table: &str, row: &Row, length: usize) -> J
             DbValue::Int(0) if name != "pid" => continue,
             DbValue::Int(value) => json!(value),
             DbValue::Float(value) => json!(value),
+            DbValue::Bool(value) => json!(value),
             DbValue::Text(text) if text.is_empty() || (text == "0" && name != "pid") => continue,
             DbValue::Text(text) => json!(cut(text, length)),
         };

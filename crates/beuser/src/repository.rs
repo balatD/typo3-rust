@@ -161,7 +161,7 @@ fn parent_groups(extbase: &Extbase, groups: Vec<i64>) -> Result<Vec<i64>> {
         let any = level
             .iter()
             .map(|group| expr.in_set("subgroup", &group.to_string()))
-            .collect();
+            .collect::<Result<_, _>>()?;
         query
             .select(&["uid"])
             .from("be_groups", None)

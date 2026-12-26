@@ -72,7 +72,7 @@ impl LogEntryRepository<'_, '_> {
     /// `findByUid()`.
     pub fn find_by_uid(&self, uid: i64) -> Result<Option<Array>> {
         let rows = self.rows(
-            "SELECT * FROM \"sys_log\" WHERE \"uid\" = :uid",
+            "SELECT * FROM sys_log WHERE uid = :uid",
             &[(":uid".into(), DbValue::Int(uid))],
         )?;
         Ok(rows.into_iter().next())
@@ -168,12 +168,12 @@ impl LogEntryRepository<'_, '_> {
             let now = self.utility.auth.access_time();
             let times = if table == "be_users" {
                 format!(
-                    " AND \"starttime\" <= {now} AND (\"endtime\" = 0 OR \"endtime\" > {now}) AND \"disable\" = 0"
+                    " AND starttime <= {now} AND (endtime = 0 OR endtime > {now}) AND disable = 0"
                 )
             } else {
-                " AND \"hidden\" = 0".to_string()
+                " AND hidden = 0".to_string()
             };
-            format!("\"deleted\" = 0{times}")
+            format!("deleted = 0{times}")
         };
         let uids = |sql: String| -> Result<Vec<i64>> {
             let rows = self.rows(&sql, &[])?;
@@ -182,21 +182,23 @@ impl LogEntryRepository<'_, '_> {
                 .filter_map(|row| row.get(&Key::from("uid")).map(to_int))
                 .collect())
         };
+        let expr = self.utility.auth.database.connection.expr();
         let in_set = |field: &str, groups: &[i64]| {
             let conditions: Vec<String> = groups
                 .iter()
-                .map(|group| format!("instr(',' || \"{field}\" || ',', ',{group},') > 0"))
-                .collect();
+                .map(|group| expr.in_set(field, &expr.literal(&group.to_string())))
+                .collect::<std::result::Result<_, _>>()
+                .expect("numbers");
             conditions.join(" OR ")
         };
         let mut groups = uids(format!(
-            "SELECT \"uid\" FROM \"be_groups\" WHERE \"uid\" = {group} AND {}",
+            "SELECT uid FROM be_groups WHERE uid = {group} AND {}",
             active("be_groups")
         ))?;
         let mut added = groups.clone();
         while !added.is_empty() {
             let parents = uids(format!(
-                "SELECT \"uid\" FROM \"be_groups\" WHERE ({}) AND {}",
+                "SELECT uid FROM be_groups WHERE ({}) AND {}",
                 in_set("subgroup", &added),
                 active("be_groups")
             ))?;
@@ -210,7 +212,7 @@ impl LogEntryRepository<'_, '_> {
             return Ok(Vec::new());
         }
         uids(format!(
-            "SELECT \"uid\" FROM \"be_users\" WHERE ({}) AND {}",
+            "SELECT uid FROM be_users WHERE ({}) AND {}",
             in_set("usergroup", &groups),
             active("be_users")
         ))
@@ -250,7 +252,7 @@ impl LogEntryRepository<'_, '_> {
         query
             .select(&["uid"])
             .from("pages", None)
-            .and_where("\"sys_language_uid\" = 0".to_string())
+            .and_where("sys_language_uid = 0".to_string())
             .and_where(self.utility.page_perms_clause(Permission::PAGE_SHOW))
             .and_where(condition);
         let rows = query.fetch_all().map_err(database_error)?;
@@ -265,7 +267,7 @@ impl LogEntryRepository<'_, '_> {
         let connection = self.utility.auth.database.connection;
         connection
             .execute_statement(
-                "DELETE FROM \"sys_log\" WHERE \"details\" = :details",
+                "DELETE FROM sys_log WHERE details = :details",
                 &[(":details".into(), DbValue::Text(details.into()))],
             )
             .map(|count| count as i64)
@@ -275,7 +277,7 @@ impl LogEntryRepository<'_, '_> {
     /// `getUsedChannels()`.
     pub fn used_channels(&self) -> Result<Array> {
         let rows = self.rows(
-            "SELECT DISTINCT \"channel\" FROM \"sys_log\" ORDER BY \"channel\" ASC",
+            "SELECT DISTINCT channel FROM sys_log ORDER BY channel ASC",
             &[],
         )?;
         Ok(rows
@@ -287,7 +289,7 @@ impl LogEntryRepository<'_, '_> {
 
     /// `getUsedLevels()`, the most severe first.
     pub fn used_levels(&self) -> Result<Array> {
-        let rows = self.rows("SELECT DISTINCT \"level\" FROM \"sys_log\"", &[])?;
+        let rows = self.rows("SELECT DISTINCT level FROM sys_log", &[])?;
         let used: Vec<String> = rows.iter().map(|row| text(row, "level")).collect();
         Ok(LEVELS
             .iter()

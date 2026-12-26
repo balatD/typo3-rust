@@ -25,6 +25,7 @@ fn database_row(row: typo3_database::Row) -> Array {
                 typo3_database::Value::Int(i) => Value::Int(i),
                 typo3_database::Value::Float(f) => Value::Float(f),
                 typo3_database::Value::Text(s) => Value::from(s),
+                typo3_database::Value::Bool(b) => Value::Bool(b),
                 typo3_database::Value::Blob(b) => Value::String(b),
             };
             (name, value)
@@ -74,7 +75,7 @@ impl ViewHelper for Avatar {
             };
             let rows = connection
                 .fetch_all(
-                    "SELECT * FROM \"be_users\" WHERE \"uid\" = :uid",
+                    "SELECT * FROM be_users WHERE uid = :uid",
                     &[(":uid".to_string(), typo3_database::Value::Int(uid))],
                 )
                 .map_err(|error| {
@@ -114,7 +115,7 @@ impl ViewHelper for Avatar {
 pub fn avatar_file_uid(connection: &typo3_database::Connection, user: i64) -> Result<i64> {
     let rows = connection
         .fetch_all(
-            "SELECT \"uid_local\" FROM \"sys_file_reference\" WHERE \"tablenames\" = 'be_users' AND \"fieldname\" = 'avatar' AND \"uid_foreign\" = :user AND \"deleted\" = 0 AND \"hidden\" = 0",
+            "SELECT uid_local FROM sys_file_reference WHERE tablenames = 'be_users' AND fieldname = 'avatar' AND uid_foreign = :user AND deleted = 0 AND hidden = 0",
             &[(":user".to_string(), typo3_database::Value::Int(user))],
         )
         .map_err(|error| Exception::new("RuntimeException", error.message, error.code as i64))?;

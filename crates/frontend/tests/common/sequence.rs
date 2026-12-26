@@ -509,6 +509,7 @@ fn observed_tables(instance: &Instance) -> Json {
                             typo3_database::Value::Int(i) => Json::from(i),
                             typo3_database::Value::Float(f) => Json::from(f as i64),
                             typo3_database::Value::Text(s) => Json::from(s),
+                            typo3_database::Value::Bool(b) => Json::Bool(b),
                             typo3_database::Value::Blob(b) => {
                                 Json::from(String::from_utf8(b).unwrap())
                             }

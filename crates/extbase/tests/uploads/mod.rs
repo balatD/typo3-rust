@@ -50,6 +50,7 @@ pub fn observed(connection: &Connection, environment: &Environment) -> Vec<(&'st
                         Value::Int(int) => int.into(),
                         Value::Float(float) => float.into(),
                         Value::Text(text) => text.into(),
+                        Value::Bool(b) => Json::Bool(b),
                         Value::Blob(blob) => String::from_utf8(blob).unwrap().into(),
                     };
                     (column, value)

@@ -2847,7 +2847,7 @@ pub(crate) fn lock_record(
         return Ok(());
     }
     shell.scope.database.execute(
-        "INSERT INTO \"sys_lockedrecords\" (\"userid\", \"feuserid\", \"tstamp\", \"record_table\", \"record_uid\", \"username\", \"record_pid\") VALUES (:userid, :feuserid, :tstamp, :record_table, :record_uid, :username, :record_pid)",
+        "INSERT INTO sys_lockedrecords (userid, feuserid, tstamp, record_table, record_uid, username, record_pid) VALUES (:userid, :feuserid, :tstamp, :record_table, :record_uid, :username, :record_pid)",
         &[
             ("userid", typo3_database::Value::Int(user_id)),
             ("feuserid", typo3_database::Value::Int(0)),

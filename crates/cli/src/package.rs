@@ -124,15 +124,14 @@ fn is_needed(path: &Path) -> bool {
 /// Copies the database as it is at one moment, also while a server writes to it.
 fn copy_database(from: &Path, to: &Path) -> Result<(), typo3_database::Error> {
     let source = Connection::open(&from.to_string_lossy())?;
-    let target = source.quote(&to.to_string_lossy());
-    source.execute_batch(&format!("VACUUM INTO {target}"))?;
+    source.copy_into(to)?;
     let copy = Connection::open(&to.to_string_lossy())?;
     for table in EMPTY_TABLES {
         if !copy.table_column_names(table)?.is_empty() {
             copy.execute_batch(&format!("DELETE FROM {table}"))?;
         }
     }
-    copy.execute_batch("VACUUM")
+    copy.vacuum()
 }
 
 /// What must not go online: the password of the demos.

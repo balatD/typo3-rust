@@ -48,6 +48,7 @@ fn table(connection: &typo3_database::Connection, table: &str) -> Vec<Map<String
                         typo3_database::Value::Int(i) => i.into(),
                         typo3_database::Value::Float(f) => f.into(),
                         typo3_database::Value::Text(s) => s.into(),
+                        typo3_database::Value::Bool(b) => Json::Bool(b),
                         typo3_database::Value::Blob(b) => {
                             String::from_utf8(b).expect("text").into()
                         }

@@ -511,6 +511,7 @@ fn row_json(row: &typo3_database::Row) -> Json {
             DbValue::Int(i) => Json::from(*i),
             DbValue::Float(f) => serde_json::Number::from_f64(*f).map_or(Json::Null, Json::Number),
             DbValue::Text(s) => Json::String(s.clone()),
+            DbValue::Bool(b) => Json::Bool(*b),
             DbValue::Blob(b) => Json::String(String::from_utf8_lossy(b).into_owned()),
         };
         map.insert(column.clone(), value);

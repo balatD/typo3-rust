@@ -242,6 +242,7 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
                             DatabaseValue::Float(f) if f.fract() == 0.0 => Json::from(f as i64),
                             DatabaseValue::Float(f) => Json::from(f),
                             DatabaseValue::Text(s) => Json::from(s),
+                            DatabaseValue::Bool(b) => Json::Bool(b),
                             DatabaseValue::Blob(b) => {
                                 Json::from(String::from_utf8_lossy(&b).into_owned())
                             }
