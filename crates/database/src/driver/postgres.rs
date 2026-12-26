@@ -24,7 +24,7 @@ use rustls::{
 };
 use rustls::{StreamOwned, crypto};
 
-use super::Backend;
+use super::{Backend, hide};
 use crate::{ConnectionParameters, Error, ErrorKind, Row, Tls, TlsMode, Value};
 
 enum Stream {
@@ -364,6 +364,23 @@ impl Postgres {
                 _ => {}
             }
         }
+        // Values of rows and pieces of statements stay with the server: "Key (a)=(value)
+        // already exists.", "Failing row contains (…)", `at or near "…"`, `integer: "value"`.
+        let state = sqlstate.as_deref().unwrap_or_default();
+        let message = match state {
+            state if state.starts_with("22") => hide(&message, ": \"", ""),
+            _ => hide(&message, " at or near ", ""),
+        };
+        let detail = detail
+            .filter(|detail| !detail.starts_with("Failing row contains"))
+            .map(|detail| match detail.find(")=(") {
+                Some(index) => format!(
+                    "{}{}",
+                    &detail[..=index],
+                    hide(&detail[index + 1..], "=", ") ").replacen("=(not shown)", "", 1)
+                ),
+                None => detail,
+            });
         let mut text = format!("{severity}:  {message}");
         for (label, part) in [("DETAIL", detail), ("HINT", hint)] {
             if let Some(part) = part {
@@ -373,7 +390,6 @@ impl Postgres {
         if !self.secret.is_empty() {
             text = text.replace(&self.secret, "***");
         }
-        let state = sqlstate.as_deref().unwrap_or_default();
         let kind = kind(state, &text);
         let message = format!("SQLSTATE[{state}]: 7 {text}");
         Error {

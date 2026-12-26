@@ -1,4 +1,4 @@
-use super::Backend;
+use super::{Backend, hide};
 use crate::{Error, ErrorKind, Row, Value};
 
 pub(crate) struct Sqlite(pub(crate) rusqlite::Connection);
@@ -89,6 +89,9 @@ impl From<rusqlite::Error> for Error {
             }
             other => (1, other.to_string()),
         };
+        // `near "…": syntax error`, `unrecognized token: "…"`
+        let message = hide(&message, "near ", ": syntax error");
+        let message = hide(&message, "unrecognized token: ", "");
         let sqlstate = match code {
             19 => "23000",
             12 => "42S02",

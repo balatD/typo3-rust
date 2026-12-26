@@ -359,7 +359,11 @@ pub fn insert(connection: &Connection, table: &str, values: &Json) -> Result<i64
     connection
         .insert_typed(table, &row)
         .map_err(database_error)?;
-    connection.last_insert_id().map_err(database_error)
+    // A given uid is the answer; a table without a counter has none.
+    match values.get("uid").and_then(Json::as_i64) {
+        Some(uid) => Ok(uid),
+        None => Ok(connection.last_insert_id().unwrap_or(0)),
+    }
 }
 
 /// The instance of a project: the page "Home", a page with each plugin of the extensions and the

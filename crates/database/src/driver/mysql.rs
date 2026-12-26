@@ -4,7 +4,7 @@
 use mysql::consts::{ColumnFlags, ColumnType};
 use mysql::prelude::Queryable;
 
-use super::Backend;
+use super::{Backend, hide};
 use crate::{ConnectionParameters, Error, ErrorKind, Row, TlsMode, Value};
 
 pub(crate) struct Mysql {
@@ -289,6 +289,10 @@ fn convert(error: mysql::Error, secret: &str) -> Error {
         ) => (2006, None, error.to_string()),
         other => (0, None, other.to_string()),
     };
+    // "near 'UPDATE t SET password = …'", "Duplicate entry 'a' for key", "value: 'a' for column"
+    let message = hide(&message, " near ", " at line ");
+    let message = hide(&message, "Duplicate entry ", " for key ");
+    let message = hide(&message, " value: ", " for column ");
     let message = match secret {
         "" => message,
         secret => message.replace(secret, "***"),

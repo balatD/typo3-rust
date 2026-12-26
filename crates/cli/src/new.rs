@@ -117,8 +117,8 @@ struct Plan {
     port: Option<u16>,
     password: Option<String>,
     start: bool,
-    /// A database server that was found usable; `None` is the file of SQLite.
-    database: Option<Server>,
+    /// A database server that was found usable, and how; `None` is the file of SQLite.
+    database: Option<(Server, Found)>,
 }
 
 pub fn run(new: New, context: &Context) -> Result<(), Error> {
@@ -256,6 +256,7 @@ fn options(new: New, repository: &Path) -> Result<Plan, Error> {
     }
     if let Some(port) = new.port {
         port::require_free(port, "typo3-rust new")?;
+        check_reserved(port)?;
     }
     let password = match new.password_stdin {
         true => Some(password_from_input()?),
@@ -277,12 +278,13 @@ fn options(new: New, repository: &Path) -> Result<Plan, Error> {
                         .unwrap_or_else(|| PASSWORD_VARIABLE.into()),
                 ),
             };
-            if let Found::Tables(tables) = prepare(&server.parameters()?)?
+            let found = prepare(&server.parameters()?)?;
+            if let Found::Tables(tables) = &found
                 && !new.database_with_tables
             {
-                return Err(has_tables(&server, &tables));
+                return Err(has_tables(&server, tables));
             }
-            Some(server)
+            Some((server, found))
         }
     };
     Ok(Plan {
@@ -321,7 +323,7 @@ fn has_tables(server: &Server, tables: &[String]) -> Error {
 
 /// The questions about a database server. The password is asked for when its variable is not
 /// set; it then counts for this run, and the server needs the variable when it starts again.
-fn database_questions(new: &New, directory: &Path) -> Result<Option<Server>, Error> {
+fn database_questions(new: &New, directory: &Path) -> Result<Option<(Server, Found)>, Error> {
     let database = match new.database {
         Some(database) => database,
         None => ask::choice("Which database?")?,
@@ -393,7 +395,8 @@ fn database_questions(new: &New, directory: &Path) -> Result<Option<Server>, Err
         user,
         password,
     };
-    if let Found::Tables(tables) = prepare(&server.parameters()?)?
+    let found = prepare(&server.parameters()?)?;
+    if let Found::Tables(tables) = &found
         && !new.database_with_tables
     {
         let question = format!(
@@ -402,10 +405,10 @@ fn database_questions(new: &New, directory: &Path) -> Result<Option<Server>, Err
             tables.len()
         );
         if !ask::confirm(&question, false)? {
-            return Err(has_tables(&server, &tables));
+            return Err(has_tables(&server, tables));
         }
     }
-    Ok(Some(server))
+    Ok(Some((server, found)))
 }
 
 /// The first line of the standard input.
@@ -480,6 +483,7 @@ fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, E
     let port = match new.port {
         Some(port) => {
             port::require_free(port, "typo3-rust new")?;
+            check_reserved(port)?;
             port
         }
         None => {
@@ -518,8 +522,25 @@ fn check_port(text: &str) -> Result<u16, Error> {
     let port = text.parse().ok().filter(|port| *port > 0);
     let port = port.ok_or_else(|| Error::new("A port is a number from 1 to 65535."))?;
     match port::is_free(port) {
-        true => Ok(port),
+        true => check_reserved(port).map(|()| port),
         false => Err(Error::new(format!("Port {port} is taken."))),
+    }
+}
+
+/// A port of another project is refused here, before anything is created: the list of
+/// projects would refuse it at the end.
+fn check_reserved(port: u16) -> Result<(), Error> {
+    let projects = projects::list()?;
+    match projects
+        .iter()
+        .find(|entry| entry.port == port && entry.exists())
+    {
+        Some(other) => Err(Error::new(format!(
+            "Port {port} belongs to the project `{}`.",
+            other.name
+        ))
+        .next("Choose another one.")),
+        None => Ok(()),
     }
 }
 
@@ -550,7 +571,20 @@ fn build(plan: &Plan, repository: &Path) -> Result<(Entry, Admin), Error> {
     std::fs::create_dir_all(&plan.directory).map_err(failed(&plan.directory))?;
     let directory = canonical(&plan.directory)?;
     let before: Vec<_> = names(&directory)?;
-    let result = fill(plan, &directory, repository);
+    let result = fill(plan, &directory, repository).map_err(|mut error| {
+        // What is left on the server, so that nobody has to look.
+        if let Some((server, found)) = &plan.database {
+            let name = &server.name;
+            error.message += &match found {
+                Found::Created => format!(" The database \"{name}\", which this command created, is empty and stays."),
+                Found::Empty => format!(" The database \"{name}\" is empty as before."),
+                Found::Tables(_) => format!(
+                    " The database \"{name}\" had tables before: what this command added there stays, nothing was removed."
+                ),
+            };
+        }
+        error
+    });
     if result.is_err() {
         // The directory was empty, so that all of it is from here
         for name in names(&directory)? {
@@ -596,7 +630,7 @@ fn fill(plan: &Plan, directory: &Path, repository: &Path) -> Result<(Entry, Admi
     std::fs::create_dir_all(&project.instance).map_err(failed(&project.instance))?;
     let password = plan.password.clone().unwrap_or_else(generated_password);
     let title = Some(plan.title.as_str());
-    let database = plan.database.as_ref().map(Server::settings);
+    let database = plan.database.as_ref().map(|(server, _)| server.settings());
     let step = Step::start("Creating the site");
     let admin = match plan.content {
         Content::Empty => {

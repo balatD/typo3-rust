@@ -6,6 +6,21 @@ pub(crate) mod mysql;
 pub(crate) mod postgres;
 pub(crate) mod sqlite;
 
+/// Replaces what stands between `start` and the last `'` or `"` before `end` (or before the
+/// end of the message) by a note: servers repeat values and pieces of statements in their
+/// messages, and messages end up in logs and on pages.
+pub(crate) fn hide(message: &str, start: &str, end: &str) -> String {
+    let Some(from) = message.find(start).map(|index| index + start.len()) else {
+        return message.to_string();
+    };
+    let rest = &message[from..];
+    let to = match end {
+        "" => rest.len(),
+        end => rest.rfind(end).unwrap_or(rest.len()),
+    };
+    format!("{}(not shown){}", &message[..from], &rest[to..])
+}
+
 pub(crate) trait Backend {
     /// Runs one statement with a value for each placeholder (`?`, on PostgreSQL `$1`) and
     /// returns its rows.

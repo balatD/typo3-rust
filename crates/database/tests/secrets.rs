@@ -114,3 +114,88 @@ fn a_connection_that_works_shows_no_password() {
         }
     }
 }
+
+/// Servers repeat values and pieces of statements in their errors. None of that is in an
+/// error of this crate, whichever way a statement with a value fails. Names of tables and
+/// columns stay: they say what is wrong, and a value is never written as a name.
+#[test]
+fn errors_repeat_no_values() {
+    const VALUE: &str = "VALUE-4711";
+    for system in common::systems() {
+        let connection = &system.connection;
+        let name = system.name;
+        connection
+            .execute_batch("CREATE TABLE t (uid INT NOT NULL, title VARCHAR(20) NOT NULL, PRIMARY KEY (title))")
+            .unwrap();
+        let literal = connection.quote(VALUE);
+        let bound = [(":value".to_string(), typo3_database::Value::from(VALUE))];
+        let row = |uid: typo3_database::Value| -> typo3_database::Row {
+            [
+                ("uid".to_string(), uid),
+                ("title".to_string(), VALUE.into()),
+            ]
+            .into_iter()
+            .collect()
+        };
+        connection.insert("t", &row(1.into())).unwrap();
+        let mut failures = Vec::new();
+        let mut failed = |what: &str, result: Result<String, typo3_database::Error>| match result {
+            Ok(rows) => assert!(what.starts_with("may"), "{name}: {what} worked: {rows}"),
+            Err(error) => failures.push((what.to_string(), format!("{error} {error:?}"))),
+        };
+        let rows = |sql: &str| {
+            connection
+                .fetch_all(sql, &bound)
+                .map(|rows| format!("{rows:?}"))
+        };
+        failed(
+            "a mistake behind a value",
+            rows(&format!("SELECT {literal} FROMM t")),
+        );
+        failed(
+            "a mistake before a value",
+            rows(&format!("UPDATE t SET title = {literal} WHERE")),
+        );
+        failed(
+            "a text that does not end",
+            rows(&format!("SELECT uid FROM t WHERE title = '{VALUE}")),
+        );
+        failed(
+            "the same key again",
+            connection
+                .insert("t", &row(2.into()))
+                .map(|()| String::new()),
+        );
+        failed(
+            "the same key again, typed",
+            connection
+                .insert_typed("t", &row(2.into()))
+                .map(|n| n.to_string()),
+        );
+        failed(
+            "may store a text as a number",
+            connection
+                .insert("t", &row(VALUE.into()))
+                .map(|()| String::new()),
+        );
+        failed(
+            "may compare a number with a text",
+            rows("SELECT uid FROM t WHERE uid = :value"),
+        );
+        failed(
+            "may cast a text",
+            rows("SELECT CAST(:value AS DECIMAL(10, 2)) AS x"),
+        );
+        failed(
+            "may be too long",
+            rows(&format!(
+                "INSERT INTO t (uid, title) VALUES (3, '{}')",
+                VALUE.repeat(3)
+            )),
+        );
+        assert!(failures.len() >= 5, "{name}: {failures:?}");
+        for (what, text) in failures {
+            assert!(!text.contains(VALUE), "{name}, {what}: {text}");
+        }
+    }
+}

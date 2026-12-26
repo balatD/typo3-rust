@@ -783,16 +783,29 @@ impl Connection {
     /// needs it after rows were inserted with their ids, where its sequences stay behind; the
     /// other systems count on by themselves.
     pub fn advance_identities(&self) -> Result<(), Error> {
+        self.advance(None)
+    }
+
+    /// `advance_identities()` for one table, as `DataHandler::postProcessPostgresqlInsert()`
+    /// does it after an insert with a given uid.
+    pub fn advance_identity(&self, table: &str) -> Result<(), Error> {
+        self.advance(Some(table))
+    }
+
+    fn advance(&self, table: Option<&str>) -> Result<(), Error> {
         if self.platform != Platform::PostgreSql {
             return Ok(());
         }
-        let columns = self.fetch_all(
-            "SELECT table_name AS name, column_name AS field FROM information_schema.columns \
-             WHERE table_schema = current_schema() \
-             AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')",
-            &[],
-        )?;
-        for column in columns {
+        let mut sql = "SELECT table_name AS name, column_name AS field \
+             FROM information_schema.columns WHERE table_schema = current_schema() \
+             AND (is_identity = 'YES' OR column_default LIKE 'nextval(%')"
+            .to_string();
+        let mut parameters = Vec::new();
+        if let Some(table) = table {
+            sql.push_str(" AND table_name = :table");
+            parameters.push((":table".to_string(), Value::from(table)));
+        }
+        for column in self.fetch_all(&sql, &parameters)? {
             let table = self.quote_identifier(&column["name"].as_string());
             let field = self.quote_identifier(&column["field"].as_string());
             // `setval()` to the highest id; an empty table keeps its counter.
