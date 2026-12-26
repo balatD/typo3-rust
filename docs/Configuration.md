@@ -60,6 +60,12 @@ An instance has its settings next to its sites, in `typo3conf/system/`:
   project. Tables of an extension you add by hand come with the next `typo3-rust update`.
 - The server never publishes these files. `settings.yaml` has the encryption key and is readable only
   for its owner.
+- `DB.Connections.Default` is the database, with the keys of TYPO3: `driver` (`mysqli`, `pdo_mysql`,
+  `pdo_pgsql`, `pdo_sqlite`), `host`, `port`, `dbname`, `user`, `password`, `charset`, `unix_socket`.
+  Without it the instance uses its file `database.sqlite`. The password can come from the
+  environment: `password: {$get: {env: TYPO3_DB_PASSWORD}}`. More in [Databases](Databases.md).
+- `TYPO3_RUST_DATABASE_WAIT` in the environment is the number of seconds `start` and `dev` wait for a
+  database server that does not answer yet, 30 without it.
 - `TYPO3_CONTEXT` in the environment sets the application context, `Production` without it.
 - `SERVER.maxRequestSize` is the [size of requests](Development.md#the-size-of-requests).
 
