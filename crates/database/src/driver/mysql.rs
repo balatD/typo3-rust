@@ -76,7 +76,12 @@ impl Mysql {
                 "DB.Connections.Default.charset is not a character set",
             ));
         }
-        driver.batch(&format!("SET NAMES {charset}"))?;
+        // PDO names the character set when it logs in, with the collation its library has
+        // for it, where MySQL 8 would take its own.
+        match parameters.pdo_mysql && charset == "utf8mb4" {
+            true => driver.batch("SET NAMES utf8mb4 COLLATE utf8mb4_general_ci")?,
+            false => driver.batch(&format!("SET NAMES {charset}"))?,
+        }
         Ok(driver)
     }
 
@@ -91,33 +96,42 @@ impl Mysql {
         } else {
             mysql::Params::Positional(parameters.iter().map(parameter).collect())
         };
-        let secret = &self.secret;
-        let mut result = self
-            .connection
-            .exec_iter(sql, parameters)
-            .map_err(|e| convert(e, secret))?;
-        let affected = result.affected_rows();
-        let generated = result.last_insert_id();
-        let mut count = 0;
-        if let Some(set) = result.iter() {
-            let columns = set.columns();
-            let columns = columns.as_ref().to_vec();
-            for row in set {
-                let row = row.map_err(|e| convert(e, secret))?;
-                count += 1;
-                let Some(each) = each.as_mut() else {
-                    continue;
-                };
-                let mut values = Row::with_capacity(columns.len());
-                for (column, value) in columns.iter().zip(row.unwrap()) {
-                    values.insert(column.name_str().into_owned(), result_value(column, value));
+        // A statement stays open on the server until it is closed, and the server has one
+        // limit for those of all connections: each is closed when it has answered.
+        let secret = self.secret.clone();
+        let secret = &secret;
+        let statement = self.connection.prep(sql).map_err(|e| convert(e, secret))?;
+        let answer = (|| -> Result<(u64, Option<u64>), Error> {
+            let mut result = self
+                .connection
+                .exec_iter(&statement, parameters)
+                .map_err(|e| convert(e, secret))?;
+            let affected = result.affected_rows();
+            let generated = result.last_insert_id();
+            let mut count = 0;
+            if let Some(set) = result.iter() {
+                let columns = set.columns();
+                let columns = columns.as_ref().to_vec();
+                for row in set {
+                    let row = row.map_err(|e| convert(e, secret))?;
+                    count += 1;
+                    let Some(each) = each.as_mut() else {
+                        continue;
+                    };
+                    let mut values = Row::with_capacity(columns.len());
+                    for (column, value) in columns.iter().zip(row.unwrap()) {
+                        values.insert(column.name_str().into_owned(), result_value(column, value));
+                    }
+                    each(values);
                 }
-                each(values);
             }
-        }
-        drop(result);
+            drop(result);
+            Ok((if count == 0 { affected } else { count }, generated))
+        })();
+        let _ = self.connection.close(statement);
+        let (count, generated) = answer?;
         self.last_insert_id = generated.unwrap_or(0);
-        Ok(if count == 0 { affected } else { count })
+        Ok(count)
     }
 }
 

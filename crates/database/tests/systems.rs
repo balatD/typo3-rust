@@ -259,7 +259,7 @@ fn connects_again_after_the_server_closed_the_connection() {
             std::thread::sleep(std::time::Duration::from_millis(200));
         };
         connection
-            .execute_batch("CREATE TABLE t (uid INT)")
+            .execute_batch("CREATE TABLE t (uid INT PRIMARY KEY)")
             .unwrap();
         let count = || {
             connection
@@ -347,7 +347,9 @@ fn a_read_only_connection_never_writes() {
         };
         let name = system.name;
         let writer = &system.connection;
-        writer.execute_batch("CREATE TABLE t (uid INT)").unwrap();
+        writer
+            .execute_batch("CREATE TABLE t (uid INT PRIMARY KEY)")
+            .unwrap();
         writer
             .execute_batch("INSERT INTO t (uid) VALUES (1)")
             .unwrap();
@@ -473,4 +475,47 @@ fn a_read_only_connection_to_a_file_never_writes() {
     assert_eq!(writer.fetch_all("SELECT uid FROM t", &[]).unwrap().len(), 1);
     drop(writer);
     std::fs::remove_dir_all(&directory).unwrap();
+}
+
+/// MariaDB and MySQL keep a prepared statement until it is closed, and have one limit for
+/// all connections: a connection that lives long leaves none open.
+#[test]
+fn prepared_statements_are_closed() {
+    for system in common::systems() {
+        if !system.platform().is_mysql_like() {
+            continue;
+        }
+        let connection = &system.connection;
+        let counter = |name: &str| {
+            let sql = format!("SHOW SESSION STATUS LIKE '{name}'");
+            connection.fetch_all(&sql, &[]).unwrap()[0]["Value"].as_int()
+        };
+        connection
+            .execute_batch("CREATE TABLE t (uid INT PRIMARY KEY)")
+            .unwrap();
+        for number in 0..300 {
+            // each one another statement
+            let _ = connection.fetch_all(
+                &format!("SELECT {number} AS n, uid FROM t WHERE uid = :uid"),
+                &named(&[(":uid", Value::Int(number))]),
+            );
+            let _ = connection
+                .execute_statement(&format!("INSERT INTO t (uid) VALUES ({number})"), &[]);
+            // the same id again: prepared, and refused when it runs
+            let again = format!("INSERT INTO t (uid) VALUES ({number}) /* again */");
+            assert!(
+                connection.execute_statement(&again, &[]).is_err(),
+                "{}",
+                system.name
+            );
+        }
+        let (prepared, closed) = (counter("Com_stmt_prepare"), counter("Com_stmt_close"));
+        assert!(prepared >= 900, "{}: {prepared}", system.name);
+        // the two questions for the counters themselves are still open
+        assert!(
+            prepared - closed <= 2,
+            "{}: {prepared} prepared, {closed} closed",
+            system.name
+        );
+    }
 }

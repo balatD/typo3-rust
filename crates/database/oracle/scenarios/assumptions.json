@@ -72,6 +72,12 @@
     {"op": "sql", "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sf.name ASC"},
     {"op": "sql", "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sm.title ASC"},
     {"op": "sql", "sql": "SELECT DISTINCT sf.identifier, sf.* FROM sf INNER JOIN sm sm ON sm.file = sf.uid ORDER BY sm.title DESC, sf.name ASC"},
-    {"op": "sql", "sql": "SELECT COUNT(DISTINCT sf.uid) AS c FROM sf INNER JOIN sm sm ON sm.file = sf.uid"}
+    {"op": "sql", "sql": "SELECT COUNT(DISTINCT sf.uid) AS c FROM sf INNER JOIN sm sm ON sm.file = sf.uid"},
+    {"op": "batch", "sql": {"all": ["CREATE TABLE tr (uid INT NOT NULL, parent VARCHAR(50) NOT NULL, number INT NOT NULL)", "INSERT INTO tr (uid, parent, number) VALUES (1, '', 0), (2, '0', 0), (3, '123', 123), (4, ' 5', 5), (5, '  ', 0), (6, '12,34', 12)"]}},
+    {"op": "sql", "sql": "SELECT uid FROM tr WHERE CAST(parent AS CHAR) = '' ORDER BY uid"},
+    {"op": "sql", "sql": "SELECT uid FROM tr WHERE CAST(parent AS CHAR) = '1' ORDER BY uid"},
+    {"op": "sql", "sql": "SELECT uid, CAST(parent AS CHAR) AS c FROM tr ORDER BY uid"},
+    {"op": "sql", "sql": "SELECT uid, CAST(number AS CHAR) AS c FROM tr ORDER BY uid"},
+    {"op": "sql", "sql": "SELECT uid FROM tr WHERE CAST(number AS CHAR) = '' ORDER BY uid"}
   ]
 }
