@@ -146,6 +146,12 @@ class Comparison:
         self.local_shift = shift
         # random values of the other recording and the values this one has in their place
         self.random = {}
+        # times of the other recording that this one has, too, and the times it has there
+        self.times = {}
+        # the request of the place of the comparison: its time in the other recording, and
+        # the seconds between the recordings when it had ended
+        self.local_time = 0
+        self.local_end_shift = shift
         self.noise = collections.Counter()
         self.differences = []
         # tables whose rows the other system returned in another order
@@ -169,6 +175,8 @@ class Comparison:
             return "hex"
         if DIGITS.match(a) and DIGITS.match(b):
             if len(a) >= 9 and len(b) >= 9 and abs(int(b[:10]) - int(a[:10]) - self.shift) <= 900:
+                if len(a) == 10 and len(b) == 10:
+                    self.times[int(b)] = int(a)
                 return "timestamp"
             if len(a) <= 4 and len(b) <= 4 and self.same_moment(*moments):
                 return "date"
@@ -187,7 +195,12 @@ class Comparison:
         if isinstance(value, bool) or not self.clock:
             return value
         if isinstance(value, int):
-            return value - self.local_shift if abs(value - self.clock) < 86400 else value
+            if value in self.times:
+                return self.times[value]
+            if abs(value - self.clock) >= 86400:
+                return value
+            # the time of the request, or a time counted from the clock when it wrote
+            return value - (self.local_shift if value == self.local_time else self.local_end_shift)
         if isinstance(value, str):
             # a random value that this recording has, too, under its value here: the replay
             # numbers random values by their first appearance
@@ -286,7 +299,9 @@ class Comparison:
             # the clock of a request: what the request writes has its time
             clocks = [step_clock(a), step_clock(b)]
             if None not in clocks:
-                self.local_shift = clocks[1] - clocks[0]
+                self.local_time = clocks[1][0]
+                self.local_shift = clocks[1][0] - clocks[0][0]
+                self.local_end_shift = clocks[1][1] - clocks[0][1]
             # a key may hold a random value, as the name of a cookie does
             free = [key for key in a if key not in b]
             out = {}
@@ -350,6 +365,7 @@ class Comparison:
             return text
         if a > 1_000_000_000 and abs(b - a - self.shift) <= 900:
             self.noise["timestamp"] += 1
+            self.times[int(b)] = int(a)
             return a
         if 1e15 < a < 3e15 and abs(b - a - self.shift * 1_000_000) <= 900_000_000:
             self.noise["microtime"] += 1
@@ -359,10 +375,12 @@ class Comparison:
 
 
 def step_clock(step):
-    """The time of the request of a recorded step or scenario, where it names one."""
+    """The time of the request of a recorded step or scenario, where it names one, and the
+    time when it had ended."""
     for holder in (step, step.get("globals"), (step.get("response") or {}).get("globals") if isinstance(step.get("response"), dict) else None):
         if isinstance(holder, dict) and isinstance(holder.get("execTime"), int):
-            return holder["execTime"]
+            end = holder.get("timeAfter")
+            return holder["execTime"], end if isinstance(end, int) else holder["execTime"]
     return None
 
 

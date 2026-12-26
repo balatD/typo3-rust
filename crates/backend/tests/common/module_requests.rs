@@ -960,8 +960,12 @@ fn run_scenario(
                     incoming.url
                 ));
             }
+            let storage_order = databases.is_some_and(|databases| {
+                ROWS_IN_STORAGE_ORDER.contains(&(&databases.server().name(), name, index))
+            });
             let comparable = |body: &str| match incoming.url.contains("/system/reports/status") {
                 true => kept_checks(body),
+                false if storage_order => without_order_of_lines(body),
                 false => body.to_string(),
             };
             let expected_body = comparable(response["body"].as_str().unwrap());
@@ -1015,6 +1019,24 @@ fn run_scenario(
         }
     }
     failures
+}
+
+/// Requests that list rows in the order of the storage, by server, scenario and step: their
+/// statement orders by a field that is equal for these rows, as the original does (the list
+/// of content of a page orders by `sorting` alone, and the records 40, 43 and 45 of page 4
+/// have the same). PostgreSQL 10 returned them to the original in the order its storage had
+/// after the updates of the recording, which the database of a replay has not seen. The lines
+/// of these answers are compared without their order.
+const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize); 1] =
+    [("postgres-10", "editor without translations", 5)];
+
+/// The lines of a body in an order that does not depend on the order of its rows or on
+/// random values.
+fn without_order_of_lines(body: &str) -> String {
+    let random = Regex::new(r"[0-9a-f]{8,}|[0-9]+").unwrap();
+    let mut lines: Vec<&str> = body.lines().collect();
+    lines.sort_by_cached_key(|line| random.replace_all(line, "").into_owned());
+    lines.join("\n")
 }
 
 /// Orders the rows of every table alike: by `uid`, else by their values without random ones.
