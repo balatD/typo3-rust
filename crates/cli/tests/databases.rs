@@ -218,3 +218,106 @@ fn a_project_on_a_database_server() {
             .unwrap();
     }
 }
+
+/// Passes connections on to a server until it is switched off: a server that goes away and
+/// comes back, without stopping one.
+struct Proxy {
+    port: u16,
+    up: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    open: std::sync::Arc<std::sync::Mutex<Vec<std::net::TcpStream>>>,
+}
+
+impl Proxy {
+    fn to(target: u16) -> Self {
+        use std::sync::atomic::Ordering;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let up = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let open = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let (is_up, streams) = (up.clone(), open.clone());
+        std::thread::spawn(move || {
+            for client in listener.incoming().flatten() {
+                if !is_up.load(Ordering::SeqCst) {
+                    continue;
+                }
+                let Ok(server) = std::net::TcpStream::connect(("127.0.0.1", target)) else {
+                    continue;
+                };
+                for (mut from, mut to) in [
+                    (client.try_clone().unwrap(), server.try_clone().unwrap()),
+                    (server.try_clone().unwrap(), client.try_clone().unwrap()),
+                ] {
+                    std::thread::spawn(move || {
+                        let _ = std::io::copy(&mut from, &mut to);
+                        let _ = to.shutdown(std::net::Shutdown::Both);
+                    });
+                }
+                streams.lock().unwrap().extend([client, server]);
+            }
+        });
+        Self { port, up, open }
+    }
+
+    fn switch(&self, on: bool) {
+        self.up.store(on, std::sync::atomic::Ordering::SeqCst);
+        if !on {
+            for stream in self.open.lock().unwrap().drain(..) {
+                let _ = stream.shutdown(std::net::Shutdown::Both);
+            }
+        }
+    }
+}
+
+/// While the database server is away the site answers 503, and it goes on when it is back.
+#[test]
+fn a_database_server_that_goes_away_and_comes_back() {
+    for server in services::selected() {
+        let name = server.name();
+        let home = Home::new();
+        let database = server.create();
+        let proxy = Proxy::to(server.port);
+        let port = proxy.port.to_string();
+        let arguments = [
+            "new",
+            "site",
+            "--yes",
+            "--database",
+            server.system,
+            "--database-port",
+            &port,
+            "--database-name",
+            &database.name,
+            "--database-user",
+            user(server),
+        ];
+        let created = home.json("", &arguments);
+        let address = created["url"].as_str().unwrap_or_default();
+        let site: u16 = address
+            .trim_end_matches('/')
+            .rsplit(':')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let login = "/typo3/login";
+        assert_eq!(get(site, login).0, 200, "{name}");
+
+        proxy.switch(false);
+        let (status, _, body) = get(site, login);
+        assert_eq!(status, 503, "{name}: {body}");
+        assert!(
+            body.contains("The database is not available"),
+            "{name}: {body}"
+        );
+        assert!(
+            !body.contains(PASSWORD) && !body.contains("127.0.0.1"),
+            "{name}: {body}"
+        );
+        assert_eq!(get(site, login).0, 503, "{name}");
+
+        proxy.switch(true);
+        let (status, _, body) = get(site, login);
+        assert_eq!(status, 200, "{name}: {body}");
+        home.json("site", &["stop"]);
+    }
+}
