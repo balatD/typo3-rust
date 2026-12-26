@@ -161,9 +161,7 @@ fn tables(environment: &Json, connection: &Connection) -> Result<Vec<Table>, Str
             .map_err(database_error)?;
     let tca = Tca::new(environment["tca"].as_object().cloned().unwrap_or_default());
     // Types, table options and the names of indexes are those of the system.
-    let options = connection.default_table_options();
-    let options: Vec<(&str, &str)> = options.iter().map(|(n, v)| (&**n, &**v)).collect();
-    let target = Target::of(connection, &options).map_err(database_error)?;
+    let target = Target::of(connection).map_err(database_error)?;
     expected_tables_for(&create_table_statements(&definition), &tca, &target)
         .map_err(database_error)
 }

@@ -159,7 +159,13 @@ pub(crate) fn stored_comment(column: &Column) -> String {
 
 pub(crate) fn declaration(column: &Column, target: &Target) -> Result<String, Error> {
     let mut sql = type_declaration(column, target)?;
-    if let Some(charset) = column.charset.as_deref().filter(|c| !c.is_empty()) {
+    // MariaDB keeps JSON as a text with a collation, which `MariaDBPlatform` leaves out
+    let is_text = column.column_type != Type::Json || target.platform != Platform::MariaDb;
+    let (charset, collation) = match is_text {
+        true => (column.charset.as_deref(), column.collation.as_deref()),
+        false => (None, None),
+    };
+    if let Some(charset) = charset.filter(|c| !c.is_empty()) {
         sql += &format!(" CHARACTER SET {charset}");
     }
     sql += &if target.platform == Platform::MySql {
@@ -170,7 +176,7 @@ pub(crate) fn declaration(column: &Column, target: &Target) -> Result<String, Er
     if column.not_null {
         sql += " NOT NULL";
     }
-    if let Some(collation) = column.collation.as_deref().filter(|c| !c.is_empty()) {
+    if let Some(collation) = collation.filter(|c| !c.is_empty()) {
         sql += &format!(" COLLATE {}", target.quote(collation));
     }
     let comment = stored_comment(column);
