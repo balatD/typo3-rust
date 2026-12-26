@@ -183,8 +183,7 @@ fn another_file_of_sqlite_is_refused() {
     std::fs::write(&settings, format!("{original}\n{database}\n")).unwrap();
     let before = snapshots::list(&project).unwrap().len();
     let error = snapshots::create(&project, Some("another file"), None)
-        .err()
-        .expect("refused")
+        .expect_err("refused")
         .to_string();
     assert!(
         error.starts_with("unsupported: snapshots of a SQLite file other than database.sqlite"),
@@ -193,8 +192,7 @@ fn another_file_of_sqlite_is_refused() {
     assert!(error.contains("data/site.sqlite"), "{error}");
     assert_eq!(snapshots::list(&project).unwrap().len(), before);
     let error = snapshots::restore(&project, None, "the usual file")
-        .err()
-        .expect("refused")
+        .expect_err("refused")
         .to_string();
     assert!(
         error.starts_with("unsupported: snapshots of a SQLite file"),

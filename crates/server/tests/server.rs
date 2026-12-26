@@ -358,8 +358,7 @@ fn the_database_of_the_settings_is_opened() {
     // A password alone chooses no database: that is said, and not answered with the file.
     with("DB: {Connections: {Default: {password: SECRET-unused, port: 3306}}}");
     let error = typo3_server::database::parameters(&config)
-        .err()
-        .expect("no driver")
+        .expect_err("no driver")
         .to_string();
     assert!(
         error.contains("DB.Connections.Default has password, port but no `driver`"),

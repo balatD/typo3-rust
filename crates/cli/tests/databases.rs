@@ -51,6 +51,10 @@ impl Home {
             .env("CARGO", "/nowhere/cargo")
             .env("TYPO3_DB_PASSWORD", PASSWORD)
             .stdin(Stdio::null());
+        // Every list of projects starts at the same port, and other tests run meanwhile.
+        if arguments.first() == Some(&"new") && !arguments.contains(&"--port") {
+            command.args(["--port", &support::free_port().to_string()]);
+        }
         command
     }
 
@@ -818,5 +822,139 @@ fn the_commands_of_the_console_on_a_database_server() {
             admin.fetch_all(sql, &parameters).unwrap().is_empty(),
             "{name}: the database was created"
         );
+    }
+}
+
+/// What a server says about a statement it refuses does not reach a page or the log with
+/// the value in it, and a package says that the database stays where it is.
+#[test]
+fn errors_and_packages_on_a_database_server() {
+    const VALUE: &str = "SECRET-value-4711";
+    let _alone = alone();
+    for server in services::selected() {
+        let name = server.name();
+        let home = Home::new();
+        let port = server.port.to_string();
+        let database = server.create();
+        let free = support::free_port().to_string();
+        let arguments = [
+            "new",
+            "site",
+            "--yes",
+            "--no-start",
+            "--port",
+            &free,
+            "--extension",
+            "sitepackage",
+            "--database",
+            server.system,
+            "--database-port",
+            &port,
+            "--database-name",
+            &database.name,
+            "--database-user",
+            user(server),
+        ];
+        home.json("", &arguments);
+        let ok = |arguments: &[&str]| {
+            let output = home.run("site", arguments);
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.status.success(), "{name} {arguments:?}: {text}");
+            text
+        };
+
+        // Cargo is a script that writes an empty program: the package is about the instance.
+        let cargo = home.path("cargo");
+        let script = "#!/bin/sh\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --target-dir) target=$2;; --bin) bin=$2;; esac\n  shift\ndone\nmkdir -p \"$target/debug\"\nprintf '#!/bin/sh\\n' > \"$target/debug/$bin\"\nchmod +x \"$target/debug/$bin\"\n";
+        std::fs::write(&cargo, script).unwrap();
+        let executable = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&cargo, executable).unwrap();
+        let output = home
+            .command("site", &["package", "--debug", "--output", "out/site"])
+            .env("CARGO", &cargo)
+            .output()
+            .unwrap();
+        let packaged = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(output.status.success(), "{name}: {packaged}");
+        assert!(
+            packaged.contains("the database is not part of the package: it stays on its server"),
+            "{name}: {packaged}"
+        );
+        assert!(
+            packaged.contains(&database.name) && !packaged.contains(PASSWORD),
+            "{name}: {packaged}"
+        );
+        let listed = Command::new("tar")
+            .arg("-tzf")
+            .arg(home.path("site/out/site.tar.gz"))
+            .output()
+            .unwrap();
+        let listed = String::from_utf8(listed.stdout).unwrap();
+        assert!(
+            listed.contains("settings.yaml") && !listed.contains("database.sqlite"),
+            "{name}: {listed}"
+        );
+
+        // A page whose TypoScript has a condition that does not end: the server repeats the
+        // rest of the statement, with the value.
+        let sets = home.path("site/packages");
+        let found = Command::new("find")
+            .arg(&sets)
+            .args(["-name", "setup.typoscript"])
+            .output()
+            .unwrap();
+        let setup = String::from_utf8(found.stdout).unwrap();
+        let setup = setup
+            .lines()
+            .next()
+            .unwrap_or_else(|| panic!("{name}: no setup.typoscript"));
+        let before = std::fs::read_to_string(setup).unwrap();
+        let broken = format!(
+            "\npage.5 = CONTENT\npage.5 {{\n    table = tt_content\n    select.where = header = '{VALUE}\n}}\n"
+        );
+        std::fs::write(setup, before + &broken).unwrap();
+        // In the development context the page says why a content element failed.
+        let started = home
+            .command("site", &["start", "--json"])
+            .env("TYPO3_CONTEXT", "Development")
+            .output()
+            .unwrap();
+        assert!(started.status.success(), "{name}: {started:?}");
+        let started: Json = serde_json::from_slice(&started.stdout).unwrap();
+        let address = started["url"].as_str().unwrap_or_default().to_string();
+        let site: u16 = address
+            .trim_end_matches('/')
+            .rsplit(':')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let (status, _, page) = get(site, "/");
+        // The line of the request is written after its answer.
+        let mut logs = String::new();
+        for _ in 0..50 {
+            logs = ok(&["logs"]);
+            if logs.contains("GET / 500") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert_eq!(status, 500, "{name}: {page}");
+        // The server's own words are there, without the piece of the statement.
+        assert!(
+            page.contains("(not shown)") && logs.contains("(not shown)"),
+            "{name}: {page}\n{logs}"
+        );
+        assert!(!page.contains(VALUE), "{name}: {page}");
+        assert!(!logs.contains(VALUE), "{name}: {logs}");
+        ok(&["stop"]);
     }
 }
