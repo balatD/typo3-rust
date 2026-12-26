@@ -6,13 +6,18 @@
 mod expected;
 mod lexer;
 mod migrator;
+mod mysql;
 pub mod parser;
+mod platform;
+mod postgres;
 pub mod reader;
+mod sqlite;
 mod table;
 mod tca;
 
-pub use expected::expected_tables;
-pub use migrator::{Change, Pending, Plan, plan, stored_schema, update};
+pub use expected::{expected_tables, expected_tables_for};
+pub use migrator::{Change, Difference, Pending, Plan, plan, stored_schema, update};
+pub use platform::{Target, create_statements};
 pub use table::{Column, Index, Table, Type};
 pub use typo3_database::Error;
 

@@ -51,13 +51,18 @@ final class MigrationOracleTest extends FunctionalTestCase
     {
         $this->replaceSchema([]);
         try {
-            $errors = array_filter($this->migrator($tca)->install($this->statements($sql)));
+            $migrator = $this->migrator($tca);
+            $result = $migrator->install($this->statements($sql));
         } catch (\TypeError $error) {
             throw $error;
         } catch (\Throwable $exception) {
             return ['code' => $exception->getCode(), 'message' => $exception->getMessage()];
         }
-        return ['errors' => (object)$errors, 'schema' => $this->storedSchema()];
+        if (!$this->isSqlite()) {
+            // What the original still finds different in the database it created
+            return ['statements' => self::pairs($result), 'schema' => $this->storedSchema(), 'differences' => $this->differences($migrator, $this->statements($sql))];
+        }
+        return ['errors' => (object)array_filter($result), 'schema' => $this->storedSchema()];
     }
 
     private function update(string $before, array $rows, string $after): array
@@ -69,6 +74,22 @@ final class MigrationOracleTest extends FunctionalTestCase
         $statements = $this->statements($after);
         $migrator = $this->migrator([]);
         $differences = $this->differences($migrator, $statements);
+        if (!$this->isSqlite()) {
+            // What the database analyzer of the install tool offers: additions and changes, then removals
+            $suggestions = [
+                $migrator->getUpdateSuggestions($statements)[ConnectionPool::DEFAULT_CONNECTION_NAME],
+                $migrator->getUpdateSuggestions($statements, true)[ConnectionPool::DEFAULT_CONNECTION_NAME],
+            ];
+            $executed = self::pairs($migrator->install($statements, true));
+            $content = [];
+            foreach ($this->tableNames() as [$name, $type]) {
+                if ($type !== 'VIEW') {
+                    $rows = $this->connection()->executeQuery('SELECT * FROM ' . $this->connection()->quoteIdentifier($name) . ' ORDER BY 1')->fetchAllAssociative();
+                    $content[$name] = array_map(static fn(array $row): array => array_map(static fn(mixed $value): ?string => $value === null ? null : (string)$value, $row), $rows);
+                }
+            }
+            return ['differences' => $differences, 'suggestions' => $suggestions, 'statements' => $executed, 'schema' => $this->storedSchema(), 'content' => $content];
+        }
         $errors = array_filter($migrator->install($statements, true));
         $schema = $this->storedSchema();
         $content = [];
@@ -240,6 +261,11 @@ final class MigrationOracleTest extends FunctionalTestCase
             'removed primary key' => [self::TABLE, self::ROWS, str_replace(['PRIMARY KEY (uid),', ' AUTO_INCREMENT'], '', self::TABLE)],
             'view' => [self::TABLE . 'CREATE VIEW a_view AS SELECT uid FROM a_test_table;', self::ROWS, self::TABLE . $view],
             'comments' => ["CREATE TABLE a (id INT COMMENT 'One, two', name INT);", ['INSERT INTO a VALUES (1, 2)'], "CREATE TABLE a (id INT, name INT COMMENT 'Name', more INT DEFAULT 1 COMMENT 'More, or less');"],
+            'prefixed unused table and field' => [str_replace('PRIMARY KEY', "zzz_deleted_old INT,\nPRIMARY KEY", self::TABLE) . 'CREATE TABLE zzz_deleted_another (uid INT);', [...self::ROWS, 'INSERT INTO zzz_deleted_another VALUES (1)'], self::TABLE],
+            'table options' => [self::TABLE, self::ROWS, str_replace(');', ') ENGINE=MyISAM DEFAULT CHARACTER SET latin1 COLLATE latin1_swedish_ci;', self::TABLE)],
+            'character set of a field' => [self::TABLE, self::ROWS, str_replace('title VARCHAR(50)', 'title VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin', self::TABLE)],
+            'fulltext index' => [self::TABLE, self::ROWS, $table('FULLTEXT KEY words (description),')],
+            'reserved word in an index' => [self::TABLE, self::ROWS, $table("`order` INT DEFAULT 0 NOT NULL,\n`select` VARCHAR(20) DEFAULT '' NOT NULL,\nKEY `order` (`order`, pid),\nKEY `select` (`select`(10)),")],
             // The original fails in the following cases
             'required field' => [self::TABLE, self::ROWS, $table('slug VARCHAR(20) NOT NULL,')],
             'required field and index' => [self::TABLE, self::ROWS, $table("slug VARCHAR(20) NOT NULL,\nKEY slug (slug),")],

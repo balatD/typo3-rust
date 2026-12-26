@@ -1,6 +1,7 @@
 //! `DefaultTcaSchema`: the fields, indexes and MM tables that follow from the TCA.
 
 use indexmap::IndexMap;
+use typo3_database::Platform;
 use typo3_datahandler::php::{
     self, array_at, bool_at, can_be_interpreted_as_integer, get, int_at, string_at,
 };
@@ -63,14 +64,18 @@ impl SystemFields {
 }
 
 /// `enrich()`; `tables` has a table for each one of the TCA.
-pub fn enrich(tables: &mut Tables, schemata: &SchemaFactory) -> Result<(), Error> {
+pub fn enrich(
+    tables: &mut Tables,
+    schemata: &SchemaFactory,
+    platform: Platform,
+) -> Result<(), Error> {
     for schema in schemata.all() {
         let table = table(tables, &schema.name)?;
         add_system_fields(table, schema)?;
     }
     for schema in schemata.all() {
         for field in schema.fields() {
-            add_field(tables, schemata, schema, field)?;
+            add_field(tables, schemata, schema, field, platform)?;
         }
     }
     for schema in schemata.all() {
@@ -99,6 +104,12 @@ fn nullable(column_type: Type) -> Column {
 fn required(column_type: Type, default: impl Into<Value>) -> Column {
     let mut column = Column::new("", column_type);
     column.default = default.into();
+    column
+}
+
+/// The length decides the type on MariaDB and MySQL: `TEXT` or `MEDIUMBLOB`.
+fn with_length(mut column: Column, length: i64) -> Column {
+    column.length = Some(length);
     column
 }
 
@@ -134,6 +145,7 @@ fn add_index(table: &mut Table, name: &str, columns: &[&str]) -> Result<(), Erro
         columns: columns.iter().map(|column| column.to_string()).collect(),
         unique: false,
         primary: false,
+        ..Index::default()
     })
 }
 
@@ -173,7 +185,7 @@ fn add_system_fields(table: &mut Table, schema: &Schema) -> Result<(), Error> {
         add_index(table, "parent", &columns)?;
     }
     if let Some(field) = &fields.description {
-        add(table, field, nullable(Type::Text))?;
+        add(table, field, with_length(nullable(Type::Text), 65535))?;
     }
     if let Some(field) = &fields.edit_lock {
         add(table, field, unsigned(Type::SmallInt))?;
@@ -200,13 +212,17 @@ fn add_system_fields(table: &mut Table, schema: &Schema) -> Result<(), Error> {
         if let Some(source) = &language.translation_source_field {
             add_index(table, "translation_source", &[source, origin, field])?;
         }
-        add(table, "l10n_state", nullable(Type::Text))?;
+        add(
+            table,
+            "l10n_state",
+            with_length(nullable(Type::Text), 65535),
+        )?;
     }
     if let Some(field) = &fields.ancestor {
         add(table, field, unsigned(Type::Integer))?;
     }
     if let Some(field) = language.and_then(|language| language.diff_source_field) {
-        add(table, &field, nullable(Type::Blob))?;
+        add(table, &field, with_length(nullable(Type::Blob), 16777215))?;
     }
     if schema.is_workspace_aware() {
         add(table, "t3ver_oid", unsigned(Type::Integer))?;
@@ -224,11 +240,12 @@ fn add_field(
     schemata: &SchemaFactory,
     schema: &Schema,
     field: &Field,
+    platform: Platform,
 ) -> Result<(), Error> {
     if table(tables, &schema.name)?.has_column(&field.name) {
         return Ok(());
     }
-    if let Some(column) = field_column(field) {
+    if let Some(column) = field_column(field, platform) {
         add(table(tables, &schema.name)?, &field.name, column)?;
     }
     if field.field_type() == "inline" {
@@ -238,7 +255,7 @@ fn add_field(
 }
 
 /// The column of a field, `None` for types without one.
-fn field_column(field: &Field) -> Option<Column> {
+fn field_column(field: &Field, platform: Platform) -> Option<Column> {
     let config = &field.config;
     let null = field.is_nullable();
     // NULL as default when NULL is allowed, else the value
@@ -268,7 +285,8 @@ fn field_column(field: &Field) -> Option<Column> {
             )),
             None => or_null(required(Type::BigInt, 0)),
         },
-        "slug" | "folder" | "imageManipulation" | "flex" | "text" => nullable(Type::Text),
+        "slug" => with_length(nullable(Type::Text), 65535),
+        "folder" | "imageManipulation" | "flex" | "text" => nullable(Type::Text),
         "json" => nullable(Type::Json),
         "uuid" => Column::new("", Type::Guid),
         "email" => or_null(string(255, "")),
@@ -284,12 +302,12 @@ fn field_column(field: &Field) -> Option<Column> {
         "password" => or_null(required(Type::String, "")),
         "color" => or_null(string(if bool_at(config, "opacity") { 9 } else { 7 }, "")),
         "radio" => radio_column(config),
-        "link" => or_null(required(Type::Text, "")),
+        "link" => with_length(or_null(required(Type::Text, "")), 65535),
         "input" => match get(config, "max")
             .filter(|max| !max.is_null())
             .map_or(255, php::int)
         {
-            256.. => or_null(required(Type::Text, "")),
+            256.. => with_length(or_null(required(Type::Text, "")), 65535),
             length => or_null(string(length, "")),
         },
         "inline" => match field.relationship_type() {
@@ -302,12 +320,19 @@ fn field_column(field: &Field) -> Option<Column> {
             _ => string(255, ""),
         },
         // Decimal numbers are strings in SQLite, which has no exact type for them
-        "number" if string_at(config, "format") == "decimal" => or_null(string(255, "0.00")),
+        "number" if string_at(config, "format") == "decimal" && platform == Platform::Sqlite => {
+            or_null(string(255, "0.00"))
+        }
+        "number" if string_at(config, "format") == "decimal" => {
+            let mut column = or_null(required(Type::Decimal, 0.0));
+            column.unsigned = lower_range_is_positive(config);
+            column.precision = Some(10);
+            column.scale = 2;
+            column
+        }
         "number" => {
             let mut column = or_null(required(Type::Integer, 0));
-            column.unsigned = php::path(config, &["range", "lower"])
-                .filter(|lower| !lower.is_null())
-                .is_some_and(|lower| php::compare(lower, &Value::Int(0)) >= 0);
+            column.unsigned = lower_range_is_positive(config);
             column
         }
         "select" => select_column(field),
@@ -318,6 +343,12 @@ fn field_column(field: &Field) -> Option<Column> {
         }
         _ => return None,
     })
+}
+
+fn lower_range_is_positive(config: &Array) -> bool {
+    php::path(config, &["range", "lower"])
+        .filter(|lower| !lower.is_null())
+        .is_some_and(|lower| php::compare(lower, &Value::Int(0)) >= 0)
 }
 
 fn item_values(config: &Array) -> Vec<Value> {

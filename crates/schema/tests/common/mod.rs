@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 use typo3_database::{Connection, Row, Value};
-use typo3_schema::{Change, Pending, Plan};
+use typo3_schema::{Change, Difference, Plan};
 
 pub fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -135,28 +135,29 @@ pub fn differences(plan: &Plan) -> Json {
             Change::Index { table, index } if !new_tables.contains(table) => {
                 list(table, "addedIndexes", index)
             }
-            Change::Index { .. } => {}
+            Change::Index { .. } | Change::Comment { .. } => {}
         }
     }
     let mut maps = Vec::new();
     for pending in &plan.pending {
-        match pending {
-            Pending::UnusedTable { table } => dropped.push(table.clone()),
-            Pending::UnusedField { table, field } => list(table, "droppedColumns", field),
-            Pending::UnusedIndex { table, index } => list(table, "droppedIndexes", index),
-            Pending::ChangedIndex { table, index } => list(table, "modifiedIndexes", index),
-            Pending::BlockedIndex { table, index } => list(table, "addedIndexes", index),
-            Pending::ChangedField {
+        match &pending.difference {
+            Difference::UnusedTable { table } => dropped.push(table.clone()),
+            Difference::UnusedField { table, field } => list(table, "droppedColumns", field),
+            Difference::UnusedIndex { table, index } => list(table, "droppedIndexes", index),
+            Difference::ChangedIndex { table, index } => list(table, "modifiedIndexes", index),
+            Difference::BlockedIndex { table, index } => list(table, "addedIndexes", index),
+            Difference::ChangedField {
                 table,
                 field,
                 current,
                 expected,
             } => maps.push((table, "changedColumns", field, json!([current, expected]))),
-            Pending::RenamedIndex {
+            Difference::RenamedIndex {
                 table,
                 index,
                 expected,
             } => maps.push((table, "renamedIndexes", index, json!(expected))),
+            Difference::ChangedTableOptions { .. } => {}
         }
     }
     for (table, key, name, value) in maps {
@@ -180,4 +181,57 @@ pub fn recorded_differences(recorded: &Json) -> Json {
         }
     }
     recorded
+}
+
+/// The servers a fixture of `system` was recorded on, each with the version of the recording.
+pub fn targets(system: &str) -> Vec<(typo3_schema::Target, String)> {
+    use typo3_database::Platform;
+    let oracle = fixture(&format!("migrations.{system}.json"));
+    let platform = match system {
+        "mariadb" => Platform::MariaDb,
+        "mysql" => Platform::MySql,
+        _ => Platform::PostgreSql,
+    };
+    let options = oracle["defaultTableOptions"].as_object().unwrap();
+    let options: Vec<(&str, &str)> = options
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str().unwrap()))
+        .collect();
+    strings(&oracle["versions"])
+        .into_iter()
+        .map(|version| {
+            let target = typo3_schema::Target::new(platform, &version, &options);
+            (target, version)
+        })
+        .collect()
+}
+
+/// The result of a case on the server of `target`.
+pub fn recorded<'a>(case: &'a Json, target: &typo3_schema::Target) -> &'a Json {
+    let (major, minor, _) = target.version;
+    let version = match target.platform {
+        typo3_database::Platform::PostgreSql => major.to_string(),
+        _ => format!("{major}.{minor}"),
+    };
+    let results = case["recorded"].as_array().unwrap();
+    let found = results
+        .iter()
+        .find(|result| strings(&result["versions"]).contains(&version));
+    found.unwrap_or_else(|| panic!("no recording of {version}"))
+}
+
+/// The first place where two recordings differ.
+pub fn difference(expected: &Json, actual: &Json) -> String {
+    let (expected, actual) = (expected.to_string(), actual.to_string());
+    let common = expected
+        .char_indices()
+        .zip(actual.chars())
+        .find(|((_, a), b)| a != b)
+        .map_or(expected.len().min(actual.len()), |((at, _), _)| at);
+    let mut from = common.saturating_sub(60);
+    while !expected.is_char_boundary(from) {
+        from -= 1;
+    }
+    let part = |text: &str| text[from..].chars().take(220).collect::<String>();
+    format!("expected …{}\n     got …{}", part(&expected), part(&actual))
 }

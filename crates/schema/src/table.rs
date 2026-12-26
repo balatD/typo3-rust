@@ -47,6 +47,9 @@ pub struct Column {
     pub comment: String,
     /// The values of `ENUM` and `SET`.
     pub values: Vec<String>,
+    /// Of text columns on MariaDB and MySQL.
+    pub charset: Option<String>,
+    pub collation: Option<String>,
 }
 
 impl Column {
@@ -64,6 +67,8 @@ impl Column {
             auto_increment: false,
             comment: String::new(),
             values: Vec::new(),
+            charset: None,
+            collation: None,
         }
     }
 
@@ -174,12 +179,16 @@ impl Column {
 }
 
 /// An index; the names of its columns may end with a length like `title(10)`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Index {
     pub name: String,
     pub columns: Vec<String>,
     pub unique: bool,
     pub primary: bool,
+    pub fulltext: bool,
+    pub spatial: bool,
+    /// The `WHERE` of a partial index on PostgreSQL, which no expected index has.
+    pub condition: Option<String>,
 }
 
 impl Index {
@@ -197,6 +206,7 @@ impl Index {
     pub(crate) fn equals(&self, other: &Index) -> bool {
         self.unique == other.unique
             && self.primary == other.primary
+            && self.condition == other.condition
             && self.columns.len() == other.columns.len()
             && (self.columns.iter().zip(&other.columns)).all(|(a, b)| a.eq_ignore_ascii_case(b))
     }
@@ -206,6 +216,9 @@ impl Index {
 pub struct Table {
     pub name: String,
     pub comment: String,
+    /// `engine`, `charset`, `collate`, `collation`, `auto_increment` and `row_format`, which
+    /// only MariaDB and MySQL use.
+    pub options: IndexMap<String, String>,
     /// By lower-case name.
     columns: IndexMap<String, Column>,
     /// By lower-case name.
@@ -217,6 +230,7 @@ impl Table {
         Self {
             name: name.into(),
             comment: String::new(),
+            options: IndexMap::new(),
             columns: IndexMap::new(),
             indexes: IndexMap::new(),
         }
@@ -309,6 +323,7 @@ impl Table {
             columns: unique(columns.iter().map(|column| column.to_string())),
             unique: true,
             primary: true,
+            ..Index::default()
         })?;
         for column in columns {
             if let Some(column) = self.columns.get_mut(&column.to_ascii_lowercase()) {
@@ -353,6 +368,18 @@ impl Table {
         }
         if let Some(comment) = definition.options.get("comment").filter(|c| c.to_bool()) {
             table.comment = php::string(comment);
+        }
+        // `buildTableOptions()`
+        for (option, name) in [
+            ("engine", "engine"),
+            ("character_set", "charset"),
+            ("collation", "collate"),
+            ("auto_increment", "auto_increment"),
+            ("row_format", "row_format"),
+        ] {
+            if let Some(value) = definition.options.get(option).filter(|v| v.to_bool()) {
+                table.options.insert(name.into(), php::string(value));
+            }
         }
         for item in &definition.items {
             match item {
@@ -410,6 +437,17 @@ impl Table {
         column.unsigned = data_type.unsigned;
         column.fixed = data_type.fixed;
         column.values = data_type.values.clone();
+        if matches!(
+            data_type.name,
+            "Char" | "VarChar" | "TinyText" | "Text" | "MediumText" | "LongText"
+        ) {
+            let option = |name: &str| {
+                let value = data_type.options.get(name).filter(|value| value.to_bool());
+                value.map(php::string)
+            };
+            column.charset = option("charset");
+            column.collation = option("collation");
+        }
         self.add_column(column)?;
         for (defined, unique, prefix) in [(item.index, false, "idx"), (item.unique, true, "uniq")] {
             if defined {
@@ -418,6 +456,7 @@ impl Table {
                     columns: vec![name.clone()],
                     unique,
                     primary: false,
+                    ..Index::default()
                 })?;
             }
         }
@@ -446,6 +485,9 @@ impl Table {
                 columns,
                 unique: item.unique,
                 primary: false,
+                fulltext: item.fulltext,
+                spatial: !item.fulltext && item.spatial,
+                condition: None,
             },
         );
         Ok(())
