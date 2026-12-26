@@ -148,6 +148,10 @@ struct Pool {
 }
 
 impl Databases {
+    pub fn server(&self) -> &'static Server {
+        self.0.server
+    }
+
     /// A database with empty tables and fresh counters, and a connection to it. It goes
     /// back to these databases or is dropped with the returned value.
     pub fn open(&self) -> (Connection, TestDatabase) {
