@@ -201,7 +201,9 @@ fn write_log(events: Receiver<Record>, path: &PathBuf) {
         }
         if let Ok(mut log) = private_file(path) {
             let time = typo3_project::event::local(record.time, "%Y-%m-%d %H:%M:%S");
-            let _ = writeln!(log, "{time} {}", text.replace('\n', "\n    "));
+            // In one piece, as others read the file meanwhile
+            let line = format!("{time} {}\n", text.replace('\n', "\n    "));
+            let _ = log.write_all(line.as_bytes());
         }
     }
 }

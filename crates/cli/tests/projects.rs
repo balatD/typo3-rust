@@ -219,6 +219,11 @@ fn two_starts_at_once_are_one_server() {
         let output = start.wait_with_output().unwrap();
         assert!(output.status.success(), "{output:?}");
     }
+    // The log is written beside the start
+    let end = Instant::now() + Duration::from_secs(10);
+    while !home.log("shop").contains(" running") && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(50));
+    }
     let starts = home.log("shop").matches(" running").count();
     assert_eq!(starts, 1, "{}", home.log("shop"));
 }
