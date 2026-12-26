@@ -70,7 +70,9 @@ fn recorded_mtimes(recording: &str) -> Json {
     let mut mtimes = serde_json::Map::new();
     for captures in link.captures_iter(&recording) {
         let file = directories.iter().find_map(|(prefix, directory)| {
-            captures[1].strip_prefix(prefix).map(|rest| directory.join(rest))
+            captures[1]
+                .strip_prefix(prefix)
+                .map(|rest| directory.join(rest))
         });
         if let Some(file) = file {
             let mtime: u64 = captures[2].parse().expect("mtime");
