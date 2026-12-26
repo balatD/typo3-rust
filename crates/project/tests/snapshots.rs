@@ -23,6 +23,7 @@ fn database_and_files_come_back_together() {
     let home = TempDir::new().unwrap();
     // SAFETY: the only test of this file, set before any thread starts
     unsafe { std::env::set_var("TYPO3_RUST_HOME", home.path()) };
+    another_file_of_sqlite_is_refused();
     for server in services::selected() {
         let name = server.name();
         let database = server.create();
@@ -153,4 +154,51 @@ fn database_and_files_come_back_together() {
         let users = typo3_project::users::list(&project).unwrap();
         assert_eq!(users.len(), 1, "{name}");
     }
+}
+
+/// Only `database.sqlite` of the instance is saved: a project whose settings name another
+/// file gets no snapshot with the wrong database in it.
+fn another_file_of_sqlite_is_refused() {
+    let root = TempDir::new().unwrap();
+    let file = root.path().join(typo3_project::project::PROJECT_FILE);
+    std::fs::write(file, "{\n  \"extensions\": []\n}\n").unwrap();
+    let project = Project::load(root.path(), None, repository()).unwrap();
+    let new = update::NewInstance {
+        site_name: "Our Club",
+        password: "A-password-12345",
+        database: None,
+    };
+    update::create(&project, &new).unwrap();
+    snapshots::create(&project, Some("the usual file"), None).unwrap();
+
+    let settings = project.instance.join("typo3conf/system/settings.yaml");
+    let original = std::fs::read_to_string(&settings).unwrap();
+    std::fs::create_dir(project.instance.join("data")).unwrap();
+    std::fs::rename(
+        project.instance.join("database.sqlite"),
+        project.instance.join("data/site.sqlite"),
+    )
+    .unwrap();
+    let database = "DB: {Connections: {Default: {driver: pdo_sqlite, path: data/site.sqlite}}}";
+    std::fs::write(&settings, format!("{original}\n{database}\n")).unwrap();
+    let before = snapshots::list(&project).unwrap().len();
+    let error = snapshots::create(&project, Some("another file"), None)
+        .err()
+        .expect("refused")
+        .to_string();
+    assert!(
+        error.starts_with("unsupported: snapshots of a SQLite file other than database.sqlite"),
+        "{error}"
+    );
+    assert!(error.contains("data/site.sqlite"), "{error}");
+    assert_eq!(snapshots::list(&project).unwrap().len(), before);
+    let error = snapshots::restore(&project, None, "the usual file")
+        .err()
+        .expect("refused")
+        .to_string();
+    assert!(
+        error.starts_with("unsupported: snapshots of a SQLite file"),
+        "{error}"
+    );
+    assert!(project.instance.join("data/site.sqlite").is_file());
 }

@@ -71,7 +71,7 @@ impl Site {
         site.append(
             "instance/typo3conf/system/additional.yaml",
             "- set: {path: [SYS, encryptionKey], value: KEY}
-- set: {path: [DB, Connections, Default, password], value: SECRET-database}
+- set: {path: [DB, Connections, Default], value: {driver: pdo_sqlite, path: database.sqlite, password: SECRET-database}}
 - set: {path: [MAIL, transport_smtp_password], value: SECRET-mail}
 - set: {path: [MAIL, transport_smtp_username], value: SECRET-mail-user}
 - set: {path: [MAIL, dsn], value: 'smtp://a:SECRET-dsn@example.com'}

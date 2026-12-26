@@ -148,6 +148,8 @@ typo3-rust snapshot restore "before the new design"
   `pg_dump`. Restoring is complete or undone here, too: PostgreSQL takes it in one transaction; on
   MariaDB and MySQL the tables are loaded under other names and swapped with one `RENAME TABLE`.
   Tables named `typo3_restore_…` and `typo3_old_…` belong to that and are removed afterwards.
+- A file of SQLite at another place than `database.sqlite` of the instance is not saved: `snapshot` says so
+  and ends.
 - A snapshot goes back only into the kind of database it came from: one of SQLite is refused by a
   project on a server, and the other way round.
 

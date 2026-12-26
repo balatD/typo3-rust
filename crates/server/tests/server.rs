@@ -355,10 +355,20 @@ fn the_database_of_the_settings_is_opened() {
     );
     assert!(!error.contains("secret-user"), "{error}");
 
-    // A password alone chooses no database: the file, which was moved away above.
-    with("DB: {Connections: {Default: {password: unused}}}");
+    // A password alone chooses no database: that is said, and not answered with the file.
+    with("DB: {Connections: {Default: {password: SECRET-unused, port: 3306}}}");
+    let error = typo3_server::database::parameters(&config)
+        .err()
+        .expect("no driver")
+        .to_string();
+    assert!(
+        error.contains("DB.Connections.Default has password, port but no `driver`"),
+        "{error}"
+    );
+    assert!(!error.contains("SECRET-unused"), "{error}");
+    // Nothing set is the file.
+    with("DB: {Connections: {Default: {}}}");
     let chosen = typo3_server::database::parameters(&config).unwrap();
-    assert_eq!(chosen.driver, typo3_database::Driver::Sqlite);
     assert_eq!(chosen.path, Some(directory.path().join("database.sqlite")));
 
     // A setting this port does not have is named.

@@ -62,7 +62,8 @@ An instance has its settings next to its sites, in `typo3conf/system/`:
   for its owner.
 - `DB.Connections.Default` is the database, with the keys of TYPO3: `driver` (`mysqli`, `pdo_mysql`,
   `pdo_pgsql`, `pdo_sqlite`), `host`, `port`, `dbname`, `user`, `password`, `charset`, `unix_socket`.
-  Without it the instance uses its file `database.sqlite`. The password can come from the
+  Without it the instance uses its file `database.sqlite`; settings without a `driver` are an error.
+  The password can come from the
   environment: `password: {$get: {env: TYPO3_DB_PASSWORD}}`. More in [Databases](Databases.md).
 - `TYPO3_RUST_DATABASE_WAIT` in the environment is the number of seconds `start` and `dev` wait for a
   database server that does not answer yet, 30 without it.

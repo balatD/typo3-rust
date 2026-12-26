@@ -197,7 +197,18 @@ fn server(project: &Project) -> Result<Option<ConnectionParameters>, Error> {
     }
     let parameters = typo3_server::database::parameters(&project.config())
         .map_err(|error| Error::new(error.0))?;
-    Ok((parameters.driver != Driver::Sqlite).then_some(parameters))
+    if parameters.driver != Driver::Sqlite {
+        return Ok(Some(parameters));
+    }
+    // Only this file is saved and brought back.
+    let file = project.instance.join(DATABASE);
+    match parameters.path {
+        Some(path) if path != file => Err(Error::new(format!(
+            "unsupported: snapshots of a SQLite file other than {DATABASE} in the instance. The settings name {}.",
+            path.display()
+        ))),
+        _ => Ok(None),
+    }
 }
 
 /// Processed images are not saved. TYPO3 creates them again when the database does not know them.
