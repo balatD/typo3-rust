@@ -255,6 +255,10 @@ TLS for `tests/tls.rs`.
   anything has changed; the message names the table and the limit.
 - Tests of a project (`typo3-rust test`) run on a copy of the SQLite file; a project on a server is
   refused with that reason.
+- The recorded scenarios of the DataHandler replay on all six servers with the fixtures of SQLite:
+  rows are compared by uid, and the sessions on MariaDB and MySQL have the `sql_mode` of the
+  original's functional tests. `DataHandler-DatetimeLegacy` is not compared on PostgreSQL, where the
+  original does not run it.
 - Prepared statements are closed after each use: MariaDB and MySQL have one limit for those of all
   connections.
 - PostgreSQL keeps the times of TYPO3 in 32 bits. The demo content has one start time in 2100, which
