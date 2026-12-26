@@ -2,100 +2,134 @@
  "83c478c570a4984c384dbedd579c2495": {
   "mariadb-10.4": "fe1224d1f7ae2e6c",
   "mariadb-11.8": "ed81dfbba8399cc0",
+  "mysql-8.0": "351b0cfd75005d05",
+  "mysql-8.4": "156e49ac4b4ed995",
   "postgres-10": "8218206666949c0b",
   "postgres-18": "8218206666949c0b"
  },
  "c113c470db3125ecbd494f0d6096da7e": {
   "mariadb-10.4": "6fe3a3818855adfb",
   "mariadb-11.8": "34b97d9ac98f1f94",
+  "mysql-8.0": "52b215b8b4219cb0",
+  "mysql-8.4": "81580d9d47ed64ac",
   "postgres-10": "0b8ac09035c4743b",
   "postgres-18": "0b8ac09035c4743b"
  },
  "72c3661aaa52cbd46581a37d9795fb25": {
   "mariadb-10.4": "74fdaad1f349a57d",
   "mariadb-11.8": "dc55f3be25a04181",
+  "mysql-8.0": "4c863098acd6d36a",
+  "mysql-8.4": "4c863098acd6d36a",
   "postgres-10": "59732d9fa9fcc35c",
   "postgres-18": "59732d9fa9fcc35c"
  },
  "3a85693a76949c0e95cacefcd7bdc196": {
   "mariadb-10.4": "38e0bb7bc144c14e",
   "mariadb-11.8": "6f8b3036d0820b1f",
+  "mysql-8.0": "b6f4f1358d7c2c22",
+  "mysql-8.4": "b6f4f1358d7c2c22",
   "postgres-10": "17d61d978af849fe",
   "postgres-18": "17d61d978af849fe"
  },
  "e3e51110cacdac714ca612a6eb1068eb": {
   "mariadb-10.4": "c4feb07435a8819b",
   "mariadb-11.8": "24d12b172d47a3bf",
+  "mysql-8.0": "94e087144e3c81b8",
+  "mysql-8.4": "94e087144e3c81b8",
   "postgres-10": "8571532175318f15",
   "postgres-18": "8571532175318f15"
  },
  "442fa67192bb2df335dd4dceb5a38580": {
   "mariadb-10.4": "0572dcebd26692d0",
   "mariadb-11.8": "107c6ba1b6fa1f4b",
+  "mysql-8.0": "351b0cfd75005d05",
+  "mysql-8.4": "351b0cfd75005d05",
   "postgres-10": "d29489fd872aef7d",
   "postgres-18": "d29489fd872aef7d"
  },
  "ae8beb1f20cd239084a6e6f187817ff4": {
   "mariadb-10.4": "8082e6a41c4ce8e5",
   "mariadb-11.8": "9f5629ac0348c344",
+  "mysql-8.0": "81dfc8562bffc2b6",
+  "mysql-8.4": "81dfc8562bffc2b6",
   "postgres-10": "12efadb5263942d9",
   "postgres-18": "12efadb5263942d9"
  },
  "e67d7531a564b2e775481ce3513f3f89": {
   "mariadb-10.4": "c9ba37730e6f751c",
   "mariadb-11.8": "e66c39c650a6ba4d",
+  "mysql-8.0": "dd98a4b11eec671e",
+  "mysql-8.4": "ddf823466f2dff8c",
   "postgres-10": "07e542d11036e4fa",
   "postgres-18": "07e542d11036e4fa"
  },
  "eaeb4e424f687773b90f33ef060e1aa3": {
   "mariadb-10.4": "d8e8c86adf7b7fad",
-  "mariadb-11.8": "506d0ad221547d03"
+  "mariadb-11.8": "506d0ad221547d03",
+  "mysql-8.0": "a813a5cda2f8690d",
+  "mysql-8.4": "8e7a8acb023a4f78"
  },
  "362bfe60cc03d607c3bd2500bbfcbacd": {
   "mariadb-10.4": "4e6bb87ac22ab46f",
   "mariadb-11.8": "3f8565786d27dc77",
+  "mysql-8.0": "fa46f677196c921c",
+  "mysql-8.4": "fa46f677196c921c",
   "postgres-10": "ebd9eb9de30e2c7f",
   "postgres-18": "ebd9eb9de30e2c7f"
  },
  "dbcc09159efba483fe6a4b603a635a77": {
   "mariadb-10.4": "035c4cbaf791bf84",
   "mariadb-11.8": "462e9b0ffe443011",
+  "mysql-8.0": "9cd2dc9afe42562d",
+  "mysql-8.4": "e7af76e21f8296b9",
   "postgres-10": "9e8d8d7e1e9e06be",
   "postgres-18": "9e8d8d7e1e9e06be"
  },
  "31f934087d3b982c33d120047b92a6b7": {
   "mariadb-10.4": "c86bae854f4eb9fe",
   "mariadb-11.8": "41d6eea57ea43d61",
+  "mysql-8.0": "60a2463f81fffa7e",
+  "mysql-8.4": "60a2463f81fffa7e",
   "postgres-10": "177b0e1ec03616fb",
   "postgres-18": "177b0e1ec03616fb"
  },
  "e358720ec698665e38b5e9635be39806": {
   "mariadb-10.4": "66d25174f312f262",
   "mariadb-11.8": "8192c29adae677ff",
+  "mysql-8.0": "056dc393f600cfa6",
+  "mysql-8.4": "63f9b248806d79b2",
   "postgres-10": "a22fba2fbe09cb82",
   "postgres-18": "a22fba2fbe09cb82"
  },
  "9dee85ce5f04f12b6b3d9679555494c6": {
   "mariadb-10.4": "02643f69cced6e2e",
   "mariadb-11.8": "87fb1af0cc76ef50",
+  "mysql-8.0": "d8a60c618ce88d64",
+  "mysql-8.4": "fd798d720eab3a55",
   "postgres-10": "db94b8f50138a638",
   "postgres-18": "db94b8f50138a638"
  },
  "b1426f2b98a532dccec1a84877d4ab32": {
   "mariadb-10.4": "49f044f6c525a4ad",
   "mariadb-11.8": "c24737c12ffc6f98",
+  "mysql-8.0": "bc003add6fe5282f",
+  "mysql-8.4": "bc003add6fe5282f",
   "postgres-10": "b320531ac88fb8c4",
   "postgres-18": "b320531ac88fb8c4"
  },
  "9155effbba3aa67d9cd381c0964f9f80": {
   "mariadb-10.4": "0afe6ea29f18e0c0",
   "mariadb-11.8": "62ebb56a980c3db9",
+  "mysql-8.0": "1b412864cb71d5d7",
+  "mysql-8.4": "2dd3397ca1fa7e10",
   "postgres-10": "7ec0bbedaa561537",
   "postgres-18": "7ec0bbedaa561537"
  },
  "230462b2f6307e288043bf5cb3c10283": {
   "mariadb-10.4": "c749e4d2a39c1bc4",
   "mariadb-11.8": "a35ed893ba48eeb1",
+  "mysql-8.0": "654595eee5bb457f",
+  "mysql-8.4": "087782ee7bb135aa",
   "postgres-10": "61bdbe2830b32d24",
   "postgres-18": "61bdbe2830b32d24"
  }
