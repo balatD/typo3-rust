@@ -946,6 +946,10 @@ fn changing_a_database_server() {
         let first = create("First");
         assert!(!is_error(&first), "{name}: {}", all(&first));
         assert_eq!(count("header = 'First'"), 1, "{name}");
+        // The pages of a new site have given ids; the next one is behind them.
+        let fields = json!({"table": "pages", "page": 1, "fields": {"title": "Below"}});
+        let page = call(&mcp, "save_record", fields);
+        assert!(!is_error(&page), "{name}: {}", all(&page));
         assert_eq!(snapshots().len(), 1, "{name}");
         let saved = snapshots()[0].name.clone();
         let files = site.root.path().join("snapshots").join(&saved);
