@@ -312,13 +312,14 @@ impl Normalizer {
                 "hmac",
                 r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
             ),
-            ("uniqid", r"(?:NEW|slug-id|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
-            // The day a file was written: today in a replay
-            ("day", r#"nameplate-activity">\d{4}-\d\d-\d\d<"#),
+            // before "uniqid": a hash may begin like a unique id
             (
                 "md5",
                 r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}",
             ),
+            ("uniqid", r"(?:NEW|slug-id|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
+            // The day a file was written: today in a replay
+            ("day", r#"nameplate-activity">\d{4}-\d\d-\d\d<"#),
             // the name of the popup window of "new"
             ("popup", r"true,&amp;quot;[0-9a-f]{32}"),
         ];
@@ -339,6 +340,16 @@ impl Normalizer {
         }
         out
     }
+}
+
+/// A text with its random values numbered, as a replay with unique ids compares it.
+#[allow(dead_code)]
+pub fn with_numbered_unique_ids(text: &str) -> String {
+    let mut normalizer = Normalizer {
+        unique_ids: true,
+        ..Normalizer::default()
+    };
+    normalizer.normalize(text)
 }
 
 fn recorded_headers(response: &Json) -> Vec<(String, Vec<String>)> {
