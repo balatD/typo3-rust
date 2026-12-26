@@ -268,7 +268,7 @@ pub(crate) fn backend_settings(
     })
 }
 
-fn sha1_hex(text: &str) -> String {
+pub(crate) fn sha1_hex(text: &str) -> String {
     use sha1::{Digest, Sha1};
     Sha1::digest(text.as_bytes())
         .iter()

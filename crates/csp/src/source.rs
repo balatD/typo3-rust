@@ -7,6 +7,7 @@ use std::rc::Rc;
 use typo3_page_renderer::csp::HashValue;
 use typo3_site::uri::Uri;
 
+use crate::hash_proxy::{HashContents, HashProxy};
 use crate::{Error, directive};
 
 const KEYWORDS: [&str; 9] = [
@@ -38,6 +39,7 @@ pub enum Source {
     Scheme(&'static str),
     Uri(UriValue),
     Hash(Rc<HashValue>),
+    HashProxy(Rc<HashProxy>),
     Raw(Rc<str>),
 }
 
@@ -52,6 +54,7 @@ impl PartialEq for Source {
             (Self::Keyword(a), Self::Keyword(b)) | (Self::Scheme(a), Self::Scheme(b)) => a == b,
             (Self::Uri(a), Self::Uri(b)) => a.to_string() == b.to_string(),
             (Self::Hash(a), Self::Hash(b)) => Rc::ptr_eq(a, b),
+            (Self::HashProxy(a), Self::HashProxy(b)) => Rc::ptr_eq(a, b),
             (Self::Raw(a), Self::Raw(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }
@@ -60,7 +63,7 @@ impl PartialEq for Source {
 
 impl Source {
     /// `ModelService::buildSourceFromString()`. Sources that would end the directive in the
-    /// header are an error, and so is `'hash-proxy-…'`, which is not ported.
+    /// header are an error.
     pub fn parse(text: &str) -> Result<Self, Error> {
         let quoted = text
             .strip_prefix('\'')
@@ -75,8 +78,8 @@ impl Source {
             if let Some(keyword) = KEYWORDS.into_iter().find(|known| *known == quoted) {
                 return Ok(Self::Keyword(keyword));
             }
-            if quoted.starts_with("hash-proxy-") {
-                return Err(Error::unsupported("'hash-proxy-…' in a policy"));
+            if HashProxy::knows(text) {
+                return HashProxy::parse(text).map(|proxy| Self::HashProxy(Rc::new(proxy)));
             }
             if ["sha256-", "sha384-", "sha512-"]
                 .iter()
@@ -113,17 +116,19 @@ impl Source {
             Self::Scheme(scheme) => format!("{scheme}:"),
             Self::Uri(uri) => uri.to_string(),
             Self::Hash(hash) => format!("'{}'", hash.export()),
+            Self::HashProxy(proxy) => proxy.serialize(),
             Self::Raw(value) => value.to_string(),
         }
     }
 
     /// The source in the header. A policy ends at a comma and a directive at a semicolon, which
     /// the original leaves in addresses, also in those of a reported violation.
-    pub(crate) fn compile(&self) -> String {
-        match self {
+    pub(crate) fn compile(&self, contents: &dyn HashContents) -> Result<String, Error> {
+        Ok(match self {
+            Self::HashProxy(proxy) => proxy.compile(contents)?,
             Self::Uri(uri) => uri.to_string().replace(';', "%3B").replace(',', "%2C"),
             source => source.serialize(),
-        }
+        })
     }
 
     pub(crate) fn is_none(&self) -> bool {

@@ -600,14 +600,14 @@ fn csp_headers<'a>(
 ) -> Result<Response, Error> {
     request.has_nonce = true;
     let base = crate::csp::reporting_url(scope, &request);
+    let server = request.server.clone();
     let response = next(request)?;
     if response.headers.has("Content-Security-Policy")
         || response.headers.has("Content-Security-Policy-Report-Only")
     {
         return Ok(response);
     }
-    let policy = crate::csp::backend_policy(scope, &base)?;
-    Ok(response.with_header("Content-Security-Policy", &policy))
+    crate::csp::with_backend_policy(scope, &server, &base, response)
 }
 
 /// `SudoModeInterceptor`.

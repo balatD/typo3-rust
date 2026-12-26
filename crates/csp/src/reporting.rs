@@ -18,7 +18,7 @@ const DEPTH: usize = 16;
 pub const MAX_REPORT_SIZE: usize = 64 * 1024;
 
 /// `json_decode()` as PHP array.
-fn decode(json: &str) -> Option<Value> {
+pub(crate) fn decode(json: &str) -> Option<Value> {
     typo3_site::value::json_decode(json, DEPTH).map(php_value)
 }
 
@@ -182,7 +182,7 @@ impl Report {
         })
     }
 
-    pub(crate) fn detail(&self, name: &str) -> Result<String, Error> {
+    pub fn detail(&self, name: &str) -> Result<String, Error> {
         match self.details.get(&Key::from(name)) {
             None | Some(Value::Null) => Ok(String::new()),
             Some(Value::String(value)) => Ok(String::from_utf8_lossy(value).into_owned()),

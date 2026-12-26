@@ -1,30 +1,49 @@
-//! QR codes as SVG like those `TotpProvider` renders with bacon/bacon-qr-code: 225 pixels with a
-//! margin of four modules and the lowest error correction.
+//! QR codes as SVG like those TYPO3 renders with bacon/bacon-qr-code, with the lowest error
+//! correction.
 
 use qrcodegen::{Mask, QrCode, QrCodeEcc, QrSegment, Version};
 
 use crate::Error;
 
-const SIZE: usize = 225;
-const MARGIN: usize = 4;
-
 type Modules = Vec<Vec<bool>>;
 
-/// `Writer::writeString()`.
+/// The code `TotpProvider` renders: 225 pixels with a margin of four modules.
 pub fn svg(content: &str) -> Result<String, Error> {
+    svg_with(content, 225, 4)
+}
+
+/// `Writer::writeString()`.
+pub fn svg_with(content: &str, size: usize, margin: usize) -> Result<String, Error> {
     let modules = encode(content)?;
-    let scale = SIZE as f64 / (modules.len() + 2 * MARGIN) as f64;
+    let scale = size as f64 / (modules.len() + 2 * margin) as f64;
     let scale = (scale * 1000.0).round() / 1000.0;
     let path = path(modules);
     Ok(format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{SIZE}\" height=\"{SIZE}\" viewBox=\"0 0 {SIZE} {SIZE}\"><rect x=\"0\" y=\"0\" width=\"{SIZE}\" height=\"{SIZE}\" fill=\"#ffffff\"/><g transform=\"scale({scale})\"><g transform=\"translate({MARGIN},{MARGIN})\"><path fill-rule=\"evenodd\" d=\"{path}\" fill=\"#000000\"/></g></g></svg>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"{size}\" height=\"{size}\" viewBox=\"0 0 {size} {size}\"><rect x=\"0\" y=\"0\" width=\"{size}\" height=\"{size}\" fill=\"#ffffff\"/><g transform=\"scale({scale})\"><g transform=\"translate({margin},{margin})\"><path fill-rule=\"evenodd\" d=\"{path}\" fill=\"#000000\"/></g></g></svg>\n"
     ))
+}
+
+fn writer_error(message: &str) -> Error {
+    Error::exception("BaconQrCode\\Exception\\WriterException", 0, message)
+}
+
+/// `chooseMode()` and `appendBytes()`: digits, capital letters, or bytes in ISO-8859-1.
+fn segment(content: &str) -> Result<QrSegment, Error> {
+    if QrSegment::is_numeric(content) {
+        return Ok(QrSegment::make_numeric(content));
+    }
+    if QrSegment::is_alphanumeric(content) {
+        return Ok(QrSegment::make_alphanumeric(content));
+    }
+    let bytes: Result<Vec<u8>, _> = content.chars().map(|c| u8::try_from(c as u32)).collect();
+    let bytes = bytes.map_err(|_| writer_error("Could not encode content to ISO-8859-1"))?;
+    Ok(QrSegment::make_bytes(&bytes))
 }
 
 /// `Encoder::encode()`: the mask is chosen with the penalties of the original, which differ from
 /// those of the crate.
 fn encode(content: &str) -> Result<Modules, Error> {
-    let segments = [QrSegment::make_bytes(content.as_bytes())];
+    let segments = [segment(content)?];
     let mut best: Option<(i64, Modules)> = None;
     for mask in 0..8 {
         let code = QrCode::encode_segments_advanced(
@@ -35,9 +54,7 @@ fn encode(content: &str) -> Result<Modules, Error> {
             Some(Mask::new(mask)),
             false,
         );
-        let code = code.map_err(|_| {
-            Error::exception("BaconQrCode\\Exception\\WriterException", 0, "Data too big")
-        })?;
+        let code = code.map_err(|_| writer_error("Data too big"))?;
         let row = |y| (0..code.size()).map(|x| code.get_module(x, y)).collect();
         let modules: Modules = (0..code.size()).map(row).collect();
         let penalty = penalty(&modules);

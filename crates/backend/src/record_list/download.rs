@@ -12,6 +12,10 @@ use super::list::DatabaseRecordList;
 use super::translation;
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
+use crate::event::{
+    BeforeRecordDownloadIsExecutedEvent, BeforeRecordDownloadPresetsAreDisplayedEvent,
+    DownloadPreset,
+};
 use crate::php::{to_int, to_string};
 use crate::shell::Shell;
 use crate::view::{fluid_error, value_string};
@@ -63,42 +67,43 @@ fn module_ts_config(shell: &Shell<'_, '_>, id: i64) -> Result<Array, Error> {
     Ok(sub_array(&ts_config, &["mod.", "web_list."]))
 }
 
-struct Preset {
-    identifier: String,
-    label: String,
-    columns: Vec<String>,
-}
-
-/// The presets of the page TSconfig. A listener of
-/// `BeforeRecordDownloadPresetsAreDisplayedEvent` changes them here, for the form and the download.
-fn presets(ts_config: &Array, table: &str) -> Vec<Preset> {
-    let mut presets: Vec<Preset> = Vec::new();
-    for configuration in sub_array(ts_config, &["downloadPresets.", &format!("{table}.")]).values()
-    {
+/// The presets of the page TSconfig and of listeners. The last one with an identifier counts.
+fn presets(
+    shell: &Shell<'_, '_>,
+    ts_config: &Array,
+    table: &str,
+    id: i64,
+) -> Result<Vec<DownloadPreset>, Error> {
+    let configured = sub_array(ts_config, &["downloadPresets.", &format!("{table}.")]);
+    let mut presets = Vec::new();
+    for configuration in configured.values() {
         let Value::Array(configuration) = configuration else {
             continue;
         };
         let label = text(configuration, &["label"]);
         let columns = text(configuration, &["columns"]);
         let columns = typo3_backend_utility::php::trim_explode(",", &columns, true);
-        if columns.is_empty() || label.is_empty() {
-            continue;
+        if !columns.is_empty() && !label.is_empty() {
+            let columns: Vec<&str> = columns.iter().map(String::as_str).collect();
+            let identifier = text(configuration, &["identifier"]);
+            presets.push(DownloadPreset::new(&label, &columns, &identifier));
         }
-        let identifier = match text(configuration, &["identifier"]) {
-            empty if empty.is_empty() || empty == "0" => {
-                crate::file_list::md5(&format!("{label}{}", columns.concat()))
-            }
-            identifier => identifier,
-        };
-        let preset = Preset {
-            identifier,
-            label,
-            columns,
-        };
-        match presets
-            .iter_mut()
-            .find(|other| other.identifier == preset.identifier)
-        {
+    }
+    let presets = unique(presets);
+    let events = &shell.scope.instance.events;
+    let event = events.dispatch(|| BeforeRecordDownloadPresetsAreDisplayedEvent {
+        database_table: table.to_string(),
+        presets: presets.clone(),
+        id,
+    })?;
+    Ok(event.map_or(presets, |event| unique(event.presets)))
+}
+
+fn unique(all: Vec<DownloadPreset>) -> Vec<DownloadPreset> {
+    let mut presets: Vec<DownloadPreset> = Vec::new();
+    for preset in all {
+        let same = |other: &&mut DownloadPreset| other.identifier == preset.identifier;
+        match presets.iter_mut().find(same) {
             Some(other) => *other = preset,
             None => presets.push(preset),
         }
@@ -165,7 +170,7 @@ pub(crate) fn download_settings_action(
     }
     let id = request.query.at(&["id"]).map_or(0, to_int);
     let ts_config = module_ts_config(&shell, id)?;
-    let presets: Array = presets(&ts_config, &table)
+    let presets: Array = presets(&shell, &ts_config, &table, id)?
         .into_iter()
         .map(|preset| {
             let columns: Array = preset.columns.into_iter().map(Value::from).collect();
@@ -264,7 +269,7 @@ pub(crate) fn download_action(
         list.set_fields.insert(table.as_str(), allowed);
     }
     let mut columns = list.columns_to_render(&table, false)?;
-    if let Some(preset) = presets(&ts_config, &table)
+    if let Some(preset) = presets(&shell, &ts_config, &table, id)?
         .into_iter()
         .find(|candidate| !preset.is_empty() && candidate.identifier == preset)
     {
@@ -288,7 +293,22 @@ pub(crate) fn download_action(
     let hide_translations = text(&ts_config, &["hideTranslations"]);
     let hide_translations = hide_translations == "*" || in_list(&hide_translations, &table);
     let records = records(&list, &table, &columns, hide_translations, raw_values)?;
-    // A listener of `BeforeRecordDownloadIsExecutedEvent` changes the header and the records here.
+    let events = &scope.instance.events;
+    let event = events.dispatch(|| BeforeRecordDownloadIsExecutedEvent {
+        header_row: header.clone(),
+        records: records.clone(),
+        table: table.clone(),
+        format: format.clone(),
+        filename: filename.clone(),
+        id,
+        mod_ts_config: ts_config.clone(),
+        columns_to_render: columns.clone(),
+        hide_translations,
+    })?;
+    let (header, records) = match event {
+        Some(event) => (event.header_row, event.records),
+        None => (header, records),
+    };
 
     let options = format_options(&ts_config);
     let option = |name: &str| {
@@ -516,6 +536,13 @@ fn csv_line(row: &Array, delimiter: &str, quote: &str) -> Result<Vec<u8>, Error>
     };
     let delimiter = character("#3 ($separator)", delimiter)?;
     let quote = character("#4 ($enclosure)", quote)?;
+    if row.values().any(|value| matches!(value, Value::Array(_))) {
+        return Err(Error::exception(
+            "RuntimeException",
+            1625562833,
+            "Unexpected type array for cell value",
+        ));
+    }
     let cells: Vec<typo3_php::csv::Cell> = row
         .values()
         .map(|value| {

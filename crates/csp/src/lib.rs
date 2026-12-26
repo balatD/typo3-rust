@@ -3,6 +3,7 @@
 //! reports of browsers, and what is suggested for them.
 
 pub mod directive;
+mod hash_proxy;
 mod limiter;
 mod policies;
 mod policy;
@@ -10,6 +11,7 @@ mod reporting;
 mod source;
 mod suggestions;
 
+pub use hash_proxy::HashContents;
 pub use limiter::{ReportLimiter, anonymize_ip};
 pub use policies::{
     Behavior, Disposition, DispositionConfiguration, Features, PackageMutations, ReportingUrl,
@@ -48,10 +50,6 @@ impl Error {
     pub(crate) fn value(message: impl Into<String>) -> Self {
         Self::exception(0, message)
     }
-
-    pub(crate) fn unsupported(what: impl Into<String>) -> Self {
-        Self::Unsupported(what.into())
-    }
 }
 
 impl From<typo3_database::Error> for Error {
@@ -81,12 +79,68 @@ mod tests {
             .map_err(|error| error.to_string())?;
         let mut policy = Policy::default();
         policy.mutate(&[mutation]);
-        Ok(policy.compile(&Compilation {
+        let compilation = Compilation {
             nonce: "value",
             nonce_count: 1,
             use_nonce: None,
             hashes: &[],
-        }))
+            contents: &Files,
+        };
+        policy
+            .compile(&compilation)
+            .map_err(|error| error.to_string())
+    }
+
+    use typo3_page_renderer::csp::{HashType, HashValue};
+
+    struct Files;
+
+    impl HashContents for Files {
+        fn glob(&self, pattern: &str) -> Result<Vec<Vec<u8>>, Error> {
+            Ok(match pattern {
+                "EXT:site/*.js" => vec![b"one".to_vec(), b"two".to_vec(), b"one".to_vec()],
+                _ => Vec::new(),
+            })
+        }
+
+        fn resource(&self, identifier: &str) -> Result<Vec<u8>, Error> {
+            Ok(identifier.as_bytes().to_vec())
+        }
+
+        fn url(&self, url: &str, kind: HashType) -> Result<Option<HashValue>, Error> {
+            Ok((!url.contains("missing")).then(|| HashValue::hash(b"one", kind)))
+        }
+    }
+
+    /// The hashes are those of `openssl dgst -sha256 -binary | base64`.
+    #[test]
+    fn hashes_of_files_and_addresses() {
+        const ONE: &str = "'sha256-dpLDrTVAu4A8Ags67mbNiIcSMjTqDG5xQ8Ct1z/0Me0='";
+        const TWO: &str = "'sha256-P8TM/nRYcOLA2Z9x8w/wZWyN7dQcwdfT03aw2+aF4vM='";
+        let source = |json: &str| {
+            header(
+                "set",
+                "script-src",
+                &["'self'", &format!("'hash-proxy-{json}'")],
+            )
+        };
+        let files = source(r#"{"type":"sha256","glob":"EXT:site/*.js"}"#);
+        assert_eq!(files.unwrap(), format!("script-src 'self' {ONE} {TWO}"));
+        let resources = source(r#"{"type":"sha256","resources":["two","one"]}"#);
+        assert_eq!(resources.unwrap(), format!("script-src 'self' {TWO} {ONE}"));
+        let urls = r#"["https://example.org/a.js","https://example.org/missing.js"]"#;
+        let urls = source(&format!(r#"{{"type":"sha256","urls":{urls}}}"#));
+        assert_eq!(urls.unwrap(), format!("script-src 'self' {ONE}"));
+        for invalid in [
+            r#"{"type":"sha256","glob":"EXT:site/*.css"}"#,
+            r#"{"glob":"EXT:site/*.js"}"#,
+            r#"{"type":"md5","glob":"EXT:site/*.js"}"#,
+            r#"{"type":"sha256"}"#,
+            r#"{"type":"sha256","urls":["https://example.org/"]}"#,
+            "text",
+        ] {
+            assert!(source(invalid).is_err(), "{invalid}");
+        }
     }
 
     /// Reported addresses come from anybody and could otherwise add directives and policies.

@@ -188,6 +188,12 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Core\\Controller\\PasswordGeneratorController::generate" => {
             crate::password_generator::generate_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\QrCodeController::getQrCodeAction" => {
+            crate::qr_code::image_action(request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\QrCodeController::downloadAction" => {
+            crate::qr_code::download_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\LinkController::resourceAction" => {
             crate::file_controller::link_resource_action(scope, request)
         }
@@ -228,10 +234,10 @@ pub(crate) fn dispatch(
             crate::ajax::user_settings_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\LiveSearchController::searchAction" => {
-            crate::ajax::live_search_action(scope, request)
+            crate::live_search::search_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\LiveSearchController::formAction" => {
-            crate::ajax::live_search_form_action(scope, request)
+            crate::live_search::form_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\ColorSchemeController::updateAction" => {
             crate::ajax::color_scheme_update_action(scope, request)
