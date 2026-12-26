@@ -78,7 +78,7 @@ fn tca_creates_the_recorded_fields() {
 fn updates_have_the_recorded_result() {
     let oracle = fixture("migrations.json");
     let cases = oracle["updates"].as_array().unwrap();
-    assert_eq!(cases.len(), 31);
+    assert_eq!(cases.len(), 32);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let connection = Connection::open_in_memory().unwrap();
@@ -258,7 +258,7 @@ fn updates_have_the_recorded_result_on_the_servers() {
     for server in server_databases() {
         let oracle = fixture(&format!("migrations.{}.json", server.system));
         let cases = oracle["updates"].as_array().unwrap();
-        assert_eq!(cases.len(), 31);
+        assert_eq!(cases.len(), 32);
         for case in cases {
             let label = format!("{} {}", server.name(), case["name"]);
             check(&mut failures, &label, || {

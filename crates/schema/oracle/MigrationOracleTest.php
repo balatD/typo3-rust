@@ -266,6 +266,7 @@ final class MigrationOracleTest extends FunctionalTestCase
             'character set of a field' => [self::TABLE, self::ROWS, str_replace('title VARCHAR(50)', 'title VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin', self::TABLE)],
             'fulltext index' => [self::TABLE, self::ROWS, $table('FULLTEXT KEY words (description),')],
             'reserved word in an index' => [self::TABLE, self::ROWS, $table("`order` INT DEFAULT 0 NOT NULL,\n`select` VARCHAR(20) DEFAULT '' NOT NULL,\nKEY `order` (`order`, pid),\nKEY `select` (`select`(10)),")],
+            'field of indexed_search becomes a text' => ["CREATE TABLE index_words (wid INT DEFAULT 0 NOT NULL, baseword VARCHAR(60) DEFAULT '' NOT NULL, PRIMARY KEY (wid));", ["INSERT INTO index_words VALUES (5, 'word')"], "CREATE TABLE index_words (wid VARCHAR(32) DEFAULT '' NOT NULL, baseword VARCHAR(60) DEFAULT '' NOT NULL, PRIMARY KEY (wid));"],
             // The original fails in the following cases
             'required field' => [self::TABLE, self::ROWS, $table('slug VARCHAR(20) NOT NULL,')],
             'required field and index' => [self::TABLE, self::ROWS, $table("slug VARCHAR(20) NOT NULL,\nKEY slug (slug),")],

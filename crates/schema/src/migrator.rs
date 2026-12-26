@@ -16,7 +16,7 @@ use typo3_database::{Connection, Platform};
 
 use crate::expected::column_name;
 use crate::platform::Target;
-use crate::table::{Column, Index, Table};
+use crate::table::{Column, Index, Table, Type};
 use crate::{Error, mysql, postgres, sqlite, unsupported};
 
 /// Something [`update`] adds.
@@ -408,10 +408,17 @@ impl Comparison<'_> {
                     },
                     expected: self.declaration(&new_column)?,
                 };
-                let statements = match &column {
+                let mut statements = match &column {
                     Ok(column) => target.changed_field_sql(&current.name, column, &new_column)?,
                     Err(_) => Vec::new(),
                 };
+                if let Ok(column) = &column
+                    && empties_index(&current.name, column, &new_column)
+                    && target.platform != Platform::Sqlite
+                {
+                    let table = target.soft_quote(&current.name);
+                    statements.insert(0, format!("TRUNCATE {table}"));
+                }
                 self.pending(plan, difference, statements);
             }
         }
@@ -562,4 +569,21 @@ impl Comparison<'_> {
         }
         Ok(())
     }
+}
+
+/// `getIndexedSearchTruncateTablePrerequisiteStatements()`: the original empties a table of
+/// indexed_search before a hash in it changes from a number to a text.
+fn empties_index(table: &str, old: &Column, new: &Column) -> bool {
+    let fields: &[&str] = match table {
+        "index_phash" => &["phash", "phash_grouping", "contentHash"],
+        "index_fulltext" => &["phash"],
+        "index_rel" => &["phash", "wid"],
+        "index_words" => &["wid"],
+        "index_section" => &["phash", "phash_t3"],
+        "index_grlist" => &["phash", "phash_x", "hash_gr_list"],
+        _ => &[],
+    };
+    old.column_type == Type::Integer
+        && matches!(new.column_type, Type::String | Type::Guid)
+        && fields.contains(&old.name.as_str())
 }

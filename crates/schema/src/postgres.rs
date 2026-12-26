@@ -375,6 +375,16 @@ pub(crate) fn introspect(connection: &Connection, target: &Target) -> Result<Cur
 pub(crate) fn stored_schema(connection: &Connection) -> Result<Vec<String>, Error> {
     let target = Target::of(connection)?;
     let current = introspect(connection, &target)?;
+    // Doctrine writes `DEFAULT NULL` for every column without a default, which tables of others
+    // do not have
+    let rows = connection.fetch_all(
+        "SELECT c.relname::text AS table_name, a.attname::text AS field FROM pg_attrdef d JOIN pg_class c ON c.oid = d.adrelid JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.adnum JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = current_schema()",
+        &[],
+    )?;
+    let with_default: Vec<(String, String)> = rows
+        .iter()
+        .map(|row| (row["table_name"].as_string(), row["field"].as_string()))
+        .collect();
     let mut statements = Vec::new();
     for current in &current.tables {
         let mut table = Table::new(&current.name);
@@ -400,7 +410,16 @@ pub(crate) fn stored_schema(connection: &Connection) -> Result<Vec<String>, Erro
             }
         }
         let mut created = create_sql(&table, &target)?.into_iter();
-        statements.extend(created.next());
+        let mut create = created.next().unwrap_or_default();
+        for column in table.columns() {
+            let key = (current.name.clone(), column.name.clone());
+            if column.default.is_null() && !column.auto_increment && !with_default.contains(&key) {
+                let name = target.quote(&column.name);
+                let written = format!("{name} {}", declaration(column, &target)?);
+                create = create.replacen(&written, &written.replacen(" DEFAULT NULL", "", 1), 1);
+            }
+        }
+        statements.push(create);
         for (condition, statement) in conditions.into_iter().zip(&mut created) {
             statements.push(match condition {
                 Some(condition) => format!("{statement} WHERE {condition}"),

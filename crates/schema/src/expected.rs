@@ -83,6 +83,8 @@ fn merge(current: &Table, table: Table) -> Result<Table, Error> {
     } else {
         table.comment.clone()
     };
+    merged.options = current.options.clone();
+    merged.options.extend(table.options.clone());
     for column in columns.into_values() {
         merged.add_column(column.clone())?;
     }
