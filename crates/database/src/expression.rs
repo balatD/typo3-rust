@@ -42,12 +42,20 @@ impl ExpressionBuilder<'_> {
 
     /// `like()` on SQLite: with the escape character `\`.
     pub fn like(&self, field: &str, value: impl std::fmt::Display) -> String {
-        format!("{} ESCAPE {}", self.comparison(field, "LIKE", value), self.connection.quote("\\"))
+        format!(
+            "{} ESCAPE {}",
+            self.comparison(field, "LIKE", value),
+            self.connection.quote("\\")
+        )
     }
 
     /// `notLike()` on SQLite: with the escape character `\`.
     pub fn not_like(&self, field: &str, value: impl std::fmt::Display) -> String {
-        format!("{} ESCAPE {}", self.comparison(field, "NOT LIKE", value), self.connection.quote("\\"))
+        format!(
+            "{} ESCAPE {}",
+            self.comparison(field, "NOT LIKE", value),
+            self.connection.quote("\\")
+        )
     }
 
     pub fn is_null(&self, field: &str) -> String {

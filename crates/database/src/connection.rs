@@ -5,19 +5,47 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 
 use crate::schema::{ColumnInfo, ColumnType, ParameterType, TableInfo, declared_type_name};
-use crate::{Error, Value};
+use crate::{ConnectionParameters, Driver, Error, Platform, Value};
 
 /// A fetched row: column name → value, in select order.
 pub type Row = IndexMap<String, Value>;
 
 /// A database connection. Only SQLite is supported so far.
 pub struct Connection {
+    platform: Platform,
     sqlite: rusqlite::Connection,
     table_info: RefCell<HashMap<String, Rc<TableInfo>>>,
     transaction_nesting: Cell<u32>,
 }
 
 impl Connection {
+    /// Connects to the database of the parameters and runs their `initCommands`.
+    pub fn connect(parameters: &ConnectionParameters) -> Result<Self, Error> {
+        let connection = match (parameters.driver, &parameters.path) {
+            (Driver::Sqlite, Some(path)) => Self::open(&path.to_string_lossy())?,
+            (Driver::Sqlite, None) => Self::open_in_memory()?,
+            (Driver::Mysql, _) => {
+                return Err(Error::unsupported("connections to MariaDB and MySQL"));
+            }
+            (Driver::Postgres, _) => return Err(Error::unsupported("connections to PostgreSQL")),
+        };
+        for command in &parameters.init_commands {
+            connection.execute_batch(command)?;
+        }
+        Ok(connection)
+    }
+
+    /// The system that answers.
+    pub fn platform(&self) -> Platform {
+        self.platform
+    }
+
+    /// `getPlatformServerVersion()`: the version as the server reports it.
+    pub fn server_version(&self) -> Result<String, Error> {
+        let rows = self.fetch_all("SELECT sqlite_version() AS version", &[])?;
+        Ok(rows[0]["version"].as_string())
+    }
+
     pub fn open(path: &str) -> Result<Self, Error> {
         Ok(Self::new(rusqlite::Connection::open(path)?))
     }
@@ -28,6 +56,7 @@ impl Connection {
 
     fn new(sqlite: rusqlite::Connection) -> Self {
         Self {
+            platform: Platform::Sqlite,
             sqlite,
             table_info: RefCell::new(HashMap::new()),
             transaction_nesting: Cell::new(0),
