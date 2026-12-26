@@ -129,6 +129,8 @@ group!(
     "Localization-SynchronizedTranslationField"
 );
 group!(many_to_many_modify, "ManyToMany-Modify");
+// A scenario of the port: records with a uid that is given (`suggestedInsertUids`).
+group!(oracle_suggested_uid, "Oracle-SuggestedUid");
 group!(regular_check_value, "Regular-CheckValue");
 group!(
     regular_check_value_for_checkboxes,

@@ -32,13 +32,19 @@ thread_local! {
     static DATABASES: RefCell<HashMap<String, Databases>> = RefCell::new(HashMap::new());
 }
 
-/// Groups that are replayed on SQLite only: nothing was found yet that keeps them from the
-/// servers, they were not looked at.
-const NOT_COMPARED_ON_SERVERS: [&str; 0] = [];
+/// What is replayed on SQLite only: the group, the system (`""` for every server) and why.
+const NOT_COMPARED_ON_SERVERS: [(&str, &str, &str); 1] = [
+    (
+        "DataHandler-DatetimeLegacy",
+        "postgres",
+        "the original does not run it there (group not-postgres)",
+    ),
+];
 
 /// The statements Doctrine creates the tables of a recorded SQLite schema with on a server:
 /// `tests/fixtures/systems.json` names the file below `crates/schema/tests/fixtures/systems`.
-fn server_schema(schema_hash: &str, server: &Server) -> Option<Vec<String>> {
+/// `None` where the original was not recorded: MySQL, and the tables of SelectFlex-Modify.
+fn recorded_schema(schema_hash: &str, server: &Server) -> Option<Vec<String>> {
     let index = std::fs::read_to_string(fixtures().join("systems.json")).ok()?;
     let index: Json = serde_json::from_str(&index).expect("systems.json is JSON");
     let file = index[schema_hash][server.name()].as_str()?;
@@ -55,6 +61,72 @@ fn server_schema(schema_hash: &str, server: &Server) -> Option<Vec<String>> {
             .map(|statement| statement.as_str().unwrap_or_default().to_string())
             .collect(),
     )
+}
+
+/// All `ext_tables.sql` below `typo3/sysext`, those of the fixture extensions included.
+fn table_definitions(directory: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            table_definitions(&path, found);
+        } else if path.file_name().is_some_and(|name| name == "ext_tables.sql") {
+            found.push(path);
+        }
+    }
+}
+
+/// The statements `typo3-schema` creates the tables of a recorded SQLite schema with on a
+/// server, where the original was not recorded there. The extensions of a recording are not
+/// part of it: a statement of an `ext_tables.sql` counts when the recorded table has all its
+/// columns. What comes out has to have the recorded tables with the recorded columns.
+fn generated_schema(schema_hash: &str, tca: &Json, server: &'static Server) -> Vec<String> {
+    let recorded = shared(schema_hash);
+    let recorded = recorded["columnTypes"].as_object().expect("column types");
+    let mut files = Vec::new();
+    table_definitions(&repository().join("typo3/sysext"), &mut files);
+    files.sort();
+    let mut statements = Vec::new();
+    for file in files {
+        let sql = std::fs::read_to_string(&file).expect("ext_tables.sql");
+        for statement in typo3_schema::reader::create_table_statements(&sql) {
+            let Ok(definition) = typo3_schema::parser::parse(&statement) else {
+                continue;
+            };
+            let known = recorded.get(&definition.name).and_then(Json::as_object);
+            let columns = definition.items.iter().filter_map(|item| match item {
+                typo3_schema::parser::Item::Column(column) => Some(&column.name),
+                _ => None,
+            });
+            if known.is_some_and(|known| columns.clone().all(|column| known.contains_key(column))) {
+                statements.push(statement);
+            }
+        }
+    }
+    let target = {
+        let database = server.create();
+        typo3_schema::Target::of(&database.connect()).expect("target")
+    };
+    let tca = Tca::new(tca.as_object().cloned().unwrap_or_default());
+    let mut tables = typo3_schema::expected_tables_for(&statements, &tca, &target)
+        .unwrap_or_else(|error| panic!("{}: {error}", server.name()));
+    tables.retain(|table| recorded.contains_key(&table.name));
+    for (name, columns) in recorded {
+        let columns: std::collections::BTreeSet<&str> =
+            columns.as_object().into_iter().flatten().map(|(column, _)| column.as_str()).collect();
+        let table = tables.iter().find(|table| table.name == *name);
+        let created: std::collections::BTreeSet<&str> = table
+            .into_iter()
+            .flat_map(|table| table.columns().map(|column| column.name.as_str()))
+            .collect();
+        // caches are no tables of the extensions; no run reads them
+        assert!(
+            created == columns || name.starts_with("cache_"),
+            "{}: the table {name} of schema {schema_hash} cannot be created from the TCA and ext_tables.sql: recorded {columns:?}, created {created:?}",
+            server.name()
+        );
+    }
+    typo3_schema::create_statements(&tables, &target)
+        .unwrap_or_else(|error| panic!("{}: {error}", server.name()))
 }
 
 /// A snapshot as it is compared on a server. The fixtures are those of SQLite; what a server
@@ -457,7 +529,7 @@ struct Database {
 }
 
 impl Database {
-    fn create(schema_hash: &str) -> Database {
+    fn create(schema_hash: &str, tca: &Json) -> Database {
         let schema = shared(schema_hash);
         let mut tables = Vec::new();
         let (connection, own) = match SERVER.get() {
@@ -466,9 +538,8 @@ impl Database {
                     let mut databases = databases.borrow_mut();
                     let known = databases.entry(schema_hash.to_string());
                     let created = known.or_insert_with(|| {
-                        let statements = server_schema(schema_hash, server).unwrap_or_else(|| {
-                            panic!("schema {schema_hash} was not recorded on {}", server.name())
-                        });
+                        let statements = recorded_schema(schema_hash, server)
+                            .unwrap_or_else(|| generated_schema(schema_hash, tca, server));
                         server.databases(statements)
                     });
                     created.clone()
@@ -1094,7 +1165,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
             .as_ref()
             .is_none_or(|db| db.schema_hash != schema_hash)
         {
-            let created = Database::create(schema_hash);
+            let created = Database::create(schema_hash, tca_tables);
             created.restore(&start, &Snapshot::new());
             database = Some(created);
         } else if let Some(db) = &database {
@@ -1447,27 +1518,29 @@ fn known_failures() -> HashMap<String, String> {
 pub fn check_group(group: &str) {
     use std::io::Write;
     let mut problems = problems_of(group, None);
-    let servers = services::selected();
-    if NOT_COMPARED_ON_SERVERS.contains(&group) {
-        for server in &servers {
+    let mut servers = services::selected();
+    servers.retain(|server| {
+        let reason = NOT_COMPARED_ON_SERVERS.iter().find(|(name, system, _)| {
+            *name == group && (system.is_empty() || *system == server.system)
+        });
+        if let Some((_, _, reason)) = reason {
             // past the capture of the test, which hides the output of a passing test
-            std::io::stderr()
-                .write_all(format!("{group}.json: not recorded on {}\n", server.name()).as_bytes())
-                .unwrap();
+            let line = format!("{group}: not compared on {}: {reason}\n", server.name());
+            std::io::stderr().write_all(line.as_bytes()).unwrap();
         }
-    } else {
-        // the servers side by side
-        problems.extend(std::thread::scope(|scope| {
-            let threads: Vec<_> = servers
-                .iter()
-                .map(|server| scope.spawn(|| problems_of(group, Some(server))))
-                .collect();
-            let results = threads
-                .into_iter()
-                .map(|thread| thread.join().expect("replay"));
-            results.flatten().collect::<Vec<String>>()
-        }));
-    }
+        reason.is_none()
+    });
+    // the servers side by side
+    problems.extend(std::thread::scope(|scope| {
+        let threads: Vec<_> = servers
+            .iter()
+            .map(|server| scope.spawn(|| problems_of(group, Some(server))))
+            .collect();
+        let results = threads
+            .into_iter()
+            .map(|thread| thread.join().expect("replay"));
+        results.flatten().collect::<Vec<String>>()
+    }));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
@@ -1513,6 +1586,8 @@ pub fn groups() -> Vec<String> {
             let name = entry.file_name().to_string_lossy().into_owned();
             name.strip_suffix(".json").map(str::to_string)
         })
+        // the index of the schemas of the servers is no group
+        .filter(|name| name != "systems")
         .collect();
     groups.sort();
     groups
