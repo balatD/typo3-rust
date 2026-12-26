@@ -182,7 +182,7 @@ impl Report {
         })
     }
 
-    pub(crate) fn detail(&self, name: &str) -> Result<String, Error> {
+    pub fn detail(&self, name: &str) -> Result<String, Error> {
         match self.details.get(&Key::from(name)) {
             None | Some(Value::Null) => Ok(String::new()),
             Some(Value::String(value)) => Ok(String::from_utf8_lossy(value).into_owned()),

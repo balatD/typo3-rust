@@ -78,7 +78,7 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
 /// those of Extbase, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 81] = [
+pub const DISPATCHED_EVENTS: [&str; 86] = [
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
@@ -87,6 +87,8 @@ pub const DISPATCHED_EVENTS: [&str; 81] = [
     "TYPO3\\CMS\\Backend\\ElementBrowser\\Event\\IsFileSelectableEvent",
     "TYPO3\\CMS\\Backend\\Form\\Event\\ModifyEditFormUserAccessEvent",
     "TYPO3\\CMS\\Backend\\Module\\BeforeModuleCreationEvent",
+    "TYPO3\\CMS\\Backend\\RecordList\\Event\\BeforeRecordDownloadIsExecutedEvent",
+    "TYPO3\\CMS\\Backend\\RecordList\\Event\\BeforeRecordDownloadPresetsAreDisplayedEvent",
     "TYPO3\\CMS\\Backend\\Security\\SudoMode\\Event\\SudoModeRequiredEvent",
     "TYPO3\\CMS\\Backend\\Security\\SudoMode\\Event\\SudoModeVerifyEvent",
     "TYPO3\\CMS\\Backend\\Tree\\Repository\\BeforePageTreeIsFilteredEvent",
@@ -125,6 +127,9 @@ pub const DISPATCHED_EVENTS: [&str; 81] = [
     "TYPO3\\CMS\\Core\\Resource\\Event\\BeforeFolderRenamedEvent",
     "TYPO3\\CMS\\Core\\Resource\\Event\\GeneratePublicUrlForResourceEvent",
     "TYPO3\\CMS\\Core\\Resource\\Event\\ModifyFileDumpEvent",
+    "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\InvestigateMutationsEvent",
+    "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\PolicyMutatedEvent",
+    "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\PolicyPreparedEvent",
     "TYPO3\\CMS\\Core\\TypoScript\\IncludeTree\\Event\\BeforeLoadedPageTsConfigEvent",
     "TYPO3\\CMS\\Core\\TypoScript\\IncludeTree\\Event\\BeforeLoadedUserTsConfigEvent",
     "TYPO3\\CMS\\Core\\TypoScript\\IncludeTree\\Event\\ModifyLoadedPageTsConfigEvent",

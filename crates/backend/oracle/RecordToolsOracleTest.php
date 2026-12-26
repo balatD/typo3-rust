@@ -20,6 +20,11 @@ final class RecordToolsOracleTest extends BackendModulesOracleTest
 
     protected array $coreExtensionsToLoad = ['fluid_styled_content', 'filelist', 'info', 'belog', 'beuser', 'styleguide'];
 
+    protected array $configurationToUseInTestInstance = [
+        'SYS' => ['sitename' => 'Rust tools'],
+        'GFX' => ['processor_enabled' => false],
+    ];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -220,6 +225,29 @@ final class RecordToolsOracleTest extends BackendModulesOracleTest
                 $sort('id=14&newSortBy=title', ['sql' => ['UPDATE pages SET perms_group = 0 WHERE uid = 14']]),
             ]];
         }
+
+        $qrCode = static fn(array $parameters): array => $get('ajax/qrcode/generate', http_build_query($parameters));
+        $qrDownload = static fn(array $body): array => $post('ajax/qrcode/download', $body);
+        $address = 'https://localhost/two-columns?a=b&c[]=d#x';
+        yield 'QR codes' => [[
+            ...$start('editor'),
+            $qrCode(['content' => $address]),
+            ...array_map(static fn(string $size): array => $qrCode(['content' => $address, 'size' => $size]), ['small', 'medium', 'large', 'mega', 'other']),
+            $qrCode(['content' => '0123456789']),
+            $qrCode(['content' => 'HTTPS://LOCALHOST/A-B*C:D']),
+            $qrCode(['content' => 'grün']),
+            $qrCode(['content' => '日本']),
+            $qrCode(['content' => str_repeat('a', 1200)]),
+            $qrCode(['content' => str_repeat('a', 3000)]),
+            $qrCode(['content' => '']),
+            $qrCode([]),
+            $qrDownload(['content' => $address]),
+            $qrDownload(['content' => $address, 'size' => 'mega', 'format' => 'svg']),
+            // stays an SVG without an image library
+            $qrDownload(['content' => $address, 'size' => 'large', 'format' => 'png']),
+            $qrDownload(['content' => $address, 'format' => 'gif']),
+            $qrDownload(['content' => '']),
+        ]];
 
         $password = static fn(array $body): array => $post('ajax/password/generate', $body);
         yield 'passwords and an empty page' => [[

@@ -188,6 +188,12 @@ pub(crate) fn dispatch(
         "TYPO3\\CMS\\Core\\Controller\\PasswordGeneratorController::generate" => {
             crate::password_generator::generate_action(scope, request)
         }
+        "TYPO3\\CMS\\Backend\\Controller\\QrCodeController::getQrCodeAction" => {
+            crate::qr_code::image_action(request)
+        }
+        "TYPO3\\CMS\\Backend\\Controller\\QrCodeController::downloadAction" => {
+            crate::qr_code::download_action(scope, request)
+        }
         "TYPO3\\CMS\\Backend\\Controller\\LinkController::resourceAction" => {
             crate::file_controller::link_resource_action(scope, request)
         }

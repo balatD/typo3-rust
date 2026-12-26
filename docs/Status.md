@@ -31,10 +31,8 @@ status 501 ("Not supported by the Rust port yet").
 - The live search: it opens, but a search answers with status 501
 - Workspaces
 - Form functions of extensions
-- QR codes of preview links
 - Classes of extensions for suggestions in relation fields (`receiverClass`, `renderFunc`) and for
   generated passwords
-- Listeners for the download of records
 - Return addresses with a scheme (`https://…`); local ones work
 
 ### Files
@@ -47,11 +45,11 @@ status 501 ("Not supported by the Rust port yet").
 
 ## What extensions can do
 
-[Backend pages, listeners of 81 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 86 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
-- 9 of the 69 events that decide about access: those of the live search, downloads of records, the Content
-  Security Policy, and of form, indexed_search and lowlevel
+- 6 of the 69 events that decide about access: those of the live search, and of form, indexed_search and
+  lowlevel
 - Other hooks, middlewares, scheduler tasks, FormEngine nodes and login services
 - `before` and `after` of listeners
 
@@ -71,7 +69,7 @@ Browsers report violations to `@http-reporting`. Anybody can call it, so the Rus
   while 50,000 are stored (status 429). "Remove all" in the module makes room.
 
 A semicolon or a comma in an address is encoded in the header, because it would end the directive or the
-policy. Listeners of extensions are not supported yet.
+policy.
 
 A source like `'hash-proxy-{"type":"sha256","glob":"EXT:site/Resources/Public/*.js"}'` stands for the hashes
 of files. With `urls` instead of `glob` the server requests these addresses itself, and uses their hashes for

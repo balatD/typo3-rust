@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use typo3_core::CoreEvent;
+use typo3_csp::{Policy, Report, Suggestion};
 use typo3_php::Array;
 use typo3_resource::{File, Folder};
 
@@ -44,7 +45,66 @@ pub struct FileStorageTreeItem {
     pub values: Array,
 }
 
+/// Dispatched for a report of a violation, before the core looks for suggestions itself.
+pub struct InvestigateMutationsEvent {
+    pub policy: Policy,
+    pub report: Report,
+    /// `setMutationSuggestions()`: what a system maintainer can add to the policy.
+    pub mutation_suggestions: Vec<Suggestion>,
+}
+
+impl CoreEvent for InvestigateMutationsEvent {
+    const CLASS: &'static str =
+        "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\InvestigateMutationsEvent";
+}
+
+/// The columns of a download of records, by the page TSconfig.
+#[derive(Clone)]
+pub struct DownloadPreset {
+    pub identifier: String,
+    pub label: String,
+    pub columns: Vec<String>,
+}
+
+impl DownloadPreset {
+    pub fn new(label: &str, columns: &[&str], identifier: &str) -> Self {
+        let columns: Vec<String> = columns.iter().map(ToString::to_string).collect();
+        let identifier = match identifier {
+            "" | "0" => crate::file_list::md5(&format!("{label}{}", columns.concat())),
+            identifier => identifier.to_string(),
+        };
+        Self {
+            identifier,
+            label: label.to_string(),
+            columns,
+        }
+    }
+}
+
 events! {
+    /// Dispatched with the presets for a download of records, for the form and the download.
+    BeforeRecordDownloadPresetsAreDisplayedEvent("RecordList\\Event") {
+        database_table: String,
+        /// `setPresets()`.
+        presets: Vec<DownloadPreset>,
+        id: i64,
+    }
+    /// Dispatched before records are written to a download.
+    BeforeRecordDownloadIsExecutedEvent("RecordList\\Event") {
+        /// `setHeaderRow()`: the labels by column.
+        header_row: Array,
+        /// `setRecords()`.
+        records: Vec<Array>,
+        table: String,
+        /// "csv" or "json".
+        format: String,
+        filename: String,
+        id: i64,
+        /// `mod.web_list` with dots.
+        mod_ts_config: Array,
+        columns_to_render: Vec<String>,
+        hide_translations: bool,
+    }
     /// Dispatched when a user has a new password from the link in a mail.
     PasswordHasBeenResetEvent("Authentication\\Event") {
         user_id: i64,

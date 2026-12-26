@@ -63,6 +63,7 @@ mod password_reset;
 mod permissions;
 mod php;
 mod preview;
+mod qr_code;
 mod record_history;
 mod record_list;
 mod reports;

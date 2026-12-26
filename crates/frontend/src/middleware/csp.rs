@@ -13,6 +13,7 @@ use typo3_site::uri::Uri;
 
 use crate::Error;
 use crate::application::Next;
+use crate::event::{PolicyPreparedEvent, listener_error, policy_of_scope};
 use crate::http::Response;
 use crate::pipeline::{FrontendRequest, Scope};
 
@@ -45,6 +46,14 @@ fn configuration<'a>(request: &FrontendRequest<'a>) -> Option<&'a Array> {
         .configuration
         .get("contentSecurityPolicies")?
         .as_array()
+}
+
+/// `Scope::frontendSite()`.
+fn scope_name(request: &FrontendRequest<'_>) -> String {
+    match request.site {
+        Some(site) => format!("frontend.{}", site.identifier),
+        None => "frontend".to_string(),
+    }
 }
 
 fn features(scope: &Scope<'_>) -> Features {
@@ -141,10 +150,7 @@ pub(super) fn reporter<'a>(
             &[],
         ));
     }
-    let name = match request.site {
-        Some(site) => format!("frontend.{}", site.identifier),
-        None => "frontend".to_string(),
-    };
+    let name = scope_name(&request);
     let parameter = |name: &str| {
         let value = request.server.query_params.get(name);
         value
@@ -221,7 +227,7 @@ fn policy_bag(scope: &Scope<'_>, request: &FrontendRequest<'_>) -> Option<Policy
     })
 }
 
-/// `PolicyProvider::prepare()` without its event.
+/// The policies of `PolicyProvider::prepare()`.
 fn prepare(
     scope: &Scope<'_>,
     request: &FrontendRequest<'_>,
@@ -239,7 +245,7 @@ fn prepare(
         (site.identifier.as_str(), configuration)
     });
     for (disposition, configuration) in &bag.dispositions {
-        let mutations = typo3_csp::mutations_of_site(
+        let mut mutations = typo3_csp::mutations_of_site(
             &scope.instance.policies,
             &resolutions,
             site,
@@ -247,9 +253,11 @@ fn prepare(
             features(scope),
         )
         .map_err(error)?;
-        let mut policy = Policy::default();
-        policy.mutate(&mutations);
-        policy.mutate(additional);
+        mutations.extend_from_slice(additional);
+        let events = &scope.instance.events;
+        let own_scope = scope_name(request);
+        let mut policy = policy_of_scope(events, &own_scope, Some(&request.server), mutations)
+            .map_err(listener_error)?;
         if !policy.is_empty()
             && let Some(url) = reporting_url(scope, request, configuration)
         {
@@ -261,6 +269,28 @@ fn prepare(
 }
 
 impl PolicyBag {
+    /// `PolicyPreparedEvent`, after the core's own listener.
+    fn dispatch_prepared(
+        &mut self,
+        scope: &Scope<'_>,
+        request: &FrontendRequest<'_>,
+        content: Option<&str>,
+        response: Option<&Response>,
+    ) -> Result<(), Error> {
+        let event = scope.instance.events.dispatch(|| PolicyPreparedEvent {
+            scope: scope_name(request),
+            policies: self.policies.clone(),
+            behavior: self.behavior,
+            request: request.server.clone(),
+            content: content.map(str::to_string),
+            response: response.cloned(),
+        });
+        if let Some(event) = event.map_err(listener_error)? {
+            self.behavior = event.behavior;
+        }
+        Ok(())
+    }
+
     /// `AvoidContentSecurityPolicyNonceEventListener`: a page that is cached as a whole does
     /// without a nonce if nothing needs it.
     fn avoid_nonce(&mut self, nonce: &ConsumableNonce, is_empty: bool, is_cacheable: bool) {
@@ -312,6 +342,7 @@ pub(crate) fn prepare_page(
     };
     let is_cacheable = scope.cache_instruction.is_caching_allowed() && !has_uncached;
     bag.avoid_nonce(nonce, content.is_empty(), is_cacheable);
+    bag.dispatch_prepared(scope, request, Some(content), None)?;
     let use_nonce = bag
         .behavior
         .use_nonce
@@ -334,7 +365,7 @@ pub(crate) fn restore_page(scope: &Scope<'_>, has_uncached: bool) {
 }
 
 /// `ResponseService::dropNonceFromHtml()`.
-fn without_nonce(html: &str, nonce: &str) -> String {
+pub fn without_nonce(html: &str, nonce: &str) -> String {
     let attribute = format!("nonce=\"{nonce}\"");
     let mut parts = html.split(&attribute);
     let mut out = parts.next().unwrap_or_default().to_string();
@@ -374,6 +405,7 @@ fn apply(
     };
     let is_cacheable = is_page && scope.cache_instruction.is_caching_allowed() && !bag.has_uncached;
     bag.avoid_nonce(nonce, response.body.is_empty(), is_cacheable);
+    bag.dispatch_prepared(scope, request, None, Some(&response))?;
     let hashes = match bag.behavior.use_hash {
         Some(true) => hashes(scope),
         _ => Vec::new(),

@@ -74,6 +74,7 @@ pub use backend_content::BackendContent;
 pub use backend_typoscript::backend_typoscript_setup;
 pub use bridge::php_to_site_array;
 pub use extbase::ExtbaseSettings;
+pub use middleware::without_nonce;
 pub use fal::{FalSettings, configuration as fal_configuration, lock_root_paths};
 pub use http::{Headers, Response, ServerRequest};
 pub use instance::{Instance, InstanceConfiguration, config_path};

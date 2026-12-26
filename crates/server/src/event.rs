@@ -37,6 +37,7 @@
 pub use typo3_authentication::event::*;
 pub use typo3_backend::event::*;
 pub use typo3_core::CoreEvent;
+pub use typo3_csp::{Mode, Mutation, Policy, Source, Suggestion};
 pub use typo3_datahandler::{
     AccessListContext, DataHandlerHook, Error as HookError, HookCommand, HookContext,
 };
