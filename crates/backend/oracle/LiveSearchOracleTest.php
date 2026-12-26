@@ -239,6 +239,10 @@ class LiveSearchOracleTest extends BackendModulesOracleTest
             $in(self::RECORDS, '#content:needle locked'),
             $in(self::RECORDS, 'needle category'),
         ], ['admin' => "options.liveSearch.actions.default = list\noptions.liveSearch.actions.tt_content.default = preview\noptions.liveSearch.actions.sys_category.default = unknown"]];
+        yield 'admin with an unknown action' => [[
+            ...self::start('admin'),
+            $in(self::PAGES, 'needle page'),
+        ], ['admin' => "options.liveSearch.actions.default = list\noptions.liveSearch.actions.pages.default = unknown"]];
 
         $rights = static fn(string $set): array => ['UPDATE be_groups SET ' . $set . ' WHERE uid = 1'];
         $few = "file_mountpoints = '1', file_permissions = 'readFolder,readFile'";
