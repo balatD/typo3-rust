@@ -3,7 +3,7 @@
 # Builds and runs all Rust tests, several test binaries at a time, then clippy; and checks
 # that the tests left the checkout as it was.
 #
-# Usage: Build/Scripts/rustTest.sh [-d <systems>] [-j <jobs>] [-m <file>] [-C] [<cargo test selection>...]
+# Usage: Build/Scripts/rustTest.sh [-d <systems>] [-j <jobs>] [-m <file>] [-C] [-- <cargo test selection>...]
 #
 #   -d  database systems besides SQLite, a list of mariadb,mysql,postgres; their servers are
 #       started with Build/Scripts/rustDatabases.sh up
@@ -12,7 +12,7 @@
 #       a line is: <source file> <perl substitution> <package> <test binary>, separated by tabs
 #   -C  without clippy
 #
-# The selection is given to cargo, for example: -p typo3-backend -p typo3-frontend.
+# The selection is given to cargo, for example: -- -p typo3-backend -p typo3-frontend.
 # Without one the whole workspace is tested. Output of the test binaries: target/rust-test/.
 
 set -uo pipefail
