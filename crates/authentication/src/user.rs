@@ -120,6 +120,7 @@ pub fn row_to_array(row: &Row) -> Array {
                 DbValue::Int(i) => Value::Int(*i),
                 DbValue::Float(f) => Value::Float(*f),
                 DbValue::Text(s) => Value::from(s.as_str()),
+                DbValue::Bool(b) => Value::Bool(*b),
                 DbValue::Blob(b) => Value::String(b.clone()),
             };
             (column.as_str(), value)
@@ -1000,15 +1001,13 @@ impl BackendUser {
         }
         let uid = self.user_id().unwrap_or(0);
         let mut parts = vec![
-            format!("((\"pages\".\"perms_everybody\" & {perms}) = {perms})"),
-            format!(
-                "((\"pages\".\"perms_userid\" = {uid}) AND ((\"pages\".\"perms_user\" & {perms}) = {perms}))"
-            ),
+            format!("((pages.perms_everybody & {perms}) = {perms})"),
+            format!("((pages.perms_userid = {uid}) AND ((pages.perms_user & {perms}) = {perms}))"),
         ];
         if !self.user_groups_uid.is_empty() {
             let groups: Vec<String> = self.user_groups_uid.iter().map(i64::to_string).collect();
             parts.push(format!(
-                "((\"pages\".\"perms_groupid\" IN ({})) AND ((\"pages\".\"perms_group\" & {perms}) = {perms}))",
+                "((pages.perms_groupid IN ({})) AND ((pages.perms_group & {perms}) = {perms}))",
                 groups.join(", ")
             ));
         }

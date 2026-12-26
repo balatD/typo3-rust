@@ -133,7 +133,7 @@ pub fn write_log_entry(
         .map(|((key, value), binding)| (php::key_string(key), binding.bind(&php::to_db(value))))
         .collect();
     connection.insert("sys_log", &bound)?;
-    Ok(connection.last_insert_id())
+    Ok(connection.last_insert_id()?)
 }
 
 /// `LogDataTrait::formatLogDetailsStatic()`.
@@ -208,5 +208,5 @@ pub fn write_history(
     );
     let connection = ctx.db.connection;
     connection.insert_typed("sys_history", &php::array_to_row(&data))?;
-    Ok(connection.last_insert_id())
+    Ok(connection.last_insert_id()?)
 }

@@ -4,7 +4,7 @@
 
 use indexmap::IndexMap;
 
-use crate::Value;
+use crate::{Error, Platform, Value};
 
 /// A Doctrine DBAL type, named as `Type::getTypeRegistry()->lookupName()` names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +24,10 @@ pub enum ColumnType {
     Time,
     Json,
     Guid,
+    Binary,
+    Enum,
+    SimpleArray,
+    DateTimeTz,
 }
 
 impl ColumnType {
@@ -50,6 +54,53 @@ impl ColumnType {
         })
     }
 
+    /// `AbstractMySQLPlatform::initializeDoctrineTypeMappings()` of `DATA_TYPE`.
+    pub fn from_mysql(data_type: &str) -> Option<Self> {
+        Some(match data_type {
+            "bigint" => ColumnType::BigInt,
+            "binary" | "varbinary" => ColumnType::Binary,
+            "blob" | "longblob" | "mediumblob" | "tinyblob" => ColumnType::Blob,
+            "char" | "string" | "varchar" => ColumnType::String,
+            "date" | "year" => ColumnType::Date,
+            "datetime" | "timestamp" => ColumnType::DateTime,
+            "decimal" | "numeric" => ColumnType::Decimal,
+            "double" | "real" => ColumnType::Float,
+            "enum" => ColumnType::Enum,
+            "float" => ColumnType::SmallFloat,
+            "int" | "integer" | "mediumint" => ColumnType::Integer,
+            "json" => ColumnType::Json,
+            "longtext" | "mediumtext" | "text" | "tinytext" => ColumnType::Text,
+            "set" => ColumnType::SimpleArray,
+            "smallint" => ColumnType::SmallInt,
+            "time" => ColumnType::Time,
+            "tinyint" => ColumnType::Boolean,
+            _ => return None,
+        })
+    }
+
+    /// `PostgreSQLPlatform::initializeDoctrineTypeMappings()` of the name in `pg_type`.
+    pub fn from_postgres(type_name: &str) -> Option<Self> {
+        Some(match type_name {
+            "bigint" | "bigserial" | "int8" | "serial8" => ColumnType::BigInt,
+            "bool" | "boolean" => ColumnType::Boolean,
+            "bpchar" | "char" | "inet" | "interval" | "varchar" | "_varchar" => ColumnType::String,
+            "bytea" => ColumnType::Blob,
+            "date" => ColumnType::Date,
+            "decimal" | "money" | "numeric" => ColumnType::Decimal,
+            "double precision" | "float" | "float8" => ColumnType::Float,
+            "float4" | "real" => ColumnType::SmallFloat,
+            "int" | "int4" | "integer" | "serial" | "serial4" => ColumnType::Integer,
+            "int2" | "smallint" => ColumnType::SmallInt,
+            "json" | "jsonb" => ColumnType::Json,
+            "text" | "tsvector" => ColumnType::Text,
+            "time" | "timetz" => ColumnType::Time,
+            "timestamp" => ColumnType::DateTime,
+            "timestamptz" => ColumnType::DateTimeTz,
+            "uuid" => ColumnType::Guid,
+            _ => return None,
+        })
+    }
+
     /// The name of the type in the Doctrine type registry.
     pub fn name(self) -> &'static str {
         match self {
@@ -68,6 +119,10 @@ impl ColumnType {
             ColumnType::Time => "time",
             ColumnType::Json => "json",
             ColumnType::Guid => "guid",
+            ColumnType::Binary => "binary",
+            ColumnType::Enum => "enum",
+            ColumnType::SimpleArray => "simple_array",
+            ColumnType::DateTimeTz => "datetimetz",
         }
     }
 
@@ -82,6 +137,7 @@ impl ColumnType {
             ColumnType::Integer | ColumnType::SmallInt => ParameterType::Integer,
             ColumnType::Boolean => ParameterType::Boolean,
             ColumnType::Blob => ParameterType::LargeObject,
+            ColumnType::Binary => ParameterType::Binary,
             _ => ParameterType::String,
         }
     }
@@ -95,6 +151,7 @@ pub enum ParameterType {
     String,
     LargeObject,
     Boolean,
+    Binary,
 }
 
 impl ParameterType {
@@ -112,12 +169,45 @@ impl ParameterType {
                 Value::Text(_) => value.clone(),
                 other => Value::Text(other.as_string()),
             },
-            ParameterType::LargeObject => match value {
+            ParameterType::LargeObject | ParameterType::Binary => match value {
                 Value::Blob(_) => value.clone(),
                 Value::Text(text) => Value::Blob(text.clone().into_bytes()),
                 other => Value::Blob(other.as_string().into_bytes()),
             },
         }
+    }
+}
+
+impl ParameterType {
+    /// `bind()` on a platform. PostgreSQL gets every value as text and reads it itself, so
+    /// "12abc" for an integer is an error of the server there, and booleans are those of
+    /// `PostgreSQLPlatform::convertBooleansToDatabaseValue()`.
+    pub fn bind_on(self, value: &Value, platform: Platform) -> Result<Value, Error> {
+        if platform != Platform::PostgreSql || value.is_null() {
+            return Ok(self.bind(value));
+        }
+        Ok(match self {
+            ParameterType::Integer => match value {
+                Value::Bool(_) => Value::Int(value.as_int()),
+                other => Value::Text(other.as_string()),
+            },
+            ParameterType::Boolean => match value {
+                Value::Bool(_) => value.clone(),
+                Value::Text(text) => {
+                    let text = text.trim().to_ascii_lowercase();
+                    if ["t", "true", "y", "yes", "on", "1"].contains(&text.as_str()) {
+                        Value::Bool(true)
+                    } else if ["f", "false", "n", "no", "off", "0"].contains(&text.as_str()) {
+                        Value::Bool(false)
+                    } else {
+                        let message = format!("Unrecognized boolean literal, {text} given.");
+                        return Err(Error::new(0, message));
+                    }
+                }
+                other => Value::Bool(other.as_int() != 0),
+            },
+            _ => self.bind(value),
+        })
     }
 }
 
@@ -130,6 +220,8 @@ pub struct ColumnInfo {
     pub not_null: bool,
     /// The declared default value, as SQL literal.
     pub default: Option<String>,
+    /// The number of characters of a `CHAR` or `VARCHAR` column.
+    pub length: Option<usize>,
 }
 
 /// `Schema\Information\TableInfo`: the columns of a table in table order.

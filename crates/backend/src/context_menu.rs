@@ -1347,7 +1347,7 @@ impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
             .instance
             .connection
             .fetch_all(
-                "SELECT COUNT(*) AS \"count\" FROM \"sys_refindex\" WHERE \"ref_table\" = 'pages' AND \"ref_uid\" = :uid",
+                "SELECT COUNT(*) AS count FROM sys_refindex WHERE ref_table = 'pages' AND ref_uid = :uid",
                 &[(":uid".into(), typo3_database::Value::Int(self.number("uid")))],
             )
             .map_err(typo3_authentication::database::database_error)?
@@ -1369,7 +1369,7 @@ impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
             .instance
             .connection
             .fetch_all(
-                "SELECT COUNT(*) AS \"count\" FROM \"pages\" WHERE \"l10n_parent\" = :uid AND \"sys_language_uid\" > 0 AND \"deleted\" = 0 AND \"t3ver_wsid\" = 0",
+                "SELECT COUNT(*) AS count FROM pages WHERE l10n_parent = :uid AND sys_language_uid > 0 AND deleted = 0 AND t3ver_wsid = 0",
                 &[(":uid".into(), typo3_database::Value::Int(self.number("uid")))],
             )
             .map_err(typo3_authentication::database::database_error)?

@@ -6,7 +6,16 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+bytes = "1"
+fallible-iterator = "0.2"
 indexmap = "2"
+mysql = { version = "28", default-features = false, features = ["minimal-rust", "rustls-tls"] }
+postgres-protocol = "0.6"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8"
 serde_json = { version = "1", features = ["preserve_order"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 typo3-core = { path = "../core" }
+
+[dev-dependencies]
+regex = "1"

@@ -620,6 +620,7 @@ impl Instance {
             DbValue::Int(i) if window(*i) => Json::String("@time".into()),
             DbValue::Int(i) => Json::from(*i),
             DbValue::Float(f) => Json::from(*f),
+            DbValue::Bool(b) => Json::Bool(*b),
             DbValue::Text(s) => {
                 if s.len() == 10
                     && s.bytes().all(|b| b.is_ascii_digit())

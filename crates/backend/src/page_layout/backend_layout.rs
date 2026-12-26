@@ -294,7 +294,7 @@ fn default_backend_layout(
         .instance
         .connection
         .fetch_all(
-            "SELECT COUNT(*) AS \"count\" FROM \"sys_file_reference\" WHERE \"tablenames\" = 'backend_layout' AND \"fieldname\" = 'icon' AND \"uid_foreign\" = :uid AND \"deleted\" = 0",
+            "SELECT COUNT(*) AS count FROM sys_file_reference WHERE tablenames = 'backend_layout' AND fieldname = 'icon' AND uid_foreign = :uid AND deleted = 0",
             &[(":uid".into(), typo3_database::Value::Int(get_int(&data, "uid")))],
         )
         .map_err(typo3_authentication::database::database_error)?
@@ -543,7 +543,7 @@ pub(crate) fn backend_layout_items(
             .instance
             .connection
             .fetch_all(
-                "SELECT COUNT(*) AS \"count\" FROM \"sys_file_reference\" WHERE \"tablenames\" = 'backend_layout' AND \"fieldname\" = 'icon' AND \"uid_foreign\" = :uid AND \"deleted\" = 0",
+                "SELECT COUNT(*) AS count FROM sys_file_reference WHERE tablenames = 'backend_layout' AND fieldname = 'icon' AND uid_foreign = :uid AND deleted = 0",
                 &[(":uid".into(), typo3_database::Value::Int(get_int(record, "uid")))],
             )
             .map_err(typo3_authentication::database::database_error)?

@@ -43,6 +43,7 @@ fn processed_files(connection: &Connection) -> Vec<Json> {
                         Value::Int(i) => i.into(),
                         Value::Float(f) => f.into(),
                         Value::Text(s) => s.into(),
+                        Value::Bool(b) => Json::Bool(b),
                         Value::Blob(b) => String::from_utf8(b).expect("text").into(),
                     };
                     (column, value)

@@ -315,10 +315,7 @@ impl Report<'_, '_, '_> {
 
     /// `None` for a database in memory.
     fn database_file(&self) -> Option<PathBuf> {
-        let connection = &self.shell.scope.instance.connection;
-        let rows = connection.fetch_all("PRAGMA database_list", &[]).ok()?;
-        let file = rows.first()?.get("file")?.as_string();
-        (!file.is_empty()).then(|| file.into())
+        self.shell.scope.instance.connection.database_file()
     }
 
     /// What extensions register and no Rust code calls: checks that do not take place, or the
@@ -582,16 +579,24 @@ impl Report<'_, '_, '_> {
 
     fn exported_files(&self, fal: &Fal<'_>) -> Result<Status, Error> {
         let title = self.label("status_exportedFiles")?;
-        let rows = self
-            .shell
-            .scope
-            .instance
-            .connection
-            .fetch_all(
-                "SELECT storage, identifier FROM sys_file WHERE identifier LIKE '%/_temp_/importexport/%' AND (identifier LIKE '%.xml' OR identifier LIKE '%.t3d')",
-                &[],
-            )
-            .map_err(database_error)?;
+        let instance = &self.shell.scope.instance;
+        let restrictions = typo3_database::Restrictions::default();
+        let mut query =
+            typo3_database::QueryBuilder::new(&instance.connection, &instance.tca, restrictions);
+        let directory = query.create_named_parameter("%/_temp_/importexport/%");
+        let xml = query.create_named_parameter("%.xml");
+        let t3d = query.create_named_parameter("%.t3d");
+        let expr = query.expr();
+        let files = expr.or(vec![
+            expr.like("identifier", xml),
+            expr.like("identifier", t3d),
+        ]);
+        query
+            .select(&["storage", "identifier"])
+            .from("sys_file", None)
+            .and_where(expr.like("identifier", directory))
+            .and_where(files);
+        let rows = query.fetch_all().map_err(database_error)?;
         if rows.is_empty() {
             return Ok(Status::new(
                 title,

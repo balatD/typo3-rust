@@ -274,13 +274,7 @@ pub fn project(project: &Project) -> Vec<Check> {
 fn database(project: &Project) -> Check {
     let result = open(&project.instance)
         .map_err(Error::from)
-        .and_then(|connection| {
-            let rows = connection
-                .fetch_all("PRAGMA quick_check", &[])
-                .map_err(database_error)?;
-            let row = rows.first().and_then(|row| row.values().next());
-            Ok(row.map(|value| value.as_string()).unwrap_or_default())
-        });
+        .and_then(|connection| Ok(connection.integrity_check().map_err(database_error)?));
     let next = "`typo3-rust snapshot list` shows older states to restore.";
     match result {
         Ok(text) if text == "ok" => good("Database", "SQLite finds no damage"),

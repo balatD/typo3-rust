@@ -66,6 +66,7 @@ impl From<Value> for Field {
             Value::Int(i) => Field::Int(i),
             Value::Float(f) => Field::Float(f),
             Value::Text(s) => Field::Text(s),
+            Value::Bool(b) => Field::Bool(b),
             Value::Blob(b) => Field::Text(String::from_utf8_lossy(&b).into_owned()),
         }
     }

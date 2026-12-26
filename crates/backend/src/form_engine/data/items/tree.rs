@@ -669,7 +669,9 @@ impl FormEngine<'_, '_, '_> {
             .database
             .query_builder(typo3_database::Restrictions::default());
         let expression = query.expr();
-        let mut condition = expression.in_set(field, &expression.literal(&query_id.to_string()));
+        let mut condition = expression
+            .in_set(field, &expression.literal(&query_id.to_string()))
+            .map_err(typo3_authentication::database::database_error)?;
         if query_id == 0 {
             condition = expression.or(vec![
                 condition,

@@ -148,10 +148,7 @@ fn fill(
 ) -> Result<Snapshot, Error> {
     let copy = target.join(DATABASE);
     let connection = open(&project.instance)?;
-    let quoted = connection.quote(&copy.to_string_lossy());
-    connection
-        .execute_batch(&format!("VACUUM INTO {quoted}"))
-        .map_err(database_error)?;
+    connection.copy_into(&copy).map_err(database_error)?;
     drop(connection);
     forget_processed_files(&copy)?;
     set_mode(&copy, 0o600)?;

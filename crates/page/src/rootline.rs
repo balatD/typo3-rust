@@ -402,7 +402,9 @@ impl<'a> RootlineUtility<'a> {
             )
         };
         let cycle = |c: &str, uid: &str| {
-            let in_path = expr.in_set_column(&format!("{c}.__CTE_PATH__"), &q(uid));
+            let in_path = expr
+                .in_set_column(&format!("{c}.__CTE_PATH__"), &q(uid))
+                .expect("a column name");
             expr.alias(
                 &format!("{} <> 0", expr.cast_int(&format!("({in_path})"), "")),
                 "__CTE_IS_CYCLE__",

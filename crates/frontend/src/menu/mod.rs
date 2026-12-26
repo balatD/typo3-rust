@@ -978,11 +978,8 @@ impl Menu {
                     .replace('\\', "\\\\")
                     .replace('%', "\\%")
                     .replace('_', "\\_");
-                format!(
-                    "{} LIKE {} ESCAPE '\\'",
-                    quote(&field),
-                    connection.quote(&format!("%{escaped}%"))
-                )
+                let pattern = connection.quote(&format!("%{escaped}%"));
+                connection.expr().like(&field, pattern)
             })
             .collect();
         if !words.is_empty() {

@@ -978,7 +978,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             )?;
             return Ok(None);
         }
-        let uid = self.ctx.db.connection.last_insert_id();
+        let uid = self.ctx.db.connection.last_insert_id()?;
         self.s.subst_new_with_ids.insert(id, uid);
         self.s.subst_new_with_ids_table.insert(id, table);
         let mut new_row = field_array.clone();

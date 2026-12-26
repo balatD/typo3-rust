@@ -158,13 +158,12 @@ fn update_database(instance: &Path, environment: &Json, notes: Notes<'_>) -> Res
 
 /// Copies a database with content next to it and returns the name of the copy.
 fn back_up(instance: &Path, connection: &Connection) -> Result<Option<String>, String> {
-    let sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
     let mut has_content = false;
-    for table in connection.fetch_all(sql, &[]).map_err(database_error)? {
-        let table = connection.quote_identifier(&table["name"].as_string());
-        let sql = format!("SELECT 1 AS found FROM {table} LIMIT 1");
+    for table in connection.table_names().map_err(database_error)? {
+        let table = connection.quote_identifier(&table);
+        let sql = format!("SELECT COUNT(*) AS found FROM {table}");
         let rows = connection.fetch_all(&sql, &[]).map_err(database_error)?;
-        has_content |= !rows.is_empty();
+        has_content |= rows.first().is_some_and(|row| row["found"].as_int() > 0);
     }
     if !has_content {
         return Ok(None);
@@ -179,10 +178,7 @@ fn back_up(instance: &Path, connection: &Connection) -> Result<Option<String>, S
         .unwrap_or(base);
     let copy = instance.join(&name);
     // An existing file is an error
-    let target = connection.quote(&copy.to_string_lossy());
-    connection
-        .execute_batch(&format!("VACUUM INTO {target}"))
-        .map_err(database_error)?;
+    connection.copy_into(&copy).map_err(database_error)?;
     let original = instance.join(DATABASE);
     let permissions = original
         .metadata()
@@ -314,7 +310,7 @@ pub fn insert(connection: &Connection, table: &str, values: &Json) -> Result<i64
     connection
         .insert_typed(table, &row)
         .map_err(database_error)?;
-    Ok(connection.last_insert_id())
+    connection.last_insert_id().map_err(database_error)
 }
 
 /// The instance of a project: the page "Home", a page with each plugin of the extensions and the

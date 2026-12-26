@@ -335,7 +335,7 @@ impl<'u> ExtendedFileUtility<'u> {
         match object {
             FileOrFolder::File(AnyFile::File(file)) => {
                 let references = self.fal.connection.fetch_all(
-                    "SELECT \"tablename\", \"recuid\", \"ref_uid\" FROM \"sys_refindex\" WHERE (\"ref_table\" = 'sys_file') AND (\"ref_uid\" = :uid) AND (\"tablename\" <> 'sys_file_metadata')",
+                    "SELECT tablename, recuid, ref_uid FROM sys_refindex WHERE (ref_table = 'sys_file') AND (ref_uid = :uid) AND (tablename <> 'sys_file_metadata')",
                     &[(":uid".into(), typo3_database::Value::Int(file.uid()))],
                 )?;
                 let mut delete = true;
@@ -539,7 +539,7 @@ impl<'u> ExtendedFileUtility<'u> {
         let uids: Vec<String> = files.values().map(|file| file.uid().to_string()).collect();
         let rows = self.fal.connection.fetch_all(
             &format!(
-                "SELECT COUNT(\"hash\") AS \"count\" FROM \"sys_refindex\" WHERE (\"ref_table\" = 'sys_file') AND (\"ref_uid\" IN ({})) AND (\"tablename\" <> 'sys_file_metadata')",
+                "SELECT COUNT(hash) AS count FROM sys_refindex WHERE (ref_table = 'sys_file') AND (ref_uid IN ({})) AND (tablename <> 'sys_file_metadata')",
                 uids.join(", ")
             ),
             &[],
@@ -566,7 +566,7 @@ impl<'u> ExtendedFileUtility<'u> {
     /// `transformFileReferenceToRecordReference()`: table and uid of the record of a reference.
     fn file_reference_to_record_reference(&self, uid: i64) -> Result<Option<(String, i64)>, Error> {
         let rows = self.fal.connection.fetch_all(
-            "SELECT \"uid_foreign\", \"tablenames\" FROM \"sys_file_reference\" WHERE \"uid\" = :uid",
+            "SELECT uid_foreign, tablenames FROM sys_file_reference WHERE uid = :uid",
             &[(":uid".into(), typo3_database::Value::Int(uid))],
         )?;
         Ok(rows.first().map(|row| {

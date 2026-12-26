@@ -313,7 +313,7 @@ pub(super) fn add_row(
     if is_relation {
         return Ok(0);
     }
-    let uid = connection.last_insert_id();
+    let uid = connection.last_insert_id()?;
     extbase.persistence_manager().record_changed(table, uid);
     Ok(uid)
 }

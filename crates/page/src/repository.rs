@@ -1335,7 +1335,8 @@ impl<'a> PageRepository<'a> {
             expression.eq(field, expression.literal("0")),
         ];
         for group in &self.context.frontend_user.group_ids {
-            checks.push(expression.in_set(field, &expression.literal(&group.to_string())));
+            let group = expression.literal(&group.to_string());
+            checks.push(expression.in_set(field, &group).expect("a number"));
         }
         format!(" AND ({})", expression.or(checks))
     }

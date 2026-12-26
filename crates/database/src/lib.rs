@@ -4,12 +4,14 @@
 //! restrictions that hide deleted, disabled, scheduled and access-protected records.
 
 mod connection;
+mod driver;
 pub mod expression;
 mod parameters;
 mod platform;
 mod query;
 pub mod restriction;
 pub mod schema;
+mod sql;
 mod value;
 
 pub use connection::{Connection, Row};
@@ -87,12 +89,6 @@ impl Error {
 
     pub fn is_unsupported(&self) -> bool {
         self.kind == ErrorKind::Unsupported
-    }
-}
-
-impl From<rusqlite::Error> for Error {
-    fn from(error: rusqlite::Error) -> Self {
-        Self::new(0, error.to_string())
     }
 }
 

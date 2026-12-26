@@ -383,7 +383,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         if !hidden.is_empty() {
             let list: Vec<String> = hidden.iter().map(i64::to_string).collect();
             perms_clause = format!(
-                "({perms_clause}) AND (\"pages\".\"uid\" NOT IN ({}))",
+                "({perms_clause}) AND (pages.uid NOT IN ({}))",
                 list.join(", ")
             );
         }

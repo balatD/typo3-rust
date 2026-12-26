@@ -214,7 +214,8 @@ fn table_statistics(shell: &Shell<'_, '_>, tree: &PageTree) -> Result<Array, Err
         let rows = connection
             .fetch_all(
                 &format!(
-                    "SELECT COUNT(\"uid\") AS \"count\" FROM \"{table}\" WHERE \"pid\" IN ({pages}){deleted}"
+                    "SELECT COUNT(uid) AS count FROM {} WHERE pid IN ({pages}){deleted}",
+                    connection.quote_identifier(table)
                 ),
                 &[],
             )
@@ -227,7 +228,10 @@ fn table_statistics(shell: &Shell<'_, '_>, tree: &PageTree) -> Result<Array, Err
     let lost = |table: &str| -> Result<Vec<LostRecord>, Error> {
         let rows = connection
             .fetch_all(
-                &format!("SELECT * FROM \"{table}\" WHERE \"pid\" NOT IN ({pages})"),
+                &format!(
+                    "SELECT * FROM {} WHERE pid NOT IN ({pages})",
+                    connection.quote_identifier(table)
+                ),
                 &[],
             )
             .map_err(database_error)?;
@@ -347,15 +351,12 @@ pub(crate) fn content_statistics_action(
 
 /// `getCountInformation()`: deleted, hidden and visible elements by content type.
 fn count_information(shell: &Shell<'_, '_>) -> Result<Array, Error> {
-    let rows = shell
-        .scope
-        .instance
-        .connection
-        .fetch_all(
-            "SELECT \"CType\", \"deleted\", \"hidden\", COUNT(*) as count FROM \"tt_content\" GROUP BY \"CType\", \"hidden\", \"deleted\"",
-            &[],
-        )
-        .map_err(database_error)?;
+    let connection = &shell.scope.instance.connection;
+    let ctype = connection.quote_identifier("CType");
+    let sql = format!(
+        "SELECT {ctype}, deleted, hidden, COUNT(*) AS count FROM tt_content GROUP BY {ctype}, hidden, deleted"
+    );
+    let rows = connection.fetch_all(&sql, &[]).map_err(database_error)?;
     let mut counts = Array::new();
     for row in &rows {
         let row = typo3_authentication::row_to_array(row);

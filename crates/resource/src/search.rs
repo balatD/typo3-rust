@@ -136,10 +136,10 @@ fn folder_condition(
     quote: &dyn Fn(&str) -> String,
 ) -> Result<String, Error> {
     let storage = folder.storage();
-    let mut parts = vec![format!("\"sys_file\".\"storage\" = {}", storage.uid())];
+    let mut parts = vec![format!("sys_file.storage = {}", storage.uid())];
     let hashes = |folders: &[String]| {
         format!(
-            "\"sys_file\".\"folder_hash\" IN ({})",
+            "sys_file.folder_hash IN ({})",
             folders
                 .iter()
                 .map(|h| quote(h))
@@ -151,10 +151,8 @@ fn folder_condition(
         parts.push(hashes(&[folder.hashed_identifier()?]));
     } else if folder.identifier() != storage.root_level_folder(false).identifier() {
         if storage.has_hierarchical_identifiers() {
-            parts.push(format!(
-                "\"sys_file\".\"identifier\" LIKE {} ESCAPE '\\'",
-                quote(&format!("{}%", escape_like_wildcards(folder.identifier())))
-            ));
+            let pattern = quote(&format!("{}%", escape_like_wildcards(folder.identifier())));
+            parts.push(fal.connection.expr().like("sys_file.identifier", pattern));
         } else {
             let mut list = vec![folder.hashed_identifier()?];
             for subfolder in folder
@@ -207,7 +205,7 @@ fn build_query(
     let connection = fal.connection;
     let quote = |value: &str| connection.quote(value);
     let mut parameters: Vec<(String, typo3_database::Value)> = Vec::new();
-    let mut conditions = vec!["(\"sys_file\".\"missing\" = :consistency)".to_string()];
+    let mut conditions = vec!["(sys_file.missing = :consistency)".to_string()];
     parameters.push((":consistency".into(), 0.into()));
     let term = demand.search_term.clone().unwrap_or_default();
     let mut per_table = Vec::new();
@@ -243,7 +241,13 @@ fn build_query(
             ));
             let ors: Vec<String> = fields
                 .iter()
-                .map(|field| format!("LOWER(CAST(\"{alias}\".\"{field}\" AS TEXT)) LIKE {name}"))
+                .map(|field| {
+                    let field = connection.quote_identifier(&format!("{alias}.{field}"));
+                    format!(
+                        "LOWER({}) LIKE {name}",
+                        connection.expr().cast_text(&field, "")
+                    )
+                })
                 .collect();
             part_conditions.push(format!("({})", ors.join(" OR ")));
         }
@@ -284,7 +288,7 @@ fn build_query(
     }
     if count {
         let sql = format!(
-            "SELECT COUNT(DISTINCT \"sys_file\".\"uid\") FROM \"sys_file\" INNER JOIN \"sys_file_metadata\" \"sys_file_metadata\" ON \"sys_file_metadata\".\"file\" = \"sys_file\".\"uid\" WHERE {}",
+            "SELECT COUNT(DISTINCT sys_file.uid) FROM sys_file INNER JOIN sys_file_metadata sys_file_metadata ON sys_file_metadata.file = sys_file.uid WHERE {}",
             conditions.join(" AND ")
         );
         return Ok((sql, parameters));
@@ -328,10 +332,11 @@ fn build_query(
                 ),
             ));
         }
-        order.push(format!("\"{table}\".\"{field}\" {direction}"));
+        let field = connection.quote_identifier(&format!("{table}.{field}"));
+        order.push(format!("{field} {direction}"));
     }
     let mut sql = format!(
-        "SELECT DISTINCT \"sys_file\".\"identifier\", \"sys_file\".* FROM \"sys_file\" INNER JOIN \"sys_file_metadata\" \"sys_file_metadata\" ON \"sys_file_metadata\".\"file\" = \"sys_file\".\"uid\" WHERE {}",
+        "SELECT DISTINCT sys_file.identifier, sys_file.* FROM sys_file INNER JOIN sys_file_metadata sys_file_metadata ON sys_file_metadata.file = sys_file.uid WHERE {}",
         conditions.join(" AND ")
     );
     if !order.is_empty() {

@@ -323,15 +323,9 @@ impl<'s, 'a> Repository<'s, 'a> {
         let mut parts = Vec::new();
         {
             let parameter = query.create_named_parameter(wildcard.as_str());
-            let nav_title = format!(
-                "{} LIKE {parameter} ESCAPE '\\'",
-                query.quote_identifier("nav_title")
-            );
+            let nav_title = query.expr().like("nav_title", &parameter);
             let parameter = query.create_named_parameter(wildcard.as_str());
-            let title = format!(
-                "{} LIKE {parameter} ESCAPE '\\'",
-                query.quote_identifier("title")
-            );
+            let title = query.expr().like("title", &parameter);
             parts.push(query.expr().or(vec![nav_title, title]));
         }
         if translated_search {
@@ -417,14 +411,8 @@ impl<'s, 'a> Repository<'s, 'a> {
                 let title = query.create_named_parameter(wildcard);
                 let nav_title = query.create_named_parameter(wildcard);
                 let condition = query.expr().or(vec![
-                    format!(
-                        "{} LIKE {title} ESCAPE '\\'",
-                        query.quote_identifier("title")
-                    ),
-                    format!(
-                        "{} LIKE {nav_title} ESCAPE '\\'",
-                        query.quote_identifier("nav_title")
-                    ),
+                    query.expr().like("title", &title),
+                    query.expr().like("nav_title", &nav_title),
                 ]);
                 query.and_where(condition);
             }
