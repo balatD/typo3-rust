@@ -38,6 +38,7 @@ mod instance;
 pub mod items_processor;
 mod items_processors;
 mod link_browser;
+mod live_search;
 mod localization;
 mod login_notification;
 mod login_view;

@@ -1,6 +1,5 @@
-//! Small AJAX endpoints of the backend shell: `IconController::getIcon()`,
-//! `UserSettingsController` with `BackendUserConfiguration` and
-//! `LiveSearchController::formAction()`.
+//! Small AJAX endpoints of the backend shell: `IconController::getIcon()` and
+//! `UserSettingsController` with `BackendUserConfiguration`.
 
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
@@ -10,7 +9,7 @@ use crate::application::{BackendRequest, Scope};
 use crate::php::to_string;
 use crate::shell::{Shell, json_decode};
 use crate::tree::json_response;
-use crate::view::{fluid_error, value_string};
+use crate::view::fluid_error;
 
 /// A request parameter from the parsed body, else the query.
 fn parameter(request: &BackendRequest, name: &str) -> Option<Value> {
@@ -222,80 +221,6 @@ pub(crate) fn color_scheme_update_action(
     Ok(Response::new(200))
 }
 
-/// `LiveSearchController::formAction()`.
-pub(crate) fn live_search_form_action(
-    scope: &Scope<'_>,
-    request: &BackendRequest,
-) -> Result<Response, Error> {
-    for name in ["query", "offset", "pageId", "searchProviders"] {
-        if parameter(request, name).is_some() {
-            return Err(Error::unsupported("live search form parameters"));
-        }
-    }
-    let shell = Shell::new(scope, request)?;
-    let hints = [
-        "LLL:EXT:core/Resources/Private/Language/locallang_misc.xlf:liveSearch_helpDescriptionPages",
-        "LLL:EXT:core/Resources/Private/Language/locallang_misc.xlf:liveSearch_helpDescriptionContent",
-        "LLL:EXT:core/Resources/Private/Language/locallang_misc.xlf:liveSearch_help.shortcutOpen",
-    ];
-    let hint = hints[crate::php::random_bytes(1)[0] as usize % hints.len()];
-    let mut providers = Array::new();
-    let mut add = |class: &str, label: String| {
-        let instance: Array = [("filterLabel", Value::from(label))].into_iter().collect();
-        let state: Array = [
-            ("instance", Value::Array(instance)),
-            ("isActive", Value::Bool(false)),
-        ]
-        .into_iter()
-        .collect();
-        providers.insert(class, Value::Array(state));
-    };
-    add(
-        "TYPO3\\CMS\\Backend\\Search\\LiveSearch\\PageRecordProvider",
-        shell.sl("LLL:EXT:backend/Resources/Private/Language/locallang.xlf:liveSearch.pageRecordProvider.filterLabel")?,
-    );
-    add(
-        "TYPO3\\CMS\\Backend\\Search\\LiveSearch\\DatabaseRecordProvider",
-        shell.sl("LLL:EXT:backend/Resources/Private/Language/locallang.xlf:liveSearch.databaseRecordProvider.filterLabel")?,
-    );
-    if scope.instance.packages.is_active("filelist") {
-        add(
-            "TYPO3\\CMS\\Filelist\\Search\\LiveSearch\\FileProvider",
-            shell.sl("filelist.messages:live_search.file_provider.filter_label")?,
-        );
-    }
-    add(
-        "TYPO3\\CMS\\Backend\\Search\\LiveSearch\\BackendModuleProvider",
-        shell.sl("LLL:EXT:backend/Resources/Private/Language/locallang.xlf:liveSearch.backendModuleProvider.filterLabel")?,
-    );
-    if scope.instance.packages.is_active("workspaces") {
-        return Err(Error::unsupported(
-            "the live search provider of EXT:workspaces",
-        ));
-    }
-    let demand: Array = [
-        ("query", Value::from("")),
-        ("offset", Value::Int(0)),
-        ("pageId", Value::Int(0)),
-    ]
-    .into_iter()
-    .collect();
-    let view = shell.view()?;
-    let variables: Array = [
-        ("searchDemand", Value::Array(demand)),
-        ("hint", Value::from(shell.sl(hint)?)),
-        ("searchProviders", Value::Array(providers)),
-        ("activeOptions", Value::Int(0)),
-    ]
-    .into_iter()
-    .collect();
-    view.assign_multiple(&variables).map_err(fluid_error)?;
-    let html = view.render(Some("LiveSearch/Form")).map_err(fluid_error)?;
-    let mut response = Response::new(200);
-    response.body = value_string(&html);
-    Ok(response)
-}
-
 /// `JavaScriptLanguageDomainController::getLanguageDomainAction()` with
 /// `JavaScriptLanguageDomainProvider`: the labels of a domain as JavaScript module.
 pub(crate) fn language_domain_action(
@@ -484,16 +409,4 @@ fn clear_cache_command(scope: &Scope<'_>, command: Value) -> Result<(), Error> {
         "User {username} has cleared the cache (cacheCmd={command})",
         data,
     )
-}
-
-/// `LiveSearchController::searchAction()`, which is not ported.
-pub(crate) fn live_search_action(
-    _scope: &Scope<'_>,
-    request: &BackendRequest,
-) -> Result<Response, Error> {
-    let query = parameter(request, "query").map(|query| to_string(&query));
-    if query.is_none_or(|query| query.is_empty()) {
-        return Ok(Response::new(400));
-    }
-    Err(Error::unsupported("the live search"))
 }

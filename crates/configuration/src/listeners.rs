@@ -78,7 +78,7 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
 /// those of Extbase, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 86] = [
+pub const DISPATCHED_EVENTS: [&str; 91] = [
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
@@ -89,6 +89,11 @@ pub const DISPATCHED_EVENTS: [&str; 86] = [
     "TYPO3\\CMS\\Backend\\Module\\BeforeModuleCreationEvent",
     "TYPO3\\CMS\\Backend\\RecordList\\Event\\BeforeRecordDownloadIsExecutedEvent",
     "TYPO3\\CMS\\Backend\\RecordList\\Event\\BeforeRecordDownloadPresetsAreDisplayedEvent",
+    "TYPO3\\CMS\\Backend\\Search\\Event\\BeforeLiveSearchFormIsBuiltEvent",
+    "TYPO3\\CMS\\Backend\\Search\\Event\\BeforeSearchInDatabaseRecordProviderEvent",
+    "TYPO3\\CMS\\Backend\\Search\\Event\\ModifyConstraintsForLiveSearchEvent",
+    "TYPO3\\CMS\\Backend\\Search\\Event\\ModifyQueryForLiveSearchEvent",
+    "TYPO3\\CMS\\Backend\\Search\\Event\\ModifyResultItemInLiveSearchEvent",
     "TYPO3\\CMS\\Backend\\Security\\SudoMode\\Event\\SudoModeRequiredEvent",
     "TYPO3\\CMS\\Backend\\Security\\SudoMode\\Event\\SudoModeVerifyEvent",
     "TYPO3\\CMS\\Backend\\Tree\\Repository\\BeforePageTreeIsFilteredEvent",

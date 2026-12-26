@@ -28,7 +28,6 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Backend
 - MFA providers of extensions, and the command `backend:resetpassword`
-- The live search: it opens, but a search answers with status 501
 - Workspaces
 - Form functions of extensions
 - Classes of extensions for suggestions in relation fields (`receiverClass`, `renderFunc`) and for
@@ -41,15 +40,15 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Whole areas
 - **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
-  linkvalidator, dashboard, adminpanel, webhooks, reactions, seo and others
+  linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
+  styleguide, seo and others
 
 ## What extensions can do
 
-[Backend pages, listeners of 86 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 91 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
-- 6 of the 69 events that decide about access: those of the live search, and of form, indexed_search and
-  lowlevel
+- 3 of the 69 events that decide about access: those of form, indexed_search and lowlevel
 - Other hooks, middlewares, scheduler tasks, FormEngine nodes and login services
 - `before` and `after` of listeners
 

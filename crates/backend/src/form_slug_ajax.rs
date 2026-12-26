@@ -175,23 +175,8 @@ fn preview_path(
     }
     page.insert("uid".into(), Field::Int(uid));
 
-    let instance = scope.instance;
     let context = crate::extbase::context(scope);
-    let flag = |name: &str| path(&instance.frontend, &[name]).is_some_and(Value::to_bool);
-    let environment = typo3_routing::Environment {
-        connection: &instance.connection,
-        tca: &instance.tca,
-        sites: instance.sites(),
-        context: &context,
-        globals: Globals {
-            sim_exec_time: scope.globals.exec_time,
-            sim_access_time: scope.globals.access_time(),
-            enable_mount_pids: flag("enable_mount_pids"),
-            hide_pages_if_not_translated_by_default: flag("hidePagesIfNotTranslatedByDefault"),
-        },
-        configuration: &instance.routing,
-        limit_to_pages: None,
-    };
+    let environment = routing_environment(scope, &context);
     let Ok(Some(site)) = environment.site_by_page_id(if uid != 0 { uid } else { pid }, "") else {
         return Ok(preview_path);
     };
@@ -230,8 +215,31 @@ fn preview_path(
     ))
 }
 
+/// What the router of a site reads, with the settings of the request.
+pub(crate) fn routing_environment<'a>(
+    scope: &'a Scope<'_>,
+    context: &'a typo3_page::Context,
+) -> typo3_routing::Environment<'a> {
+    let instance = scope.instance;
+    let flag = |name: &str| path(&instance.frontend, &[name]).is_some_and(Value::to_bool);
+    typo3_routing::Environment {
+        connection: &instance.connection,
+        tca: &instance.tca,
+        sites: instance.sites(),
+        context,
+        globals: Globals {
+            sim_exec_time: scope.globals.exec_time,
+            sim_access_time: scope.globals.access_time(),
+            enable_mount_pids: flag("enable_mount_pids"),
+            hide_pages_if_not_translated_by_default: flag("hidePagesIfNotTranslatedByDefault"),
+        },
+        configuration: &instance.routing,
+        limit_to_pages: None,
+    }
+}
+
 /// Whether a route enhancer has an expression in `limitToPages`.
-fn limits_to_pages_by_expression(site: &typo3_site::Site) -> bool {
+pub(crate) fn limits_to_pages_by_expression(site: &typo3_site::Site) -> bool {
     let Some(typo3_site::Value::Array(enhancers)) = site.configuration.get("routeEnhancers") else {
         return false;
     };

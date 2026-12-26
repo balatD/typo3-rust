@@ -234,10 +234,10 @@ pub(crate) fn dispatch(
             crate::ajax::user_settings_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\LiveSearchController::searchAction" => {
-            crate::ajax::live_search_action(scope, request)
+            crate::live_search::search_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\LiveSearchController::formAction" => {
-            crate::ajax::live_search_form_action(scope, request)
+            crate::live_search::form_action(scope, request)
         }
         "TYPO3\\CMS\\Backend\\Controller\\ColorSchemeController::updateAction" => {
             crate::ajax::color_scheme_update_action(scope, request)

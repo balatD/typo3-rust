@@ -1,14 +1,18 @@
 //! `crates/backend/oracle/Extensions/rust_oracle_search` in Rust.
 
 use typo3_backend::event::{
-    BeforeRecordDownloadIsExecutedEvent, BeforeRecordDownloadPresetsAreDisplayedEvent,
-    DownloadPreset, InvestigateMutationsEvent,
+    BeforeLiveSearchFormIsBuiltEvent, BeforeRecordDownloadIsExecutedEvent,
+    BeforeRecordDownloadPresetsAreDisplayedEvent, BeforeSearchInDatabaseRecordProviderEvent,
+    DownloadPreset, InvestigateMutationsEvent, ModifyConstraintsForLiveSearchEvent,
+    ModifyQueryForLiveSearchEvent, ModifyResultItemInLiveSearchEvent, ResultItemAction,
+    SearchDemand,
 };
 use typo3_core::CoreEvent;
 use typo3_csp::{Mutation, Policy, Source, Suggestion};
 use typo3_extbase::{Error, Extension, Result};
 use typo3_frontend::ServerRequest;
 use typo3_frontend::event::{PolicyMutatedEvent, PolicyPreparedEvent};
+use typo3_php::array::ArrayPath;
 use typo3_php::{Key, Value};
 
 fn asks_for(request: &ServerRequest, parameter: &str) -> bool {
@@ -100,6 +104,81 @@ fn change_download(event: &mut BeforeRecordDownloadIsExecutedEvent) -> Result<()
     Ok(())
 }
 
+fn change_search_form(event: &mut BeforeLiveSearchFormIsBuiltEvent) -> Result<()> {
+    event.hints = vec![format!("Hint for {}", event.search_demand.query)];
+    event.additional_view_data.insert("hint", "Never seen");
+    if event.search_demand.page_id == 60 {
+        event.search_demand = SearchDemand::new("From the listener");
+    }
+    Ok(())
+}
+
+fn change_record_search(event: &mut BeforeSearchInDatabaseRecordProviderEvent) -> Result<()> {
+    match event.search_demand.query.as_str() {
+        "outside" => event.search_page_ids = vec![66],
+        "nowhere" => event.search_page_ids = Vec::new(),
+        "fewer" => event.search_page_ids.retain(|page| *page != 60),
+        "ignored" => event.ignored_tables.push("tt_content".into()),
+        _ => return Ok(()),
+    }
+    event.search_demand = SearchDemand::new("needle");
+    Ok(())
+}
+
+fn change_search_constraints(event: &mut ModifyConstraintsForLiveSearchEvent) -> Result<()> {
+    if event.search_demand.query == "needle" {
+        let uid = match event.table_name.as_str() {
+            "tt_content" => 1002,
+            "pages" => 70,
+            _ => 0,
+        };
+        event.constraints.push(format!("uid = {uid}"));
+    }
+    Ok(())
+}
+
+fn change_search_query(event: &mut ModifyQueryForLiveSearchEvent) -> Result<()> {
+    let uid = match event.table_name.as_str() {
+        "tt_content" => 315,
+        "pages" => 69,
+        _ => 0,
+    };
+    let condition = format!("uid <> {uid} OR uid IS NULL");
+    event.conditions.push(condition);
+    Ok(())
+}
+
+fn change_search_result(event: &mut ModifyResultItemInLiveSearchEvent) -> Result<()> {
+    let item = &mut event.result_item;
+    let uid = match item.internal_data.at(&["row", "uid"]) {
+        Some(Value::Int(uid)) => *uid,
+        _ => 0,
+    };
+    let provider = item.provider.rsplit('\\').next().unwrap_or_default();
+    item.type_label = match uid {
+        0 => format!("{provider} -"),
+        uid => format!("{provider} {uid}"),
+    };
+    let default = item.default_action.as_ref();
+    let default = default.map_or(String::new(), |action| action.identifier.clone());
+    item.properties.insert("Default", default);
+    item.actions.push(ResultItemAction {
+        identifier: "listener".into(),
+        label: "Listener".into(),
+        icon: None,
+        url: "/listener".into(),
+    });
+    item.extra_data.insert("listener", true);
+    if uid == 1002 {
+        item.item_title = "Changed".into();
+        item.language = None;
+        item.thumbnail_url = Some("/thumbnail.png".into());
+        item.actions.clear();
+        item.default_action = None;
+    }
+    Ok(())
+}
+
 pub fn extension() -> Extension {
     fn on<E: CoreEvent>(extension: Extension, listener: fn(&mut E) -> Result<()>) -> Extension {
         extension
@@ -111,5 +190,10 @@ pub fn extension() -> Extension {
     let extension = on(extension, change_nonce);
     let extension = on(extension, suggest);
     let extension = on(extension, change_presets);
-    on(extension, change_download)
+    let extension = on(extension, change_download);
+    let extension = on(extension, change_search_form);
+    let extension = on(extension, change_record_search);
+    let extension = on(extension, change_search_constraints);
+    let extension = on(extension, change_search_query);
+    on(extension, change_search_result)
 }

@@ -290,7 +290,7 @@ A listener takes the event by its Rust type. An extension registers it in one of
 
 | Method | Events | What the listener gets besides the event |
 |---|---|---|
-| `core_event_listener` | those in `typo3_server::event`: access to records and pages, logins, passwords, mails, files, trees, modules, TSconfig, page cache, downloads of records, Content Security Policies | database, TCA, `TYPO3_CONF_VARS` |
+| `core_event_listener` | those in `typo3_server::event`: access to records and pages, logins, passwords, mails, files, trees, modules, TSconfig, page cache, downloads of records, the live search, Content Security Policies | database, TCA, `TYPO3_CONF_VARS` |
 | `event_listener` | those of Extbase, beuser and felogin | Extbase |
 
 The wrong method for an event does not compile. This listener, `src/access.rs` of
