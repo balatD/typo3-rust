@@ -287,11 +287,6 @@ fn server_database(server: &'static services::Server) -> ServerDatabase {
 }
 
 impl ServerDatabase {
-    /// A new connection: the server keeps the prepared statements of one until it ends.
-    pub fn reconnect(&mut self) {
-        self.connection = self.database.connect();
-    }
-
     pub fn is_postgres(&self) -> bool {
         self.system == "postgres"
     }

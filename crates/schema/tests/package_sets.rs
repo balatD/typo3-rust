@@ -308,12 +308,11 @@ fn suggested(oracle: &Json, suggestions: &Json, lists: &[(usize, &str)]) -> Vec<
 
 #[test]
 fn updates_on_the_servers_have_the_result_of_the_original_and_keep_the_content() {
-    on_each_server(|mut server| {
+    on_each_server(|server| {
         let oracle = fixture(&format!("package-sets.{}.json", server.system));
         let updates = oracle["updates"].as_array().unwrap();
         assert_eq!(updates.len(), 69);
         for case in updates {
-            server.reconnect();
             let name = format!("{} {} to {}", server.name(), case["from"], case["to"]);
             let recorded = recorded(case, &server.target);
             let set = |key: &str| &ORACLE["sets"][case[key].as_str().unwrap()];
