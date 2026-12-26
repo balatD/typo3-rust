@@ -357,6 +357,7 @@ fn a_database_server_that_goes_away_and_comes_back() {
 struct Account<'a> {
     server: &'a services::Server,
     name: String,
+    database: String,
 }
 
 const SECRET: &str = "SECRET-pass-4711";
@@ -387,16 +388,25 @@ impl<'a> Account<'a> {
                 .execute_batch(&statement)
                 .unwrap_or_else(|error| panic!("{statement}: {error}"));
         }
-        Self { server, name }
+        Self {
+            server,
+            name,
+            database: database.to_string(),
+        }
     }
 }
 
 impl Drop for Account<'_> {
     fn drop(&mut self) {
         let postgres = self.server.system == "postgres";
+        if postgres {
+            // What the role owns in the database of the test keeps it alive.
+            let inside = connection(self.server, &self.database);
+            let _ = inside.execute_batch(&format!("REASSIGN OWNED BY {} TO typo3rust", self.name));
+            inside.close();
+        }
         let admin = connection(self.server, if postgres { "postgres" } else { "" });
         let statements: Vec<String> = match postgres {
-            // the database goes with the test; its owner can only go after it
             true => vec![
                 format!("REASSIGN OWNED BY {} TO typo3rust", self.name),
                 format!("DROP ROLE {}", self.name),
