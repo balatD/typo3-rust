@@ -169,8 +169,6 @@ class Comparison:
             return "hex"
         if DIGITS.match(a) and DIGITS.match(b):
             if len(a) >= 9 and len(b) >= 9 and abs(int(b[:10]) - int(a[:10]) - self.shift) <= 900:
-                if len(a) >= 10 and len(b) >= 10:
-                    self.local_shift = int(b[:10]) - int(a[:10])
                 return "timestamp"
             if len(a) <= 4 and len(b) <= 4 and self.same_moment(*moments):
                 return "date"
@@ -196,7 +194,8 @@ class Comparison:
             parts = [self.random.get(token.split("\0", 2)[-1], token) for token in tokens(value)]
             value = "".join(part.split("\0", 2)[-1] for part in parts)
             return re.sub(
-                r"(?<![0-9])1[0-9]{9}(?![0-9])",
+                # not the time of a file behind "?", which is no time of the recording
+                r"(?<![0-9?])1[0-9]{9}(?![0-9])",
                 lambda found: str(self.moved(int(found.group()))),
                 value,
             )
@@ -266,10 +265,14 @@ class Comparison:
                         out.append(x)
                     else:
                         differs = True
-                        out.append(self.moved(y.split("\0", 2)[-1]))
+                        before = tb[b1 + index - 1] if b1 + index else ""
+                        plain = y.split("\0", 2)[-1]
+                        out.append(plain if before == "?" else self.moved(plain))
             else:
                 differs = True
-                out.extend(self.moved(token.split("\0", 2)[-1]) for token in tb[b1:b2])
+                before = tb[b1 - 1] if b1 else ""
+                text = "".join(token.split("\0", 2)[-1] for token in tb[b1:b2])
+                out.append(self.moved(before + text)[len(before):] if before == "?" else self.moved(text))
         text = "".join(token.split("\0", 2)[2] if token[:1] == "\0" else token for token in out)
         return text, differs
 
@@ -280,6 +283,10 @@ class Comparison:
                 self.differences.append((path, "type" if type(a) is not type(b) else "value", a, b))
             return b
         if isinstance(a, dict):
+            # the clock of a request: what the request writes has its time
+            clocks = [step_clock(a), step_clock(b)]
+            if None not in clocks:
+                self.local_shift = clocks[1] - clocks[0]
             # a key may hold a random value, as the name of a cookie does
             free = [key for key in a if key not in b]
             out = {}
@@ -343,13 +350,20 @@ class Comparison:
             return text
         if a > 1_000_000_000 and abs(b - a - self.shift) <= 900:
             self.noise["timestamp"] += 1
-            self.local_shift = int(b - a)
             return a
         if 1e15 < a < 3e15 and abs(b - a - self.shift * 1_000_000) <= 900_000_000:
             self.noise["microtime"] += 1
             return a
         self.differences.append((path, "value", a, b))
         return self.moved(b)
+
+
+def step_clock(step):
+    """The time of the request of a recorded step or scenario, where it names one."""
+    for holder in (step, step.get("globals"), (step.get("response") or {}).get("globals") if isinstance(step.get("response"), dict) else None):
+        if isinstance(holder, dict) and isinstance(holder.get("execTime"), int):
+            return holder["execTime"]
+    return None
 
 
 def row_key(row):
