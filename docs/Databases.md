@@ -79,6 +79,8 @@ Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
 | Backend: form engine | `typo3-backend`, `form_engine` |
 | Backend: download of records | `typo3-backend`, `record_download` |
 | Backend: live search | `typo3-backend`, `live_search` |
+| Backend: numeric searches of the record list | `typo3-backend`, `record_list_search` |
+| Backend: info and reports modules | `typo3-backend`, `info_modules` |
 | Backend users, groups, permissions | `typo3-beuser`, `beuser` |
 | DataHandler | `typo3-datahandler`, `datahandler_oracle`, with the SQLite recordings |
 | Schema and connection | `typo3-schema`, `typo3-database` |
@@ -88,7 +90,7 @@ end as replays without a recording on a server. By the name of their oracle:
 
 | Crate | Not compared on servers |
 |---|---|
-| `backend` | AccessListeners, BackendAccess, BackendActions, BackendExtbase, BackendFiles, BackendGaps, BackendShell, Bookmarks, Camino, Csp, FormEngineFiles, FormEngineStyleguide, InfoModules, LinkBrowser, LiveSearchListeners, LoginListeners, Mfa, PasswordReset, PolicyListeners, RecordPages, RecordTools, SiteConfiguration, StatusReport, SudoMode, TypoScriptModules, UserRecords, UserSettings |
+| `backend` | AccessListeners, BackendAccess, BackendActions, BackendExtbase, BackendFiles, BackendGaps, BackendShell, Bookmarks, Camino, Csp, FormEngineFiles, FormEngineStyleguide, LinkBrowser, LiveSearchListeners, LoginListeners, Mfa, PasswordReset, PolicyListeners, RecordPages, RecordTools, SiteConfiguration, StatusReport, SudoMode, TypoScriptModules, UserRecords, UserSettings |
 | `belog` | Belog |
 | `beuser` | BeuserDebug, InitiatePasswordReset, SwitchUser |
 | `extbase` | Mvc, Persistence, Property, Validation |
@@ -112,10 +114,9 @@ content of a page with records of the same `sorting` (PostgreSQL 10), the users 
 list of sessions in four requests. A missing, additional or changed row still fails there; of a
 session the written time and the id are compared through the table `be_sessions` instead.
 
-Frontend logins pass on PostgreSQL 10 and 18 and MySQL 8.4. On MariaDB 10.4 and 11.8 one scenario
-and on MySQL 8.0 two differ by one second in the end of a cache entry that only these systems write
-(the login with the user name in another case): the times of a recording are moved to the clock of
-the SQLite recording, and a second passed at another place there.
+The times of a server recording are moved to the clock of the SQLite recording. In the frontend logins
+that put 4 ends of cache entries one second off; they are set to the time of the recorded request plus
+the lifetime of 100 seconds.
 
 ## Schema
 
