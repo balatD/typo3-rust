@@ -28,18 +28,18 @@ use typo3_database::Platform;
 thread_local! {
     /// The server the replays of this thread run on; none for SQLite.
     static SERVER: std::cell::Cell<Option<&'static Server>> = const { std::cell::Cell::new(None) };
+    /// Whether the group of this thread is the one the original runs with zero dates.
+    static ZERO_DATES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// The databases of a schema on the server of this thread.
     static DATABASES: RefCell<HashMap<String, Databases>> = RefCell::new(HashMap::new());
 }
 
 /// What is replayed on SQLite only: the group, the system (`""` for every server) and why.
-const NOT_COMPARED_ON_SERVERS: [(&str, &str, &str); 1] = [
-    (
-        "DataHandler-DatetimeLegacy",
-        "postgres",
-        "the original does not run it there (group not-postgres)",
-    ),
-];
+const NOT_COMPARED_ON_SERVERS: [(&str, &str, &str); 1] = [(
+    "DataHandler-DatetimeLegacy",
+    "postgres",
+    "the original does not run it there (group not-postgres)",
+)];
 
 /// The statements Doctrine creates the tables of a recorded SQLite schema with on a server:
 /// `tests/fixtures/systems.json` names the file below `crates/schema/tests/fixtures/systems`.
@@ -63,13 +63,35 @@ fn recorded_schema(schema_hash: &str, server: &Server) -> Option<Vec<String>> {
     )
 }
 
+/// The mode of a session on MariaDB and MySQL as the functional tests of the original set it
+/// (`initCommands` of `FunctionalTestCase`), which is stricter than that of the servers.
+/// `DatetimeLegacyTest` leaves `NO_ZERO_DATE` out for its `0000-00-00` values.
+fn session_mode(zero_dates: bool) -> String {
+    let mut modes = vec![
+        "STRICT_ALL_TABLES",
+        "ERROR_FOR_DIVISION_BY_ZERO",
+        "NO_AUTO_VALUE_ON_ZERO",
+        "NO_ENGINE_SUBSTITUTION",
+        "NO_ZERO_DATE",
+        "NO_ZERO_IN_DATE",
+        "ONLY_FULL_GROUP_BY",
+    ];
+    if zero_dates {
+        modes.retain(|mode| *mode != "NO_ZERO_DATE");
+    }
+    format!("SET SESSION sql_mode = '{}'", modes.join(","))
+}
+
 /// All `ext_tables.sql` below `typo3/sysext`, those of the fixture extensions included.
 fn table_definitions(directory: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(directory).into_iter().flatten().flatten() {
         let path = entry.path();
         if path.is_dir() {
             table_definitions(&path, found);
-        } else if path.file_name().is_some_and(|name| name == "ext_tables.sql") {
+        } else if path
+            .file_name()
+            .is_some_and(|name| name == "ext_tables.sql")
+        {
             found.push(path);
         }
     }
@@ -111,8 +133,12 @@ fn generated_schema(schema_hash: &str, tca: &Json, server: &'static Server) -> V
         .unwrap_or_else(|error| panic!("{}: {error}", server.name()));
     tables.retain(|table| recorded.contains_key(&table.name));
     for (name, columns) in recorded {
-        let columns: std::collections::BTreeSet<&str> =
-            columns.as_object().into_iter().flatten().map(|(column, _)| column.as_str()).collect();
+        let columns: std::collections::BTreeSet<&str> = columns
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(column, _)| column.as_str())
+            .collect();
         let table = tables.iter().find(|table| table.name == *name);
         let created: std::collections::BTreeSet<&str> = table
             .into_iter()
@@ -545,6 +571,11 @@ impl Database {
                     created.clone()
                 });
                 let (connection, own) = databases.open();
+                if connection.platform().is_mysql_like() {
+                    connection
+                        .execute_batch(&session_mode(ZERO_DATES.get()))
+                        .expect("sql_mode");
+                }
                 (connection, Some(own))
             }
             None => {
@@ -1547,6 +1578,7 @@ pub fn check_group(group: &str) {
 /// Replays a group on SQLite or on a server; the tests that differ without being known for it.
 fn problems_of(group: &str, server: Option<&'static Server>) -> Vec<String> {
     SERVER.set(server);
+    ZERO_DATES.set(group == "DataHandler-DatetimeLegacy");
     let results = replay_group(group);
     // the databases of this thread go before the next server or group
     DATABASES.with(|databases| databases.borrow_mut().clear());

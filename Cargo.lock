@@ -3389,6 +3389,7 @@ dependencies = [
  "typo3-database",
  "typo3-html",
  "typo3-php",
+ "typo3-schema",
  "typo3-site",
  "xxhash-rust",
 ]
