@@ -110,11 +110,11 @@ impl<'a> Context<'a> {
         }
     }
 
-    /// `TcaSchemaFactory::all()`: the schemas in TCA order.
+    /// `TcaSchemaFactory::all()`: the schemas, sorted by table.
     pub fn schemas(&self) -> Vec<Rc<TcaSchema>> {
-        self.auth
-            .tca
-            .table_names()
+        let mut tables = self.auth.tca.table_names();
+        tables.sort();
+        tables
             .iter()
             .filter_map(|table| self.schema(table))
             .collect()
