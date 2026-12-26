@@ -1103,11 +1103,12 @@ pub fn replay(name: &str, prepare: Prepare<'_>) {
 /// `Build/Scripts/rustTest.sh` counts it.
 fn replay_on_servers(name: &str, sqlite: &Json, select: &dyn Fn(&mut Json), prepare: Prepare<'_>) {
     use std::io::Write;
+    let mut failures = Vec::new();
     for server in services::selected() {
         match recordings::of_server(&fixture_path(name), sqlite, &server.name()) {
             Some(mut recording) => {
                 select(&mut recording);
-                replay_recording_on(Some(server), &recording, prepare);
+                failures.extend(differences(Some(server), &recording, prepare));
             }
             // not through the capture of the test, which hides the output of a passing test
             None => writeln!(
@@ -1118,6 +1119,7 @@ fn replay_on_servers(name: &str, sqlite: &Json, select: &dyn Fn(&mut Json), prep
             .unwrap(),
         }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 /// Replays every n-th scenario of a recording, for tests that share a long one.
@@ -1160,10 +1162,17 @@ pub fn last_response(fixture: &Json, name: &str) -> Response {
 
 /// Replays the scenarios of a recording a test may have changed.
 pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
-    replay_recording_on(None, fixture, prepare);
+    if let Some(failure) = differences(None, fixture, prepare) {
+        panic!("{failure}");
+    }
 }
 
-fn replay_recording_on(server: Option<&'static Server>, fixture: &Json, prepare: Prepare<'_>) {
+/// Replays a recording on SQLite or on a server; what differs, as the message of the failure.
+fn differences(
+    server: Option<&'static Server>,
+    fixture: &Json,
+    prepare: Prepare<'_>,
+) -> Option<String> {
     let environment = &fixture["environment"];
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")
@@ -1205,12 +1214,14 @@ fn replay_recording_on(server: Option<&'static Server>, fixture: &Json, prepare:
         .into_iter()
         .flat_map(|(_, failures)| failures)
         .collect();
-    assert!(
-        failures.is_empty(),
+    if failures.is_empty() {
+        return None;
+    }
+    Some(format!(
         "{}{} differences in {} scenarios ({steps} requests):\n{}",
         server.map_or_else(String::new, |server| format!("on {}: ", server.name())),
         failures.len(),
         scenarios.len(),
         failures.join("\n\n")
-    );
+    ))
 }
