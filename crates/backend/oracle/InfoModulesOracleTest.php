@@ -37,7 +37,7 @@ final class InfoModulesOracleTest extends BackendModulesOracleTest
             ],
         );
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('pages');
-        $connection->executeStatement("UPDATE be_groups SET groupMods = groupMods || ',content_status,web_info_overview,web_info_translations,page_preview,about'");
+        $connection->executeStatement(\TYPO3\CMS\RustOracle\Schema\SqlOfTheSystem::statement("UPDATE be_groups SET groupMods = groupMods || ',content_status,web_info_overview,web_info_translations,page_preview,about'"));
         $access = ['perms_userid' => 1, 'perms_groupid' => 1, 'perms_user' => 31, 'perms_group' => 27];
         foreach ([
             ['uid' => 40, 'pid' => 0, 'title' => 'Site with a host', 'slug' => '/', 'is_siteroot' => 1],
