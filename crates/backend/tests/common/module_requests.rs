@@ -292,6 +292,8 @@ impl Normalizer {
                 r#"(?:hmac|fieldChangeFuncHash|signature)(?:%5D|[\\":=\]&;quot])*[0-9a-f]{40}"#,
             ),
             ("uniqid", r"(?:NEW|slug-id|[a-z]-)[0-9a-f]{13}[0-9]{9}"),
+            // The day a file was written: today in a replay
+            ("day", r#"nameplate-activity">\d{4}-\d\d-\d\d<"#),
             (
                 "md5",
                 r"(?:DTM-|hash-|tree_|tree_record_|t3editor_)[0-9a-f]{32}",
