@@ -128,9 +128,9 @@ if [ -n "$mutations" ]; then
             failed=1
             continue
         fi
-        if cargo test -p "$package" --test "$binary" 2>&1 | grep -aE 'FAILED$|^error(\[|:)'; then
-            :
-        else
+        # the output first: with pipefail a failing cargo would hide what grep found
+        cargo test -p "$package" --test "$binary" >"$logs/mutation.log" 2>&1
+        if ! grep -aE 'FAILED$|^error(\[|:)' "$logs/mutation.log"; then
             echo "SURVIVED"
             failed=1
         fi
