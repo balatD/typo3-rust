@@ -80,6 +80,14 @@ impl ExpressionBuilder<'_> {
         self.like_with("NOT LIKE", field, value)
     }
 
+    /// The operator that compares texts without case.
+    pub fn like_operator(&self) -> &'static str {
+        match self.platform() {
+            Platform::PostgreSql => "ILIKE",
+            _ => "LIKE",
+        }
+    }
+
     fn like_with(&self, operator: &str, field: &str, value: impl std::fmt::Display) -> String {
         let field = self.connection.quote_identifier(field);
         if self.platform() == Platform::PostgreSql {

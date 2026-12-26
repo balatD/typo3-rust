@@ -390,11 +390,7 @@ impl Parser<'_> {
             Operator::Like => {
                 let value = string(&self.plain_or_localized(value, column)?);
                 let parameter = self.builder.create_named_parameter(value);
-                // PostgreSQL compares with case otherwise
-                let operator = match self.connection.platform() {
-                    typo3_database::Platform::PostgreSql => "ILIKE",
-                    _ => "LIKE",
-                };
+                let operator = self.connection.expr().like_operator();
                 return Ok(format!("{field} {operator} {parameter}"));
             }
             Operator::EqualTo => "=",
