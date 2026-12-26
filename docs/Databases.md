@@ -105,9 +105,17 @@ RecordPages is recorded on the servers, but its fixtures leave out the database 
 changed nothing, and two recordings do not agree on these steps; its replay on servers is open.
 Bookmarks writes values in its setup that PostgreSQL refuses for a `uuid` column.
 
-One request is compared without the order of its rows: the list of the content of a page orders by
-`sorting` alone, as the original does, and PostgreSQL 10 returned records with the same sorting in the
-order of its storage (`ROWS_IN_STORAGE_ORDER` in `crates/backend/tests/common/module_requests.rs`).
+Six requests are compared without the order of rows for which the original has none, on PostgreSQL
+only, where rows without an order come as the storage holds them after earlier updates
+(`ROWS_IN_STORAGE_ORDER` in `crates/backend/tests/common/module_requests.rs`): the list of the
+content of a page with records of the same `sorting` (PostgreSQL 10), the users to compare, and the
+list of sessions in four requests. A missing, additional or changed row still fails there; of a
+session the written time and the id are compared through the table `be_sessions` instead.
+
+Frontend logins pass on PostgreSQL 10 and 18 and MySQL 8.4. On MariaDB 10.4 and 11.8 one scenario
+and on MySQL 8.0 two differ by one second in the end of a cache entry that only these systems write
+(the login with the user name in another case): the times of a recording are moved to the clock of
+the SQLite recording, and a second passed at another place there.
 
 ## Schema
 
