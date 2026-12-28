@@ -85,7 +85,7 @@ pub fn parse_url(bytes: &[u8]) -> Option<UrlParts> {
                 .iter()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'));
             if !valid_scheme {
-                if e + 1 < length && find(0, length, b'?').is_some_and(|question| e < question) {
+                if e + 1 < length && !bytes[..e].iter().any(|b| matches!(b, b'?' | b'#')) {
                     Next::Port(e)
                 } else if is_relative_scheme(s) {
                     s += 2;
@@ -558,6 +558,81 @@ fn insert_at(array: &mut Array, path: &[Option<Vec<u8>>], key: Option<Vec<u8>>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What PHP 8.2, 8.3 and 8.5 answer for colons and ports in places where a visitor puts them.
+    #[test]
+    fn colons_and_ports_are_read_like_php() {
+        let urls = [
+            (&b"/:99999"[..], None),
+            (&b"/:0"[..], None),
+            (&b"/:8080"[..], None),
+            (&b"/:80/b"[..], None),
+            (&b"/a:80"[..], None),
+            (&b"/a:80/b"[..], None),
+            (&b"/a:80?x"[..], Some("path=/a:80&query=x")),
+            (&b"/a?x:80"[..], Some("path=/a&query=x:80")),
+            (&b"/a:80#x"[..], Some("path=/a:80&fragment=x")),
+            (&b"/a#b:80"[..], Some("path=/a&fragment=b:80")),
+            (&b"/a#b:80?c"[..], Some("path=/a&fragment=b:80?c")),
+            (&b"a b:80"[..], Some("host=a b&port=80")),
+            (&b"a b:80/c"[..], Some("host=a b&port=80&path=/c")),
+            (&b"/a:b"[..], Some("path=/a:b")),
+            (&b"/a:b?c"[..], Some("path=/a:b&query=c")),
+            (&b"/a:"[..], Some("path=/a:")),
+            (&b"/a:?x"[..], Some("path=/a:&query=x")),
+            (&b"//h/a:80"[..], Some("host=h&port=80&path=/a:80")),
+            (&b"//h:80/a"[..], Some("host=h&port=80&path=/a")),
+            (&b"//h:99999"[..], None),
+            (&b"//h/a:99999/x"[..], None),
+            (&b"a_b:80"[..], Some("host=a_b&port=80")),
+            (&b"a_b:80/x"[..], Some("host=a_b&port=80&path=/x")),
+            (&b"a_b:x"[..], Some("path=a_b:x")),
+            (&b"/:"[..], Some("path=/:")),
+            (&b"/:/"[..], Some("path=/:/")),
+            (&b"/?:"[..], Some("path=/&query=:")),
+            (&b"?a:80"[..], Some("query=a:80")),
+            (&b"#a:80"[..], Some("fragment=a:80")),
+            (&b"/a:123456"[..], Some("path=/a:123456")),
+            (&b"/a:12345"[..], None),
+            (&b"/a/b:1/c?d=e:f"[..], None),
+            (&b"_:1"[..], Some("host=_&port=1")),
+            (&b"/a@b:80"[..], None),
+            (&b"//:80"[..], None),
+            (&b"//:80/x"[..], None),
+            (&b"///x:80"[..], None),
+            (&b"/\x01:80"[..], None),
+            (&b"/a:80:90"[..], Some("path=/a:80:90")),
+            (&b"http://h/a:80"[..], Some("scheme=http&host=h&path=/a:80")),
+            (&b"\xc3\xa9:80"[..], Some("host=é&port=80")),
+            (&b"/\xc3\xa9:80/x"[..], None),
+        ];
+        for (url, expected) in urls {
+            let actual = parse_url(url).map(|parts| {
+                let text =
+                    |part: Option<Vec<u8>>| part.map(|part| String::from_utf8(part).unwrap());
+                [
+                    ("scheme", text(parts.scheme)),
+                    ("user", text(parts.user)),
+                    ("pass", text(parts.pass)),
+                    ("host", text(parts.host)),
+                    ("port", parts.port.map(|port| port.to_string())),
+                    ("path", text(parts.path)),
+                    ("query", text(parts.query)),
+                    ("fragment", text(parts.fragment)),
+                ]
+                .into_iter()
+                .filter_map(|(name, part)| Some(format!("{name}={}", part?)))
+                .collect::<Vec<_>>()
+                .join("&")
+            });
+            assert_eq!(
+                actual.as_deref(),
+                expected,
+                "{}",
+                String::from_utf8_lossy(url)
+            );
+        }
+    }
 
     #[test]
     fn urls_are_parsed_like_php() {
