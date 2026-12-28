@@ -168,7 +168,6 @@ Nothing installs this line for you.
   1440 minutes (`EXTENSIONS.scheduler.maxLifetime`), or until `--stop`.
 - **A task whose class or command has no Rust code is shown as "not run" and never runs.** Each `scheduler:run` reports it
   as an error as long as it is due; its record does not change.
-- A command that is not for the scheduler does not run, also when the parameters of a task name it. TYPO3 runs it.
 
 ## Snapshots
 

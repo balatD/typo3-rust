@@ -9,48 +9,6 @@
 
 declare(strict_types=1);
 
-namespace TYPO3\CMS\Scheduler {
-    function time(): int
-    {
-        return $GLOBALS['EXEC_TIME'];
-    }
-}
-
-namespace TYPO3\CMS\Scheduler\Domain\Repository {
-    function time(): int
-    {
-        return $GLOBALS['EXEC_TIME'];
-    }
-}
-
-namespace TYPO3\CMS\Scheduler\CronCommand {
-    function strtotime(string $text, ?int $base = null): int|false
-    {
-        return \strtotime($text, $base ?? $GLOBALS['EXEC_TIME']);
-    }
-}
-
-namespace TYPO3\CMS\Scheduler\Service {
-    function time(): int
-    {
-        return $GLOBALS['EXEC_TIME'];
-    }
-}
-
-namespace TYPO3\CMS\Scheduler\Command {
-    /**
-     * Somebody presses CTRL+C at the second table.
-     */
-    function sleep(int $seconds): int
-    {
-        static $naps = 0;
-        if (++$naps % 2 === 0) {
-            throw new \RuntimeException('The watch is over', 1767000000);
-        }
-        return 0;
-    }
-}
-
 namespace TYPO3\CMS\RustOracle\Scheduler {
 
     use TYPO3\CMS\Core\Database\Connection;
@@ -63,6 +21,7 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
 
     require_once __DIR__ . '/../../backend/oracle/BackendModulesOracleTest.php';
     require_once __DIR__ . '/../../backend/oracle/Clock.php';
+    require_once __DIR__ . '/Clock.php';
     foreach (['Task/NotingTask', 'Task/LegacyTask', 'Task/ProgressTask', 'Task/FailingTask', 'Command/NotingCommand', 'Command/ForbiddenCommand'] as $class) {
         require_once __DIR__ . '/Extensions/rust_oracle_tasks/Classes/' . $class . '.php';
     }
@@ -307,6 +266,11 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
                 $command('scheduler:execute', '--task=999'),
                 $command('scheduler:execute', '--task=21', '--task=21'),
                 $command('scheduler:execute', '--task=22', '--task=6', '-n'),
+            ]];
+            yield 'a command that is not for tasks' => [[
+                ['COMMAND', 'named by the parameters', ['tokens' => ['scheduler:run', '--task=5', '-vv'], 'sql' => ["UPDATE tx_scheduler_task SET parameters = '{\"commandIdentifier\":\"oracle:forbidden\"}' WHERE uid = 5"]] + $at],
+                $command('scheduler:list', '--group=2'),
+                $command('scheduler:run', '--task=5', '-f', '-vv'),
             ]];
             yield 'no tasks' => [[
                 ['COMMAND', 'nothing to execute', ['tokens' => ['scheduler:execute'], 'sql' => ['UPDATE tx_scheduler_task SET deleted = 1']] + $at],

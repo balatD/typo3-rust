@@ -115,16 +115,11 @@ impl Task {
     }
 
     pub(crate) fn missing(&self) -> String {
-        if self.class == command_task::CLASS {
-            let command = &self.task_type;
-            return format!(
-                "not run: the command {command} has no Rust implementation or is not for tasks"
-            );
-        }
-        format!(
-            "not run: the class {} has no Rust implementation",
-            self.class
-        )
+        let what = match self.class == command_task::CLASS {
+            true => format!("the command {}", self.task_type),
+            false => format!("the class {}", self.class),
+        };
+        format!("not run: {what} has no Rust implementation")
     }
 }
 
@@ -343,8 +338,10 @@ impl<'t> Tasks<'t> {
     fn new_task(&self, task_type: &str, information: &TaskType) -> Task {
         let class = information.class.as_str();
         let runner = if class == command_task::CLASS {
-            let command = command_task::find(self.registry, task_type);
-            command.map_or(Runner::Missing, |_| Runner::Command)
+            match self.registry.commands().contains_key(task_type) {
+                true => Runner::Command,
+                false => Runner::Missing,
+            }
         } else {
             let mut definitions = self.registry.provided::<TaskDefinition>();
             match definitions.find(|one| one.class.eq_ignore_ascii_case(class)) {

@@ -1,8 +1,8 @@
 //! `ExecuteSchedulableCommandTask`: a console command as a task.
 
 use typo3_console::{ErrorKind, Input, Output, parameters_to_string};
+use typo3_extbase::Result;
 use typo3_extbase::command::{Command, CommandContext};
-use typo3_extbase::{Registry, Result};
 use typo3_fluid_typo3::php::get;
 use typo3_php::{Array, Key, Value};
 
@@ -27,15 +27,8 @@ fn array<'a>(parameters: &'a Array, name: &str) -> Option<&'a Array> {
     }
 }
 
-/// Not one with `#[AsNonSchedulableCommand]`, which TYPO3 only keeps out of the types: it runs a task
-/// whose parameters name one.
-pub(crate) fn find<'r>(registry: &'r Registry, name: &str) -> Option<&'r Command> {
-    let command = registry.commands().get(name);
-    command.filter(|command| command.is_schedulable)
-}
-
 fn command<'t>(task: &Task, tasks: &'t Tasks) -> Option<&'t Command> {
-    find(tasks.registry, &task.task_type)
+    tasks.registry.commands().get(&task.task_type)
 }
 
 /// `setTaskParameters()`: only arguments and options the command has.
@@ -181,7 +174,7 @@ pub(crate) fn validate(task: &Task, data: &Array, tasks: &Tasks) -> Vec<String> 
 /// `execute()`: the command without output.
 pub(crate) fn execute(task: &Task, context: &CommandContext) -> Result<bool> {
     let registry = context.extbase.registry().clone();
-    let Some(command) = find(&registry, &task.task_type) else {
+    let Some(command) = registry.commands().get(&task.task_type) else {
         return Err(crate::task::not_implemented(task));
     };
     let mut input = match Input::from_parameters(&input(task, false), command.definition.clone()) {

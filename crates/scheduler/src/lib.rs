@@ -8,6 +8,7 @@ mod hook;
 pub mod repository;
 pub mod scheduler;
 pub mod task;
+mod tasks;
 
 use typo3_extbase::{Error, Extension, Result};
 
@@ -25,6 +26,7 @@ pub fn extension() -> Extension {
         "TYPO3\\CMS\\Scheduler\\Hooks\\SchedulerTaskPersistenceValidator",
         hook::PersistenceValidator,
     );
+    let extension = tasks::provide(extension);
     commands::all()
         .into_iter()
         .fold(extension, Extension::command)

@@ -145,7 +145,20 @@ fn commands() -> [Command; 2] {
         .option(Opt::required("tag", Some("t"), "Tags").array())
         .option(Opt::optional("maybe", None, "Maybe a value"))
         .option(Opt::required("code", None, "The exit code").default(0));
-    let forbidden = Command::new("oracle:forbidden", "Not for the scheduler", |_, _, _| Ok(0));
+    let forbidden = Command::new(
+        "oracle:forbidden",
+        "Not for the scheduler",
+        |context, _, _| {
+            let utility = context.host.utility();
+            registry_set(
+                &utility.auth,
+                "rust_oracle_tasks",
+                "forbidden",
+                &true.into(),
+            )?;
+            Ok(0)
+        },
+    );
     [noting, forbidden.not_schedulable()]
 }
 
@@ -274,38 +287,6 @@ fn stopping_all_due_tasks_ends() {
     assert_eq!((code, errors.as_str()), (Ok(0), ""));
     assert_eq!(output.matches("was stopped").count(), 11, "{output}");
     assert_eq!(output.lines().count(), 11, "{output}");
-}
-
-/// TYPO3 runs what the parameters name, also commands that are not for the scheduler.
-#[test]
-fn a_task_does_not_run_a_command_that_is_not_for_tasks() {
-    let fixture = module_requests::fixture("scheduler.json");
-    let directory = tempfile::TempDir::new().unwrap();
-    let (instance, backend) =
-        module_requests::instance_of(&fixture, "due tasks", directory.path(), &prepare);
-    let globals = &fixture["scenarios"]["due tasks"]["steps"][0]["response"]["globals"];
-    for command in ["oracle:forbidden", "scheduler:run"] {
-        let parameters = format!(r#"{{"commandIdentifier":"{command}"}}"#);
-        let change =
-            format!("UPDATE tx_scheduler_task SET parameters = '{parameters}' WHERE uid = 5");
-        instance.connection.execute_batch(&change).unwrap();
-        let before = tasks(&instance);
-        let tokens = ["scheduler:run", "--task=5"];
-        let (code, _, errors) = module_requests::run_command(&instance, &backend, globals, &tokens);
-        assert_eq!(code, Ok(1), "{command}");
-        assert!(
-            errors
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ")
-                .contains("is not for tasks"),
-            "{command}: {errors}"
-        );
-        let row = |rows: &[typo3_database::Row]| {
-            rows.iter().find(|row| row["uid"].as_int() == 5).cloned()
-        };
-        assert_eq!(row(&tasks(&instance)), row(&before), "{command}");
-    }
 }
 
 /// Processes that start and end the same task at the same time.

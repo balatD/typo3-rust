@@ -18,18 +18,20 @@ final class StoredSchema
     /**
      * On SQLite the statements it stores, without caches. On the other systems the system, the
      * version of the server and the statements Doctrine creates the same tables with, in its order.
+     * `$caches` is the beginning of the names of cache tables to include.
      */
-    public static function statements(Connection $connection): array
+    public static function statements(Connection $connection, string $caches = ''): array
     {
         $platform = $connection->getDatabasePlatform();
         if ($platform instanceof SQLitePlatform) {
+            $included = $caches === '' ? '' : " OR tbl_name LIKE '" . $caches . "%'";
             return $connection
-                ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'cache_%' AND name NOT LIKE 'sqlite_%'")
+                ->executeQuery("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND (tbl_name NOT LIKE 'cache_%'" . $included . ')')
                 ->fetchFirstColumn();
         }
         $tables = [];
         foreach ($connection->createSchemaManager()->introspectSchema()->getTables() as $table) {
-            if (!str_starts_with($table->getName(), 'cache_')) {
+            if (!str_starts_with($table->getName(), 'cache_') || ($caches !== '' && str_starts_with($table->getName(), $caches))) {
                 $tables[] = $table;
             }
         }

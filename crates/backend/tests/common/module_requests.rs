@@ -123,11 +123,16 @@ fn boot(
             None => std::fs::write(&path, content),
         }
         .unwrap();
-        if let Some(mtime) = environment["mtime"].as_u64() {
+        let own_time = environment["fileTimes"][file].as_u64();
+        if let Some(mtime) = own_time.or(environment["mtime"].as_u64()) {
             let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(mtime);
             let file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
             file.set_modified(time).unwrap();
         }
+    }
+    for (link, target) in environment["links"].as_object().into_iter().flatten() {
+        let link = directory.join(link);
+        std::os::unix::fs::symlink(target.as_str().unwrap(), link).unwrap();
     }
     let mut environment = environment.clone();
     if scenario["configuration"].is_object() {
@@ -701,7 +706,9 @@ fn observed_tables(instance: &Instance, recorded: &Json) -> Json {
         return tables;
     }
     for table in recorded.as_object().expect("tables").keys() {
-        if !["siteFiles", "delay"].contains(&table.as_str()) && tables.get(table).is_none() {
+        if !["siteFiles", "delay", "fileTree"].contains(&table.as_str())
+            && tables.get(table).is_none()
+        {
             // An empty table has no columns in the recording
             let (columns, order) = columns(table).map_or_else(
                 || ("*".into(), "1".into()),
@@ -785,6 +792,7 @@ fn run_scenario(
             }
             if let Some(failure) = databases_difference(
                 &instance,
+                directory.path(),
                 step,
                 databases.is_some(),
                 (&mut expected_normalizer, &mut actual_normalizer),
@@ -1012,6 +1020,7 @@ fn run_scenario(
         }
         let mut expected_tables = step["database"].clone();
         let mut actual_tables = observed_tables(&instance, &step["database"]);
+        add_file_trees(&mut actual_tables, &step["database"], directory.path());
         if databases.is_some() {
             sort_rows(&mut expected_tables);
             sort_rows(&mut actual_tables);
@@ -1042,6 +1051,40 @@ fn run_scenario(
         }
     }
     failures
+}
+
+/// The directories whose paths the recording has.
+fn add_file_trees(actual: &mut Json, expected: &Json, directory: &Path) {
+    if let Some(roots) = expected["fileTree"].as_object() {
+        let trees = roots.keys();
+        let trees = trees.map(|root| (root.clone(), file_tree(directory, root)));
+        actual["fileTree"] = Json::Object(trees.collect());
+    }
+}
+
+/// The paths below a directory of the instance, links with their target.
+fn file_tree(directory: &Path, root: &str) -> Json {
+    let mut paths = Vec::new();
+    let mut open = vec![directory.join(root)];
+    while let Some(folder) = open.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            let name = path.strip_prefix(directory).unwrap().to_string_lossy();
+            let kind = entry.file_type().unwrap();
+            paths.push(if kind.is_symlink() {
+                format!("{name} -> {}", std::fs::read_link(&path).unwrap().display())
+            } else if kind.is_dir() {
+                format!("{name}/")
+            } else {
+                name.to_string()
+            });
+            if kind.is_dir() {
+                open.push(path);
+            }
+        }
+    }
+    paths.sort();
+    paths.into()
 }
 
 /// The globals of a recorded step.
@@ -1118,12 +1161,14 @@ fn command_difference(
 /// How the observed tables differ after a console command.
 fn databases_difference(
     instance: &Instance,
+    directory: &Path,
     step: &Json,
     is_server: bool,
     (expected_normalizer, actual_normalizer): (&mut Normalizer, &mut Normalizer),
 ) -> Option<String> {
     let mut expected = step["database"].clone();
     let mut actual = observed_tables(instance, &expected);
+    add_file_trees(&mut actual, &expected, directory);
     if is_server {
         sort_rows(&mut expected);
         sort_rows(&mut actual);

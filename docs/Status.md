@@ -69,8 +69,10 @@ Rust. These of the core are missing:
 ### Scheduler (EXT:scheduler)
 - The module, its form for tasks and the setup check: it answers with status 501. Until then tasks are created in the
   database or by code
-- The tasks of the core: garbage collection of caches, tables and recyclers, indexing of files, anonymizing IP
-  addresses, optimizing tables. **Tasks without Rust code are shown and never run**, see [the console](Console.md#scheduler)
+- The tasks of other system extensions: links of linkvalidator, recycler, reports and the list of extensions. **Tasks
+  without Rust code are shown and never run**, see [the console](Console.md#scheduler)
+- Garbage of the cache backends `FileBackend` and `RedisBackend` and of own ones, tables and files on another database
+  connection: such a task fails and says so
 - `AdditionalFieldProviderInterface`, which TYPO3 has deprecated: such a task cannot be saved
 - The migration of tasks from before TYPO3 14
 
