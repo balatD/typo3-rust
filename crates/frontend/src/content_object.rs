@@ -16,6 +16,12 @@ const PRODUCTION_EXCEPTION_HANDLER: &str =
 /// Codes of `ContentRenderingException`, which `render()` never hands to a handler.
 const CONTENT_RENDERING_EXCEPTIONS: [u64; 3] = [1403653369, 1422564295, 1607172972];
 
+/// `IGNORED_HMAC_EXCEPTION_CODES` and `IGNORED_INVALID_REQUEST_EXCEPTION_CODES` of
+/// `AbstractExceptionHandler`: forged requests, which are not logged.
+const FORGED_REQUEST_EXCEPTIONS: [u64; 7] = [
+    1581862822, 1581862823, 1320830018, 1320830276, 1704454157, 1704454152, 1791791661,
+];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ContentObject {
     Text,
@@ -193,15 +199,15 @@ impl<'r> ContentObjectRenderer<'r> {
             Error::Engine(message) => Error::exception(1698347363, message),
             other => other,
         };
-        let code = match &error {
-            Error::Exception { code, .. } => *code,
-            Error::Status { code, .. } => *code as u64,
-            _ => 0,
+        let (exception_code, reason) = match &error {
+            Error::Exception { code, message } => (*code, message.clone()),
+            Error::Status { code, message, .. } => (*code as u64, message.clone()),
+            other => (0, other.to_string()),
         };
         if let Some(ignore) = conf_array(&configuration, "ignoreCodes.").filter(|c| !c.is_empty())
             && ignore
                 .values()
-                .any(|v| crate::renderer::ts_value(v).to_int() == code as i64)
+                .any(|v| crate::renderer::ts_value(v).to_int() == exception_code as i64)
         {
             return Err(error);
         }
@@ -214,10 +220,18 @@ impl<'r> ContentObjectRenderer<'r> {
             "{}{random}",
             php::date::date("YmdHis", self.request.exec_time, true)
         );
-        Ok(message
+        let message = message
             .replace("%s", "{code}")
             .replace("{code}", &code)
-            .replace("{requestId}", &self.request.request_id))
+            .replace("{requestId}", &self.request.request_id);
+        if let Some(services) = &self.request.services
+            && !FORGED_REQUEST_EXCEPTIONS.contains(&exception_code)
+        {
+            // The code comes first, as long messages are cut
+            let problem = format!("{message} Exception {exception_code}: {reason}");
+            services.problems.borrow_mut().push(problem);
+        }
+        Ok(message)
     }
 
     fn render_object(

@@ -191,6 +191,11 @@ fn status_color(status: u16) -> Color {
     }
 }
 
+/// Whether a request ended in an error, or a part of its page did.
+fn has_failed(status: u16, problem: &Option<String>) -> bool {
+    status >= 500 || status < 400 && problem.is_some()
+}
+
 /// An event as lines of a certain width, `None` if it is not for the list.
 fn event_lines(record: &Record, width: u16) -> Option<Vec<Line<'static>>> {
     let clock = || colored(Color::Muted, format!("{}  ", record.clock()));
@@ -239,7 +244,7 @@ fn event_lines(record: &Record, width: u16) -> Option<Vec<Line<'static>>> {
                     format!("{:>9}", ui::duration(Duration::from_millis(*millis))),
                 ),
             ])];
-            if let Some(problem) = problem.as_ref().filter(|_| *status >= 500) {
+            if let Some(problem) = problem.as_ref().filter(|_| has_failed(*status, problem)) {
                 let text = match status {
                     501 => format!("Not ported yet: {problem}"),
                     _ => problem.clone(),
@@ -340,7 +345,9 @@ impl Filter {
             Self::All => true,
             Self::Requests => matches!(event, Event::Request { .. }),
             Self::Problems => match event {
-                Event::Request { status, .. } => *status >= 500,
+                Event::Request {
+                    status, problem, ..
+                } => has_failed(*status, problem),
                 Event::BuildFailed { .. } | Event::Failed { .. } => true,
                 _ => false,
             },

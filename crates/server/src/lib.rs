@@ -410,8 +410,9 @@ fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathB
 /// Runs TYPO3 requests on the current thread until the channel closes.
 fn work(instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
     for job in jobs {
+        let files: Vec<String> = job.uploads.iter().map(|file| file.name.clone()).collect();
         let (response, problem) = handle(instance, backend, &job.request, job.uploads);
-        let problem = problem.map(|text| Problem(without_values(&text, &job.request)));
+        let problem = problem.map(|text| Problem(without_values(&text, &job.request, &files)));
         let _ = job.reply.send((response, problem));
     }
 }
@@ -434,8 +435,9 @@ fn error_response(status: u16, title: &str, message: &str) -> Response {
     )
 }
 
-/// A message without cookies, form fields and query values, which may be secret.
-fn without_values(message: &str, request: &IncomingRequest) -> String {
+/// A message without cookies, form fields, query values and names of uploaded files, which may
+/// be secret.
+fn without_values(message: &str, request: &IncomingRequest, files: &[String]) -> String {
     let query = request.url.split_once('?').map_or("", |(_, query)| query);
     let form = request.body.as_deref().unwrap_or_default();
     let fields = query.split('&').chain(form.split('&'));
@@ -444,6 +446,7 @@ fn without_values(message: &str, request: &IncomingRequest) -> String {
         .map(|value| typo3_routing::php::urldecode(value.as_bytes()))
         .map(|value| String::from_utf8_lossy(&value).into_owned())
         .chain(request.cookies.values().cloned())
+        .chain(files.iter().cloned())
         // Shorter ones are parts of ordinary words
         .filter(|value| value.chars().count() > 3)
         .collect();
@@ -507,7 +510,10 @@ fn handle(
             })
     });
     match result {
-        Ok(response) => (response, None),
+        Ok(response) => {
+            let problem = (!response.problems.is_empty()).then(|| response.problems.join("; "));
+            (response, problem)
+        }
         Err(typo3_backend::Error::Unsupported(what)) => {
             failure(501, "Not supported by the Rust port yet", what)
         }
@@ -961,8 +967,11 @@ mod tests {
             remote_address: "127.0.0.1".into(),
             server: IndexMap::new(),
         };
-        let message = "no a1b2c3, eyJhbGciOi, \"süper secret\" for 12";
-        assert_eq!(without_values(message, &request), "no …, …, \"…\" for 12");
+        let message = "no a1b2c3, eyJhbGciOi, \"süper secret\", Mr X.pdf for 12";
+        assert_eq!(
+            without_values(message, &request, &["Mr X.pdf".into()]),
+            "no …, …, \"…\", … for 12"
+        );
     }
 
     #[test]

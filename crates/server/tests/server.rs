@@ -144,6 +144,43 @@ fn an_instance_runs_without_the_recording_of_php() {
     );
 }
 
+#[test]
+fn a_forged_request_is_no_problem_of_the_site() {
+    let (directory, mut config) = instance();
+    let typoscript = "config.contentObjectExceptionHandler = 1\npage = PAGE\npage.1 = USER\npage.1.userFunc = Vendor\\Demo->forged\npage.2 = USER\npage.2.userFunc = Vendor\\Demo->broken\n";
+    let database = directory.path().join("database.sqlite");
+    typo3_database::Connection::open(&database.to_string_lossy())
+        .unwrap()
+        .execute_batch(&format!("UPDATE sys_template SET config = '{typoscript}'"))
+        .unwrap();
+    config.register = |registration| {
+        registration
+            .extensions
+            .extend(oracle_extension::extensions());
+        for (name, code) in [("forged", 1581862823), ("broken", 1291064151)] {
+            let message = name.to_string();
+            registration.user_functions.register(
+                &format!("Vendor\\Demo->{name}"),
+                Rc::new(move |_, _, _| {
+                    let message = message.clone();
+                    Err(typo3_frontend::Error::Exception { code, message })
+                }),
+            );
+        }
+    };
+    let response = LocalInstance::boot(&config)
+        .unwrap()
+        .get("http", "localhost", "/");
+    assert_eq!(response.status, 200, "{}", response.body);
+    assert_eq!(response.body.matches("Oops, an error").count(), 2);
+    assert_eq!(response.problems.len(), 1, "{:?}", response.problems);
+    let problem = &response.problems[0];
+    assert!(
+        problem.ends_with("Exception 1291064151: broken"),
+        "{problem}"
+    );
+}
+
 struct Guard;
 
 impl DataHandlerHook for Guard {}

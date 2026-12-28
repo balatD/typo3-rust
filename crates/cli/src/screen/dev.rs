@@ -375,6 +375,7 @@ mod tests {
         for event in [
             Event::State { state: State::Running },
             request("/", 200, 14, None),
+            request("/form", 200, 9, Some("Could not write the mail (1291064151)")),
             request("/a/very/long/path/that/does/not/fit/on/a/small/screen/at/all/really", 404, 3, None),
             request("/typo3/module/web/layout?token=…&id=1", 501, 6, Some("the module web_layout")),
             Event::Changed { file: "/a/b/setup.typoscript".into(), build: false },
@@ -392,10 +393,11 @@ mod tests {
         let text = render(90, 24, |frame| screen.draw(frame));
         for part in [
             "shop  ● running",
-            "3 requests, 1 failed",
+            "4 requests, 1 failed",
             "Site     http://127.0.0.1:8300/",
             "Backend  http://127.0.0.1:8300/typo3/",
             "GET   /  ",
+            "Could not write the mail (1291064151)",
             "Not ported yet: the module web_layout",
             "setup.typoscript changed",
             "Reloaded in 210 ms",

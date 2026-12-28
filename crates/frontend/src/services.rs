@@ -54,6 +54,8 @@ pub struct Services {
     pub(crate) propagated: RefCell<Option<typo3_extbase::Propagation>>,
     /// `Response::delay`.
     pub(crate) delay: Cell<u32>,
+    /// `Response::problems`.
+    pub(crate) problems: RefCell<Vec<String>>,
     pub resources: Rc<SystemResources>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     pub page_titles: Rc<RefCell<PageTitleProviderManager>>,
@@ -126,6 +128,7 @@ impl Services {
             extbase: OnceCell::new(),
             propagated: RefCell::new(None),
             delay: Cell::default(),
+            problems: RefCell::default(),
             resources: instance.resources.clone(),
             page_renderer: request.page_renderer,
             page_titles: request.page_titles,

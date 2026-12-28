@@ -138,6 +138,8 @@ pub struct Response {
     pub file: Option<PathBuf>,
     /// The server sends the response so many milliseconds later (`usleep()` in PHP).
     pub delay: u32,
+    /// Errors the page shows only as "Oops, an error occurred!", for the log.
+    pub problems: Vec<String>,
 }
 
 impl Response {
@@ -150,6 +152,7 @@ impl Response {
             binary_body: None,
             file: None,
             delay: 0,
+            problems: Vec::new(),
         }
     }
 
