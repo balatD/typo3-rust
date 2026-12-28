@@ -38,7 +38,8 @@ root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root" || exit 1
 logs="$root/target/rust-test"
 rm -rf "$logs"
-mkdir -p "$logs"
+# var/ is missing in a fresh checkout, and a test creates it
+mkdir -p "$logs" var
 failed=0
 
 if [ -n "$systems" ]; then
