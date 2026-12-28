@@ -294,9 +294,10 @@ class Comparison:
             end = 0
             while end < min(len(ta), len(tb)) - start and comparable(ta[-1 - end], tb[-1 - end]):
                 end += 1
-            middle = difflib.SequenceMatcher(
-                None, ta[start:len(ta) - end], tb[start:len(tb) - end], autojunk=False
-            ).get_opcodes()
+            # frequent tokens are left out of the search in long lists, which takes minutes otherwise
+            middle_a, middle_b = ta[start:len(ta) - end], tb[start:len(tb) - end]
+            is_long = len(middle_a) > 5000
+            middle = difflib.SequenceMatcher(None, middle_a, middle_b, autojunk=is_long).get_opcodes()
             operations = [("replace", 0, start, 0, start)] if start else []
             operations += [
                 (operation, a1 + start, a2 + start, b1 + start, b2 + start)
