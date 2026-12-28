@@ -12,6 +12,9 @@ require_once __DIR__ . '/FormManagerOracleTest.php';
  * Records the form editor: the page with its configuration, saving with changed, forged and hostile definitions, and
  * the preview of a page; with the files, the records and the cached pages afterwards.
  *
+ * All answers of the editor are compared. Not compared are the six requests each scenario starts with: the login form,
+ * the main page, the record list and the three website pages that fill the page cache.
+ *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/form/oracle/FormEditorOracleTest.php
  */
 class FormEditorOracleTest extends FormManagerOracleTest
@@ -139,6 +142,7 @@ class FormEditorOracleTest extends FormManagerOracleTest
     protected function setUp(): void
     {
         $this->testExtensionsToLoad[] = 'crates/form/oracle/Extensions/form_editing';
+        $this->configurationToUseInTestInstance['EXTCONF']['lang']['availableLanguages'] = ['de'];
         parent::setUp();
     }
 
@@ -229,19 +233,19 @@ class FormEditorOracleTest extends FormManagerOracleTest
         }
     }
 
-    protected static function editor(string $query, ?array $body = null, bool $compare = true): array
+    protected static function editor(string $query, ?array $body = null): array
     {
         $https = 'https://localhost';
         return [
             $body === null ? 'GET' : 'POST',
             $https . self::EDITOR . '?token={token:' . self::EDITOR . '}' . ($query !== '' ? '&' . $query : ''),
-            ['headers' => ['Referer' => $https . '/typo3/main'], 'compare' => $compare] + ($body !== null ? ['body' => $body] : []),
+            ['headers' => ['Referer' => $https . '/typo3/main']] + ($body !== null ? ['body' => $body] : []),
         ];
     }
 
-    protected static function load(string $form, bool $compare = false): array
+    protected static function load(string $form): array
     {
-        return self::editor('formPersistenceIdentifier=' . rawurlencode($form), null, $compare);
+        return self::editor('formPersistenceIdentifier=' . rawurlencode($form));
     }
 
     protected static function save(string $form, string $definition): array
@@ -263,12 +267,12 @@ class FormEditorOracleTest extends FormManagerOracleTest
         $new = static fn(string $type, array $more = []): array => [$element(8), ['type' => $type, 'identifier' => strtolower($type) . '-9', 'label' => 'New'] + $more];
 
         $pages = [
-            self::load(self::ALL, true),
-            self::load('1', true),
+            self::load(self::ALL),
+            self::load('1'),
             self::editor('formPersistenceIdentifier=1&prototypeName=standard&returnUrl=/typo3/main'),
             self::editor('formPersistenceIdentifier=1&prototypeName=missing'),
             self::editor(''),
-            ...array_map(static fn(string $form): array => self::load($form, true), [
+            ...array_map(static fn(string $form): array => self::load($form), [
                 self::SURVEY, '1:/secret/hidden.form.yaml', '1:/form_definitions/../secret/hidden.form.yaml', $file('missing'), $file('prototype'), $file('linked/hidden'),
                 '1:/form_definitions/other.yaml', '3', '4', '6', '999', 'NEW1', "1:/form_definitions/plain.form.yaml\0",
             ]),
@@ -345,6 +349,42 @@ class FormEditorOracleTest extends FormManagerOracleTest
         foreach (['admin', 'forms'] as $user) {
             yield $user . ' changes' => [[...self::open($user), self::load(self::ALL), ...$changes, self::load(self::ALL)]];
         }
+        // What the editor offers besides the property of an inspector field
+        $finisher = static fn(string $identifier, array $options): array => [['finishers', 4], ['identifier' => $identifier, 'options' => $options]];
+        yield 'forms offers' => [[
+            ...self::open('forms'),
+            self::load(self::ALL),
+            $all($new('Text', ['properties' => ['fluidAdditionalAttributes' => ['minlength' => '1', 'maxlength' => '10']], 'validators' => [['identifier' => 'StringLength', 'options' => ['minimum' => '1', 'maximum' => '10']]]])),
+            $all($new('Text', ['properties' => ['gridColumnClassAutoConfiguration' => ['viewPorts' => ['lg' => ['numbersOfColumnsToUse' => '4']]]]])),
+            $all($new('Text', ['properties' => ['gridColumnClassAutoConfiguration' => ['viewPorts' => ['evil' => ['numbersOfColumnsToUse' => '4']]]]])),
+            $all($new('MultiSelect', ['properties' => ['options' => [['_label' => 'A', '_value' => 'a']]], 'defaultValue' => ['a']])),
+            $all($new('SingleSelect', ['properties' => ['options' => [['_label' => 'A', '_value' => 'a']]], 'defaultValue' => 'a', 'validators' => [['identifier' => 'NotEmpty']]])),
+            $all($new('Date', ['properties' => ['fluidAdditionalAttributes' => ['min' => '2020-01-01']], 'validators' => [['identifier' => 'DateRange', 'options' => ['minimum' => '2020-01-01']]]])),
+            $all($new('Text', ['validators' => [['identifier' => '']]])),
+            $all($finisher('Redirect', ['pageUid' => '', 'additionalParameters' => '', 'fragment' => '', 'errorMessage' => ''])),
+            $all($finisher('Redirect', ['pageUid' => '1', 'errorMessage' => 'Changed'])),
+            $all($finisher('FlashMessage', ['messageBody' => '', 'messageTitle' => '', 'messageArguments' => '', 'messageCode' => 0, 'severity' => 0])),
+            $all($finisher('SaveToDatabase', ['errorMessage' => ''])),
+            $all($finisher('Confirmation', ['message' => '', 'contentElementUid' => ''])),
+            $all($finisher('', [])),
+            $all($new('WithoutSorting')),
+            $all($new('UnknownGroup')),
+            ...array_map(static fn(array $properties): array => $all($new('Choice', $properties)), [
+                ['properties' => ['choice' => 'a']],
+                ['properties' => ['choice' => 'evil']],
+                ['properties' => ['choice' => 'Option text']],
+                ['properties' => ['choice' => 'Auswahl']],
+                ['properties' => ['choiceEvil' => 'a']],
+                ['properties' => ['note' => 'Default text']],
+                ['properties' => ['note' => 'Vorgabe']],
+                ['properties' => ['note' => 'Something else']],
+                ['validators' => [['identifier' => 'RegularExpression', 'options' => ['regularExpression' => '/a/']]]],
+                ['validators' => [['identifier' => 'RegularExpression', 'options' => ['regularExpression' => '/evil/']]]],
+                ['validators' => [['identifier' => 'RegularExpression', 'options' => ['regularExpressionEvil' => '/a/']]]],
+                ['validators' => [['identifier' => 'NotEmpty']]],
+                ['validators' => [['identifier' => '']]],
+            ]),
+        ]];
         yield 'forms forgeries' => [[
             ...self::open('forms'),
             self::load(self::ALL),
@@ -394,7 +434,7 @@ class FormEditorOracleTest extends FormManagerOracleTest
             ...self::open('forms'),
             self::load(self::CONTACT),
             self::save(self::CONTACT, self::definition()),
-            self::withoutModule(self::load(self::CONTACT, true)),
+            self::withoutModule(self::load(self::CONTACT)),
             self::save(self::CONTACT, self::definition([['label'], 'Refused'])),
             self::preview(self::definition()),
         ]];

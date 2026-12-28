@@ -107,7 +107,10 @@ class FormManagerOracleTest extends FormContentElementOracleTest
         return parent::observedTables() + ['cachedPages' => $rows];
     }
 
-    /** Visits the pages, so that they are cached, and opens the list. */
+    /**
+     * Visits the pages, so that they are cached, and opens the list. The visits and the login are only preparation and
+     * not compared; every answer of the manager is.
+     */
     protected static function open(string $username): array
     {
         $https = 'https://localhost';

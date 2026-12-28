@@ -39,17 +39,24 @@ status 501 ("Not supported by the Rust port yet").
 - Uploading SVG files, because the SVG sanitizer is not ported
 - Storage drivers other than the local one
 
+### Forms (EXT:form)
+- Moving form definitions from files to the database: neither the command `form:definition:transfer`
+  (`TransferFormDefinitionCommand`) nor the upgrade wizard `FileFormsToDatabaseUpgradeWizard`
+- The command `form:cleanup:uploads`, the wizard `FinisherTranslationLanguageUpgradeWizard`, the hook
+  for imports with impexp and the forms in the Configuration module
+- The hook `buildFormDefinitionValidationConfiguration`: with it the form editor answers with status 501
+
 ### Whole areas
-- **System extensions:** form, install, workspaces, scheduler, redirects, indexed_search, impexp,
+- **System extensions:** install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
   styleguide, seo and others
 
 ## What extensions can do
 
-[Backend pages, listeners of 91 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 108 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
-- 3 of the 69 events that decide about access: those of form, indexed_search and lowlevel
+- 2 of the 69 events that decide about access: those of indexed_search and lowlevel
 - Other hooks, middlewares, scheduler tasks, FormEngine nodes and login services
 - `before` and `after` of listeners
 
