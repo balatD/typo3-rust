@@ -5,6 +5,7 @@ mod cache;
 mod change_item;
 pub mod demand;
 pub mod event;
+mod form;
 mod history;
 mod hooks;
 mod hosts;
@@ -39,7 +40,7 @@ const TABLE: &str = "sys_redirect";
 pub fn extension() -> Extension {
     let extension = hooks::register(Extension::new("redirects"));
     let extension = middleware::register(listeners::register(extension));
-    short_url::register(management::register(extension))
+    short_url::register(management::register(form::register(extension)))
         .backend_route(
             class!("Controller\\RecordHistoryRollbackController::revertCorrelation"),
             history::revert_correlation,

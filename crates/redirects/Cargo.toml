@@ -9,6 +9,7 @@ version.workspace = true
 sha1 = "0.10"
 typo3-authentication = { path = "../authentication" }
 typo3-backend = { path = "../backend" }
+typo3-backend-utility = { path = "../backend-utility" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-datahandler = { path = "../datahandler" }

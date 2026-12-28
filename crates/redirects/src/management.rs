@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use typo3_authentication::php::{to_int, to_string};
 use typo3_extbase::mvc::{ModuleButton, ModuleShortcut, ModuleView, Response, RouteContext};
-use typo3_extbase::{Extension, Result};
+use typo3_extbase::{Extbase, Extension, Result};
 use typo3_fluid_typo3::icon::IconSize;
 use typo3_fluid_typo3::php::hsc;
 use typo3_php::array::ArrayPath;
@@ -126,7 +126,7 @@ fn redirects(context: &RouteContext) -> Result<Response> {
         creation_types: creation_types.clone(),
         integrity_status_codes: integrity_status_codes.clone(),
         creators: creators.clone(),
-        show_hit_counter: counts_hits(context),
+        show_hit_counter: counts_hits(context.extbase),
         demand: demand.clone(),
         view: view.clone(),
         request: context.request.clone(),
@@ -167,7 +167,7 @@ fn links(context: &RouteContext, module: &Module) -> Result<Response> {
     variables.insert("hosts", repository.hosts(&demand.redirect_type)?);
     variables.insert("defaultIntegrityStatus", conflict::NO_CONFLICT);
     variables.insert("demand", demand.view());
-    variables.insert("showHitCounter", counts_hits(context));
+    variables.insert("showHitCounter", counts_hits(context.extbase));
     variables.insert("actions", actions(context, module)?);
     if module.redirect_type == SHORT_URL_TYPE {
         let scheme = context.request.uri.split("://").next().unwrap_or_default();
@@ -177,8 +177,8 @@ fn links(context: &RouteContext, module: &Module) -> Result<Response> {
     Ok(context.module_response(view))
 }
 
-fn counts_hits(context: &RouteContext) -> bool {
-    let configuration = context.extbase.services().configuration_variables();
+pub(crate) fn counts_hits(extbase: &Extbase) -> bool {
+    let configuration = extbase.services().configuration_variables();
     let feature = ["SYS", "features", "redirects.hitCount"];
     configuration.at(&feature).is_some_and(Value::to_bool)
 }
@@ -322,7 +322,7 @@ fn creators(
             let has_created =
                 |redirect: &Array| redirect.at(&["createdby"]).map_or(0, to_int) == uid;
             let avatar = match redirects.iter().any(has_created) {
-                true => avatar(context, &user)?,
+                true => avatar(context.extbase, &user, 16, false)?,
                 false => String::new(),
             };
             creator.insert("label", shown);
@@ -334,16 +334,22 @@ fn creators(
     Ok(creators)
 }
 
-fn avatar(context: &RouteContext, user: &Array) -> Result<String> {
-    let services = context.extbase.services();
+/// `Avatar::render()`.
+pub(crate) fn avatar(
+    extbase: &Extbase,
+    user: &Array,
+    size: i64,
+    with_icon: bool,
+) -> Result<String> {
+    let services = extbase.services();
     let fluid = services.fluid();
     let avatar = typo3_fluid_typo3::view_helpers::backend::render_avatar(
         || Ok(services.files()?),
         fluid.services(),
-        Some(&context.request),
+        Some(&services.request()),
         user,
-        16,
-        false,
+        size,
+        with_icon,
     );
     Ok(avatar?)
 }

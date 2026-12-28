@@ -53,25 +53,29 @@ pub fn extension() -> Extension {
             }
             Ok(())
         })
-        .listen(|event: &mut ModifyRedirectManagementControllerViewDataEvent, _| {
-            if event.request.query_params.at(&["listener"]).is_none() {
-                return Ok(());
-            }
-            let named = |name: &str, value: Value| -> Array {
-                let entry: Array = [(name, value)].into_iter().collect();
-                [Value::Array(entry)].into_iter().collect()
-            };
-            event.redirects = event.redirects.values().take(1).cloned().collect();
-            event.hosts = named("name", "listener.example".into());
-            event.status_codes = named("code", 399.into());
-            event.creation_types = [(7i64, Value::from("By a <listener>"))].into_iter().collect();
-            event.integrity_status_codes = [("listened", "Listened")].into_iter().collect();
-            let mut creator = Array::new();
-            creator.insert("label", "Listener");
-            creator.insert("avatar", "");
-            creator.insert("filterValue", 77);
-            event.creators.insert(77i64, creator);
-            event.show_hit_counter = !event.show_hit_counter;
-            Ok(())
-        })
+        .listen(
+            |event: &mut ModifyRedirectManagementControllerViewDataEvent, _| {
+                if event.request.query_params.at(&["listener"]).is_none() {
+                    return Ok(());
+                }
+                let named = |name: &str, value: Value| -> Array {
+                    let entry: Array = [(name, value)].into_iter().collect();
+                    [Value::Array(entry)].into_iter().collect()
+                };
+                event.redirects = event.redirects.values().take(1).cloned().collect();
+                event.hosts = named("name", "listener.example".into());
+                event.status_codes = named("code", 399.into());
+                event.creation_types = [(7i64, Value::from("By a <listener>"))]
+                    .into_iter()
+                    .collect();
+                event.integrity_status_codes = [("listened", "Listened")].into_iter().collect();
+                let mut creator = Array::new();
+                creator.insert("label", "Listener");
+                creator.insert("avatar", "");
+                creator.insert("filterValue", 77);
+                event.creators.insert(77i64, creator);
+                event.show_hit_counter = !event.show_hit_counter;
+                Ok(())
+            },
+        )
 }

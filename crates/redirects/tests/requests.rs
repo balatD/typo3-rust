@@ -46,3 +46,8 @@ fn replays_changed_slugs() {
 fn replays_modules() {
     replay("modules.json");
 }
+
+#[test]
+fn replays_forms() {
+    replay("forms.json");
+}
