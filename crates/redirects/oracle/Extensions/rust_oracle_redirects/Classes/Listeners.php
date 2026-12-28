@@ -7,6 +7,7 @@ namespace TYPO3\CMS\RustOracleRedirects;
 use TYPO3\CMS\Core\Attribute\AsEventListener;
 use TYPO3\CMS\Redirects\Event\BeforeRedirectMatchDomainEvent;
 use TYPO3\CMS\Redirects\Event\ModifyRedirectManagementControllerViewDataEvent;
+use TYPO3\CMS\Redirects\Event\RedirectIntegrityCheckEvent;
 use TYPO3\CMS\Redirects\Event\RedirectWasHitEvent;
 
 /**
@@ -57,5 +58,17 @@ final class Listeners
         $event->setIntegrityStatusCodes(['listened' => 'Listened']);
         $event->setCreators($event->getCreators() + [77 => ['label' => 'Listener', 'avatar' => '', 'filterValue' => 77]]);
         $event->setShowHitCounter(!$event->getShowHitCounter());
+    }
+
+    /** For the paths of `CommandsOracleTest`. */
+    #[AsEventListener('rust-oracle-redirects-integrity')]
+    public function integrity(RedirectIntegrityCheckEvent $event): void
+    {
+        $event->setIntegrityStatus(match ($event->getSourcePath()) {
+            '/listener/status' => 'found_by_listener',
+            '/listener/known' => 'shadowed',
+            '/listener/none' => 'no_conflict',
+            default => null,
+        });
     }
 }

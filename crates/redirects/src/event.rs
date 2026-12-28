@@ -6,6 +6,7 @@ use typo3_extbase::middleware::MiddlewareRequest;
 use typo3_extbase::mvc::{ModuleView, Response};
 use typo3_fluid_typo3::Request;
 use typo3_php::Array;
+use typo3_site::Site;
 use typo3_site::uri::Uri;
 
 use crate::class;
@@ -98,4 +99,29 @@ pub struct ModifyRedirectManagementControllerViewDataEvent {
 
 impl Event for ModifyRedirectManagementControllerViewDataEvent {
     const CLASS: &'static str = class!("Event\\ModifyRedirectManagementControllerViewDataEvent");
+}
+
+/// Dispatched for each site the integrity check looks at. Listeners register with
+/// `Extension::listen()`.
+pub struct AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent {
+    pub site: Site,
+    /// `setPageUrls()`: a redirect from one of these is a conflict.
+    pub page_urls: Vec<String>,
+}
+
+impl Event for AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent {
+    const CLASS: &'static str =
+        class!("Event\\AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent");
+}
+
+/// Dispatched for each redirect by the integrity check. Listeners register with
+/// `Extension::listen()`.
+pub struct RedirectIntegrityCheckEvent {
+    pub redirect: Array,
+    /// `setIntegrityStatus()`: anything but `None` and "no_conflict" is reported.
+    pub integrity_status: Option<String>,
+}
+
+impl Event for RedirectIntegrityCheckEvent {
+    const CLASS: &'static str = class!("Event\\RedirectIntegrityCheckEvent");
 }

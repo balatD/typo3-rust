@@ -3,13 +3,20 @@
 
 use typo3_authentication::php::{to_int, to_string};
 use typo3_authentication::row_to_array;
-use typo3_database::{Order, QueryBuilder, Restriction, Restrictions};
-use typo3_extbase::{Extbase, Result};
+use typo3_core::Tca;
+use typo3_database::{Connection, Order, QueryBuilder, Restriction, Restrictions};
+use typo3_extbase::{Error, Extbase, Result};
 use typo3_php::Array;
 use typo3_php::array::ArrayPath;
+use typo3_site::Site;
+use typo3_site::uri::Uri;
 
 use crate::TABLE;
 use crate::cache::{uid_of, with_one_slash};
+use crate::event::{
+    AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent, RedirectIntegrityCheckEvent,
+};
+use crate::matching::match_redirect;
 
 /// `RedirectConflict`.
 pub mod conflict {
@@ -23,12 +30,27 @@ pub mod conflict {
 pub struct Conflict {
     /// The address of the page, or the target of the redirect.
     pub uri: String,
+    /// A [`conflict`], or what a listener has found.
     pub integrity_status: String,
     pub source_host: String,
     pub source_path: String,
     pub target: String,
     pub uid: i64,
     pub shadowed_by: Option<i64>,
+}
+
+impl Conflict {
+    fn of(redirect: &Array, status: &str) -> Self {
+        Self {
+            uri: text(redirect, "target"),
+            integrity_status: status.into(),
+            source_host: text(redirect, "source_host"),
+            source_path: text(redirect, "source_path"),
+            target: text(redirect, "target"),
+            uid: uid_of(redirect),
+            shadowed_by: None,
+        }
+    }
 }
 
 fn text(row: &Array, name: &str) -> String {
@@ -81,13 +103,8 @@ pub(crate) fn find_shadowed(extbase: &Extbase, hosts: &[String]) -> Result<Vec<C
             let mut before = redirects[..index].iter();
             if let Some((_, by)) = before.find(|(_, before)| is_active_whenever(before, redirect)) {
                 shadowed.push(Conflict {
-                    uri: text(redirect, "target"),
-                    integrity_status: conflict::SHADOWED.into(),
-                    source_host: text(redirect, "source_host"),
-                    source_path: text(redirect, "source_path"),
-                    target: text(redirect, "target"),
-                    uid: uid_of(redirect),
                     shadowed_by: Some(uid_of(by)),
+                    ..Conflict::of(redirect, conflict::SHADOWED)
                 });
             }
         }
@@ -170,4 +187,166 @@ pub(crate) fn update_shadowed(extbase: &Extbase, hosts: &[String]) -> Result<Vec
     }
     query.execute_statement()?;
     Ok(shadowed)
+}
+
+/// `findConflictingRedirects()`: redirects from the address of a page, of one site or of all.
+pub(crate) fn find_self_references(
+    extbase: &Extbase,
+    identifier: Option<&str>,
+) -> Result<Vec<Conflict>> {
+    let all = extbase.services().sites()?;
+    let sites: Vec<&Site> = match identifier {
+        None => all.sites.values().collect(),
+        Some(identifier) => vec![all.sites.get(identifier).ok_or_else(|| {
+            Error::new(
+                "TYPO3\\CMS\\Core\\Exception\\SiteNotFoundException",
+                1521716628,
+                format!("No site found for identifier {identifier}"),
+            )
+        })?],
+    };
+    let mut conflicts = Vec::new();
+    for site in sites {
+        for url in page_urls(extbase, site)? {
+            let uri = Uri::parse(&url)?;
+            let domain = match uri.port() {
+                Some(port) => format!("{}:{port}", uri.host),
+                None => uri.host.clone(),
+            };
+            if let Some(redirect) = match_redirect(extbase, &domain, &uri.path, "")? {
+                conflicts.push(Conflict {
+                    uri: uri.to_string(),
+                    ..Conflict::of(&redirect, conflict::SELF_REFERENCE)
+                });
+            }
+        }
+    }
+    Ok(conflicts)
+}
+
+/// `getAllPageUrlsForSite()`: without the suffixes of route enhancers.
+fn page_urls(extbase: &Extbase, site: &Site) -> Result<Vec<String>> {
+    let languages = site.enabled_languages();
+    let mut urls: Vec<String> = languages
+        .map(|language| url_of(&language.base, ""))
+        .collect();
+    let (connection, tca) = (extbase.services().connection(), extbase.services().tca());
+    let time = extbase.services().globals().sim_access_time;
+    let mut query = pages(&connection, &tca, time);
+    let root = query.create_named_parameter(site.root_page_id);
+    let expr = query.expr();
+    let condition = expr.or(vec![expr.eq("uid", &root), expr.eq("l10n_parent", &root)]);
+    query.and_where(condition);
+    for page in query.fetch_all()?.iter().map(row_to_array) {
+        urls.extend(url_of_page(site, &page));
+    }
+    let event =
+        extbase.dispatch(
+            || AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent {
+                site: site.clone(),
+                page_urls: urls.clone(),
+            },
+        )?;
+    let urls = event.map_or(urls, |event| event.page_urls);
+    let mut unique: Vec<String> = Vec::new();
+    for url in urls {
+        if !unique.contains(&url) {
+            unique.push(url);
+        }
+    }
+    Ok(unique)
+}
+
+/// Pages a visitor can see.
+fn pages<'c>(connection: &'c Connection, tca: &'c Tca, access_time: i64) -> QueryBuilder<'c> {
+    let restrictions = Restrictions::default_container(access_time);
+    let mut query = QueryBuilder::new(connection, tca, restrictions);
+    query
+        .select(&["uid", "slug", "sys_language_uid"])
+        .from("pages", None);
+    query
+}
+
+fn url_of(base: &Uri, slug: &str) -> String {
+    format!("{}/{slug}", base.to_string().trim_end_matches('/'))
+}
+
+/// `None` for a language the site does not have, and for the start page, whose address is the base.
+fn url_of_page(site: &Site, page: &Array) -> Option<String> {
+    let language = number(page, "sys_language_uid");
+    let language = site.language_by_id(language).ok()?;
+    let slug = text(page, "slug");
+    let slug = slug.trim_start_matches('/');
+    (!slug.is_empty()).then(|| url_of(&language.base, slug))
+}
+
+/// `AddUrlsForSubPagesForIntegrityCheck`.
+pub(crate) fn add_sub_pages(
+    event: &mut AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent,
+    extbase: &Extbase,
+) -> Result<()> {
+    let root = event.site.root_page_id;
+    add_urls_below(&event.site, root, extbase, &mut event.page_urls)
+}
+
+fn add_urls_below(site: &Site, page: i64, extbase: &Extbase, urls: &mut Vec<String>) -> Result<()> {
+    let (connection, tca) = (extbase.services().connection(), extbase.services().tca());
+    let time = extbase.services().globals().sim_access_time;
+    let mut query = pages(&connection, &tca, time);
+    let page = query.create_named_parameter(page);
+    let condition = query.expr().eq("pid", page);
+    query.and_where(condition);
+    for page in query.fetch_all()?.iter().map(row_to_array) {
+        let Some(url) = url_of_page(site, &page) else {
+            continue;
+        };
+        urls.push(url);
+        // Translations have the page of the default language as parent
+        if number(&page, "sys_language_uid") == 0 {
+            add_urls_below(site, uid_of(&page), extbase, urls)?;
+        }
+    }
+    Ok(())
+}
+
+/// `checkRedirectIntegrity()`: what listeners find.
+pub(crate) fn check_with_listeners(extbase: &Extbase) -> Result<Vec<Conflict>> {
+    let (connection, tca) = (extbase.services().connection(), extbase.services().tca());
+    let mut restrictions = Restrictions::default();
+    restrictions.add(Restriction::Deleted);
+    let mut query = QueryBuilder::new(&connection, &tca, restrictions);
+    query.select(&["*"]).from(TABLE, None);
+    let mut conflicts = Vec::new();
+    for redirect in query.fetch_all()?.iter().map(row_to_array) {
+        let event = extbase.dispatch(|| RedirectIntegrityCheckEvent {
+            redirect: redirect.clone(),
+            integrity_status: None,
+        })?;
+        let status = event.and_then(|event| event.integrity_status);
+        if let Some(status) = status.filter(|status| status != conflict::NO_CONFLICT) {
+            conflicts.push(Conflict::of(&redirect, &status));
+        }
+    }
+    Ok(conflicts)
+}
+
+/// `resetIntegrityStatus()`: of redirects that have no conflict any longer.
+pub(crate) fn reset_status(extbase: &Extbase, except: &[i64], keep: &[&str]) -> Result<()> {
+    let (connection, tca) = (extbase.services().connection(), extbase.services().tca());
+    let mut restrictions = Restrictions::default();
+    restrictions.add(Restriction::Deleted);
+    let mut query = QueryBuilder::new(&connection, &tca, restrictions);
+    let none = query.create_named_parameter(conflict::NO_CONFLICT);
+    let condition = query.expr().neq("integrity_status", none);
+    query
+        .select(&["uid", "integrity_status"])
+        .from(TABLE, None)
+        .and_where(condition);
+    for redirect in query.fetch_all()?.iter().map(row_to_array) {
+        let is_kept = keep.contains(&text(&redirect, "integrity_status").as_str());
+        if !except.contains(&uid_of(&redirect)) && !is_kept {
+            set_status(extbase, uid_of(&redirect), conflict::NO_CONFLICT)?;
+        }
+    }
+    Ok(())
 }

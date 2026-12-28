@@ -1,11 +1,14 @@
 //! `crates/redirects/oracle/Extensions/rust_oracle_redirects` in Rust.
 
-use typo3_extbase::Extension;
+use typo3_console::Verbosity;
+use typo3_extbase::command::{CommandContext, Input, Output};
+use typo3_extbase::mvc::{Response, RouteContext};
+use typo3_extbase::{Error, Extension, Registry, Result};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Value};
 use typo3_redirects::event::{
     BeforeRedirectMatchDomainEvent, ModifyRedirectManagementControllerViewDataEvent,
-    RedirectWasHitEvent,
+    RedirectIntegrityCheckEvent, RedirectWasHitEvent,
 };
 
 fn redirect(target: String) -> Array {
@@ -78,4 +81,53 @@ pub fn extension() -> Extension {
                 Ok(())
             },
         )
+        .listen(|event: &mut RedirectIntegrityCheckEvent, _| {
+            let path = event.redirect.at(&["source_path"]).and_then(Value::as_str);
+            event.integrity_status = match path.unwrap_or_default() {
+                "/listener/status" => Some("found_by_listener".into()),
+                "/listener/known" => Some("shadowed".into()),
+                "/listener/none" => Some("no_conflict".into()),
+                _ => None,
+            };
+            Ok(())
+        })
+        .backend_route(
+            "TYPO3\\CMS\\RustOracleRedirects\\CommandController::run",
+            run_command,
+        )
+}
+
+fn run_command(context: &RouteContext) -> Result<Response> {
+    let body = context.request.parsed_body.clone().unwrap_or_default();
+    let name = body.at(&["command"]).and_then(Value::as_str);
+    let tokens = match body.at(&["tokens"]) {
+        Some(Value::Array(tokens)) => tokens.clone(),
+        _ => Array::new(),
+    };
+    let tokens = tokens.values().filter_map(Value::as_str);
+    let tokens: Vec<String> = tokens.map(str::to_string).collect();
+    let registry = Registry::new([typo3_redirects::extension()]);
+    let command = &registry.commands()[name.unwrap_or_default()];
+    let output = Output::buffer(Verbosity::Normal, false);
+    let host = CommandContext {
+        extbase: context.extbase,
+        host: context.host,
+    };
+    let input = Input::from_tokens(&tokens, command.definition.clone()).map_err(Error::from);
+    let code = input.and_then(|mut input| (command.run)(&host, &mut input, &output));
+    let mut result = Array::new();
+    match code {
+        Ok(code) => {
+            result.insert("code", code);
+            result.insert("output", output.fetch());
+        }
+        Err(Error::Exception(exception)) => {
+            result.insert("exception", exception.class.to_string());
+            result.insert("code", exception.code);
+            result.insert("message", exception.message);
+        }
+        Err(error) => return Err(error),
+    }
+    let json = typo3_php::format::json_encode(&result.into(), 1 | 2 | 4 | 8 | 64).unwrap();
+    Ok(Response::new("application/json; charset=utf-8", json))
 }

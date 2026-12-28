@@ -51,3 +51,8 @@ fn replays_modules() {
 fn replays_forms() {
     replay("forms.json");
 }
+
+#[test]
+fn replays_commands() {
+    replay("commands.json");
+}

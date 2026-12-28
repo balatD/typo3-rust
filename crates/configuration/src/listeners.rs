@@ -78,7 +78,7 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
 /// those of Extbase, flex forms, forms, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 118] = [
+pub const DISPATCHED_EVENTS: [&str; 120] = [
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
@@ -197,6 +197,8 @@ pub const DISPATCHED_EVENTS: [&str; 118] = [
     "TYPO3\\CMS\\Redirects\\Event\\ModifyRedirectManagementControllerViewDataEvent",
     "TYPO3\\CMS\\Redirects\\Event\\RedirectWasHitEvent",
     "TYPO3\\CMS\\Redirects\\Event\\SlugRedirectChangeItemCreatedEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\RedirectIntegrityCheckEvent",
 ];
 
 /// A listener that is PHP code.

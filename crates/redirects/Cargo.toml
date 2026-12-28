@@ -29,5 +29,6 @@ regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
 tempfile = "3"
+typo3-console = { path = "../console" }
 typo3-frontend = { path = "../frontend" }
 typo3-routing = { path = "../routing" }
