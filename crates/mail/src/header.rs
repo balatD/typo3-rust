@@ -173,7 +173,6 @@ pub(crate) fn phrase(header: &str, name: &str, shorten: bool) -> String {
 
 /// `toString()`: the header folded at blanks.
 pub(crate) fn fold(name: &str, body: &str) -> String {
-    let mut lines = vec![format!("{name}: ")];
     let tokens = split_before_blank(body).into_iter().flat_map(|token| {
         strings(preg_split(
             b"~(\\r\\n)~",
@@ -182,6 +181,12 @@ pub(crate) fn fold(name: &str, body: &str) -> String {
             SPLIT_DELIM_CAPTURE,
         ))
     });
+    join_tokens(name, tokens)
+}
+
+/// `tokensToString()`.
+fn join_tokens(name: &str, tokens: impl Iterator<Item = String>) -> String {
+    let mut lines = vec![format!("{name}: ")];
     for (i, token) in tokens.enumerate() {
         let current = lines.last().expect("there is a line");
         let too_long = i > 0 && current.len() + token.len() > LINE_LENGTH && !current.is_empty();
@@ -194,6 +199,93 @@ pub(crate) fn fold(name: &str, body: &str) -> String {
         }
     }
     lines.join("\r\n")
+}
+
+/// `[\x21\x23-\x27\x2A\x2B\x2D\x2E\x30-\x39\x41-\x5A\x5E-\x7E]+`, a token of RFC 2231.
+fn is_token(value: &str) -> bool {
+    let is_part = |c: u8| matches!(c, 0x21 | 0x23..=0x27 | 0x2a | 0x2b | 0x2d | 0x2e | 0x30..=0x39 | 0x41..=0x5a | 0x5e..=0x7e);
+    !value.is_empty() && value.bytes().all(is_part)
+}
+
+/// `ParameterizedHeader::toString()`.
+pub(crate) fn parameterized(name: &str, value: &str, parameters: &[(&str, String)]) -> String {
+    let mut tokens = vec![value.to_owned()];
+    for (parameter, text) in parameters {
+        *tokens.last_mut().expect("the value is a token") += ";";
+        let text = format!(" {}", parameter_text(name, parameter, text));
+        for (i, line) in text.split("\r\n").enumerate() {
+            if i > 0 {
+                tokens.push("\r\n".into());
+            }
+            tokens.push(line.to_owned());
+        }
+    }
+    join_tokens(name, tokens.into_iter())
+}
+
+/// `createParameter()`: other characters than those of ASCII are percent-encoded, in "Content-Type"
+/// encoded words.
+fn parameter_text(header: &str, name: &str, text: &str) -> String {
+    let has_encoder = !header.eq_ignore_ascii_case("Content-Type");
+    let is_ascii = text.bytes().all(|c| (0x20..=0x7e).contains(&c));
+    let is_encoded = !is_token(text) && !is_ascii;
+    let (syntax, offset) = match is_encoded {
+        true => ("*N*=\"\";".len(), "utf-8''".len()),
+        false => ("=*N\"\";".len(), 0),
+    };
+    let length = LINE_LENGTH - name.len() - syntax - 1;
+    if !is_encoded && text.len() <= length {
+        return format!("{name}{}", parameter_end(text, false, true));
+    }
+    if !has_encoder {
+        return format!(
+            "{name}{}",
+            parameter_end(&encoded_word(text, 0), false, true)
+        );
+    }
+    let lines = encode_rfc2231(text, offset, length);
+    if let [line] = lines.as_slice() {
+        return format!("{name}{}", parameter_end(line, is_encoded, true));
+    }
+    let lines: Vec<String> = lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| format!("{name}*{i}{}", parameter_end(line, true, i == 0)))
+        .collect();
+    lines.join(";\r\n ")
+}
+
+/// `getEndOfParameterValue()`.
+fn parameter_end(value: &str, is_encoded: bool, is_first: bool) -> String {
+    let value = match is_token(value) {
+        true => value.to_owned(),
+        false => format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\"")),
+    };
+    match (is_encoded, is_first) {
+        (true, true) => format!("*=utf-8''{value}"),
+        (true, false) => format!("*={value}"),
+        (false, _) => format!("={value}"),
+    }
+}
+
+/// `Rfc2231Encoder::encodeString()`.
+fn encode_rfc2231(text: &str, first_line_offset: usize, line_length: usize) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    let mut limit = line_length - first_line_offset;
+    let characters: Vec<char> = text.chars().collect();
+    for characters in characters.chunks(4) {
+        let characters: String = characters.iter().collect();
+        let encoded = typo3_php::string::rawurlencode(characters.as_bytes());
+        let encoded = String::from_utf8_lossy(&encoded);
+        let current = lines.last_mut().expect("there is a line");
+        if !current.is_empty() && current.len() + encoded.len() > limit {
+            lines.push(encoded.into_owned());
+            limit = line_length;
+        } else {
+            *current += &encoded;
+        }
+    }
+    lines
 }
 
 /// PHP's `quoted_printable_encode()`.

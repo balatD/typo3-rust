@@ -142,6 +142,17 @@ impl FluidEmail {
         Ok(())
     }
 
+    /// `format()`: "html", "plain" or "both".
+    pub fn set_format(&mut self, format: &str) -> Result<()> {
+        self.formats = formats(format)?;
+        Ok(())
+    }
+
+    /// The rendering context of the templates.
+    pub fn rendering_context(&self) -> typo3_fluid::RenderingContext {
+        self.view.rendering_context()
+    }
+
     /// `generateTemplatedBody()`.
     pub(crate) fn render(&mut self) -> Result<()> {
         let context = self.view.rendering_context();

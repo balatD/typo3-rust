@@ -3520,6 +3520,7 @@ dependencies = [
  "typo3-frontend",
  "typo3-html",
  "typo3-localization",
+ "typo3-mail",
  "typo3-page",
  "typo3-page-renderer",
  "typo3-php",

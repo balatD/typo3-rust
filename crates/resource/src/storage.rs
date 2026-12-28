@@ -1188,13 +1188,17 @@ impl ResourceStorage {
             }
         }
         let identifier = resource.identifier();
+        let is_streamed = matches!(resource, UrlResource::File(_) | UrlResource::Processed(_))
+            && self.driver_type() == "Local"
+            && fal.is_streamed(&identifier);
         if public_url.is_none()
+            && !is_streamed
             && let UrlResource::File(file) = resource
         {
             public_url = crate::online_media::public_url(fal, file)?;
         }
         if public_url.is_none() {
-            if self.has_capability(Capabilities::PUBLIC) {
+            if self.has_capability(Capabilities::PUBLIC) && !is_streamed {
                 public_url = self.driver().public_url(&identifier);
             }
             if public_url.is_none()

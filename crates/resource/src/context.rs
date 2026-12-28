@@ -106,6 +106,8 @@ pub(crate) struct State {
     pub unique_id: u64,
     /// `ResourceConsistencyService::$exceptionItems`.
     pub consistency_exceptions: Vec<(String, crate::mime::ExceptionItem)>,
+    /// The files that are served by the script although their storage is public.
+    pub streamed_files: Vec<String>,
     /// The `runtime` cache of `ProcessedFileRepository::getAllByOriginal()`: identifier → rows and
     /// tags.
     pub processed_file_rows: HashMap<String, (Vec<Array>, Vec<String>)>,
@@ -302,6 +304,20 @@ impl<'a> Fal<'a> {
 
     pub fn set_show_hidden_files_and_folders(&self, show: bool) {
         self.state.borrow_mut().show_hidden_files_and_folders = show;
+    }
+
+    /// Makes the public address of a file that of the script that checks the signature of the
+    /// address, for the rest of the request (`ResourcePublicationSlot` of EXT:form).
+    pub fn stream_public_url(&self, identifier: &str) {
+        let mut state = self.state.borrow_mut();
+        if !state.streamed_files.iter().any(|known| known == identifier) {
+            state.streamed_files.push(identifier.to_owned());
+        }
+    }
+
+    pub(crate) fn is_streamed(&self, identifier: &str) -> bool {
+        let state = self.state.borrow();
+        state.streamed_files.iter().any(|known| known == identifier)
     }
 
     /// `getCache('hash')->has()`.

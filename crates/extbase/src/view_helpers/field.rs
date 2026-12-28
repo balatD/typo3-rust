@@ -214,7 +214,7 @@ impl Field<'_, '_> {
     }
 
     /// `getMappingResultsForProperty()`.
-    fn mapping_results(&self) -> Result<Rc<ErrorResult>> {
+    pub fn mapping_results(&self) -> Result<Rc<ErrorResult>> {
         if !self.is_object_accessor_mode() {
             return Ok(ErrorResult::new());
         }
