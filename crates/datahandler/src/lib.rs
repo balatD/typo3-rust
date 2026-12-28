@@ -55,7 +55,9 @@ pub use context::{
     SiteConfigurations, SiteLanguage, StoredFile,
 };
 pub use handler::{DataHandler, State, random_scope};
-pub use hook::{AccessListContext, DataHandlerHook, HookCommand, HookContext, Hooks};
+pub use hook::{
+    AccessListContext, DataHandlerHook, Evaluation, HookCommand, HookContext, Hooks,
+};
 pub use typo3_php::{Array, Key, Value};
 
 /// A failure upstream reports by throwing, a database error, or a limit of this port.

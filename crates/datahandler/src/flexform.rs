@@ -2618,7 +2618,7 @@ fn escape(value: &[u8]) -> Vec<u8> {
 /// The data structure of a flex field for a record: `FlexFormTools::getDataStructureIdentifier()`
 /// and `parseDataStructureByIdentifier()` with the TCA schema of the table. `None` where upstream
 /// throws `InvalidIdentifierException` (no or an unreadable data structure). `field_config` is what
-/// upstream hands to the identifier events, which are not ported.
+/// upstream hands to the identifier events, whose listeners do not get it here.
 pub fn data_structure(
     ctx: &Ctx<'_>,
     table: &str,
@@ -2646,11 +2646,22 @@ pub fn data_structure_identifier(
     let Some(schema) = ctx.db.schema(table) else {
         return Ok(None);
     };
-    let key = match data_structure_key(schema, table, field, row) {
-        Ok(key) => key,
-        Err(Error::Exception { class, .. }) if class == INVALID_TCA => return Ok(None),
-        Err(error) => return Err(error),
-    };
+    match identifier_of(schema, ctx.env.files, table, field, row) {
+        Ok(identifier) => Ok(php::json_encode(&Value::Array(identifier))),
+        Err(Error::Exception { class, .. }) if class == INVALID_TCA => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// The identifier after the listeners.
+fn identifier_of(
+    schema: &Schema,
+    files: &dyn FileResolver,
+    table: &str,
+    field: &str,
+    row: &Array,
+) -> Result<Array, Error> {
+    let key = data_structure_key(schema, table, field, row)?;
     let identifier: Array = [
         ("type", "tca"),
         ("tableName", table),
@@ -2660,7 +2671,7 @@ pub fn data_structure_identifier(
     .into_iter()
     .map(|(name, value)| (Key::from(name), Value::from(value)))
     .collect();
-    Ok(php::json_encode(&Value::Array(identifier)))
+    files.modify_data_structure_identifier(table, field, row, identifier)
 }
 
 /// `FlexFormTools::parseDataStructureByIdentifier()` of identifiers of the type `tca`; `None`
@@ -2678,12 +2689,10 @@ pub fn data_structure_by_identifier(
         ));
     }
     let table = php::string_at(&identifier, "tableName");
-    let field = php::string_at(&identifier, "fieldName");
-    let key = php::string_at(&identifier, "dataStructureKey");
     let Some(schema) = ctx.db.schema(&table) else {
         return Ok(None);
     };
-    match parsed_data_structure(schema, ctx.env.files, &field, &key) {
+    match parsed_data_structure(schema, ctx.env.files, &identifier) {
         Err(error) if is_invalid_data_structure(&error) => Ok(None),
         parsed => parsed,
     }
@@ -2704,18 +2713,19 @@ fn resolve_data_structure(
             format!("No TCA schema exists for the name \"{table}\"."),
         ));
     };
-    let key = data_structure_key(schema, table, field, row)?;
-    parsed_data_structure(schema, files, field, &key)
+    let identifier = identifier_of(schema, files, table, field, row)?;
+    parsed_data_structure(schema, files, &identifier)
 }
 
-/// The data structure of a flex field by its `dataStructureKey`.
+/// The data structure of a flex field by its identifier, after the listeners.
 fn parsed_data_structure(
     schema: &Schema,
     files: &dyn FileResolver,
-    field: &str,
-    key: &str,
+    identifier: &Array,
 ) -> Result<Option<Array>, Error> {
-    let data_structure = data_structure_for_key(schema, field, key);
+    let field = php::string_at(identifier, "fieldName");
+    let key = php::string_at(identifier, "dataStructureKey");
+    let data_structure = data_structure_for_key(schema, &field, &key);
     if data_structure.is_empty() {
         return Ok(None);
     }
@@ -2724,7 +2734,10 @@ fn parsed_data_structure(
     };
     let data_structure = ensure_default_sheet(data_structure)?;
     let data_structure = resolve_file_directives(files, data_structure)?;
-    Ok(Some(check_migrate_prepare_flex_tca(data_structure)?))
+    let data_structure = check_migrate_prepare_flex_tca(data_structure)?;
+    files
+        .modify_data_structure(data_structure, identifier)
+        .map(Some)
 }
 
 /// `FlexFormFieldType::getDataStructure()`.

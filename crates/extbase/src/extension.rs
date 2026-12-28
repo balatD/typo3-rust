@@ -7,7 +7,7 @@ use std::rc::Rc;
 use typo3_core::Tca;
 use typo3_core::event::{CoreEvent, CoreListener, Events};
 use typo3_database::Connection;
-use typo3_datahandler::DataHandlerHook;
+use typo3_datahandler::{DataHandlerHook, Evaluation};
 use typo3_fluid::{ViewHelper, ViewHelperRegistry};
 use typo3_php::{Array, Value};
 
@@ -70,6 +70,7 @@ pub struct Extension {
     authorizations: Vec<(String, AuthorizationCallback)>,
     backend_routes: Vec<(String, RouteHandler)>,
     data_handler_hooks: Vec<(String, Rc<dyn DataHandlerHook>)>,
+    evaluations: Vec<(String, Evaluation)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
@@ -163,7 +164,7 @@ impl Extension {
     /// listeners of an event run in the order they are registered in. `Unsupported` if the name is
     /// not that of the event the listener takes.
     pub fn event_listener<E: Event>(
-        mut self,
+        self,
         event: &str,
         listener: impl Fn(&mut E, &Extbase) -> Result<()> + 'static,
     ) -> Result<Self> {
@@ -174,20 +175,28 @@ impl Extension {
                 E::CLASS
             )));
         }
+        Ok(self.listen(listener))
+    }
+
+    /// [`Extension::event_listener`] with the event of the listener.
+    pub fn listen<E: Event>(
+        mut self,
+        listener: impl Fn(&mut E, &Extbase) -> Result<()> + 'static,
+    ) -> Self {
         let listener = move |event: &mut dyn Any, extbase: &Extbase| match event.downcast_mut() {
             Some(event) => listener(event, extbase),
             None => Ok(()),
         };
         self.event_listeners
-            .push((event.to_owned(), Rc::new(listener)));
-        Ok(self)
+            .push((E::CLASS.to_owned(), Rc::new(listener)));
+        self
     }
 
     /// A listener of an event of the core, which is dispatched outside of plugins and modules, by
     /// class name. An error of the listener ends the request, so that it never gives access.
     /// `Unsupported` if the name is not that of the event the listener takes.
     pub fn core_event_listener<E: CoreEvent>(
-        mut self,
+        self,
         event: &str,
         listener: impl Fn(&mut E, &CoreServices) -> Result<()> + 'static,
     ) -> Result<Self> {
@@ -198,6 +207,14 @@ impl Extension {
                 E::CLASS
             )));
         }
+        Ok(self.listen_to_core(listener))
+    }
+
+    /// [`Extension::core_event_listener`] with the event of the listener.
+    pub fn listen_to_core<E: CoreEvent>(
+        mut self,
+        listener: impl Fn(&mut E, &CoreServices) -> Result<()> + 'static,
+    ) -> Self {
         let listener =
             move |event: &mut dyn Any, services: &CoreServices| match event.downcast_mut() {
                 Some(event) => listener(event, services),
@@ -207,8 +224,8 @@ impl Extension {
                 ))),
             };
         self.core_event_listeners
-            .push((event.to_owned(), Rc::new(listener)));
-        Ok(self)
+            .push((E::CLASS.to_owned(), Rc::new(listener)));
+        self
     }
 
     /// The `target` of backend routes: "Vendor\\Class::method", or "Vendor\\Class" for `__invoke()`.
@@ -238,6 +255,14 @@ impl Extension {
         self.data_handler_hooks
             .iter()
             .map(|(class, _)| class.as_str())
+    }
+
+    /// `evaluateFieldValue()` of a class that `eval` of a field names. As in PHP,
+    /// `ext_localconf.yaml` registers the class in `SC_OPTIONS/tce/formevals`.
+    pub fn evaluation(mut self, class: &str, evaluate: impl Fn(&str) -> String + 'static) -> Self {
+        let class = class.trim_start_matches('\\').to_owned();
+        self.evaluations.push((class, Rc::new(evaluate)));
+        self
     }
 
     /// A value for other extensions, which get it by its type with [`Registry::provided`]. It lives
@@ -313,6 +338,7 @@ pub struct Registry {
     authorizations: Table<AuthorizationCallback>,
     backend_routes: Table<RouteHandler>,
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
+    evaluations: Vec<(String, Evaluation)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
@@ -334,6 +360,7 @@ impl Registry {
             authorizations: Table::new("authorization callback"),
             backend_routes: Table::new("backend route target"),
             data_handler_hooks: Table::new("DataHandler hook"),
+            evaluations: Vec::new(),
             provided: Vec::new(),
         };
         for extension in std::iter::once(crate::domain::extension()).chain(extensions) {
@@ -390,6 +417,7 @@ impl Registry {
         for (class, hook) in extension.data_handler_hooks {
             self.data_handler_hooks.insert(&class, hook);
         }
+        self.evaluations.extend(extension.evaluations);
         self.provided.extend(extension.provided);
     }
 
@@ -449,6 +477,10 @@ impl Registry {
         self.event_listeners.get(event).map_or(&[], Vec::as_slice)
     }
 
+    pub fn has_event_listeners(&self, event: &str) -> bool {
+        self.event_listeners.contains_key(event)
+    }
+
     /// The dispatcher for the events of the core with the listeners of all extensions.
     pub fn core_events(&self, services: CoreServices) -> Events {
         let services = Rc::new(services);
@@ -472,6 +504,11 @@ impl Registry {
     /// The hook of a class name, if an extension brings one.
     pub fn data_handler_hook(&self, class: &str) -> Option<Rc<dyn DataHandlerHook>> {
         self.data_handler_hooks.find(class)
+    }
+
+    /// The evaluations of all extensions by class name.
+    pub fn evaluations(&self) -> &[(String, Evaluation)] {
+        &self.evaluations
     }
 
     /// The values of a type from [`Extension::provide`], in loading order.

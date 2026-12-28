@@ -204,6 +204,8 @@ pub fn assemble_parts(
         .map(|(hook, classes)| (hook.to_string(), classes.into()))
         .collect();
     let conf = localconf.conf;
+    let evaluations = typo3_configuration::array::at(&conf, &["SC_OPTIONS", "tce", "formevals"]);
+    let evaluations = evaluations.map_or_else(|| json!({}), to_json);
     require_encryption_key(&conf, &config_path)?;
     let database = typo3_configuration::array::at(&conf, &["DB", "Connections", "Default"]);
     let database = crate::database::parameters_of(config, database.map(to_json).as_ref())?;
@@ -281,6 +283,7 @@ pub fn assemble_parts(
         "maxRequestSize": max_request_size(&conf)?,
         "uncalled": uncalled,
         "dataHandlerHooks": hooks,
+        "evaluations": evaluations,
     });
     Ok((environment, database))
 }

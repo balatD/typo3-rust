@@ -221,6 +221,12 @@ pub fn extbase(
         datamap: hooks("processDatamapClass"),
         cmdmap: hooks("processCmdmapClass"),
         access_list: hooks("checkModifyAccessList"),
+        evaluations: registry
+            .evaluations()
+            .iter()
+            .filter(|(class, _)| environment["evaluations"][class].is_string())
+            .cloned()
+            .collect(),
     };
     settings
 }

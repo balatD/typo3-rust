@@ -217,6 +217,9 @@ pub trait DataHandlerHook {
     }
 }
 
+/// `evaluateFieldValue()` of a class: the value that is stored.
+pub type Evaluation = Rc<dyn Fn(&str) -> String>;
+
 /// The hooks of an instance by the list of `SC_OPTIONS` they are registered in.
 #[derive(Clone, Default)]
 pub struct Hooks {
@@ -226,6 +229,8 @@ pub struct Hooks {
     pub cmdmap: Vec<Rc<dyn DataHandlerHook>>,
     /// `checkModifyAccessList`.
     pub access_list: Vec<Rc<dyn DataHandlerHook>>,
+    /// The classes in `SC_OPTIONS/tce/formevals`, which `eval` of a field names.
+    pub evaluations: Vec<(String, Evaluation)>,
 }
 
 /// The arguments of `processDatamap_afterDatabaseOperations()` that wait for the relations of the
@@ -246,6 +251,13 @@ impl<'a> Instance<'_, 'a> {
 
     pub(crate) fn cmdmap_hooks(&self) -> &'a [Rc<dyn DataHandlerHook>] {
         self.ctx.env.hooks.map_or(&[], |hooks| &hooks.cmdmap)
+    }
+
+    pub(crate) fn evaluations(&self) -> &'a [(String, Evaluation)] {
+        self.ctx
+            .env
+            .hooks
+            .map_or(&[], |hooks| hooks.evaluations.as_slice())
     }
 
     /// Runs a method of a hook and writes what it has logged.

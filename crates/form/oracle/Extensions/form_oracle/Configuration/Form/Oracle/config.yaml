@@ -1,0 +1,16 @@
+name: typo3-rust/form-oracle
+label: 'Forms of the recordings'
+priority: 200
+
+persistenceManager:
+  allowedExtensionPaths:
+    10: 'EXT:form_oracle/Resources/Private/Forms/'
+    20: 'EXT:form_oracle/Missing/'
+
+prototypes:
+  standard:
+    finishersDefinition:
+      Redirect:
+        options:
+          pageUid: '7'
+          additionalParameters: 'b=2'

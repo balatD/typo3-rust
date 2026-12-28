@@ -9,6 +9,7 @@ use typo3_php::{Array, Key, Value};
 use crate::Error;
 use crate::datetime;
 use crate::handler::{DbAnalysisStore, Instance, RemapAction, RemapFunc, log_data};
+use crate::hook::Evaluation;
 use crate::log::{action, error as log_error};
 use crate::php::{self, array_at, get, int_at, string_at};
 use crate::records::Fields;
@@ -307,7 +308,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             None
         } else if php::isset(get(config, "eval")) && !string_at(config, "eval").is_empty() {
             let eval = php::trim_explode(",", &string_at(config, "eval"), true);
-            check_text_eval(value.clone(), &eval)
+            check_text_eval(value.clone(), &eval, self.evaluations())
         } else {
             Some(value.clone())
         };
@@ -377,7 +378,12 @@ impl<'c, 'a> Instance<'c, 'a> {
             return Ok(Some(value));
         }
         let eval = php::trim_explode(",", &string_at(config, "eval"), true);
-        let mut result = check_input_eval(&php::string(&value), &eval, &string_at(config, "is_in"));
+        let mut result = check_input_eval(
+            &php::string(&value),
+            &eval,
+            &string_at(config, "is_in"),
+            self.evaluations(),
+        );
         if !field.is_empty() && result.as_ref().is_some_and(Value::to_bool) {
             if eval.iter().any(|e| e == "uniqueInPid") {
                 let unique = self.get_unique(
@@ -1762,19 +1768,34 @@ fn validate_required(config: &Array, value: &Value) -> bool {
     value.to_bool() || matches!(value, Value::String(s) if s == b"0")
 }
 
+/// The class of an extension that `eval` names.
+fn evaluation<'e>(evaluations: &'e [(String, Evaluation)], name: &str) -> Option<&'e Evaluation> {
+    let mut evaluations = evaluations.iter();
+    evaluations
+        .find(|(class, _)| class == name)
+        .map(|(_, evaluate)| evaluate)
+}
+
 /// `checkValue_text_Eval()`.
-fn check_text_eval(value: Value, eval: &[String]) -> Checked {
+fn check_text_eval(value: Value, eval: &[String], evaluations: &[(String, Evaluation)]) -> Checked {
     let mut value = value;
     for function in eval {
         if function == "trim" {
             value = Value::from(php::trim(&php::string(&value)).to_string());
+        } else if let Some(evaluate) = evaluation(evaluations, function) {
+            value = Value::from(evaluate(&php::string(&value)));
         }
     }
     Some(value)
 }
 
 /// `checkValue_input_Eval()`.
-fn check_input_eval(value: &str, eval: &[String], is_in: &str) -> Checked {
+fn check_input_eval(
+    value: &str,
+    eval: &[String],
+    is_in: &str,
+    evaluations: &[(String, Evaluation)],
+) -> Checked {
     let mut value = value.to_string();
     let mut set = true;
     for function in eval {
@@ -1808,7 +1829,11 @@ fn check_input_eval(value: &str, eval: &[String], is_in: &str) -> Checked {
                     .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
                     .collect()
             }
-            _ => {}
+            _ => {
+                if let Some(evaluate) = evaluation(evaluations, function) {
+                    value = evaluate(&value);
+                }
+            }
         }
     }
     set.then(|| Value::from(value))

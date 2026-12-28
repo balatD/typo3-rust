@@ -44,6 +44,11 @@ impl Extbase {
         })
     }
 
+    /// The shared reference to this container, which is alive while it is borrowed.
+    pub fn shared(&self) -> Rc<Self> {
+        self.this.upgrade().expect("a container that is in use")
+    }
+
     pub fn registry(&self) -> &Rc<Registry> {
         &self.registry
     }

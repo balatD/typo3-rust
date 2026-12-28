@@ -1,0 +1,25 @@
+"sys_filemounts"
+,"uid","pid","sorting","title","identifier","read_only","description","hidden","deleted"
+,10,0,300,"Forms","1:/form_definitions/",0,"",0,0
+,11,0,400,"Forms to read","1:/form_definitions/",1,"",0,0
+,12,0,500,"Forms of a team","1:/form_definitions/team/",0,"",0,0
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","file_mountpoints","file_permissions","non_exclude_fields","explicit_allowdeny","allowed_languages"
+,10,0,"Form editors","web_layout,records,media_management,web_FormFormbuilder,form_manager,form_editor","pages,tt_content,form_definition,sys_file","pages,tt_content,form_definition","1,254",1,10,"readFolder,writeFolder,addFolder,renameFolder,moveFolder,copyFolder,deleteFolder,readFile,writeFile,addFile,renameFile,replaceFile,moveFile,copyFile,deleteFile","tt_content:pi_flexform,tt_content:hidden","tt_content:CType:text,tt_content:CType:form_formframework","0,1"
+,11,0,"Form readers","web_layout,records,media_management,web_FormFormbuilder,form_manager,form_editor","pages,tt_content,form_definition,sys_file","pages,tt_content","1,254",1,11,"readFolder,readFile","tt_content:pi_flexform","tt_content:CType:text,tt_content:CType:form_formframework","0,1"
+,12,0,"Modules only","web_layout,records,web_FormFormbuilder,form_manager,form_editor","pages,tt_content","pages,tt_content","1,254",1,"","","tt_content:pi_flexform","tt_content:CType:text,tt_content:CType:form_formframework","0,1"
+,13,0,"No module","web_layout,records","pages,tt_content,form_definition,sys_file","pages,tt_content,form_definition","1,254",1,10,"readFolder,writeFolder,addFolder,readFile,writeFile,addFile,deleteFile","tt_content:pi_flexform","tt_content:CType:text,tt_content:CType:form_formframework","0,1"
+,14,0,"Team","web_layout,records,web_FormFormbuilder,form_manager,form_editor","pages,tt_content","pages,tt_content","1,254",1,12,"readFolder,writeFolder,addFolder,readFile,writeFile,addFile","tt_content:pi_flexform","tt_content:CType:text,tt_content:CType:form_formframework","0,1"
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted","TSconfig"
+,10,0,"forms","",0,10,"Forms","forms@example.com","default",3,0,""
+,11,0,"reader","",0,11,"Reader","reader@example.com","default",3,0,""
+,12,0,"nomount","",0,12,"No mount","nomount@example.com","default",3,0,""
+,13,0,"nomodule","",0,13,"No module","nomodule@example.com","default",3,0,""
+,14,0,"team","",0,14,"Team","team@example.com","default",3,0,""
+"form_definition"
+,"uid","pid","label","identifier","configuration","deleted","tstamp","crdate"
+,1,0,"Contact","contact","{""type"":""Form"",""identifier"":""contact"",""label"":""Contact"",""prototypeName"":""standard"",""finishers"":[{""identifier"":""EmailToSender"",""options"":{""__jsonKeyOrderProtected"":true,""order"":[""subject"",""recipients"",""senderAddress"",""format""],""values"":{""format"":""html"",""subject"":""Your message"",""recipients"":{""{email}"":""{name}""},""senderAddress"":""sender@example.com""}}}],""renderables"":[{""type"":""Page"",""identifier"":""page-1"",""label"":""Step"",""renderables"":[{""type"":""Text"",""identifier"":""name"",""label"":""Name""}]}]}",0,1700000000,1700000000
+,2,0,"Survey","survey","{""type"":""Form"",""identifier"":""survey"",""label"":""Survey"",""prototypeName"":""standard""}",0,1700000000,1700000000
+,3,0,"Gone","gone","{""type"":""Form"",""identifier"":""gone"",""label"":""Gone"",""prototypeName"":""standard""}",1,1700000000,1700000000
+,4,0,"No form","noform","""text""",0,1700000000,1700000000

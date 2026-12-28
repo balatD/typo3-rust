@@ -116,6 +116,30 @@ events! {
     }
 }
 
+/// The identifier of a data structure of a flex field, before it is parsed.
+pub struct AfterFlexFormDataStructureIdentifierInitializedEvent {
+    pub table_name: String,
+    pub field_name: String,
+    pub row: Array,
+    /// `setIdentifier()`.
+    pub identifier: Array,
+}
+
+impl Event for AfterFlexFormDataStructureIdentifierInitializedEvent {
+    const CLASS: &'static str = "TYPO3\\CMS\\Core\\Configuration\\Event\\AfterFlexFormDataStructureIdentifierInitializedEvent";
+}
+
+pub struct AfterFlexFormDataStructureParsedEvent {
+    /// `setDataStructure()`.
+    pub data_structure: Array,
+    pub identifier: Array,
+}
+
+impl Event for AfterFlexFormDataStructureParsedEvent {
+    const CLASS: &'static str =
+        "TYPO3\\CMS\\Core\\Configuration\\Event\\AfterFlexFormDataStructureParsedEvent";
+}
+
 /// `Security\AuthorizationFailureReason`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AuthorizationFailureReason {
