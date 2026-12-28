@@ -1,0 +1,57 @@
+"pages"
+,"uid","pid","sorting","title","slug","doktype","is_siteroot","hidden","deleted","sys_language_uid","l10n_parent","perms_userid","perms_groupid","perms_user","perms_group","perms_everybody","fe_group"
+,100,0,512,"Second","/",1,1,0,0,0,0,1,0,31,0,27,""
+,101,100,256,"About","/about",1,0,0,0,0,0,1,0,31,0,27,""
+,102,101,256,"Team","/about/team",1,0,0,0,0,0,1,0,31,0,27,""
+,103,101,512,"Internal","/about/internal",1,0,0,0,0,0,1,0,31,0,0,""
+,104,100,512,"Hidden","/hidden",1,0,1,0,0,0,1,0,31,0,27,""
+,105,100,768,"Gone","/gone",1,0,0,1,0,0,1,0,31,0,27,""
+,106,100,1024,"Members","/members",1,0,0,0,0,0,1,0,31,0,27,"-2"
+,107,102,256,"Lead","/about/team/lead",1,0,0,0,0,0,1,0,31,0,27,""
+,108,101,768,"Folder","/about/folder",254,0,0,0,0,0,1,0,31,0,27,""
+,109,108,256,"In a folder","/about/folder/page",1,0,0,0,0,0,1,0,31,0,27,""
+,110,101,1024,"Elsewhere","/elsewhere",1,0,0,0,0,0,1,0,31,0,27,""
+,120,100,512,"Zweite","/",1,1,0,0,1,100,1,0,31,0,27,""
+,121,100,256,"Über uns","/ueber-uns",1,0,0,0,1,101,1,0,31,0,27,""
+,122,101,256,"Mannschaft","/ueber-uns/mannschaft",1,0,0,0,1,102,1,0,31,0,27,""
+,200,0,768,"Third","/",1,1,0,0,0,0,1,0,31,0,0,""
+,201,200,256,"Foreign","/foreign",1,0,0,0,0,0,1,0,31,0,27,""
+,300,0,1024,"Without site","/",1,0,0,0,0,0,1,0,31,0,27,""
+"be_groups"
+,"uid","pid","title","groupMods","tables_select","tables_modify","pagetypes_select","db_mountpoints","file_mountpoints","file_permissions","non_exclude_fields","allowed_languages"
+,20,0,"Redirects","web_layout,records,redirects,qrcodes,short_urls","pages,tt_content,sys_redirect","pages,tt_content,sys_redirect","1,4,254","100","20","readFolder,readFile","pages:slug,pages:hidden,sys_redirect:force_https,sys_redirect:keep_query_parameters,sys_redirect:respect_query_parameters,sys_redirect:target_statuscode,sys_redirect:is_regexp,sys_redirect:protected,sys_redirect:disabled,sys_redirect:starttime,sys_redirect:endtime",""
+,21,0,"Reader","web_layout,records,redirects,qrcodes,short_urls","pages,tt_content,sys_redirect","pages,tt_content","1,4,254","100","20","readFolder,readFile","pages:slug",""
+,22,0,"Below a site","web_layout,records,redirects","pages,tt_content,sys_redirect","pages,tt_content,sys_redirect","1,4,254","102","20","readFolder,readFile","pages:slug",""
+,23,0,"One language","web_layout,records,redirects","pages,tt_content,sys_redirect","pages,tt_content,sys_redirect","1,4,254","100","20","readFolder,readFile","pages:slug","0"
+,24,0,"Pages only","web_layout,records","pages,tt_content","pages,tt_content","1,4,254","100","","","pages:slug",""
+"be_users"
+,"uid","pid","username","password","admin","usergroup","realName","email","lang","options","deleted"
+,20,0,"redirects","",0,"20","Red Irect","redirects@example.com","default",3,0
+,21,0,"reader","",0,"21","","reader@example.com","default",3,0
+,22,0,"below","",0,"22","Be Low","below@example.com","default",3,0
+,23,0,"language","",0,"23","","language@example.com","default",3,0
+,24,0,"pages","",0,"24","","pages@example.com","default",3,0
+,25,0,"gone","",0,"","Gone User","gone@example.com","default",3,1
+"sys_filemounts"
+,"uid","pid","title","identifier","read_only"
+,20,0,"Public","1:/public/",0
+"sys_file_storage"
+,"uid","pid","name","driver","configuration","is_default","is_browsable","is_public","is_writable","is_online"
+,1,0,"fileadmin","Local","<?xml version=""1.0"" encoding=""utf-8"" standalone=""yes"" ?><T3FlexForms><data><sheet index=""sDEF""><language index=""lDEF""><field index=""basePath""><value index=""vDEF"">fileadmin/</value></field><field index=""pathType""><value index=""vDEF"">relative</value></field><field index=""caseSensitive""><value index=""vDEF"">1</value></field></language></sheet></data></T3FlexForms>",1,1,1,1,1
+"sys_file"
+,"uid","pid","storage","type","identifier","identifier_hash","folder_hash","extension","mime_type","name","sha1","size","creation_date","modification_date","missing"
+,1,0,1,1,"/public/document.txt","","","txt","text/plain","document.txt","",8,1700000000,1700000000,0
+,2,0,1,1,"/secret/document.txt","","","txt","text/plain","document.txt","",8,1700000000,1700000000,0
+"sys_redirect"
+,"uid","pid","createdon","updatedon","createdby","deleted","disabled","starttime","endtime","description","source_host","source_path","target","target_statuscode","is_regexp","respect_query_parameters","keep_query_parameters","force_https","protected","hitcount","lasthiton","disable_hitcount","creation_type","integrity_status","redirect_type"
+,1,0,1700000000,1700000000,1,0,0,0,0,"A note","*","/everywhere","t3://page?uid=101",307,0,0,0,0,0,5,1700000500,0,1,"no_conflict","default"
+,2,100,1700000000,1700000000,20,0,0,0,0,"","second.example","/old","t3://page?uid=102",301,0,0,0,0,0,0,0,0,0,"no_conflict","default"
+,3,0,1700000000,1700000000,0,0,0,0,0,"","third.example","/foreign-host","t3://page?uid=101",302,0,0,0,0,0,0,0,0,1,"no_conflict","default"
+,4,0,1700000000,1700000000,25,0,0,0,0,"","second.example","/to-internal","t3://page?uid=103",303,0,0,0,0,1,0,0,0,1,"no_conflict","default"
+,5,0,1700000000,1700000000,999,0,1,0,0,"","second.example","/disabled","https://example.com/",307,0,0,0,0,0,0,0,0,1,"no_conflict","default"
+,6,0,1700000000,1700000000,1,1,0,0,0,"","second.example","/deleted","https://example.com/",307,0,0,0,0,0,0,0,0,1,"no_conflict","default"
+,7,0,1700000000,1700000000,1,0,0,0,0,"","second.example","/public-file","t3://file?uid=1",307,0,0,0,0,0,0,0,0,1,"no_conflict","default"
+,8,0,1700000000,1700000000,1,0,0,0,0,"","second.example","/secret-file","t3://file?uid=2",307,0,0,0,0,0,0,0,0,1,"no_conflict","default"
+,9,0,1700000000,1700000000,20,0,0,0,0,"","second.example","/_redirect/0000000000000000000001","t3://page?uid=102",307,0,0,1,0,1,0,0,0,1,"no_conflict","qrcode"
+,10,0,1700000000,1700000000,20,0,0,0,0,"","second.example","/AbCdEfGh","t3://page?uid=102",307,0,0,1,0,1,2,1700000600,0,1,"no_conflict","short_url"
+,11,0,1700000000,1700000000,20,0,0,0,0,"","","/without-host","t3://page?uid=102",307,0,0,0,0,0,0,0,0,1,"no_conflict","default"
