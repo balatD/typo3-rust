@@ -229,6 +229,29 @@ fn two_starts_at_once_are_one_server() {
 }
 
 #[test]
+fn the_development_server_uses_the_given_checkout() {
+    let home = Home::new();
+    let port = free_port().to_string();
+    home.json("", &["new", "shop", "--port", &port, "--no-start"]);
+    let mut server = home
+        .command("shop", &["dev", "--repository", "missing"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let end = Instant::now() + Duration::from_secs(20);
+    let status = loop {
+        match server.try_wait().unwrap() {
+            None if Instant::now() < end => std::thread::sleep(Duration::from_millis(50)),
+            status => break status,
+        }
+    };
+    let _ = server.kill();
+    let _ = server.wait();
+    assert_eq!(status.and_then(|status| status.code()), Some(1));
+}
+
+#[test]
 fn a_crash_leaves_nothing_behind() {
     let home = Home::new();
     let port = free_port();

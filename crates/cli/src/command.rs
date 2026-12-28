@@ -420,7 +420,9 @@ pub fn run(cli: Cli) -> Result<(), Error> {
                 return dev::run(project, None, port.unwrap_or(port::FIRST));
             }
             let entry = context.entry(None, port)?;
-            dev::run(entry.open()?, Some(&entry), entry.port)
+            entry.require()?;
+            let project = Project::open(&entry.directory, context.repository()?)?;
+            dev::run(project, Some(&entry), entry.port)
         }
         Command::Test => {
             let project = context.project(None)?;
