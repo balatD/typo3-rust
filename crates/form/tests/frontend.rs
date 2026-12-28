@@ -272,3 +272,38 @@ fn finds_old_upload_folders() {
     let both = expired(&["1:/user_upload/", "1:/elsewhere/"]);
     assert_eq!(both, [old, format!("1:/elsewhere/{}/", hash("c"))]);
 }
+
+/// The honeypot of the submitted page stays in the form when a listener prevents its removal, and
+/// the listeners after that one are not asked.
+#[test]
+fn ends_an_event_whose_propagation_is_stopped() {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use typo3_form::event::BeforeRenderableIsRemovedFromFormEvent;
+
+    let fixture = common::fixture("frontend.json");
+    let environment = &fixture["environment"];
+    let scenario = &fixture["scenarios"]["honeypot left empty"];
+    let calls = Rc::new([Cell::new(0), Cell::new(0)]);
+    let differences = run_scenario(environment, "honeypot", scenario, &|instance| {
+        let mut settings = settings(environment, scenario);
+        let (first, second) = (calls.clone(), calls.clone());
+        let own = typo3_extbase::Extension::new("own_listeners")
+            .listen(
+                move |event: &mut BeforeRenderableIsRemovedFromFormEvent, _| {
+                    first[0].set(first[0].get() + 1);
+                    event.prevent_removal = first[0].get() == 1;
+                    Ok(())
+                },
+            )
+            .listen(move |_: &mut BeforeRenderableIsRemovedFromFormEvent, _| {
+                second[1].set(second[1].get() + 1);
+                Ok(())
+            });
+        settings.registry = typo3_extbase::Registry::new([typo3_form::extension(), own]);
+        instance.set_extbase(settings);
+    });
+    let calls = [calls[0].get(), calls[1].get()];
+    assert_eq!(calls, [1, 0], "{differences:?}");
+}
