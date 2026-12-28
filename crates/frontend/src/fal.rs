@@ -145,6 +145,7 @@ pub(crate) struct FrontendFal {
     /// mode (frontend restrictions, `PublicUrlPrefixer`, metadata overlays).
     global_request: bool,
     cache_collector: Rc<RefCell<CacheDataCollector>>,
+    streamed_files: Rc<RefCell<Vec<String>>>,
     /// The FAL of the backend, which replaces the one of the frontend.
     host: Option<Rc<dyn typo3_fluid_typo3::resource::FalProvider>>,
 }
@@ -175,6 +176,7 @@ impl FrontendFal {
             globals: services.globals,
             global_request: request.global_request,
             cache_collector: request.cache_collector.clone(),
+            streamed_files: Rc::default(),
             host: None,
         }
     }
@@ -208,6 +210,7 @@ impl FrontendFal {
             globals: scope.page_globals(),
             global_request: false,
             cache_collector: scope.cache_collector.clone(),
+            streamed_files: Rc::default(),
             host: None,
         })
     }
@@ -230,6 +233,7 @@ impl FrontendFal {
         }));
         fal.case_sensitive_file_system = self.settings.case_sensitive_file_system;
         fal.http_client = self.settings.http_client.clone();
+        fal.streamed_files = self.streamed_files.clone();
         fal.frontend_user_groups = self.context.frontend_user.group_ids.clone();
         {
             let language = &self.context.language;
