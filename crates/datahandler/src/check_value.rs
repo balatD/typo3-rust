@@ -704,9 +704,12 @@ impl<'c, 'a> Instance<'c, 'a> {
                     -1,
                 )?;
                 value = String::new();
-            } else if let Some(Value::Array(allowed)) = get(config, "allowedTypes") {
+            } else if let Some((link_type, identifier)) = link_type(&url) {
+                let allowed = match get(config, "allowedTypes") {
+                    Some(Value::Array(allowed)) => allowed,
+                    _ => return Ok(Some(Value::from(value))),
+                };
                 let allowed: Vec<String> = allowed.values().map(php::string).collect();
-                let (link_type, identifier) = link_type(&url);
                 if allowed.first().map(String::as_str) != Some("*")
                     && !allowed.contains(&link_type)
                     && (link_type != "record" || !allowed.contains(&identifier))
@@ -736,6 +739,21 @@ impl<'c, 'a> Instance<'c, 'a> {
                     )?;
                     value = String::new();
                 }
+            } else {
+                self.log(
+                    table,
+                    php::int(id),
+                    action::UPDATE,
+                    log_error::USER_ERROR,
+                    "\"{link}\" is not a valid link for the field \"{field}\" of the table \"{table}\"",
+                    log_data(&[
+                        ("link", Value::from(value.as_str())),
+                        ("field", Value::from(field)),
+                        ("table", Value::from(table)),
+                    ]),
+                    -1,
+                )?;
+                value = String::new();
             }
         }
         Ok(Some(Value::from(value)))
@@ -2069,39 +2087,65 @@ fn typolink_url(value: &str) -> String {
     if url == "-" { String::new() } else { url }
 }
 
-/// `LinkService::resolve()`: the type of a link and the identifier of record links.
-fn link_type(url: &str) -> (String, String) {
-    if let Some(rest) = url.strip_prefix("t3://") {
-        let kind = rest
-            .split(['?', '#'])
-            .next()
-            .unwrap_or_default()
-            .to_string();
-        if kind == "record" {
-            let identifier = rest
-                .split_once('?')
-                .map(|(_, query)| query)
-                .unwrap_or_default()
-                .split('&')
-                .find_map(|pair| pair.strip_prefix("identifier="))
-                .unwrap_or_default()
-                .to_string();
-            return (kind, identifier);
+/// `LinkService::resolve()`: the type of a link and the identifier of record links; `None` for a type
+/// without link handler (`UnknownLinkHandlerException`).
+fn link_type(url: &str) -> Option<(String, String)> {
+    let plain = |kind: &str| Some((kind.to_string(), String::new()));
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("t3://") {
+        let rest = &url["t3://".len()..];
+        let kind = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        let known = [
+            "page",
+            "file",
+            "folder",
+            "url",
+            "email",
+            "record",
+            "telephone",
+        ];
+        if !known.contains(&kind) {
+            return None;
         }
-        return (kind, String::new());
+        let query = rest.split_once('?').map_or("", |(_, query)| query);
+        let mut pairs = query.split('&');
+        let identifier = pairs.find_map(|pair| pair.strip_prefix("identifier="));
+        let identifier = identifier.filter(|_| kind == "record").unwrap_or_default();
+        return Some((kind.to_string(), identifier.to_string()));
     }
-    if url.starts_with("mailto:")
-        || (url.contains('@') && !url.contains("://") && !url.contains('/'))
-    {
-        return ("email".into(), String::new());
+    if url.starts_with("//") || url.find("://").is_some_and(|position| position > 0) {
+        return plain("url");
     }
-    if url.starts_with("tel:") {
-        return ("telephone".into(), String::new());
+    if lower.starts_with("mailto:") {
+        return plain("email");
+    }
+    if lower.starts_with("tel:") {
+        return plain("telephone");
+    }
+    // `LegacyLinkNotationConverter::resolve()`
+    let (keyword, value) = url.split_once(':').unwrap_or(("", url));
+    if lower.starts_with("file:") {
+        return plain(if value.ends_with('/') {
+            "folder"
+        } else {
+            "file"
+        });
+    }
+    if valid_email(value.split(['?', '#']).next().unwrap_or_default()) {
+        return plain("email");
+    }
+    if url.contains(':') {
+        let keyword = php::trim(keyword).to_ascii_lowercase();
+        return match (keyword.as_str(), value.split_once(':')) {
+            (_, _) if value.is_empty() => plain("unknown"),
+            ("record", Some((identifier, _))) => Some((keyword, identifier.to_string())),
+            _ => plain(&keyword),
+        };
     }
     if php::is_integer_string(url) || url.starts_with('#') {
-        return ("page".into(), String::new());
+        return plain("page");
     }
-    ("url".into(), String::new())
+    plain("url")
 }
 
 /// `sortAndDeleteFlexSectionContainerElements()`.
