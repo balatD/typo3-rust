@@ -15,7 +15,10 @@ use typo3_php::{Array, Value};
 use crate::command::Command;
 use crate::domain_object::BackedEnum;
 use crate::event::Event;
-use crate::form_node::{FormNode, FormNodeContext, NodeResult};
+use crate::form_node::{
+    DisplayCondition, FieldControl, FieldControlNode, FormDataProvider, FormNode, FormNodeContext,
+    NodeResult,
+};
 use crate::middleware::{FrontendMiddleware, MiddlewareHost};
 use crate::mvc::{
     ActionArguments, ActionContext, Controller, Response, RouteContext, RouteHandler,
@@ -106,6 +109,10 @@ pub struct Extension {
     preview_renderers: Vec<(String, PreviewRenderer)>,
     update_signals: Vec<(String, UpdateSignal)>,
     form_nodes: Vec<(String, FormNode)>,
+    field_controls: Vec<(String, FieldControlNode)>,
+    form_data_providers: Vec<(String, FormDataProvider)>,
+    display_conditions: Vec<(String, DisplayCondition)>,
+    evaluation_scripts: Vec<(String, (String, String))>,
     commands: Vec<Command>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
@@ -365,9 +372,59 @@ impl Extension {
         self
     }
 
-    /// The class names of the FormEngine nodes.
+    /// The class names of the FormEngine nodes and field controls.
     pub fn form_node_classes(&self) -> impl Iterator<Item = &str> {
-        self.form_nodes.iter().map(|(class, _)| class.as_str())
+        let controls = self.field_controls.iter().map(|(class, _)| class.as_str());
+        let nodes = self.form_nodes.iter().map(|(class, _)| class.as_str());
+        nodes.chain(controls)
+    }
+
+    /// `render()` of a field control, registered like [`Extension::form_node`].
+    pub fn field_control(
+        mut self,
+        class: &str,
+        render: impl Fn(&FormNodeContext) -> Result<Option<FieldControl>> + 'static,
+    ) -> Self {
+        self.field_controls
+            .push((class.to_owned(), Rc::new(render)));
+        self
+    }
+
+    /// `addData()` of a form data provider. As in PHP, `ext_localconf.yaml` registers the class in
+    /// `SYS/formEngine/formDataGroup` with its place among the others.
+    pub fn form_data_provider(
+        mut self,
+        class: &str,
+        add_data: impl Fn(&Rc<Extbase>, &mut Array) -> Result<()> + 'static,
+    ) -> Self {
+        self.form_data_providers
+            .push((class.to_owned(), Rc::new(add_data)));
+        self
+    }
+
+    /// The class names of the form data providers.
+    pub fn form_data_provider_classes(&self) -> impl Iterator<Item = &str> {
+        self.form_data_providers
+            .iter()
+            .map(|(class, _)| class.as_str())
+    }
+
+    /// The function "Vendor\\Class->method" of a `displayCond` with "USER:".
+    pub fn display_condition(
+        mut self,
+        function: &str,
+        is_shown: impl Fn(&Rc<Extbase>, &Array, &[String]) -> Result<bool> + 'static,
+    ) -> Self {
+        self.display_conditions
+            .push((function.to_owned(), Rc::new(is_shown)));
+        self
+    }
+
+    /// `returnFieldJS()` of an evaluation: the JavaScript module and its export.
+    pub fn evaluation_script(mut self, class: &str, module: &str, export: &str) -> Self {
+        let script = (module.to_owned(), export.to_owned());
+        self.evaluation_scripts.push((class.to_owned(), script));
+        self
     }
 
     /// A console command, which `typo3-rust command <name>` runs.
@@ -453,6 +510,10 @@ pub struct Registry {
     preview_renderers: Table<PreviewRenderer>,
     update_signals: HashMap<String, UpdateSignal>,
     form_nodes: Table<FormNode>,
+    field_controls: Table<FieldControlNode>,
+    form_data_providers: Table<FormDataProvider>,
+    display_conditions: Table<DisplayCondition>,
+    evaluation_scripts: HashMap<String, (String, String)>,
     commands: BTreeMap<String, Command>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     evaluations: Vec<(String, Evaluation)>,
@@ -481,6 +542,10 @@ impl Registry {
             preview_renderers: Table::new("preview renderer"),
             update_signals: HashMap::new(),
             form_nodes: Table::new("FormEngine node"),
+            field_controls: Table::new("field control"),
+            form_data_providers: Table::new("form data provider"),
+            display_conditions: Table::new("display condition user function"),
+            evaluation_scripts: HashMap::new(),
             commands: BTreeMap::new(),
             hidden_menu_items: Vec::new(),
             evaluations: Vec::new(),
@@ -550,6 +615,16 @@ impl Registry {
         for (class, node) in extension.form_nodes {
             self.form_nodes.insert(&class, node);
         }
+        for (class, control) in extension.field_controls {
+            self.field_controls.insert(&class, control);
+        }
+        for (class, provider) in extension.form_data_providers {
+            self.form_data_providers.insert(&class, provider);
+        }
+        for (function, condition) in extension.display_conditions {
+            self.display_conditions.insert(&function, condition);
+        }
+        self.evaluation_scripts.extend(extension.evaluation_scripts);
         for command in extension.commands {
             self.commands.insert(command.name.clone(), command);
         }
@@ -664,6 +739,26 @@ impl Registry {
     /// The FormEngine node of a class; `Unsupported` if no extension brings it.
     pub fn form_node(&self, class: &str) -> Result<FormNode> {
         self.form_nodes.get(class)
+    }
+
+    /// The field control of a class; `Unsupported` if no extension brings it.
+    pub fn field_control(&self, class: &str) -> Result<FieldControlNode> {
+        self.field_controls.get(class)
+    }
+
+    /// The form data provider of a class; `Unsupported` if no extension brings it.
+    pub fn form_data_provider(&self, class: &str) -> Result<FormDataProvider> {
+        self.form_data_providers.get(class)
+    }
+
+    /// The display condition of a function; `Unsupported` if no extension brings it.
+    pub fn display_condition(&self, function: &str) -> Result<DisplayCondition> {
+        self.display_conditions.get(function)
+    }
+
+    /// The JavaScript module of an evaluation and its export.
+    pub fn evaluation_script(&self, class: &str) -> Option<&(String, String)> {
+        self.evaluation_scripts.get(class)
     }
 
     /// The console commands of all extensions by name.

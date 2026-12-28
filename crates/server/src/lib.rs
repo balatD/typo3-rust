@@ -207,11 +207,15 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Regis
     let mut uncalled = typo3_backend::snapshot::uncalled(environment).unwrap_or_default();
     let extensions = registration.extensions.iter();
     let nodes: Vec<&str> = extensions.flat_map(Extension::form_node_classes).collect();
+    let extensions = registration.extensions.iter();
+    let providers = extensions.flat_map(Extension::form_data_provider_classes);
+    let providers: Vec<&str> = providers.collect();
     uncalled.retain(|entry| {
         let classes = match entry {
             entry if entry.is_data_handler_hook() => &hooks,
             entry if entry.is_frontend_middleware() => &middlewares,
             entry if entry.is_form_node() => &nodes,
+            entry if entry.is_form_data_provider() => &providers,
             _ => return true,
         };
         !classes.iter().any(|class| same(&entry.class, class))
