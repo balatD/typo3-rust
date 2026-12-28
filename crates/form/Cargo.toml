@@ -1,0 +1,9 @@
+[package]
+name = "typo3-form"
+description = "The form framework of TYPO3 (typo3/cms-form): form definitions, their rendering, validation and finishers"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+typo3-extbase = { path = "../extbase" }

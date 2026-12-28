@@ -280,6 +280,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     if is_active("felogin") {
         extensions.push(typo3_felogin::extension());
     }
+    if is_active("form") {
+        extensions.push(typo3_form::extension());
+    }
     if is_active("belog") {
         extensions.push(typo3_belog::extension());
     }
@@ -979,6 +982,7 @@ mod tests {
             ["felogin"]
         );
         assert_eq!(keys(vec![package("beuser")].into()), ["beuser"]);
+        assert_eq!(keys(vec![package("form")].into()), ["form"]);
     }
 
     struct Guard;
