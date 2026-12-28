@@ -261,12 +261,15 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
                 $command('scheduler:execute', '--task=1', '-t', '12'),
                 $command('scheduler:execute', '--task=12', '-t', '1'),
                 $command('scheduler:execute', '--task=g:1'),
-                $command('scheduler:execute', '--task=g:2', '--task=g:0', '--ansi'),
                 $command('scheduler:execute', '--task=g:3'),
                 $command('scheduler:execute', '--task=g:9'),
                 $command('scheduler:execute', '--task=999'),
                 $command('scheduler:execute', '--task=21', '--task=21'),
                 $command('scheduler:execute', '--task=22', '--task=6', '-n'),
+            ]];
+            // One task in each group, as a server returns those of a group in any order
+            yield 'executed groups' => [[
+                ['COMMAND', 'two groups', ['tokens' => ['scheduler:execute', '--task=g:2', '--task=g:0', '--ansi'], 'sql' => ['UPDATE tx_scheduler_task SET deleted = 1 WHERE uid NOT IN (1, 4)']] + $at],
             ]];
             yield 'a command that is not for tasks' => [[
                 ['COMMAND', 'named by the parameters', ['tokens' => ['scheduler:run', '--task=5', '-vv'], 'sql' => ["UPDATE tx_scheduler_task SET parameters = '{\"commandIdentifier\":\"oracle:forbidden\"}' WHERE uid = 5"]] + $at],

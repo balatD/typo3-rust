@@ -12,7 +12,7 @@ mod tasks;
 
 use typo3_extbase::{Error, Extension, Result};
 
-pub use scheduler::{AfterTaskExecution, Scheduler};
+pub use scheduler::{AfterTaskExecutionEvent, Scheduler};
 pub use task::{FrozenClock, Task, TaskClass, TaskDefinition, TaskType, Tasks};
 
 pub(crate) const TABLE: &str = "tx_scheduler_task";

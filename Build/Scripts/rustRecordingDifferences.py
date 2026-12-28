@@ -49,10 +49,13 @@ SHAPES = [
     ("qr_code", r'fill-rule=\\?"evenodd\\?" d=\\?"[MLZ0-9 ]{2000,}'),
     ("uniqid", r"[0-9a-f]{14}\.[0-9]{8}|\bNEW[0-9a-f]{13}[0-9]{9}"),
     ("correlation", r"\b[0-9]{4}\$[A-Za-z0-9_-]{32}:"),
+    # the record a correlation id is about: a hash, but not a random one
+    ("subject", r"(?<=\$[A-Za-z0-9_-]{32}:)[0-9a-f]{32}"),
     ("random", r"(?<![A-Za-z0-9_-])(?=[A-Za-z0-9]*[_-])(?=[a-z0-9_-]*[A-Z])[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])"),
     # seconds until a session ends: they depend on how long the recording took
     ("remaining", r'(?<=expires_in":)[0-9]+|(?<=expires_in\\":)[0-9]+|(?<=[Mm]ax-[Aa]ge=)[0-9]+|(?<=s-maxage=)[0-9]+'),
-    ("base64", r"[A-Za-z0-9+/_-]{43,}={0,2}"),
+    # not the lines of a table
+    ("base64", r"(?=[+/_-]*[A-Za-z0-9])[A-Za-z0-9+/_-]{43,}={0,2}"),
 ]
 SHAPE = re.compile("|".join("(?P<%s>%s)" % shape for shape in SHAPES))
 TOKEN = re.compile(r"[A-Za-z0-9]+|[^A-Za-z0-9]")
@@ -129,7 +132,10 @@ def tokens(text):
     for found in SHAPE.finditer(text):
         out.extend(TOKEN.findall(text[position:found.start()]))
         plain = re.fullmatch(r"[0-9a-f]+", found.group()) or not scrambled(found.group())
-        if found.lastgroup in ("base64", "random") and plain:
+        if found.lastgroup == "subject":
+            # in pieces too short to be taken for a random value
+            out.extend(re.findall(".{8}", found.group()))
+        elif found.lastgroup in ("base64", "random") and plain:
             # hexadecimal digits, a path or a name are long, too: compared part by part
             out.extend(TOKEN.findall(found.group()))
         else:

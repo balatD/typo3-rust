@@ -1118,8 +1118,11 @@ fn file_tree(directory: &Path, root: &str) -> Json {
 /// The calls of `scheduler:list` with several tasks in a group, by scenario and steps of `scheduler.json`:
 /// `getGroupedTasks()` sorts by the group only, so a server returns the tasks of a group as its plan for the
 /// query wants it.
-const TASKS_OF_THE_SAME_GROUP: [(&str, &[usize]); 2] =
-    [("due tasks", &[2]), ("due tasks in Berlin", &[1])];
+const TASKS_OF_THE_SAME_GROUP: [(&str, &[usize]); 3] = [
+    ("due tasks", &[2]),
+    ("due tasks in Berlin", &[1]),
+    ("errors", &[2]),
+];
 
 /// The table of `scheduler:list` with the tasks of each group sorted. A task stays one piece with the lines
 /// its cells are wrapped into, and in its group.

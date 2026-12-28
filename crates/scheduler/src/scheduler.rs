@@ -14,13 +14,13 @@ use crate::command_task;
 use crate::task::{Runner, Task, Tasks, not_implemented, options};
 
 /// `AfterTaskExecutionEvent`.
-pub struct AfterTaskExecution {
+pub struct AfterTaskExecutionEvent {
     pub task: Task,
     pub is_success: bool,
     pub error: Option<Error>,
 }
 
-impl Event for AfterTaskExecution {
+impl Event for AfterTaskExecutionEvent {
     const CLASS: &'static str = "TYPO3\\CMS\\Scheduler\\Event\\AfterTaskExecutionEvent";
 }
 
@@ -127,7 +127,7 @@ impl<'s> Scheduler<'s> {
         let failure = error.as_ref().map_or(Vec::new(), failure);
         self.tasks
             .remove_execution(task.uid, number, Some(&failure))?;
-        self.context.extbase.dispatch(|| AfterTaskExecution {
+        self.context.extbase.dispatch(|| AfterTaskExecutionEvent {
             task: task.clone(),
             is_success: error.is_none(),
             error: error.clone(),

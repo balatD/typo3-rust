@@ -232,11 +232,20 @@ pub fn to_db(value: &Value) -> DbValue {
     }
 }
 
-/// A PHP field array as database row.
+/// A value that is bound with the type of its column. As text a `false` would be empty, which PostgreSQL
+/// does not take for a number.
+pub fn column_value(value: &Value) -> DbValue {
+    match value {
+        Value::Bool(value) => DbValue::Bool(*value),
+        value => to_db(value),
+    }
+}
+
+/// A PHP field array as database row, for statements with the types of the columns.
 pub fn array_to_row(array: &Array) -> Row {
     array
         .iter()
-        .map(|(key, value)| (key_string(key), to_db(value)))
+        .map(|(key, value)| (key_string(key), column_value(value)))
         .collect()
 }
 

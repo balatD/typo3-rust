@@ -493,7 +493,7 @@ Extension::new("book_list")
 - `parameters()` is `setTaskParameters()` and `getTaskParameters()` in one: what it returns is stored, in the columns of the
   type or else as JSON. `additional_information()` is the text beside the title.
 - `Ok(false)` and an error are a failed task. The next run is noted before the task starts.
-- `AfterTaskExecution` is an [event](#events) after each task.
+- `AfterTaskExecutionEvent` is an [event](#events) after each task.
 
 ### System extensions
 

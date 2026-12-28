@@ -832,7 +832,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             } else {
                 value.clone()
             };
-            row.insert(column, php::to_db(&value));
+            row.insert(column, php::column_value(&value));
         }
         Ok(row)
     }
