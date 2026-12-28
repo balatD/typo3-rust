@@ -80,6 +80,7 @@ Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
 | Backend: form engine | `typo3-backend`, `form_engine` |
 | Backend: download of records | `typo3-backend`, `record_download` |
 | Backend: live search | `typo3-backend`, `live_search` |
+| Backend and frontend: previews of pages with access rules, at another time or for a group | `typo3-backend`, `preview_access` |
 | Backend: numeric searches of the record list | `typo3-backend`, `record_list_search` |
 | Backend: info and reports modules | `typo3-backend`, `info_modules` |
 | Backend users, groups, permissions | `typo3-beuser`, `beuser` |

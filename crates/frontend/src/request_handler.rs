@@ -178,7 +178,7 @@ impl Handler<'_, '_> {
         let lifetime = CacheLifetimeCalculator::new(
             &self.scope.instance.connection,
             &self.scope.instance.tca,
-            self.scope.globals.sim_access_time,
+            self.scope.access_time(),
             &collector,
         )
         .lifetime_for_page(information.id, record, self.config())?;
@@ -308,11 +308,6 @@ impl Handler<'_, '_> {
             .as_ref()
             .and_then(|user| user.user_field("lang").map(crate::bridge::php_string))
             .unwrap_or_default();
-        if !(lang.is_empty() || lang == "default" || lang == "en") {
-            return Err(Error::unsupported(
-                "the preview badge in other languages than English",
-            ));
-        }
         let instance = self.scope.instance;
         let localization = typo3_localization::Localization::new(
             instance.environment.clone(),
@@ -320,7 +315,13 @@ impl Handler<'_, '_> {
             String::new(),
             typo3_localization::Configuration::default(),
         );
-        let locale = localization.locales.create_locale("en", None);
+        let locale = localization.locales.create_locale(
+            match lang.as_str() {
+                "" | "default" => "en",
+                lang => lang,
+            },
+            None,
+        );
         let language = localization
             .create_language_service(typo3_localization::LocaleArgument::Locale(&locale));
         language

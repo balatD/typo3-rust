@@ -323,7 +323,7 @@ fn backend_user_authentication<'a>(
     }
     let mut response = next(request)?;
     if logged_in && response.headers.line("Cache-Control").is_empty() {
-        let now = scope.globals.exec_time;
+        let now = scope.globals.now;
         for (name, value) in [
             ("Expires", "0".to_string()),
             (
@@ -415,7 +415,7 @@ pub(crate) fn authentication_error(error: typo3_authentication::Error) -> Error 
 }
 
 /// `PreviewSimulator`: a backend user previews hidden pages and pages below access restricted
-/// ones; simulated times and frontend groups are not ported.
+/// ones, at another time and with frontend groups.
 fn preview_simulator<'a>(
     scope: &Scope<'a>,
     request: FrontendRequest<'a>,
@@ -424,25 +424,83 @@ fn preview_simulator<'a>(
     if !scope.is_backend_user_logged_in() {
         return next(request);
     }
+    // Before the checks, which see the simulated visitor
     let query = &request.server.query_params;
-    if query.contains_key("ADMCMD_simTime") || query.contains_key("ADMCMD_simUser") {
-        return Err(Error::unsupported(
-            "frontend preview (simulated time or user group)",
-        ));
+    let simulates_date = simulate_date(scope, query);
+    let simulates_groups = simulate_groups(scope, query)?;
+    if simulates_date || simulates_groups {
+        scope.preview.set(true);
     }
     if let Some(arguments) = &request.page_arguments {
         let page_id = arguments.page_id();
-        let repository = scope.page_repository();
-        let language = scope.context.borrow().language.clone();
-        let hidden = repository
-            .check_if_page_is_hidden(page_id, &language)
-            .map_err(|error| Error::exception(error.code, error.message))?;
-        if hidden || root_line_requires_preview(scope, page_id) {
+        let language = crate::page_information::language_aspect(&request);
+        if is_page_hidden(scope, page_id, &language)? || root_line_requires_preview(scope, page_id) {
             scope.preview.set(true);
             scope.context.borrow_mut().visibility.include_hidden_pages = true;
         }
     }
     next(request)
+}
+
+/// `simulateDate()`.
+fn simulate_date(scope: &Scope<'_>, query: &typo3_site::Array) -> bool {
+    let time = query
+        .get("ADMCMD_simTime")
+        .map_or(0, typo3_site::Value::to_int);
+    if time == 0 {
+        return false;
+    }
+    scope.context.borrow_mut().date.timestamp = time;
+    true
+}
+
+/// `simulateUserGroup()`: `false` if the visitor has the groups anyway.
+fn simulate_groups(scope: &Scope<'_>, query: &typo3_site::Array) -> Result<bool, Error> {
+    let groups = match query.get("ADMCMD_simUser") {
+        None | Some(typo3_site::Value::Array(_)) => return Ok(false),
+        Some(groups) => groups.to_php_string(),
+    };
+    let mut ids: Vec<i64> = Vec::new();
+    for group in typo3_core::php::trim_explode(",", &groups, true) {
+        let id = typo3_site::Value::String(group.to_string()).to_int();
+        if id != 0 && !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    let has_all = {
+        let context = scope.context.borrow();
+        ids.iter()
+            .all(|id| context.frontend_user.group_ids.contains(id))
+    };
+    if has_all {
+        return Ok(false);
+    }
+    let user = scope.frontend_user.borrow().clone();
+    let user = user.ok_or_else(|| Error::unsupported("a preview without a frontend user"))?;
+    let mut user = user.borrow_mut();
+    user.simulate_groups(&ids, scope.context.borrow().date.timestamp);
+    let ctx = scope.auth("");
+    let groups = user
+        .create_user_aspect(&ctx)
+        .map_err(authentication_error)?;
+    scope.context.borrow_mut().frontend_user.group_ids = groups;
+    Ok(true)
+}
+
+/// `checkIfPageIsHidden()`: in the language of the request or in the default one.
+fn is_page_hidden(
+    scope: &Scope<'_>,
+    page_id: i64,
+    language: &typo3_page::LanguageAspect,
+) -> Result<bool, Error> {
+    let repository = scope.page_repository();
+    let is_hidden = |language: &typo3_page::LanguageAspect| {
+        repository
+            .check_if_page_is_hidden(page_id, language)
+            .map_err(|error| Error::exception(error.code, error.message))
+    };
+    let is_translation = language.id > 0;
+    Ok(is_hidden(language)? || is_translation && is_hidden(&typo3_page::LanguageAspect::new(0))?)
 }
 
 /// `checkIfRootlineRequiresPreview()`: an ancestor that extends its access restrictions to

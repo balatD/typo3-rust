@@ -716,10 +716,10 @@ impl<'h, 's, 'a> NewRecord<'h, 's, 'a> {
             .page_info
             .get(&Key::from("uid"))
             .is_some_and(Value::to_bool)
-            && let Some((page_id, _)) =
+            && let Some((page_id, language)) =
                 crate::record_list::previewable_page(shell, &self.page_info)?
         {
-            let uri = crate::preview::page_uri(shell.scope, page_id, 0)?;
+            let uri = crate::preview::page_uri(shell.scope, page_id, language)?;
             let attributes = if uri.is_empty() {
                 Vec::new()
             } else {

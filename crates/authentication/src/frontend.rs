@@ -490,7 +490,9 @@ impl FrontendUser {
         groups.sort_unstable();
         groups.splice(0..0, [EVERYONE, ANY_LOGIN]);
         let is_online = self.user_field("is_online").map(to_int).unwrap_or(0);
-        if self.user_id() != 0 && is_online < ctx.exec_time - 60 {
+        // `i64::MAX` is the user of a preview
+        let is_stored = !matches!(self.user_id(), 0 | i64::MAX);
+        if is_stored && is_online < ctx.exec_time - 60 {
             self.update_user(
                 ctx,
                 self.user_id(),
@@ -502,6 +504,22 @@ impl FrontendUser {
             }
         }
         Ok(groups)
+    }
+
+    /// `PreviewSimulator::simulateUserGroup()`: a visitor with these groups, too, who is nobody in the
+    /// database.
+    pub fn simulate_groups(&mut self, groups: &[i64], time: i64) {
+        let user = self.user.get_or_insert_with(Array::new);
+        let list: Vec<String> = groups.iter().map(i64::to_string).collect();
+        user.insert("usergroup", list.join(","));
+        user.insert("uid", i64::MAX);
+        user.insert("is_online", time);
+        for uid in groups {
+            let mut group = Array::new();
+            group.insert("uid", *uid);
+            group.insert("title", "_PREVIEW_");
+            self.user_groups.insert(*uid, group);
+        }
     }
 
     /// `getKey()`: a value of the user profile ("user") or of the session ("ses").
