@@ -192,6 +192,8 @@ impl Normalizer {
                 self.number("session", &found[1])
             })
             .into_owned();
+        let processed = Regex::new(r"_processed_/[0-9a-f]/(?:[0-9a-f]/)?").unwrap();
+        out = processed.replace_all(&out, "_processed_/").into_owned();
         let folder = Regex::new(r"form_([0-9a-f]{40})").unwrap();
         out = folder
             .replace_all(&out, |found: &regex::Captures| {
@@ -612,15 +614,12 @@ fn stored_files(root: &std::path::Path, directory: &std::path::Path) -> Vec<Stri
     let mut files = Vec::new();
     for entry in std::fs::read_dir(directory).into_iter().flatten() {
         let path = entry.unwrap().path();
+        let name = path.strip_prefix(root).unwrap().to_string_lossy();
         if path.is_dir() {
+            files.push(format!("{name}/"));
             files.extend(stored_files(root, &path));
         } else {
             let hash = sha1::Sha1::digest(std::fs::read(&path).unwrap());
-            let name = path
-                .strip_prefix(root)
-                .unwrap()
-                .to_string_lossy()
-                .into_owned();
             files.push(format!("{name} {hash:x}"));
         }
     }
