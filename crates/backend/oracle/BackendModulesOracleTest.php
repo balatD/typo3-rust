@@ -281,7 +281,7 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 $connection->executeStatement($statement);
             }
             // The seconds since the scenario started
-            $this->requestTime = isset($options['time']) ? $this->started + $options['time'] : time();
+            $this->requestTime = $options['at'] ?? (isset($options['time']) ? $this->started + $options['time'] : time());
             $body = $this->resolvePlaceholders($options['body'] ?? null, $links);
             $url = $this->resolvePlaceholders($url, $links);
             $request = [

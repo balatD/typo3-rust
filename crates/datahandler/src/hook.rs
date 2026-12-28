@@ -2,14 +2,17 @@
 //! `checkModifyAccessList` of `SC_OPTIONS`). They run after those of the core, which are in
 //! [`crate::core_hooks`], in the order the extensions register them in.
 
+use std::any::Any;
 use std::rc::Rc;
 
 use typo3_authentication::BackendUser;
 use typo3_core::Tca;
 use typo3_database::Connection;
+use typo3_php::datetime::TimeZone;
 use typo3_php::{Array, Value};
 
 use crate::Error;
+use crate::context::LabelProvider;
 use crate::handler::{Instance, State};
 use crate::php;
 
@@ -31,10 +34,24 @@ pub struct HookContext<'h> {
     pub tca: &'h Tca,
     /// The data map, the command map and the uids of new records. Changes take effect.
     pub state: &'h mut State,
+    /// `$GLOBALS['EXEC_TIME']`.
+    pub exec_time: i64,
+    pub instance: &'h HookInstance,
+    labels: &'h dyn LabelProvider,
     log: Vec<LogEntry>,
 }
 
 impl HookContext<'_> {
+    /// `$GLOBALS['LANG']->sL()`.
+    pub fn label(&self, reference: &str) -> String {
+        self.labels.label(reference)
+    }
+
+    /// `date_default_timezone_get()`.
+    pub fn timezone(&self) -> TimeZone {
+        typo3_php::datetime::default_timezone()
+    }
+
     /// `$dataHandler->log()`: `action` is a value of [`crate::log::action`], `error` of
     /// [`crate::log::error`]. An error is also a message for the user.
     #[allow(clippy::too_many_arguments)]
@@ -231,6 +248,16 @@ pub struct Hooks {
     pub access_list: Vec<Rc<dyn DataHandlerHook>>,
     /// The classes in `SC_OPTIONS/tce/formevals`, which `eval` of a field names.
     pub evaluations: Vec<(String, Evaluation)>,
+    pub instance: HookInstance,
+}
+
+/// What hooks know of the instance besides the records.
+#[derive(Clone, Default)]
+pub struct HookInstance {
+    /// `$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']` as far as extensions get it.
+    pub options: Array,
+    /// The classes and commands of all extensions, `typo3_extbase::Registry`.
+    pub registry: Option<Rc<dyn Any>>,
 }
 
 /// The arguments of `processDatamap_afterDatabaseOperations()` that wait for the relations of the
@@ -265,11 +292,19 @@ impl<'a> Instance<'_, 'a> {
         &mut self,
         run: impl FnOnce(&mut HookContext) -> Result<T, Error>,
     ) -> Result<T, Error> {
+        let no_instance = HookInstance::default();
         let mut context = HookContext {
             user: self.ctx.user,
             connection: self.ctx.env.connection,
             tca: self.ctx.env.tca,
             state: &mut self.s,
+            exec_time: self.ctx.exec_time,
+            instance: self
+                .ctx
+                .env
+                .hooks
+                .map_or(&no_instance, |hooks| &hooks.instance),
+            labels: self.ctx.env.labels,
             log: Vec::new(),
         };
         let result = run(&mut context);

@@ -149,6 +149,9 @@ YAML;
                     'context' => $contextName,
                     'template' => $definition['template'],
                 ];
+                if (isset($definition['timezone'])) {
+                    $case['timezone'] = $definition['timezone'];
+                }
                 if ($definition['paths'] ?? false) {
                     $case['paths'] = true;
                 }
@@ -159,7 +162,9 @@ YAML;
                 if ($unsupported === true || (is_array($unsupported) && in_array($contextName, $unsupported, true))) {
                     $case['unsupported'] = true;
                 }
+                date_default_timezone_set($case['timezone'] ?? 'UTC');
                 $cases[] = $case + $this->render($case);
+                date_default_timezone_set('UTC');
             }
         }
         $this->write('view-helpers.json', [
@@ -697,10 +702,25 @@ YAML;
         $dates[] = '<f:format.date format="Y-m-d H:i" timezone="UTC">{dateImmutable}</f:format.date>';
         $dates[] = '<f:format.date format="Y-m-d H:i" timezone="-03:00">{dateTime}</f:format.date>{dateTime -> f:format.date(format: \'H:i P\')}';
         yield from $define('format.date', ['none'], $dates);
+        // Zones that change their clocks, one west of UTC, around both changes
+        foreach (['Europe/Berlin' => [1774746000, 1792890000], 'America/New_York' => [1772953200, 1793512800]] as $zone => $changes) {
+            $dates = ['<f:format.date format="Y-m-d H:i:s T e">{dateTime}</f:format.date>', '<f:format.date format="Y-m-d H:i:s T e">{dateImmutable}</f:format.date>'];
+            foreach ($changes as $change) {
+                $day = (new \DateTimeImmutable('@' . $change))->setTimezone(new \DateTimeZone($zone))->format('Y-m-d');
+                foreach ([(string)($change - 1), (string)$change, (string)($change + 3600), $day, $day . ' 01:30:00', $day . ' 02:30:00', $day . 'T03:30:00+00:00'] as $date) {
+                    $dates[] = '<f:format.date format="Y-m-d H:i:s T I U">' . $date . '</f:format.date>';
+                    $dates[] = '<f:format.date format="H:i T" timezone="Australia/Lord_Howe">' . $date . '</f:format.date>';
+                    $dates[] = '<f:format.date pattern="dd.MM.yyyy HH:mm" locale="de-DE">' . $date . '</f:format.date>';
+                }
+                $dates[] = '<f:format.date date="+1 day" base="' . ($change - 80000) . '" format="Y-m-d H:i:s T" />';
+                $dates[] = '<f:format.date date="+3 hours" base="' . ($change - 3000) . '" format="Y-m-d H:i:s T" />';
+            }
+            yield from $define('format.date in ' . $zone, ['none'], $dates, ['timezone' => $zone]);
+        }
+        yield from $define('format.date', ['none'], ['<f:format.date timezone="Europe/Berlin" format="H:i T e">1700000000</f:format.date>']);
         yield from $define('format.date unsupported', ['none'], [
             '<f:format.date format="%d. %B %Y">1700000000</f:format.date>',
             '<f:format.date pattern="dd. MMMM yyyy" locale="de-DE">1700000000</f:format.date>',
-            '<f:format.date timezone="Europe/Berlin" format="H:i">1700000000</f:format.date>',
             '<f:format.date>next monday</f:format.date>',
             '<f:format.date>invalid date string</f:format.date>',
         ], ['unsupported' => true]);

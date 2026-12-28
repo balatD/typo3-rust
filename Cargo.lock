@@ -1458,6 +1458,7 @@ checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
 dependencies = [
  "jiff-core 0.1.8",
  "jiff-static 0.2.46",
+ "jiff-tzdb",
  "log",
  "portable-atomic",
  "portable-atomic-util",
@@ -1520,6 +1521,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "jiff-tzdb"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
 
 [[package]]
 name = "jobserver"
@@ -3698,7 +3705,9 @@ dependencies = [
  "icu_collator",
  "icu_locale_core",
  "indexmap",
+ "jiff 0.2.46",
  "pcre2-sys",
+ "serde_json",
 ]
 
 [[package]]
@@ -3766,7 +3775,6 @@ dependencies = [
 name = "typo3-scheduler"
 version = "0.1.0"
 dependencies = [
- "jiff 0.2.46",
  "serde_json",
  "typo3-extbase",
  "typo3-fluid-typo3",

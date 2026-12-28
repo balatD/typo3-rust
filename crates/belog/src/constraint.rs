@@ -6,7 +6,7 @@ use typo3_extbase::domain_object::DomainObject;
 use typo3_extbase::reflection::{ClassSchema, Property, Type};
 use typo3_extbase::{Error, Extbase, Result};
 use typo3_fluid_typo3::date::PhpDateTime;
-use typo3_php::datetime::TimeZone;
+use typo3_php::datetime::{TimeZone, default_timezone};
 use typo3_php::{Array, Key, Object, Value};
 
 use crate::class;
@@ -73,11 +73,12 @@ pub(crate) fn serialize(constraint: &DomainObject) -> Result<Vec<u8>> {
         let value = constraint.read(name)?;
         let value = match timestamp(&value) {
             Some(timestamp) => {
-                let date = typo3_php::datetime::DateTime::new(timestamp, TimeZone::Utc);
+                let zone = default_timezone();
+                let date = typo3_php::datetime::DateTime::new(timestamp, zone);
                 let properties: Array = [
                     ("date", Value::String(date.format(b"Y-m-d H:i:s.u"))),
-                    ("timezone_type", Value::Int(3)),
-                    ("timezone", Value::from("UTC")),
+                    ("timezone_type", Value::Int(zone.kind())),
+                    ("timezone", Value::from(zone.name())),
                 ]
                 .into_iter()
                 .collect();
@@ -139,7 +140,7 @@ pub(crate) fn unserialize(data: &[u8], extbase: &Extbase) -> Result<Option<Rc<Do
     Ok(Some(constraint))
 }
 
-/// A `DateTime` of the time zone of the server (UTC) from its serialized properties.
+/// A `DateTime` from its serialized properties, in the zone they name.
 fn stored_date(date: &dyn Object) -> Value {
     let properties = date.serialized_properties().unwrap_or_default();
     let text = properties
@@ -147,10 +148,15 @@ fn stored_date(date: &dyn Object) -> Value {
         .map(typo3_datahandler::php::string)
         .unwrap_or_default();
     let text = text.split('.').next().unwrap_or_default();
+    let zone = properties
+        .get(&Key::from("timezone"))
+        .map(typo3_datahandler::php::string)
+        .and_then(|zone| TimeZone::parse(&zone))
+        .unwrap_or_else(default_timezone);
     let date = typo3_php::datetime::DateTime::create_from_format(
-        b"Y-m-d H:i:s",
+        b"!Y-m-d H:i:s",
         text.as_bytes(),
-        TimeZone::Utc,
+        zone,
         0,
     );
     match date {
@@ -160,7 +166,7 @@ fn stored_date(date: &dyn Object) -> Value {
 }
 
 pub(crate) fn date_value(timestamp: i64) -> Value {
-    Value::object(PhpDateTime::new(timestamp, TimeZone::Utc, false))
+    Value::object(PhpDateTime::new(timestamp, default_timezone(), false))
 }
 
 /// `getTimestamp()` of a date.

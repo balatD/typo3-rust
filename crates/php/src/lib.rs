@@ -20,6 +20,7 @@ pub mod serialize;
 pub mod sort;
 pub mod standard;
 pub mod string;
+pub mod strtotime;
 pub mod url;
 mod value;
 

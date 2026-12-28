@@ -2,7 +2,6 @@
 
 pub mod cron;
 pub mod execution;
-pub mod zone;
 
 use typo3_extbase::Error;
 

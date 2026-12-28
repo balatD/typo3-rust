@@ -133,7 +133,18 @@ pub trait ModuleHost {
     fn uri(&self, route: &str, parameters: &Array) -> Result<String>;
 
     /// `DataHandler::process_datamap()` or `process_cmdmap()`, whichever map has entries.
-    fn change_records(&self, data_map: Array, command_map: Array) -> Result<RecordChanges>;
+    fn change_records(&self, data_map: Array, command_map: Array) -> Result<RecordChanges> {
+        self.change_records_with(data_map, command_map, true)
+    }
+
+    /// [`ModuleHost::change_records`], also without entries in the log and the history
+    /// (`$dataHandler->enableLogging = false`).
+    fn change_records_with(
+        &self,
+        data_map: Array,
+        command_map: Array,
+        enable_logging: bool,
+    ) -> Result<RecordChanges>;
 
     /// `IconFactory::getIconForRecord()` in the small size, rendered.
     fn record_icon(&self, table: &str, record: &Array) -> Result<String>;

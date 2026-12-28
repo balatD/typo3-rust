@@ -402,6 +402,8 @@ fn run(
 ) -> (Outcome, Option<(String, TypoScriptArray)>, Snapshot) {
     let rows = fixture["rows"].as_array().expect("rows");
     let confs = fixture["confs"].as_array().expect("confs");
+    let zone = typo3_php::datetime::TimeZone::parse(case["timezone"].as_str().unwrap_or("UTC"));
+    typo3_php::datetime::set_default_timezone(zone.expect("zone"));
     if let Some(exec_time) = case["execTime"].as_i64() {
         request.exec_time = exec_time;
     }
@@ -622,10 +624,7 @@ fn group(case: &Json) -> String {
 fn content_object_renderer_matches_upstream() {
     let fixture = fixture();
     let environment = &fixture["environment"];
-    assert_eq!(
-        environment["timezone"], "UTC",
-        "the port formats dates in UTC only"
-    );
+    assert_eq!(environment["timezone"], "UTC");
     let mut failures = Vec::new();
     let mut coverage: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
     for (key, spec) in fixture["requests"].as_object().expect("requests") {

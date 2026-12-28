@@ -66,6 +66,8 @@ pub struct Instance {
     pub application_context: String,
     pub packages: PackageManager,
     pub tca: Tca,
+    /// `date_default_timezone_get()`: `SYS.phpTimeZone`, else UTC. Each request sets it for its thread.
+    pub timezone: typo3_php::datetime::TimeZone,
     /// The database, shared with services that outlive a borrow of the instance.
     pub connection: Rc<Connection>,
     /// `$GLOBALS['TYPO3_CONF_VARS']['FE']`.
@@ -123,6 +125,11 @@ impl Instance {
             env,
             boot_time,
         } = configuration;
+        let timezone = crate::bridge::php_path(&system, &["phpTimeZone"]);
+        let timezone = timezone.map(crate::bridge::php_string).unwrap_or_default();
+        let timezone = typo3_php::datetime::configured_timezone(&timezone)
+            .ok_or_else(|| Error::unsupported(format!("SYS.phpTimeZone \"{timezone}\"")))?;
+        typo3_php::datetime::set_default_timezone(timezone);
         let packages = PackageManager { active: packages };
         let site_context = site_context(&environment, &packages, &env);
         let set_registry = SetRegistry::new(&site_context).map_err(site_error)?;
@@ -134,7 +141,7 @@ impl Instance {
                 &system,
                 &env,
                 &packages,
-                conditions::boot_context(boot_time, &system),
+                conditions::boot_context(boot_time),
             ),
         )?;
         let typoscript_context = TypoScriptContext {
@@ -213,6 +220,7 @@ impl Instance {
             .map_err(crate::middleware::csp::error)?;
         let shared_tca = Rc::new(tca.clone());
         Ok(Self {
+            timezone,
             environment,
             application_context,
             packages,
@@ -284,7 +292,7 @@ impl Instance {
             &self.system,
             &self.env,
             &self.packages,
-            conditions::boot_context(time, &self.system),
+            conditions::boot_context(time),
         );
         f(
             &SiteConfiguration {

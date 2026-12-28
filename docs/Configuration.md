@@ -67,6 +67,8 @@ An instance has its settings next to its sites, in `typo3conf/system/`:
   environment: `password: {$get: {env: TYPO3_DB_PASSWORD}}`. More in [Databases](Databases.md).
 - `TYPO3_RUST_DATABASE_WAIT` in the environment is the number of seconds `start` and `dev` wait for a
   database server that does not answer yet, 30 without it.
+- `SYS.phpTimeZone` is the time zone of all dates, such as `Europe/Berlin`. Without it dates are in UTC, also where PHP
+  would take the zone of its `php.ini`: set it when you move a site here. An unknown name is an error.
 - `TYPO3_CONTEXT` in the environment sets the application context, `Production` without it.
 - `SERVER.maxRequestSize` is the [size of requests](Development.md#the-size-of-requests).
 

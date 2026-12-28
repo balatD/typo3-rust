@@ -74,10 +74,7 @@ impl FormEngine<'_, '_, '_> {
         for (attribute, value) in extra {
             attributes.set(attribute, *value);
         }
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(config));
         attributes.set("data-formengine-input-params", json(&Value::Array(params)));
         attributes.set("data-formengine-input-name", name);
         if filled(config, "placeholder") {
@@ -437,10 +434,7 @@ impl FormEngine<'_, '_, '_> {
         attributes.set("readonly", "readonly");
         attributes.set("class", "form-control disabled");
         attributes.set("data-formengine-input-name", name.as_str());
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(&config));
         let mut element = format!(
             "\n            <input value=\"{value}\"\n                {}\n            />",
             attributes.implode()
@@ -569,10 +563,7 @@ impl FormEngine<'_, '_, '_> {
                 }
                 .to_string(),
             ),
-            (
-                "data-formengine-validation-rules",
-                validation_data(&config, self.timezone_offset()),
-            ),
+            ("data-formengine-validation-rules", validation_data(&config)),
         ];
         if read_only {
             attributes.push(("disabled", String::new()));

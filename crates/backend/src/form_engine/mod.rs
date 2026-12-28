@@ -180,13 +180,6 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
         self.shell.uri(route, parameters)
     }
 
-    /// The UTC offset of the server time zone in seconds.
-    pub fn timezone_offset(&self) -> i64 {
-        render::datetime::server_zone(&self.timezone())
-            .map(|zone| i64::from(zone.offset()))
-            .unwrap_or(0)
-    }
-
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS'][...]`.
     pub fn sys(&self, keys: &[&str]) -> Option<&Value> {
         self.shell.scope.sys(keys)

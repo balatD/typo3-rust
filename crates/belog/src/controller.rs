@@ -13,6 +13,7 @@ use typo3_extbase::mvc::{ActionArguments, ActionContext, Controller, ModuleShort
 use typo3_extbase::reflection::{ClassSchema, Method, Parameter, Type};
 use typo3_fluid_typo3::php::to_int;
 use typo3_php::array::ArrayPath;
+use typo3_php::datetime::DateTime;
 use typo3_php::{Array, Key, Value};
 
 use crate::class;
@@ -25,7 +26,6 @@ const DATE_TIME_CONVERTER: &str = "TYPO3\\CMS\\Extbase\\Property\\TypeConverter\
 /// `DateTimeFormat::ISO8601_LOCALTIME`.
 const LOCAL_TIME: &str = "Y-m-d\\TH:i:s";
 const CORE: &str = "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:";
-const DAY: i64 = 86_400;
 
 pub(crate) struct BackendLogController;
 
@@ -98,7 +98,9 @@ impl BackendLogController {
         if access {
             let mut days = Array::new();
             for row in repository.find_by_constraint(&constraint)? {
-                let day = int(&row, "tstamp").div_euclid(DAY) * DAY;
+                let zone = typo3_php::datetime::default_timezone();
+                let date = DateTime::new(int(&row, "tstamp"), zone);
+                let day = zone.timestamp_of(date.local() - date.time_of_day());
                 let day = day.to_string();
                 let mut entries = match days.at(&["-1", &day]) {
                     Some(Value::Array(entries)) => entries.clone(),

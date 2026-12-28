@@ -186,8 +186,7 @@ fn function(context: &Context, name: &str) -> Result<Value, Error> {
 
 /// `mktime($hour, 0, 0, $month, $day, $year)` for midnight in the time zone of the instance.
 pub(crate) fn midnight(instance: Instance, days_since_1970: i64) -> i64 {
-    let utc = days_since_1970 * 86_400;
-    utc - i64::from(DateTime::new(utc, instance.timezone).offset())
+    DateTime::from_local(days_since_1970 * 86_400, instance.timezone).timestamp
 }
 
 /// Runs the operations of a file, `None` for a file without any.

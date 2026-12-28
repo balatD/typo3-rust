@@ -56,7 +56,7 @@ pub use context::{
 };
 pub use handler::{DataHandler, State, random_scope};
 pub use hook::{
-    AccessListContext, DataHandlerHook, Evaluation, HookCommand, HookContext, Hooks,
+    AccessListContext, DataHandlerHook, Evaluation, HookCommand, HookContext, HookInstance, Hooks,
 };
 pub use typo3_php::{Array, Key, Value};
 

@@ -382,7 +382,7 @@ fn transform_lazy(
         )));
     }
     if field.kind() == "datetime" {
-        return date_time(field, &field_value, services).map_err(to_php);
+        return date_time(field, &field_value).map_err(to_php);
     }
     if field.kind() != "file" {
         return Err(unsupported());
@@ -427,7 +427,7 @@ fn transform_lazy(
 
 /// `DateTimeFactory::createFromDatabaseValue()` with the format and nullability of
 /// `DateTimeFieldType`.
-fn date_time(field: &Field, value: &Value, services: &Services) -> Result<Value, Error> {
+fn date_time(field: &Field, value: &Value) -> Result<Value, Error> {
     let config = |name: &str| field.config(name).map(string);
     let storage = config("dbType").filter(|t| matches!(t.as_str(), "date" | "datetime" | "time"));
     let format = config("format").unwrap_or_default();
@@ -443,15 +443,12 @@ fn date_time(field: &Field, value: &Value, services: &Services) -> Result<Value,
         Some(nullable) => nullable.to_bool(),
         None => storage.is_some(),
     };
-    let name = services.time_zone();
-    let zone = typo3_fluid_typo3::date::timezone(&name)
-        .ok_or_else(|| Error::unsupported(format!("time zone {name}")))?;
     let date = typo3_extbase::persistence::create_from_database_value(
         value,
         nullable,
         format,
         storage.as_deref(),
-        zone,
+        typo3_php::datetime::default_timezone(),
     )
     .map_err(|error| crate::fluid::fluid_error(error.into()))?;
     Ok(date.map_or(Value::Null, |date| {

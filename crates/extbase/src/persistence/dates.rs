@@ -3,14 +3,12 @@
 use std::rc::Rc;
 
 use typo3_datahandler::php::{can_be_interpreted_as_integer, empty, int, string};
-use typo3_fluid_typo3::date::{PhpDateTime, strtotime};
+use typo3_fluid_typo3::date::PhpDateTime;
 use typo3_php::datetime::{DateTime, TimeZone};
 use typo3_php::{Array, Object, Value};
 
 use super::ColumnMap;
 use crate::{Extbase, Result, ValueClass};
-
-const DAY: i64 = 86400;
 
 /// An object of a subclass of `DateTime` or `DateTimeImmutable`. For ports it is the
 /// [`PhpDateTime`] it extends.
@@ -101,8 +99,10 @@ pub(super) fn from_database(
     consistent: bool,
     timezone: TimeZone,
 ) -> Result<Option<DateTime>> {
-    let offset = i64::from(timezone.offset());
-    let local_time = |text: &str| Ok::<_, crate::Error>(strtotime(text, 0)? - offset);
+    let local_time = |text: &str| {
+        let time = typo3_php::strtotime::strtotime(text, 0, timezone);
+        time.ok_or_else(|| crate::Error::unsupported(format!("the date \"{text}\"")))
+    };
     let storage = column.date_time_storage_format.as_deref();
     let text = string(value);
     if !consistent {
@@ -113,7 +113,10 @@ pub(super) fn from_database(
         }
         return Ok(Some(match storage {
             Some(_) => DateTime::new(local_time(&text)?, timezone),
-            None => DateTime::new(int(value), TimeZone::Offset(timezone.offset())),
+            None => {
+                let offset = timezone.offset_at(int(value));
+                DateTime::new(int(value), TimeZone::Offset(offset))
+            }
         }));
     }
     let format = column.date_time_format.as_deref().unwrap_or("datetime");
@@ -128,8 +131,10 @@ pub fn create_from_database_value(
     storage: Option<&str>,
     timezone: TimeZone,
 ) -> Result<Option<DateTime>> {
-    let offset = i64::from(timezone.offset());
-    let local_time = |text: &str| Ok::<_, crate::Error>(strtotime(text, 0)? - offset);
+    let local_time = |text: &str| {
+        let time = typo3_php::strtotime::strtotime(text, 0, timezone);
+        time.ok_or_else(|| crate::Error::unsupported(format!("the date \"{text}\"")))
+    };
     let text = string(value);
     if text.is_empty() {
         return Ok(None);
@@ -139,35 +144,31 @@ pub fn create_from_database_value(
     if text == empty_value && (!is_nullable || matches!(storage, Some("date" | "datetime"))) {
         return Ok(None);
     }
-    let timestamp = if !can_be_interpreted_as_integer(value) {
-        if storage == Some("time") {
-            local_time(&format!("1970-01-01 {text}"))?
-        } else {
-            local_time(&text)?
-        }
+    let date = |timestamp| DateTime::new(timestamp, timezone);
+    let date = if !can_be_interpreted_as_integer(value) {
+        date(match storage {
+            Some("time") => local_time(&format!("1970-01-01 {text}"))?,
+            _ => local_time(&text)?,
+        })
     } else if is_time {
-        int(value) - offset
+        DateTime::from_local(int(value), timezone)
     } else {
-        int(value)
+        date(int(value))
     };
-    Ok(Some(DateTime::new(
-        normalize(timestamp, offset, format, storage),
-        timezone,
-    )))
+    Ok(Some(normalize(date, format, storage)))
 }
 
 /// The local date or time a format reduces a point in time to.
-fn normalize(timestamp: i64, offset: i64, format: &str, storage: Option<&str>) -> i64 {
-    let local = timestamp + offset;
-    let time = local.rem_euclid(DAY);
+fn normalize(date: DateTime, format: &str, storage: Option<&str>) -> DateTime {
+    let time = date.time_of_day();
     if format == "time" {
-        time - time % 60 - offset
+        date.with_local(time - time % 60)
     } else if format == "timesec" || storage == Some("time") {
-        time - offset
+        date.with_local(time)
     } else if format == "date" || storage == Some("date") {
-        local - time - offset
+        date.with_time(0, 0, 0)
     } else {
-        timestamp
+        date
     }
 }
 
@@ -186,18 +187,16 @@ pub(super) fn to_database(
             None => 0.into(),
         };
     };
-    let offset = i64::from(date.offset());
-    let timestamp = normalize(date.timestamp, offset, format, storage);
-    let own = DateTime::new(timestamp, date.timezone);
+    let own = normalize(date, format, storage);
     match storage {
         // Native values are in the local time of the server.
-        Some("datetime") => DateTime::new(timestamp, timezone)
+        Some("datetime") => DateTime::new(own.timestamp, timezone)
             .format(b"Y-m-d H:i:s")
             .into(),
         Some("date") => own.format(b"Y-m-d").into(),
         Some("time") => own.format(b"H:i:s").into(),
-        _ if format == "time" || format == "timesec" => (timestamp + offset).into(),
-        _ => timestamp.into(),
+        _ if format == "time" || format == "timesec" => own.time_of_day().into(),
+        _ => own.timestamp.into(),
     }
 }
 
@@ -211,4 +210,48 @@ pub(super) fn to_legacy_value(date: DateTime, column: Option<&ColumnMap>) -> Val
         _ => b"U",
     };
     date.format(format).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value as Json;
+
+    use super::*;
+
+    fn json(value: &Value) -> Json {
+        match value {
+            Value::Null => Json::Null,
+            Value::Int(value) => (*value).into(),
+            value => string(value).into(),
+        }
+    }
+
+    /// `Build/Scripts/rustOracle.sh extbase dates`
+    #[test]
+    fn dates_come_and_go_like_in_typo3() {
+        let cases: Vec<Json> =
+            serde_json::from_str(include_str!("../../tests/fixtures/dates.json")).unwrap();
+        for case in &cases {
+            let zone = TimeZone::parse(case["zone"].as_str().unwrap()).unwrap();
+            let value = match case["value"].as_i64() {
+                Some(value) => Value::Int(value),
+                None => case["value"].as_str().unwrap().into(),
+            };
+            let is_nullable = case["nullable"].as_bool().unwrap();
+            let format = case["format"].as_str().unwrap();
+            let storage = case["storage"].as_str();
+            let date = create_from_database_value(&value, is_nullable, format, storage, zone);
+            let date = date.unwrap();
+            let text = date.map(|date| String::from_utf8(date.format(b"U e")).unwrap());
+            assert_eq!(text.as_deref(), case["date"].as_str(), "{case}");
+            let stored = |date| json(&to_database(date, is_nullable, format, storage, zone));
+            assert_eq!(stored(date), case["stored"], "{case}");
+            if let Some(date) = date {
+                let foreign = TimeZone::parse("Asia/Kolkata").unwrap();
+                let foreign = DateTime::new(date.timestamp, foreign);
+                assert_eq!(stored(Some(foreign)), case["foreign"], "{case}");
+            }
+        }
+        assert_eq!(cases.len(), 760);
+    }
 }

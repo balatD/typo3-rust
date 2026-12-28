@@ -294,7 +294,7 @@ pub(crate) fn error_page(
         .set_template_root_paths(&[&instance.environment.real_path(&templates).to_string_lossy()]);
     let copyright_year = format!(
         "1998-{}",
-        crate::php::date::date("Y", scope.globals.exec_time, false)
+        crate::php::date::date("Y", scope.globals.exec_time, true)
     );
     let variables: Array = [
         ("message", Value::from(message)),

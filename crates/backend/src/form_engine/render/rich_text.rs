@@ -290,7 +290,7 @@ impl FormEngine<'_, '_, '_> {
             ("class".into(), "form-control".into()),
             (
                 "data-formengine-validation-rules".into(),
-                validation_data(&config, self.timezone_offset()),
+                validation_data(&config),
             ),
         ]);
         let mut html = vec![

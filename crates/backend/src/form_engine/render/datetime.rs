@@ -42,39 +42,26 @@ pub(crate) fn as_datetime(value: &Value) -> Option<DateTimeValue> {
             let timestamp = properties
                 .get(&Key::from("timestamp"))
                 .map(crate::php::to_int)?;
-            let offset = properties
-                .get(&Key::from("offset"))
-                .map(crate::php::to_int)?;
-            Some(DateTimeValue(DateTime::new(timestamp, zone(offset as i32))))
+            let zone = properties
+                .get(&Key::from("timezone"))
+                .map(crate::php::to_string)?;
+            Some(DateTimeValue(DateTime::new(
+                timestamp,
+                TimeZone::parse(&zone)?,
+            )))
         }
         _ => None,
     }
 }
 
-fn zone(offset: i32) -> TimeZone {
-    if offset == 0 {
-        TimeZone::Utc
-    } else {
-        TimeZone::Offset(offset)
-    }
-}
-
-/// The zone of the server time zone; time zones with transitions are not ported here.
+/// `date_default_timezone_get()` by its name.
 pub(crate) fn server_zone(timezone: &str) -> Result<TimeZone, Error> {
-    match timezone {
-        "UTC" | "Etc/UTC" | "Universal" | "Zulu" => Ok(TimeZone::Utc),
-        other => TimeZone::parse(other).ok_or_else(|| {
-            Error::unsupported(format!("dates of FormEngine in the time zone {other}"))
-        }),
-    }
+    TimeZone::parse(timezone).ok_or_else(|| Error::unsupported(format!("the time zone {timezone}")))
 }
 
-/// The datetime object of the database row as PHP value; it keeps its timestamp and zone
-/// offset as properties.
-struct StoredDateTime {
-    timestamp: i64,
-    offset: i32,
-}
+/// The datetime object of the database row as PHP value; it keeps its timestamp and the name of its
+/// zone as properties.
+struct StoredDateTime(DateTime);
 
 impl Object for StoredDateTime {
     fn class_name(&self) -> &str {
@@ -83,14 +70,14 @@ impl Object for StoredDateTime {
 
     fn properties(&self) -> Array {
         let mut properties = Array::new();
-        properties.insert("timestamp", self.timestamp);
-        properties.insert("offset", i64::from(self.offset));
+        properties.insert("timestamp", self.0.timestamp);
+        properties.insert("timezone", self.0.timezone.name());
         properties
     }
 
     fn call_method(&self, name: &str, _: Vec<Value>) -> Result<Value, typo3_php::Error> {
         if name.eq_ignore_ascii_case("getTimestamp") {
-            return Ok(Value::Int(self.timestamp));
+            return Ok(Value::Int(self.0.timestamp));
         }
         Err(typo3_php::Error::new(
             typo3_php::Error::ERROR,
@@ -130,20 +117,14 @@ pub(crate) fn from_database(value: &Value, config: &Array, timezone: &str) -> Re
         return Ok(Value::Null);
     }
     let zone = server_zone(timezone)?;
-    let offset = i64::from(zone.offset());
-    let local = match format.as_str() {
-        "time" => {
-            let seconds = integer.rem_euclid(86400);
-            seconds - seconds % 60
-        }
-        "timesec" => integer.rem_euclid(86400),
-        "date" => (integer + offset).div_euclid(86400) * 86400,
-        _ => integer + offset,
-    };
-    Ok(Value::object(StoredDateTime {
-        timestamp: local - offset,
-        offset: zone.offset(),
-    }))
+    let time = |seconds: i64| DateTime::from_local(seconds.rem_euclid(86400), zone);
+    let date = DateTime::new(integer, zone);
+    Ok(Value::object(StoredDateTime(match format.as_str() {
+        "time" => time(integer.rem_euclid(86400) / 60 * 60),
+        "timesec" => time(integer),
+        "date" => date.with_time(0, 0, 0),
+        _ => date,
+    })))
 }
 
 /// `TcaRecordTitle::getRecordTitleForDatetimeType()`.

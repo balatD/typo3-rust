@@ -2,6 +2,7 @@
 //! `calcAge()`, `dateTimeAge()` with `$GLOBALS['TYPO3_CONF_VARS']['SYS']['ddmmyy']` and
 //! `['hhmm']`, and `DateFormatter::formatDateInterval()`.
 
+pub use typo3_php::datetime::Interval;
 use typo3_php::datetime::{DateTime, TimeZone};
 
 use crate::php::{to_string, trim_explode};
@@ -47,39 +48,9 @@ pub fn time(timestamp: i64, with_seconds: bool) -> String {
     php_date(format, timestamp, TimeZone::Utc)
 }
 
-/// The fields of a `DateInterval` the formatter reads.
-#[derive(Debug, Clone, Copy)]
-pub struct Interval {
-    pub years: i64,
-    pub days: i64,
-    pub hours: i64,
-    pub minutes: i64,
-    pub invert: bool,
-}
-
-/// `$from->diff($to)` for two timestamps in a time zone without daylight saving changes.
+/// `$from->diff($to)`.
 pub fn diff(from: i64, to: i64, timezone: TimeZone) -> Interval {
-    let invert = to < from;
-    let (earlier, later) = if invert { (to, from) } else { (from, to) };
-    let seconds = later - earlier;
-    let parts = |timestamp: i64| -> Vec<i64> {
-        php_date("Y n j G i s", timestamp, timezone)
-            .split(' ')
-            .map(|part| part.parse::<i64>().unwrap_or(0))
-            .collect()
-    };
-    let (a, b) = (parts(earlier), parts(later));
-    let mut years = b[0] - a[0];
-    if (b[1], b[2], b[3], b[4], b[5]) < (a[1], a[2], a[3], a[4], a[5]) {
-        years -= 1;
-    }
-    Interval {
-        years: years.max(0),
-        days: seconds / 86400,
-        hours: seconds % 86400 / 3600,
-        minutes: seconds % 3600 / 60,
-        invert,
-    }
+    DateTime::new(from, timezone).diff(&DateTime::new(to, timezone))
 }
 
 /// `DateFormatter::formatDateInterval()`.

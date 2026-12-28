@@ -4,9 +4,9 @@
 use serde_json::{Value as Json, json};
 use typo3_extbase::{Error, Result};
 use typo3_php::Array;
+use typo3_php::datetime::TimeZone;
 use typo3_scheduler::cron::{CronCommand, normalize};
 use typo3_scheduler::execution::Execution;
-use typo3_scheduler::zone::Zone;
 
 fn oracle(name: &str) -> Vec<Json> {
     let recording: Json = serde_json::from_str(include_str!("fixtures/oracle.json")).unwrap();
@@ -79,12 +79,12 @@ fn expressions_are_normalized() {
 #[test]
 fn expressions_have_their_next_time() {
     compare(oracle("next").into_iter().map(|case| {
-        let zone = Zone::named(case["zone"].as_str().unwrap()).unwrap();
+        let zone = TimeZone::parse(case["zone"].as_str().unwrap()).unwrap();
         let command = case["command"].as_str().unwrap();
         let mut start = case["start"].as_i64().unwrap();
         let mut times = Vec::new();
         for _ in 0..4 {
-            let next = CronCommand::new(command, start).and_then(|cron| cron.next(&zone));
+            let next = CronCommand::new(command, start).and_then(|cron| cron.next(zone));
             let failed = next.is_err();
             start = *next.as_ref().unwrap_or(&0);
             times.push(result(next));
@@ -100,9 +100,9 @@ fn expressions_have_their_next_time() {
 #[test]
 fn intervals_have_their_next_time() {
     compare(oracle("executions").into_iter().map(|case| {
-        let zone = Zone::named(case["zone"].as_str().unwrap()).unwrap();
+        let zone = TimeZone::parse(case["zone"].as_str().unwrap()).unwrap();
         let execution = Execution::from_details(&details(&case["details"]));
-        let next = execution.next_interval(case["now"].as_i64().unwrap(), &zone);
+        let next = execution.next_interval(case["now"].as_i64().unwrap(), zone);
         (case.to_string(), case["result"].clone(), next.into())
     }));
 }
@@ -111,7 +111,7 @@ fn intervals_have_their_next_time() {
 fn executions_know_their_next_time() {
     // Any time in the middle of a minute
     const NOW: i64 = 1_800_000_030;
-    let zone = Zone::named("UTC").unwrap();
+    let zone = TimeZone::parse("UTC").unwrap();
     compare(oracle("relative").into_iter().map(|case| {
         let mut execution = Execution::from_details(&details(&case["details"]));
         for time in [&mut execution.start, &mut execution.end] {
@@ -119,7 +119,7 @@ fn executions_know_their_next_time() {
                 *time += NOW;
             }
         }
-        let times = [(); 2].map(|()| result(execution.next(NOW, &zone).map(|next| next - NOW)));
+        let times = [(); 2].map(|()| result(execution.next(NOW, zone).map(|next| next - NOW)));
         assert_eq!(execution.is_recurring(), case["recurring"], "{case}");
         (
             case.to_string(),

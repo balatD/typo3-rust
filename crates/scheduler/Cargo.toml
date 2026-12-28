@@ -6,7 +6,6 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
-jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 typo3-extbase = { path = "../extbase" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }

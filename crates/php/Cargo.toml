@@ -6,7 +6,12 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+# With an own copy of the time zones, for machines and containers without them
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-zoneinfo", "tzdb-bundle-always"] }
 icu_collator = "2"
 icu_locale_core = "2"
 indexmap = "2"
 pcre2-sys = "=0.2.8"
+
+[dev-dependencies]
+serde_json = "1"

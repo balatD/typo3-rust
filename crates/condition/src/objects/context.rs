@@ -103,14 +103,11 @@ impl Object for DateTimeObject {
     }
 
     fn properties(&self) -> Array {
-        let (timezone_type, timezone) = match self.date_time.timezone {
-            TimeZone::Utc => (3, "UTC".to_string()),
-            zone => (1, zone.name()),
-        };
+        let zone = self.date_time.timezone;
         [
             ("date", Value::from(self.date_time.format(b"Y-m-d H:i:s.u"))),
-            ("timezone_type", Value::Int(timezone_type)),
-            ("timezone", Value::from(timezone)),
+            ("timezone_type", Value::Int(zone.kind())),
+            ("timezone", Value::from(zone.name())),
         ]
         .into_iter()
         .collect()

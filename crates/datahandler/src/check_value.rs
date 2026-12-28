@@ -786,9 +786,10 @@ impl<'c, 'a> Instance<'c, 'a> {
         if !["datetime", "date", "time", "timesec", "datetimesec"].contains(&format.as_str()) {
             return Ok(None);
         }
-        let zone = datetime::TimeZone::from_name(&self.ctx.env.timezone).ok_or_else(|| {
-            Error::unsupported(format!("the time zone {}", self.ctx.env.timezone))
-        })?;
+        let zone =
+            typo3_php::datetime::TimeZone::parse(&self.ctx.env.timezone).ok_or_else(|| {
+                Error::unsupported(format!("the time zone {}", self.ctx.env.timezone))
+            })?;
         let mut value = value.clone();
         let db_type = string_at(config, "dbType");
         let native = ["date", "datetime", "time"].contains(&db_type.as_str());

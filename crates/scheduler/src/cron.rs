@@ -1,9 +1,9 @@
 //! `CronCommand` and `NormalizeCommand`.
 
 use typo3_extbase::Error;
+use typo3_php::datetime::{DateTime, TimeZone};
 
 use crate::exception;
-use crate::zone::Zone;
 
 type Result<T> = std::result::Result<T, Error>;
 
@@ -234,6 +234,12 @@ fn weekday_number(weekday: &str) -> Result<i64> {
     })
 }
 
+/// `mktime(0, 0, 0)` of the day of a timestamp.
+fn midnight(zone: TimeZone, timestamp: i64) -> i64 {
+    let date = DateTime::new(timestamp, zone);
+    zone.timestamp_of(date.local() - date.time_of_day())
+}
+
 /// `CronCommand`: the next time an expression matches.
 pub struct CronCommand {
     sections: [Vec<i64>; 5],
@@ -257,12 +263,12 @@ impl CronCommand {
         })
     }
 
-    fn matches(&self, section: usize, number: i8) -> bool {
-        self.is_any[section] || self.sections[section].contains(&number.into())
+    fn matches(&self, section: usize, number: i64) -> bool {
+        self.is_any[section] || self.sections[section].contains(&number)
     }
 
     /// `calculateNextValue()`.
-    pub fn next(&self, zone: &Zone) -> Result<i64> {
+    pub fn next(&self, zone: TimeZone) -> Result<i64> {
         let mut timestamp = self.timestamp;
         let mut count = 0;
         loop {
@@ -274,8 +280,8 @@ impl CronCommand {
                     "Unable to determine next execution timestamp: Hour and minute combination is invalid.",
                 );
             }
-            let local = zone.local(timestamp);
-            if self.matches(0, local.minute()) && self.matches(1, local.hour()) {
+            let time = DateTime::new(timestamp, zone).time_of_day();
+            if self.matches(0, time % 3600 / 60) && self.matches(1, time / 3600) {
                 break;
             }
             timestamp += 60;
@@ -295,19 +301,22 @@ impl CronCommand {
                 return Ok(timestamp);
             }
             // The next day, also after one with 25 hours
-            let midnight = zone.midnight(timestamp);
-            timestamp += zone.midnight(midnight + 25 * 3600) - midnight;
+            let midnight = midnight(zone, timestamp);
+            timestamp += self::midnight(zone, midnight + 25 * 3600) - midnight;
         }
     }
 
     /// `dayMatchesCronCommand()`: with both a day of the month and of the week one of them is enough.
-    fn is_day(&self, zone: &Zone, timestamp: i64) -> bool {
-        let date = zone.local(timestamp).date();
-        if !self.matches(3, date.month()) {
+    fn is_day(&self, zone: TimeZone, timestamp: i64) -> bool {
+        let date = DateTime::new(timestamp, zone).format(b"j n N");
+        let date = String::from_utf8_lossy(&date).into_owned();
+        let mut parts = date.split(' ').map(|part| part.parse().unwrap_or(0));
+        let [day, month, weekday] = std::array::from_fn(|_| parts.next().unwrap_or(0));
+        if !self.matches(3, month) {
             return false;
         }
-        let day = self.matches(2, date.day());
-        let weekday = self.matches(4, date.weekday().to_monday_one_offset());
+        let day = self.matches(2, day);
+        let weekday = self.matches(4, weekday);
         match (self.is_any[2], self.is_any[4]) {
             (true, true) => true,
             (any_day, any_weekday) => day && !any_day || weekday && !any_weekday,

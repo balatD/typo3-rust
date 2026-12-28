@@ -206,7 +206,7 @@ impl FormEngine<'_, '_, '_> {
             ("data-formengine-input-name".into(), name.clone()),
             (
                 "data-formengine-validation-rules".into(),
-                validation_data(&config, self.timezone_offset()),
+                validation_data(&config),
             ),
             ("class".into(), class_list.join(" ")),
         ];
@@ -667,7 +667,7 @@ impl FormEngine<'_, '_, '_> {
             ),
             (
                 "data-formengine-validation-rules".into(),
-                validation_data(&config, self.timezone_offset()),
+                validation_data(&config),
             ),
         ];
         select_attributes.extend(on_field_change_attributes(
@@ -843,7 +843,7 @@ impl FormEngine<'_, '_, '_> {
         let mut html = vec![
             format!(
                 "<div class=\"formengine-field-item t3js-formengine-field-item\" data-formengine-validation-rules=\"{}\">",
-                htmlspecialchars(&validation_data(&config, self.timezone_offset()))
+                htmlspecialchars(&validation_data(&config))
             ),
             information,
             "<div class=\"form-wizards-wrap\">".into(),
@@ -1035,10 +1035,7 @@ impl FormEngine<'_, '_, '_> {
             format!("<input class=\"treeRecord\" type=\"hidden\" id=\"{field_id}\""),
         ];
         for (attribute, value) in [
-            (
-                "data-formengine-validation-rules",
-                validation_data(&config, self.timezone_offset()),
-            ),
+            ("data-formengine-validation-rules", validation_data(&config)),
             ("data-relatedfieldname", name.clone()),
             ("data-tablename", data.table()),
             ("data-fieldname", data.string(&["fieldName"])),
@@ -1214,7 +1211,7 @@ impl FormEngine<'_, '_, '_> {
             ),
             format!(
                 "<div class=\"formengine-field-item t3js-formengine-field-item\" data-formengine-validation-rules=\"{}\">",
-                htmlspecialchars(&validation_data(&config, self.timezone_offset()))
+                htmlspecialchars(&validation_data(&config))
             ),
             information,
         ];
@@ -1390,10 +1387,7 @@ impl FormEngine<'_, '_, '_> {
             "data-flexformcontaineridentifier",
             position.container_identifier,
         );
-        attributes.insert(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.insert("data-formengine-validation-rules", validation_data(&config));
         attributes.insert(
             "data-flexformsectioncontainerisnew",
             flag(position.is_new_container),

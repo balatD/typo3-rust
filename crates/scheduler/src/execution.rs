@@ -1,10 +1,10 @@
 //! `Execution`: when a task runs.
 
 use typo3_extbase::{Error, Result};
+use typo3_php::datetime::{DateTime, TimeZone};
 use typo3_php::{Array, Key, Value};
 
 use crate::cron::CronCommand;
-use crate::zone::Zone;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Execution {
@@ -80,7 +80,7 @@ impl Execution {
     }
 
     /// `getNextExecution()`: the time of the next run; the first call for a new single task is its start.
-    pub fn next(&mut self, now: i64, zone: &Zone) -> Result<i64> {
+    pub fn next(&mut self, now: i64, zone: TimeZone) -> Result<i64> {
         if std::mem::take(&mut self.is_new_single) {
             return Ok(self.start);
         }
@@ -105,17 +105,19 @@ impl Execution {
     }
 
     /// `calculateNextIntervalExecution()`: intervals of whole days keep the time of the day.
-    pub fn next_interval(&self, now: i64, zone: &Zone) -> i64 {
+    pub fn next_interval(&self, now: i64, zone: TimeZone) -> i64 {
         let (start, interval) = (self.start, self.interval);
         if interval % DAY != 0 {
             return now + interval - (now - start) % interval;
         }
         let days = interval / DAY;
         let steps = ((now - start) / interval - 1).max(0);
-        let mut next = zone.add_days(zone.local(start), steps * days);
-        while zone.timestamp(next) <= now {
-            next = zone.add_days(next, days);
+        let start = DateTime::new(start, zone);
+        let mut next = start.with_local(start.local() + steps * days * DAY);
+        while next.timestamp <= now {
+            // A day on which the time does not exist changes it for the days after it, too
+            next = next.with_local(next.local() + days * DAY);
         }
-        zone.timestamp(next)
+        next.timestamp
     }
 }

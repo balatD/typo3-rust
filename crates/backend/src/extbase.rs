@@ -218,7 +218,7 @@ impl HostServices for Host {
     }
 
     fn timezone(&self) -> TimeZone {
-        TimeZone::Utc
+        typo3_php::datetime::default_timezone()
     }
 
     fn condition_resolver(
@@ -662,10 +662,11 @@ impl ModuleHost for Module<'_, '_, '_> {
         self.shell.uri(route, parameters).map_err(to_extbase_error)
     }
 
-    fn change_records(
+    fn change_records_with(
         &self,
         data_map: Array,
         command_map: Array,
+        enable_logging: bool,
     ) -> typo3_extbase::Result<RecordChanges> {
         let mut ids: Vec<String> = Vec::new();
         for records in data_map.values() {
@@ -674,6 +675,7 @@ impl ModuleHost for Module<'_, '_, '_> {
             }
         }
         crate::data_handler::with_data_handler(self.shell, |data_handler| {
+            data_handler.state.enable_logging = enable_logging;
             let has_data = !data_map.is_empty();
             let result = data_handler.start(data_map, command_map).and_then(|()| {
                 if has_data {

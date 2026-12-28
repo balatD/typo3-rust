@@ -108,7 +108,7 @@ impl FormEngine<'_, '_, '_> {
             ("name".into(), name),
             (
                 "data-formengine-validation-rules".into(),
-                validation_data(&config, self.timezone_offset()),
+                validation_data(&config),
             ),
             ("class".into(), "form-select form-control-adapt".into()),
         ];

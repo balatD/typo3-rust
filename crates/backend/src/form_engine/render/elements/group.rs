@@ -322,7 +322,7 @@ impl FormEngine<'_, '_, '_> {
             ("name".into(), name.clone()),
             (
                 "data-formengine-validation-rules".into(),
-                validation_data(&config, self.timezone_offset()),
+                validation_data(&config),
             ),
             ("value".into(), values.join(",")),
         ];

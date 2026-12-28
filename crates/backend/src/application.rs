@@ -137,6 +137,7 @@ impl<'a> Scope<'a> {
         remote_address: String,
         request_remote_address: String,
     ) -> Self {
+        typo3_php::datetime::set_default_timezone(instance.timezone);
         // the runtime cache of the icon factory and the clock belong to the request
         backend.icon_factory.flush_cache();
         backend.icon_factory.set_exec_time(globals.exec_time);

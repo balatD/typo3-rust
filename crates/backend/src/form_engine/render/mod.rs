@@ -341,7 +341,7 @@ pub(crate) struct ControlResult {
 }
 
 /// `AbstractNode::getValidationDataAsJsonString($config)`.
-pub(crate) fn validation_data(config: &Array, timezone_offset: i64) -> String {
+pub(crate) fn validation_data(config: &Array) -> String {
     let mut rules = Array::new();
     if let Some(eval) = config.get(&Key::from("eval")).filter(|v| v.to_bool()) {
         for kind in crate::form_engine::data::trim_explode(",", &to_string(eval), true) {
@@ -359,18 +359,8 @@ pub(crate) fn validation_data(config: &Array, timezone_offset: i64) -> String {
             if let Some(value) = range.get(&Key::from(bound)).filter(|v| v.to_bool()) {
                 let integer = crate::php::to_int(value);
                 if is_datetime {
-                    let date = typo3_php::datetime::DateTime::new(
-                        integer,
-                        if timezone_offset == 0 {
-                            typo3_php::datetime::TimeZone::Utc
-                        } else {
-                            typo3_php::datetime::TimeZone::Offset(timezone_offset as i32)
-                        },
-                    );
-                    rule.insert(
-                        bound,
-                        String::from_utf8_lossy(&date.format(b"Y-m-d\\TH:i:s")).into_owned(),
-                    );
+                    let format = "Y-m-d\\TH:i:s";
+                    rule.insert(bound, typo3_php::datetime::date(format, integer));
                 } else {
                     rule.insert(bound, integer);
                 }

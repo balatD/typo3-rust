@@ -204,6 +204,15 @@ pub fn assemble_parts(
         .map(|(hook, classes)| (hook.to_string(), classes.into()))
         .collect();
     let conf = localconf.conf;
+    let at = |path: &[&str]| typo3_configuration::array::at(&conf, path).map(to_json);
+    let mut tasks = Map::new();
+    if let Some(scheduler) = at(&["SC_OPTIONS", "scheduler"]) {
+        tasks.insert("SC_OPTIONS".into(), json!({"scheduler": scheduler}));
+    }
+    // Never the connections, which have the passwords
+    if let Some(mapping) = at(&["DB", "TableMapping"]) {
+        tasks.insert("DB".into(), json!({"TableMapping": mapping}));
+    }
     let evaluations = typo3_configuration::array::at(&conf, &["SC_OPTIONS", "tce", "formevals"]);
     let evaluations = evaluations.map_or_else(|| json!({}), to_json);
     require_encryption_key(&conf, &config_path)?;
@@ -262,7 +271,7 @@ pub fn assemble_parts(
         project_path: INSTANCE,
         packages: &identifier,
     };
-    let environment = json!({
+    let mut environment = json!({
         "projectPath": INSTANCE,
         "publicPath": INSTANCE,
         "labelsPath": system::labels_path(INSTANCE),
@@ -285,6 +294,9 @@ pub fn assemble_parts(
         "dataHandlerHooks": hooks,
         "evaluations": evaluations,
     });
+    if !tasks.is_empty() {
+        environment["taskConfiguration"] = tasks.into();
+    }
     Ok((environment, database))
 }
 
@@ -332,11 +344,12 @@ fn time_zone(conf: &Array) -> Result<TimeZone, Error> {
         .and_then(|system| system.get("phpTimeZone"))
         .map(Value::to_php_string)
         .filter(|name| !name.is_empty());
-    match name {
-        None => Ok(TimeZone::Utc),
-        Some(name) => TimeZone::parse(&name)
-            .ok_or_else(|| Error(format!("unsupported: SYS.phpTimeZone \"{name}\""))),
-    }
+    let name = name.unwrap_or_default();
+    typo3_php::datetime::configured_timezone(&name).ok_or_else(|| {
+        Error(format!(
+            "SYS.phpTimeZone \"{name}\" is no time zone; \"Europe/Berlin\" would be one"
+        ))
+    })
 }
 
 /// The setting `SERVER.maxRequestSize` in MiB as bytes.

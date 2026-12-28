@@ -577,7 +577,9 @@ fn cache_timeout<'a>(
     let response = next(request)?;
     if clear_at_midnight {
         let now = scope.globals.exec_time;
-        let midnight = now - now.rem_euclid(86400) + 86400;
+        let zone = typo3_php::datetime::default_timezone();
+        let today = typo3_php::datetime::DateTime::new(now, zone);
+        let midnight = zone.timestamp_of(today.local() - today.time_of_day() + 86400);
         if midnight > now {
             scope
                 .cache_collector

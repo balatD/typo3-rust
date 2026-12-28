@@ -371,6 +371,8 @@ Extension::new("book_list").data_handler_hook("Vendor\\BookList\\Hooks\\Guard", 
 - `check_record_update_access` is only asked for changes. New records, deletions and moves need
   `check_modify_access_list` or the methods for commands.
 - An error ends the run. What was written before stays, as in PHP.
+- `context` also has labels (`label()`), the time (`exec_time`, `timezone()`) and the classes and commands of all extensions
+  (`instance.registry`, a `typo3_extbase::Registry`).
 - The server does not start if a hook has Rust code but no entry in one of the three lists.
 
 ### FormEngine nodes

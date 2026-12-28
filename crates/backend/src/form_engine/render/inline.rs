@@ -307,7 +307,7 @@ impl FormEngine<'_, '_, '_> {
         html.push_str(&format!(
             "<input type=\"hidden\" name=\"{form_name}\" value=\"{}\"  data-formengine-validation-rules=\"{}\" class=\"inlineRecord\" /></typo3-formengine-container-inline>",
             sortable_uids.join(","),
-            htmlspecialchars(&validation_data(&validation, 0))
+            htmlspecialchars(&validation_data(&validation))
         ));
         result.html = self.wrap_container_with_fieldset_and_legend(data, &html)?;
         Ok(result)

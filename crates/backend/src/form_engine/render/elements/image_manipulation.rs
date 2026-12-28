@@ -154,7 +154,7 @@ impl FormEngine<'_, '_, '_> {
             if config.get(&Key::from("required")).is_some_and(Value::to_bool) {
                 let mut required = Array::new();
                 required.insert("required", true);
-                form_engine.insert("validation", validation_data(&required, 0));
+                form_engine.insert("validation", validation_data(&required));
             }
         }
         let mut variables = Array::new();

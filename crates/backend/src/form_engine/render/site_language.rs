@@ -183,7 +183,7 @@ impl FormEngine<'_, '_, '_> {
             .collect::<Array>(),
         );
         variables.insert("childRecordUids", uids.join(","));
-        variables.insert("validationRules", validation_data(&validation, 0));
+        variables.insert("validationRules", validation_data(&validation));
         variables.set_at(
             &["presetOptions", "identifier"],
             format!("{object_id}_preset"),

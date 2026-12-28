@@ -196,7 +196,7 @@ impl HostServices for Host {
     }
 
     fn timezone(&self) -> TimeZone {
-        TimeZone::Utc
+        typo3_php::datetime::default_timezone()
     }
 
     fn http(&self) -> typo3_extbase::Result<HttpRequest> {

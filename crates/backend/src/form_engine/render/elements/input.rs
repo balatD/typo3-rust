@@ -182,10 +182,7 @@ impl FormEngine<'_, '_, '_> {
         if email {
             attributes.set("maxlength", "254");
         }
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(&config));
         attributes.set("data-formengine-input-params", json(&Value::Array(params)));
         attributes.set("data-formengine-input-name", name.as_str());
         if !email {
@@ -377,10 +374,7 @@ impl FormEngine<'_, '_, '_> {
         let mut attributes = Attributes::default();
         attributes.set("id", id.as_str());
         attributes.set("name", name.as_str());
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(&config));
         attributes.set("data-formengine-input-name", name.as_str());
         attributes.set("rows", rows.to_string());
         let wrap = config
@@ -580,10 +574,7 @@ impl FormEngine<'_, '_, '_> {
         let config = config_of(data);
         let mut attributes = Attributes::default();
         attributes.set("wrap", "off");
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(&config));
         if let Some(rows) = config.get(&Key::from("rows"))
             && typo3_backend_utility::php::can_be_interpreted_as_integer(rows)
         {
@@ -866,7 +857,7 @@ impl FormEngine<'_, '_, '_> {
             ),
             format!(
                 " data-formengine-validation-rules=\"{}\"",
-                htmlspecialchars(&validation_data(&config, self.timezone_offset()))
+                htmlspecialchars(&validation_data(&config))
             ),
             format!(
                 " data-formengine-input-params=\"{}\"",
@@ -1124,10 +1115,7 @@ impl FormEngine<'_, '_, '_> {
         attributes.set("class", "form-control form-control-clearable");
         attributes.set("data-input-type", "datetimepicker");
         attributes.set("data-date-type", format.as_str());
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(&config));
         attributes.set("data-formengine-input-params", json(&Value::Array(params)));
         attributes.set("data-formengine-input-name", name.as_str());
         if config
@@ -1295,10 +1283,7 @@ impl FormEngine<'_, '_, '_> {
             "class",
             "form-control form-control-clearable t3js-clearable t3js-form-field-link-input",
         );
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(&config));
         attributes.set("data-formengine-input-params", json(&Value::Array(params)));
         attributes.set("data-formengine-input-name", name.as_str());
         if config
@@ -1856,10 +1841,7 @@ impl FormEngine<'_, '_, '_> {
         let mut attributes = Attributes::default();
         attributes.set("value", "");
         attributes.set("id", id.as_str());
-        attributes.set(
-            "data-formengine-validation-rules",
-            validation_data(&config, self.timezone_offset()),
-        );
+        attributes.set("data-formengine-validation-rules", validation_data(&config));
         attributes.set("data-formengine-input-params", json(&Value::Array(params)));
         attributes.set("data-formengine-input-name", name.as_str());
         if config

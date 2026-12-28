@@ -233,11 +233,9 @@ impl Services {
         crate::bridge::php_path(&self.frontend, path)
     }
 
-    /// `date_default_timezone_get()`: `SYS.phpTimeZone`, else UTC.
+    /// `date_default_timezone_get()` by its name.
     pub(crate) fn time_zone(&self) -> String {
-        let name = self.sys(&["phpTimeZone"]).map(crate::bridge::php_string);
-        name.filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "UTC".into())
+        typo3_php::datetime::default_timezone().name()
     }
 
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS'][...]`.

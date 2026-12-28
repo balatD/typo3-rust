@@ -408,9 +408,7 @@ impl ViewHelper for Date {
                 };
                 let text = format!("{prefix}{}", string(&date)?);
                 let timestamp = strtotime(&text, base_timestamp)?;
-                let default_zone = timezone(&services.timezone).ok_or_else(|| {
-                    crate::unsupported(format!("time zone {}", services.timezone))
-                })?;
+                let default_zone = typo3_php::datetime::default_timezone();
                 std::rc::Rc::new(PhpDateTime::new(
                     timestamp,
                     zone.unwrap_or(default_zone),
@@ -425,8 +423,7 @@ impl ViewHelper for Date {
         if !pattern.is_null() {
             let timestamp = to_int(&date_time.call_method("getTimestamp", Vec::new())?);
             // IntlDateFormatter uses its own time zone, not the one of the date
-            let zone = timezone(&services.timezone)
-                .ok_or_else(|| crate::unsupported(format!("time zone {}", services.timezone)))?;
+            let zone = typo3_php::datetime::default_timezone();
             return Ok(Value::from(icu_format(
                 &string(&pattern)?,
                 DateTime::new(timestamp, zone),
@@ -501,6 +498,9 @@ fn icu_format(format: &str, date: DateTime, locale: &str) -> Result<String> {
             (b'M', 2) => b"m",
             (b'y', 1 | 4) => b"Y",
             (b'y', 2) => b"y",
+            (b'H', 2) => b"H",
+            (b'm', 2) => b"i",
+            (b's', 2) => b"s",
             _ => return Err(unsupported()),
         };
         out.extend(date.format(php));

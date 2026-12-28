@@ -12,7 +12,7 @@ use typo3_condition::objects::{
 use typo3_condition::{ConditionMatcher, Environment};
 use typo3_core::PackageManager;
 use typo3_page::{FallbackEntry, OverlayType, Record};
-use typo3_php::datetime::{DateTime, TimeZone};
+use typo3_php::datetime::{DateTime, default_timezone};
 use typo3_php::{Array, Value};
 
 use crate::Error;
@@ -58,14 +58,6 @@ pub(crate) fn environment(
     }
 }
 
-/// `date_default_timezone_get()`: `SYS.phpTimeZone`, else UTC.
-fn time_zone(system: &Array) -> TimeZone {
-    php_path(system, &["phpTimeZone"])
-        .map(crate::bridge::php_string)
-        .and_then(|name| TimeZone::parse(&name))
-        .unwrap_or(TimeZone::Utc)
-}
-
 fn anonymous_frontend_user() -> UserAspect {
     UserAspect {
         group_ids: [Value::Int(0), Value::Int(-1)].into_iter().collect(),
@@ -74,9 +66,9 @@ fn anonymous_frontend_user() -> UserAspect {
 }
 
 /// The `Context` as `Application::initializeContext()` leaves it.
-pub(crate) fn boot_context(time: i64, system: &Array) -> Rc<Context> {
+pub(crate) fn boot_context(time: i64) -> Rc<Context> {
     Rc::new(Context::new(Aspects {
-        date: DateTimeAspect::new(DateTime::new(time, time_zone(system))),
+        date: DateTimeAspect::new(DateTime::new(time, default_timezone())),
         visibility: VisibilityAspect::default(),
         frontend_user: anonymous_frontend_user(),
         backend_user: UserAspect::default(),
@@ -93,14 +85,13 @@ pub(crate) fn boot_context(time: i64, system: &Array) -> Rc<Context> {
 /// The `Context` of a request in its current state.
 pub(crate) fn context(
     page: &typo3_page::Context,
-    system: &Array,
     backend_user: Option<&typo3_authentication::BackendUser>,
     frontend_user: Option<&typo3_authentication::FrontendUser>,
 ) -> Rc<Context> {
     let visibility = page.visibility;
     let language = &page.language;
     Rc::new(Context::new(Aspects {
-        date: DateTimeAspect::new(DateTime::new(page.date.timestamp, time_zone(system))),
+        date: DateTimeAspect::new(DateTime::new(page.date.timestamp, default_timezone())),
         visibility: VisibilityAspect {
             include_hidden_pages: visibility.include_hidden_pages,
             include_hidden_content: visibility.include_hidden_content,
@@ -149,7 +140,7 @@ pub(crate) fn request_environment(
         &instance.system,
         &instance.env,
         &instance.packages,
-        context(page, &instance.system, backend_user, frontend_user),
+        context(page, backend_user, frontend_user),
     )
 }
 

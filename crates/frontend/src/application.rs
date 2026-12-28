@@ -96,6 +96,7 @@ impl<'i> Application<'i> {
         request: ServerRequest,
         globals: RequestGlobals,
     ) -> Result<Response, Error> {
+        typo3_php::datetime::set_default_timezone(self.instance.timezone);
         let context = Context {
             date: DateTimeAspect {
                 timestamp: globals.exec_time,

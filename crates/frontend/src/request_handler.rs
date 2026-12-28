@@ -598,7 +598,7 @@ impl Handler<'_, '_> {
             .page_renderer
             .borrow_mut()
             .set_head_tag(&head_tag);
-        let year = crate::php::date::date("Y", self.scope.globals.now, false);
+        let year = crate::php::date::date("Y", self.scope.globals.now, true);
         self.scope
             .page_renderer
             .borrow_mut()
@@ -1560,12 +1560,12 @@ fn context_aspects(scope: &Scope<'_>) -> crate::Context {
     set(
         "date",
         "iso",
-        Value::String(crate::php::date::date("c", timestamp, false)),
+        Value::String(crate::php::date::date("c", timestamp, true)),
     );
     set(
         "date",
         "timezone",
-        Value::String(crate::php::date::date("P", timestamp, false)),
+        Value::String(crate::php::date::date("e", timestamp, true)),
     );
     set("date", "full", Value::Null);
     set("date", "accessTime", Value::Int(context.date.access_time()));

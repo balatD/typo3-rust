@@ -170,7 +170,13 @@ pub fn configurations(
                 .cloned()
                 .unwrap_or_default(),
         ),
-        system_information: system_information(&environment["systemInformation"]),
+        system_information: SystemInformation {
+            timezone: match conf["SYS"]["phpTimeZone"].as_str().unwrap_or_default() {
+                "" => "UTC".into(),
+                timezone => timezone.to_string(),
+            },
+            ..system_information(&environment["systemInformation"])
+        },
     };
     (instance, backend)
 }
@@ -209,6 +215,13 @@ pub fn extbase(
             settings.other_configuration.insert(section, configuration);
         }
     }
+    // Only what tasks need: neither the connections nor other hooks
+    for section in ["SC_OPTIONS", "DB"] {
+        if environment["taskConfiguration"][section].is_object() {
+            let configuration = object_array(&environment["taskConfiguration"][section]);
+            settings.other_configuration.insert(section, configuration);
+        }
+    }
     let registry = settings.registry.clone();
     let hooks = |list: &str| {
         let classes = environment["dataHandlerHooks"][list].as_array();
@@ -217,7 +230,16 @@ pub fn extbase(
             .filter_map(|class| registry.data_handler_hook(class))
             .collect()
     };
+    let options = settings.other_configuration.get(&"SC_OPTIONS".into());
+    let instance = typo3_datahandler::HookInstance {
+        options: match options {
+            Some(typo3_php::Value::Array(options)) => options.clone(),
+            _ => typo3_php::Array::new(),
+        },
+        registry: Some(registry.clone()),
+    };
     settings.data_handler_hooks = typo3_extbase::DataHandlerHooks {
+        instance,
         datamap: hooks("processDatamapClass"),
         cmdmap: hooks("processCmdmapClass"),
         access_list: hooks("checkModifyAccessList"),
@@ -254,6 +276,6 @@ fn system_information(json: &Json) -> SystemInformation {
             .map(|(name, version)| (name.clone(), string(version)))
             .collect(),
         composer_mode: json["composerMode"].as_bool().unwrap_or(false),
-        timezone: json["timezone"].as_str().unwrap_or("UTC").to_string(),
+        timezone: "UTC".to_string(),
     }
 }

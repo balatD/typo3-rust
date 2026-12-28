@@ -1,8 +1,11 @@
-//! `DateTimeImmutable::format()` and `date()` of PHP 8.2/8.3 for the time zones that need no
-//! time zone database: "UTC" (`date_default_timezone_set('UTC')`) and fixed offsets ("+02:00",
-//! what `new DateTimeImmutable('@…')` and `DateTimeZone('+02:00')` create).
+//! `DateTimeImmutable::format()`, `date()` and `mktime()` of PHP 8.2/8.3 in "UTC", fixed offsets
+//! ("+02:00", what `new DateTimeImmutable('@…')` creates) and the zones of the time zone database.
 //!
 //! The calendar arithmetic is a copy of `typo3-frontend`'s `php::date`, to be consolidated.
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
 const DAY_SHORT: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DAY_FULL: [&str; 7] = [
@@ -32,25 +35,63 @@ const MONTH_FULL: [&str; 12] = [
     "December",
 ];
 
-/// A time zone without transitions.
+/// A zone of the time zone database with its changes of the clock.
+#[derive(Debug)]
+pub struct NamedZone {
+    name: String,
+    zone: jiff::tz::TimeZone,
+}
+
+impl PartialEq for NamedZone {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+    }
+}
+
+impl Eq for NamedZone {}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimeZone {
     /// The identifier "UTC" (timelib zone type 3).
     Utc,
     /// A UTC offset in seconds (timelib zone type 1).
     Offset(i32),
+    /// An identifier such as "Europe/Berlin" (timelib zone type 3).
+    Named(&'static NamedZone),
+}
+
+thread_local! {
+    static DEFAULT: Cell<TimeZone> = const { Cell::new(TimeZone::Utc) };
+}
+
+/// `date_default_timezone_get()`: the zone of the instance this thread serves.
+pub fn default_timezone() -> TimeZone {
+    DEFAULT.get()
+}
+
+/// `date_default_timezone_set()`.
+pub fn set_default_timezone(timezone: TimeZone) {
+    DEFAULT.set(timezone);
+}
+
+/// `Bootstrap::setDefaultTimezone()`: the zone `SYS.phpTimeZone` names, else UTC.
+pub fn configured_timezone(name: &str) -> Option<TimeZone> {
+    match name {
+        "" | "0" => Some(TimeZone::Utc),
+        name => TimeZone::parse(name),
+    }
 }
 
 impl TimeZone {
-    /// Parses "UTC" or an offset like "+05:30", "-0315" or "+02".
+    /// "UTC", an offset like "+05:30", "-0315" or "+02", or a name of the time zone database.
     pub fn parse(name: &str) -> Option<Self> {
-        if name == "UTC" {
+        if name.eq_ignore_ascii_case("UTC") {
             return Some(TimeZone::Utc);
         }
         let (sign, digits) = match name.as_bytes().first()? {
             b'+' => (1, &name[1..]),
             b'-' => (-1, &name[1..]),
-            _ => return None,
+            _ => return Self::named(name),
         };
         let digits = digits.replace(':', "");
         if !digits.bytes().all(|c| c.is_ascii_digit()) || !(1..=4).contains(&digits.len()) {
@@ -68,11 +109,84 @@ impl TimeZone {
         Some(TimeZone::Offset(sign * (hours * 3600 + minutes * 60)))
     }
 
-    /// The offset to UTC in seconds.
-    pub fn offset(self) -> i32 {
+    fn named(name: &str) -> Option<Self> {
+        static ZONES: Mutex<BTreeMap<String, &'static NamedZone>> = Mutex::new(BTreeMap::new());
+        let is_name = |c: u8| c.is_ascii_alphanumeric() || b"/_+-".contains(&c);
+        if !name.bytes().all(is_name) {
+            return None;
+        }
+        let mut zones = ZONES.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(zone) = zones.get(name) {
+            return Some(TimeZone::Named(zone));
+        }
+        let zone = jiff::tz::TimeZone::get(name).ok()?;
+        // There are a few hundred names, so the leaked ones stay few
+        let named: &'static NamedZone = Box::leak(Box::new(NamedZone {
+            name: zone.iana_name()?.to_string(),
+            zone,
+        }));
+        zones.insert(name.to_string(), named);
+        Some(TimeZone::Named(named))
+    }
+
+    fn info(zone: &NamedZone, timestamp: i64) -> jiff::tz::TimeZoneOffsetInfo<'_> {
+        let timestamp = jiff::Timestamp::from_second(timestamp).unwrap_or(match timestamp < 0 {
+            true => jiff::Timestamp::MIN,
+            false => jiff::Timestamp::MAX,
+        });
+        zone.zone.to_offset_info(timestamp)
+    }
+
+    /// The offset to UTC in seconds at a time.
+    pub fn offset_at(self, timestamp: i64) -> i32 {
         match self {
             TimeZone::Utc => 0,
             TimeZone::Offset(offset) => offset,
+            TimeZone::Named(zone) => Self::info(zone, timestamp).offset().seconds(),
+        }
+    }
+
+    /// `mktime()`: the timestamp of the time a clock of the zone shows, given in seconds from 1970-01-01
+    /// 00:00:00. A time the change of the clock leaves out moves behind it. Of two equal ones it is the
+    /// second east of UTC and the first west of it.
+    pub fn timestamp_of(self, local: i64) -> i64 {
+        self.resolve(local, None)
+    }
+
+    /// `timelib_get_time_zone_info()` for a local time, with whether the date is in summer time so far.
+    pub(crate) fn resolve(self, local: i64, is_summer: Option<bool>) -> i64 {
+        let TimeZone::Named(zone) = self else {
+            return local - i64::from(self.offset_at(local));
+        };
+        let offset = |timestamp| i64::from(self.offset_at(timestamp));
+        let current = offset(local);
+        let after = offset(local - current);
+        let (mut actual, mut transition) = (after, last_transition(zone, local - current));
+        if let Some(is_summer) = is_summer
+            && current == after
+        {
+            let is_current_summer = self.is_summer_time(local);
+            if current >= 0 && is_summer && !is_current_summer {
+                let earlier = offset(local - current - 7200);
+                if earlier != after && transition.is_some_and(|time| local - earlier < time) {
+                    actual = earlier;
+                    transition = last_transition(zone, local - current - 7200);
+                }
+            } else if current <= 0 && is_current_summer && !is_summer {
+                let later = offset(local - current + 7200);
+                let time = last_transition(zone, local - current + 7200);
+                if later != after && time.is_some_and(|time| local - later >= time) {
+                    actual = later;
+                    transition = time;
+                }
+            }
+        }
+        let timestamp = local - actual;
+        let is_between =
+            transition.is_some_and(|time| timestamp >= time + current - actual && timestamp < time);
+        match current != actual && !is_between {
+            true => timestamp,
+            false => local - current,
         }
     }
 
@@ -81,16 +195,41 @@ impl TimeZone {
         match self {
             TimeZone::Utc => "UTC".to_string(),
             TimeZone::Offset(offset) => format_offset(offset, true),
+            TimeZone::Named(zone) => zone.name.clone(),
         }
     }
 
-    /// The abbreviation of the "T" format character.
-    fn abbreviation(self) -> String {
+    /// The `timezone_type` in the properties of a date.
+    pub fn kind(self) -> i64 {
+        match self {
+            TimeZone::Offset(_) => 1,
+            _ => 3,
+        }
+    }
+
+    /// The "T" format character.
+    fn abbreviation(self, timestamp: i64) -> String {
         match self {
             TimeZone::Utc => "UTC".to_string(),
             TimeZone::Offset(offset) => format!("GMT{}", format_offset(offset, false)),
+            TimeZone::Named(zone) => Self::info(zone, timestamp).abbreviation().to_string(),
         }
     }
+
+    /// The "I" format character.
+    fn is_summer_time(self, timestamp: i64) -> bool {
+        match self {
+            TimeZone::Named(zone) => Self::info(zone, timestamp).dst().is_dst(),
+            _ => false,
+        }
+    }
+}
+
+/// The last change of the clock at or before a time.
+fn last_transition(zone: &NamedZone, timestamp: i64) -> Option<i64> {
+    let after = jiff::Timestamp::from_second(timestamp + 1).ok()?;
+    let transition = zone.zone.preceding(after).next()?;
+    Some(transition.timestamp().as_second())
 }
 
 /// "+05:30" or "+0530"; seconds of the offset are not printed.
@@ -103,6 +242,24 @@ fn format_offset(offset: i32, colon: bool) -> String {
     } else {
         format!("{sign}{hours:02}{minutes:02}")
     }
+}
+
+/// `date()`.
+pub fn date(format: &str, timestamp: i64) -> String {
+    let date = DateTime::new(timestamp, default_timezone()).format(format.as_bytes());
+    String::from_utf8_lossy(&date).into_owned()
+}
+
+/// What the formatters of ages read of a `DateInterval`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Interval {
+    pub years: i64,
+    /// All days, not only those after the years
+    pub days: i64,
+    /// Only what is left without a whole day, which is all the formatters ask for
+    pub hours: i64,
+    pub minutes: i64,
+    pub invert: bool,
 }
 
 /// A `DateTimeImmutable` without microseconds.
@@ -135,7 +292,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+pub(crate) fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
     let yoe = year.rem_euclid(400);
@@ -231,13 +388,36 @@ impl DateTime {
 
     /// `DateTimeInterface::getOffset()`.
     pub fn offset(&self) -> i32 {
-        self.timezone.offset()
+        self.timezone.offset_at(self.timestamp)
+    }
+
+    /// The date with this time on a clock of the zone, see [`TimeZone::timestamp_of`].
+    pub fn from_local(local: i64, timezone: TimeZone) -> Self {
+        Self::new(timezone.timestamp_of(local), timezone)
+    }
+
+    /// `setTime()` and `setDate()`: another time on a clock of the zone. Of two equal ones it is that in
+    /// the summer or winter time the date is in now.
+    pub fn with_local(&self, local: i64) -> Self {
+        let is_summer = self.timezone.is_summer_time(self.timestamp);
+        let timestamp = self.timezone.resolve(local, Some(is_summer));
+        Self::new(timestamp, self.timezone)
+    }
+
+    /// The seconds from 1970-01-01 00:00:00 to the time a clock of the zone shows.
+    pub fn local(&self) -> i64 {
+        self.timestamp + i64::from(self.offset())
+    }
+
+    /// The time of the day on a clock of the zone in seconds.
+    pub fn time_of_day(&self) -> i64 {
+        self.local().rem_euclid(86_400)
     }
 
     /// `DateTimeInterface::format()`.
     pub fn format(&self, format: &[u8]) -> Vec<u8> {
-        let offset = self.timezone.offset();
-        let t = Local::new(self.timestamp + i64::from(offset));
+        let offset = self.offset();
+        let t = Local::new(self.local());
         let hour12 = if t.hour % 12 != 0 { t.hour % 12 } else { 12 };
         let mut out: Vec<u8> = Vec::with_capacity(format.len() * 2);
         let mut i = 0;
@@ -291,12 +471,12 @@ impl DateTime {
                 b'u' => "000000".to_string(),
                 b'v' => "000".to_string(),
                 b'e' => self.timezone.name(),
-                b'I' => "0".to_string(),
+                b'I' => u8::from(self.timezone.is_summer_time(self.timestamp)).to_string(),
                 b'O' => format_offset(offset, false),
                 b'P' => format_offset(offset, true),
                 b'p' if offset == 0 => "Z".to_string(),
                 b'p' => format_offset(offset, true),
-                b'T' => self.timezone.abbreviation(),
+                b'T' => self.timezone.abbreviation(self.timestamp),
                 b'Z' => offset.to_string(),
                 b'c' => format!(
                     "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}",
@@ -466,6 +646,10 @@ fn parse_zone(text: &mut &[u8]) -> Result<Option<TimeZone>, String> {
         }
         Some(c) if c.is_ascii_alphabetic() => {
             let name = word(text, |c| !b" )\0".contains(&c));
+            if name.contains(&b'/') {
+                let name = String::from_utf8_lossy(name);
+                return Ok(TimeZone::parse(&name));
+            }
             if name != b"UTC" {
                 return Err(format!("time zone {}", String::from_utf8_lossy(name)));
             }
@@ -675,8 +859,8 @@ impl DateTime {
             return Ok(Some(DateTime::new(timestamp, TimeZone::Offset(0))));
         }
         let timezone = parsed.timezone.unwrap_or(timezone);
-        let offset = i64::from(timezone.offset());
-        let current = Local::new(now + offset);
+        let now = DateTime::new(now, timezone);
+        let current = Local::new(now.local());
         let time = [parsed.hour, parsed.minute, parsed.second];
         let [hour, minute, second] = if time.iter().any(Option::is_some) {
             time.map(Option::unwrap_or_default)
@@ -694,20 +878,48 @@ impl DateTime {
         if let Some(weekday) = parsed.weekday {
             days = (weekday - Local::new(local).day_of_week()).rem_euclid(7);
         }
-        Ok(Some(DateTime::new(
-            local + days * 86_400 - offset,
-            timezone,
-        )))
+        Ok(Some(DateTime::from_local(local + days * 86_400, timezone)))
     }
 
     /// `DateTime::setTime($hour, $minute, $second)`.
     pub fn with_time(&self, hour: i64, minute: i64, second: i64) -> Self {
-        let offset = i64::from(self.timezone.offset());
-        let midnight = (self.timestamp + offset).div_euclid(86_400) * 86_400;
-        DateTime::new(
-            midnight + hour * 3600 + minute * 60 + second - offset,
-            self.timezone,
-        )
+        let midnight = self.local() - self.time_of_day();
+        let local = midnight + hour * 3600 + minute * 60 + second;
+        self.with_local(local)
+    }
+
+    /// `DateTimeInterface::diff()`.
+    pub fn diff(&self, other: &DateTime) -> Interval {
+        let invert = other.timestamp < self.timestamp;
+        let (from, to) = if invert { (other, self) } else { (self, other) };
+        let (a, b) = (Local::new(from.local()), Local::new(to.local()));
+        let parts = |t: &Local| (t.month, t.day, t.hour, t.minute, t.second);
+        let is_before = parts(&b) < parts(&a);
+        let days = (to.local() - from.local()).max(0) / 86_400;
+        let on_clock = to.local() - from.local();
+        let changes = from.timezone.is_summer_time(from.timestamp)
+            != to.timezone.is_summer_time(to.timestamp);
+        let correction = i64::from(from.offset() - to.offset());
+        // Within a day the time that has passed counts, unless both are summer or winter time. PHP does
+        // not carry over the minutes of a change by half an hour ("23 hours, 60 minutes")
+        let (hours, minutes) = match (days, changes) {
+            (0, false) => (on_clock / 3600, on_clock % 3600 / 60),
+            (0, true) if correction % 3600 > 0 && on_clock >= 0 => {
+                (on_clock / 3600, (on_clock % 3600 + correction) / 60)
+            }
+            (0, true) => {
+                let passed = to.timestamp - from.timestamp;
+                (passed / 3600, passed % 3600 / 60)
+            }
+            _ => (0, 0),
+        };
+        Interval {
+            years: (b.year - a.year - i64::from(is_before)).max(0),
+            days,
+            hours,
+            minutes,
+            invert,
+        }
     }
 }
 

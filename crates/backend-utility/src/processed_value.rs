@@ -4,6 +4,7 @@
 //! `foreign_field` relations).
 
 use typo3_database::{Restriction, Restrictions};
+use typo3_php::datetime::{DateTime, TimeZone};
 use typo3_php::{Array, Key, Value};
 
 use crate::php::{
@@ -437,16 +438,8 @@ fn datetime_value(ctx: &Context<'_>, value: &Value, configuration: &Array) -> Re
     let timezone = ctx.timezone;
     Ok(Value::from(match format.as_str() {
         "date" => {
-            let midnight = {
-                let parts: Vec<i64> = crate::date::php_date("Y n j", timestamp, timezone)
-                    .split(' ')
-                    .map(|part| part.parse().unwrap_or(0))
-                    .collect();
-                let offset = crate::date::php_date("Z", timestamp, timezone)
-                    .parse::<i64>()
-                    .unwrap_or(0);
-                days_from_civil(parts[0], parts[1], parts[2]) * 86400 - offset
-            };
+            let date = DateTime::new(timestamp, timezone);
+            let midnight = date.with_time(0, 0, 0).timestamp;
             let mut suffix = String::new();
             if !get(configuration, "disableAgeDisplay").is_some_and(Value::to_bool) {
                 let interval = crate::date::diff(ctx.auth.exec_time, midnight, timezone);
@@ -460,22 +453,11 @@ fn datetime_value(ctx: &Context<'_>, value: &Value, configuration: &Array) -> Re
             }
             format!("{}{suffix}", crate::date::date(ctx, midnight))
         }
-        "time" => crate::date::php_date("H:i", timestamp, typo3_php::datetime::TimeZone::Utc),
-        "timesec" => crate::date::php_date("H:i:s", timestamp, typo3_php::datetime::TimeZone::Utc),
+        "time" => crate::date::php_date("H:i", timestamp, TimeZone::Utc),
+        "timesec" => crate::date::php_date("H:i:s", timestamp, TimeZone::Utc),
         "datetimesec" => crate::date::datetimesec(ctx, timestamp),
         _ => crate::date::datetime(ctx, timestamp),
     }))
-}
-
-/// Days since 1970-01-01 of a civil date.
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = if year >= 0 { year } else { year - 399 } / 400;
-    let year_of_era = year - era * 400;
-    let month_index = (month + 9) % 12;
-    let day_of_year = (153 * month_index + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146097 + day_of_era - 719468
 }
 
 /// `SchemaLabelResolver::resolveFromTsConfig()`.

@@ -18,6 +18,7 @@ use TYPO3\CMS\Core\Context\WorkspaceAspect;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Core\RequestId;
 use TYPO3\CMS\Core\Core\SystemEnvironmentBuilder;
+use TYPO3\CMS\Core\Domain\DateTimeFactory;
 use TYPO3\CMS\Core\EventDispatcher\NoopEventDispatcher;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Security\ContentSecurityPolicy\Directive;
@@ -149,7 +150,7 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         // The port renders the HTML dump of a web request, not the plain text of the CLI.
         DebugUtility::usePlainTextOutput(false);
         $context = $this->get(Context::class);
-        $context->setAspect('date', new DateTimeAspect(new \DateTimeImmutable('@' . self::EXEC_TIME)));
+        $context->setAspect('date', new DateTimeAspect(DateTimeFactory::createFromTimestamp(self::EXEC_TIME)));
         $context->setAspect('workspace', new WorkspaceAspect(0));
         $context->setAspect('visibility', new VisibilityAspect(false, true));
         $context->setAspect('frontend.user', new UserAspect(new FrontendUserAuthentication(), [0, -2]));
@@ -166,6 +167,8 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             $this->cases[] = $this->runCase($case);
         }
 
+        date_default_timezone_set('UTC');
+        $context->setAspect('date', new DateTimeAspect(DateTimeFactory::createFromTimestamp(self::EXEC_TIME)));
         $contextProperties = [];
         foreach ($this->contextProperties() as [$aspect, $property]) {
             try {
@@ -278,6 +281,8 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         $requestKey = $this->requestKey($case['request'] ?? []);
         $request = $this->buildRequest($this->requests[$requestKey]['spec']);
         $GLOBALS['EXEC_TIME'] = $case['execTime'] ?? self::EXEC_TIME;
+        date_default_timezone_set($case['timezone'] ?? 'UTC');
+        $this->get(Context::class)->setAspect('date', new DateTimeAspect(DateTimeFactory::createFromTimestamp(self::EXEC_TIME)));
         $row = $case['data'] ?? self::row();
         $subject = $this->get(ContentObjectRenderer::class);
         $subject->setRequest($request);
@@ -297,6 +302,9 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         ];
         if (($case['execTime'] ?? self::EXEC_TIME) !== self::EXEC_TIME) {
             $record['execTime'] = $case['execTime'];
+        }
+        if (isset($case['timezone'])) {
+            $record['timezone'] = $case['timezone'];
         }
         if ($case['unsupported'] ?? false) {
             $record['unsupported'] = true;
@@ -826,6 +834,34 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
         yield from $this->linkCases();
         yield from $this->parseFuncCases();
         yield from $this->fileCases();
+        yield from $this->timeZoneCases();
+    }
+
+    /**
+     * Dates in zones that change their clocks, one west of UTC, around both changes.
+     */
+    private function timeZoneCases(): \Generator
+    {
+        foreach (['Europe/Berlin' => [1774746000, 1792890000], 'America/New_York' => [1772953200, 1793512800]] as $zone => $changes) {
+            foreach ($changes as $change) {
+                $extra = ['timezone' => $zone, 'execTime' => $change + 40000];
+                foreach ([-90000, -3600, -1, 0, 1800, 7200, 86400, 40000 - 86400 * 3, 40000 - 86399] as $offset) {
+                    foreach ([
+                        'date = Y-m-d H:i:s T I e P U', "date = d.m.Y H:i T e\ndate.GMT = 1", 'strftime = %Y-%m-%d %H:%M:%S %Z %z %j %V %s', 'age = 1', 'age = min|hrs|days|yrs|min|hour|day|year',
+                    ] as $function) {
+                        $content = (string)($change + $offset);
+                        yield self::stdWrap($zone . ' ' . $function . ' of ' . $content, $content, self::ts($function), $extra);
+                    }
+                }
+                $day = (new \DateTimeImmutable('@' . $change))->setTimezone(new \DateTimeZone($zone))->format('Y-m-d');
+                foreach ([$day, $day . ' 01:30:00', $day . ' 02:30:00', $day . 'T03:30:00', $day . ' 02:30:00Z', 'today', 'tomorrow', 'yesterday', '-1 day', '+1 week', '-1 month', '-36 hours', '+45 minutes'] as $text) {
+                    yield self::stdWrap($zone . ' strtotime of ' . $text . ' at ' . $change, $text, ['strtotime' => '1'], $extra);
+                }
+                foreach (['date', 'date:Y-m-d H:i:s T'] as $data) {
+                    yield ['name' => $zone . ' getData ' . $data . ' at ' . $change, 'call' => 'getData', 'key' => $data] + $extra;
+                }
+            }
+        }
     }
 
     /**

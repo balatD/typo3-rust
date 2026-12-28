@@ -2,7 +2,7 @@
 
 use typo3_authentication::php::{base64_encode, random_bytes, random_hex};
 use typo3_fluid::Exception;
-use typo3_php::datetime::{DateTime, TimeZone};
+use typo3_php::datetime::{DateTime, default_timezone};
 
 use crate::Result;
 use crate::header::{encode_body, encode_words, fold, parameterized, phrase};
@@ -258,7 +258,7 @@ impl Email {
             format!("<{}{host}>", random_hex(32)),
         );
         raw(&mut email, "MIME-Version", "1.0".into());
-        let date = DateTime::new(now, TimeZone::Utc).format(b"D, d M Y H:i:s O");
+        let date = DateTime::new(now, default_timezone()).format(b"D, d M Y H:i:s O");
         raw(
             &mut email,
             "Date",

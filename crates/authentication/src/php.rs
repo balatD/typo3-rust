@@ -133,11 +133,7 @@ pub fn gmdate(format: &str, timestamp: i64) -> String {
     String::from_utf8_lossy(&date.format(adapted.as_bytes())).into_owned()
 }
 
-/// `date()` in the default time zone, which is UTC in the port.
-pub fn date(format: &str, timestamp: i64) -> String {
-    let date = typo3_php::datetime::DateTime::new(timestamp, typo3_php::datetime::TimeZone::Utc);
-    String::from_utf8_lossy(&date.format(format.as_bytes())).into_owned()
-}
+pub use typo3_php::datetime::date;
 
 /// `rawurlencode()`.
 pub fn rawurlencode(text: &str) -> String {

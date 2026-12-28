@@ -123,6 +123,9 @@ fn run(instance: &Instance, contexts: &Json, variables: &Json, case: &Json) -> O
     } else {
         TemplatePathsArray::default()
     };
+    let zone = case["timezone"].as_str().unwrap_or("UTC");
+    let zone = typo3_php::datetime::TimeZone::parse(zone).expect("zone");
+    typo3_php::datetime::set_default_timezone(zone);
     let rendering_context = factory.create(&paths, instance.request(context));
     rendering_context
         .template_paths()

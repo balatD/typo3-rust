@@ -320,7 +320,7 @@ impl FormEngine<'_, '_, '_> {
         validation.insert("type", "inline");
         validation.insert("minitems", value_at(&config, &["minitems"]));
         validation.insert("maxitems", value_at(&config, &["maxitems"]));
-        variables.insert("validationRules", validation_data(&validation, 0));
+        variables.insert("validationRules", validation_data(&validation));
         let mut extra_modules = Vec::new();
         if !read_only
             && config

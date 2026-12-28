@@ -1,5 +1,7 @@
-//! `date()`/`gmdate()` in UTC, TYPO3's `DateFormatter::strftime()` and the parts of
-//! `DateTime::diff()` that `calcAge()` uses.
+//! `date()`, `gmdate()`, TYPO3's `DateFormatter::strftime()` and the parts of `DateTime::diff()` that
+//! `calcAge()` uses.
+
+use typo3_php::datetime::default_timezone;
 
 use crate::Error;
 
@@ -31,7 +33,7 @@ const MONTH_FULL: [&str; 12] = [
     "December",
 ];
 
-/// A broken-down UTC time.
+/// A broken-down time.
 #[derive(Debug, Clone, Copy)]
 pub struct DateTime {
     pub timestamp: i64,
@@ -70,19 +72,16 @@ pub fn is_leap(year: i64) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
 
-fn days_in_month(year: i64, month: i64) -> i64 {
-    match month {
-        2 if is_leap(year) => 29,
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
-}
-
 impl DateTime {
+    /// The time a clock of the default time zone shows.
     pub fn from_timestamp(timestamp: i64) -> Self {
-        let days = timestamp.div_euclid(86_400);
-        let seconds = timestamp.rem_euclid(86_400);
+        let local = typo3_php::datetime::DateTime::new(timestamp, default_timezone()).local();
+        Self::from_local(timestamp, local)
+    }
+
+    fn from_local(timestamp: i64, local: i64) -> Self {
+        let days = local.div_euclid(86_400);
+        let seconds = local.rem_euclid(86_400);
         let (year, month, day) = civil_from_days(days);
         DateTime {
             timestamp,
@@ -100,166 +99,29 @@ impl DateTime {
         (days_from_civil(self.year, self.month, self.day) + 4).rem_euclid(7)
     }
 
-    fn iso_day_of_week(&self) -> i64 {
-        match self.day_of_week() {
-            0 => 7,
-            d => d,
-        }
-    }
-
     /// 0-based.
     pub fn day_of_year(&self) -> i64 {
         days_from_civil(self.year, self.month, self.day) - days_from_civil(self.year, 1, 1)
     }
-
-    fn iso_week(&self) -> (i64, i64) {
-        let weeks_in_year = |year: i64| {
-            let jan1 = (days_from_civil(year, 1, 1) + 4).rem_euclid(7);
-            if jan1 == 4 || (jan1 == 3 && is_leap(year)) {
-                53
-            } else {
-                52
-            }
-        };
-        let week = (self.day_of_year() + 1 - self.iso_day_of_week() + 10) / 7;
-        if week < 1 {
-            (weeks_in_year(self.year - 1), self.year - 1)
-        } else if week > weeks_in_year(self.year) {
-            (1, self.year + 1)
-        } else {
-            (week, self.year)
-        }
-    }
 }
 
-fn english_suffix(day: i64) -> &'static str {
-    if (10..=19).contains(&day) {
-        return "th";
-    }
-    match day % 10 {
-        1 => "st",
-        2 => "nd",
-        3 => "rd",
-        _ => "th",
-    }
-}
-
-/// `date()` with the default time zone UTC (`local`) or `gmdate()`.
+/// `date()` (`local`) or `gmdate()`.
 pub fn date(format: &str, timestamp: i64, local: bool) -> String {
-    let t = DateTime::from_timestamp(timestamp);
-    let b = format.as_bytes();
-    let mut out: Vec<u8> = Vec::with_capacity(b.len() * 2);
-    let hour12 = if t.hour % 12 != 0 { t.hour % 12 } else { 12 };
-    let mut i = 0;
-    while i < b.len() {
-        let piece = match b[i] {
-            b'd' => format!("{:02}", t.day),
-            b'D' => DAY_SHORT[t.day_of_week() as usize].to_string(),
-            b'j' => t.day.to_string(),
-            b'l' => DAY_FULL[t.day_of_week() as usize].to_string(),
-            b'S' => english_suffix(t.day).to_string(),
-            b'w' => t.day_of_week().to_string(),
-            b'N' => t.iso_day_of_week().to_string(),
-            b'z' => t.day_of_year().to_string(),
-            b'W' => format!("{:02}", t.iso_week().0),
-            b'o' => t.iso_week().1.to_string(),
-            b'F' => MONTH_FULL[t.month as usize - 1].to_string(),
-            b'm' => format!("{:02}", t.month),
-            b'M' => MONTH_SHORT[t.month as usize - 1].to_string(),
-            b'n' => t.month.to_string(),
-            b't' => days_in_month(t.year, t.month).to_string(),
-            b'L' => u8::from(is_leap(t.year)).to_string(),
-            b'y' => format!("{:02}", t.year % 100),
-            b'Y' => format!("{}{:04}", if t.year < 0 { "-" } else { "" }, t.year.abs()),
-            b'x' => format!(
-                "{}{:04}",
-                if t.year < 0 {
-                    "-"
-                } else if t.year >= 10000 {
-                    "+"
-                } else {
-                    ""
-                },
-                t.year.abs()
-            ),
-            b'X' => format!("{}{:04}", if t.year < 0 { "-" } else { "+" }, t.year.abs()),
-            b'a' => if t.hour >= 12 { "pm" } else { "am" }.to_string(),
-            b'A' => if t.hour >= 12 { "PM" } else { "AM" }.to_string(),
-            b'B' => {
-                let mut beat = ((timestamp % 86_400) + 3600) * 10;
-                if beat < 0 {
-                    beat += 864_000;
-                }
-                format!("{:03}", (beat / 864) % 1000)
-            }
-            b'g' => hour12.to_string(),
-            b'G' => t.hour.to_string(),
-            b'h' => format!("{hour12:02}"),
-            b'H' => format!("{:02}", t.hour),
-            b'i' => format!("{:02}", t.minute),
-            b's' => format!("{:02}", t.second),
-            b'u' => "000000".to_string(),
-            b'v' => "000".to_string(),
-            b'I' => "0".to_string(),
-            b'p' => "Z".to_string(),
-            b'P' => "+00:00".to_string(),
-            b'O' => "+0000".to_string(),
-            b'T' => if local { "UTC" } else { "GMT" }.to_string(),
-            b'e' => "UTC".to_string(),
-            b'Z' => "0".to_string(),
-            b'c' => format!(
-                "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}+00:00",
-                t.year, t.month, t.day, t.hour, t.minute, t.second
-            ),
-            b'r' => format!(
-                "{}, {:02} {} {:04} {:02}:{:02}:{:02} +0000",
-                DAY_SHORT[t.day_of_week() as usize],
-                t.day,
-                MONTH_SHORT[t.month as usize - 1],
-                t.year,
-                t.hour,
-                t.minute,
-                t.second
-            ),
-            b'U' => timestamp.to_string(),
-            b'\\' => {
-                i += 1;
-                // A trailing backslash makes PHP copy the terminating NUL byte.
-                out.push(b.get(i).copied().unwrap_or(0));
-                i += 1;
-                continue;
-            }
-            other => {
-                out.push(other);
-                i += 1;
-                continue;
-            }
-        };
-        out.extend_from_slice(piece.as_bytes());
-        i += 1;
+    match local {
+        true => typo3_php::datetime::date(format, timestamp),
+        false => typo3_authentication::php::gmdate(format, timestamp),
     }
-    String::from_utf8(out).unwrap_or_default()
 }
 
-/// The parts of the absolute `DateTime::diff()` between two UTC timestamps that
+/// The parts of the absolute `DateTime::diff()` between two timestamps that
 /// `DateFormatter::formatDateInterval()` reads: years, total days, hours, minutes.
 pub fn diff(a: i64, b: i64) -> (i64, i64, i64, i64) {
-    let (from, to) = if a <= b { (a, b) } else { (b, a) };
-    let (f, t) = (DateTime::from_timestamp(from), DateTime::from_timestamp(to));
-    let mut years = t.year - f.year;
-    if (t.month, t.day, t.hour, t.minute, t.second) < (f.month, f.day, f.hour, f.minute, f.second) {
-        years -= 1;
-    }
-    let seconds = to - from;
-    (
-        years,
-        seconds / 86_400,
-        seconds % 86_400 / 3600,
-        seconds % 3600 / 60,
-    )
+    let date = |time| typo3_php::datetime::DateTime::new(time, default_timezone());
+    let diff = date(a).diff(&date(b));
+    (diff.years, diff.days, diff.hours, diff.minutes)
 }
 
-/// `DateFormatter::strftime()` for a timestamp in UTC; `locale` is the system locale
+/// `DateFormatter::strftime()` for a timestamp in the default time zone; `locale` is the system locale
 /// (`setlocale(LC_TIME, 0)`). Locale-dependent formats are only available for English.
 pub fn strftime(format: &str, timestamp: i64, locale: &str) -> Result<String, Error> {
     let t = DateTime::from_timestamp(timestamp);
@@ -315,7 +177,8 @@ pub fn strftime(format: &str, timestamp: i64, locale: &str) -> Result<String, Er
 fn strftime_conversion(letter: u8, t: &DateTime, locale: &str) -> Result<String, Error> {
     let php = |format: &str| date(format, t.timestamp, true);
     let week_from = |first_weekday: i64| {
-        let jan1 = DateTime::from_timestamp(days_from_civil(t.year, 1, 1) * 86_400);
+        let jan1 = days_from_civil(t.year, 1, 1) * 86_400;
+        let jan1 = DateTime::from_local(jan1, jan1);
         let offset = (first_weekday - jan1.day_of_week()).rem_euclid(7);
         let weeks = 1.0 + (t.day_of_year() - offset) as f64 / 7.0;
         format!("{:02}", weeks as i64)
