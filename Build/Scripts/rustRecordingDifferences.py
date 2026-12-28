@@ -21,6 +21,7 @@ servers answer differently. The values set aside are those of the SQLite recordi
 guess shows as a failing replay on that system, never as a weaker comparison.
 """
 
+import base64
 import calendar
 import collections
 import difflib
@@ -138,6 +139,11 @@ def tokens(text):
     return out
 
 
+def plain(token):
+    """The text of a token; a NUL of the text itself is a token of its own."""
+    return token.split("\0", 2)[2] if len(token) > 1 and token[0] == "\0" else token
+
+
 class Comparison:
     """What differs between a SQLite recording and that of another system."""
 
@@ -150,6 +156,8 @@ class Comparison:
         self.local_shift = shift
         # random values of the other recording and the values this one has in their place
         self.random = {}
+        # hashes of files with other contents there: the hash of these contents in the replay
+        self.files = {}
         # the clocks of the requests of the scenario at the place of the comparison: the time
         # in the other recording and in this one; and those of every scenario
         self.clocks = {}
@@ -235,8 +243,8 @@ class Comparison:
         if isinstance(value, str):
             # a random value that this recording has, too, under its value here: the replay
             # numbers random values by their first appearance
-            parts = [self.random.get(token.split("\0", 2)[-1], token) for token in tokens(value)]
-            value = "".join(part.split("\0", 2)[-1] for part in parts)
+            parts = [self.random.get(plain(token), token) for token in tokens(value)]
+            value = "".join(plain(part) for part in parts)
             # a date this recording writes, too, as it writes it
             value = MOMENT.sub(lambda found: self.moments.get(found.group()) or self.written(found.group()), value)
             return re.sub(
@@ -308,28 +316,45 @@ class Comparison:
                     if shape == "date":
                         self.moments[moments[1][3][0]] = moments[0][3][0]
                     if shape and shape not in ("timestamp", "date", "remaining"):
-                        self.random[y.split("\0", 2)[-1]] = x.split("\0", 2)[-1]
+                        self.random[plain(y)] = plain(x)
                     if shape:
                         self.noise[shape] += 1
                         out.append(x)
                     else:
                         differs = True
                         before = tb[b1 + index - 1] if b1 + index else ""
-                        plain = y.split("\0", 2)[-1]
+                        bare = plain(y)
                         if moments[1]:
                             # a part of a written date: the part of the date as it is here
                             written, place = moments[1][3]
                             here = TOKEN.findall(self.moments.get(written) or self.written(written))
-                            out.append(here[place] if place < len(here) else plain)
+                            out.append(here[place] if place < len(here) else bare)
                         else:
-                            out.append(plain if before == "?" else self.moved(plain))
+                            out.append(bare if before == "?" else self.moved(bare))
             else:
                 differs = True
                 before = tb[b1 - 1] if b1 else ""
-                text = "".join(token.split("\0", 2)[-1] for token in tb[b1:b2])
+                text = "".join(plain(token) for token in tb[b1:b2])
                 out.append(self.moved(before + text)[len(before):] if before == "?" else self.moved(text))
-        text = "".join(token.split("\0", 2)[2] if token[:1] == "\0" else token for token in out)
+        text = "".join(plain(token) for token in out)
         return text, differs
+
+    def file(self, a, b, path):
+        """A recorded file whose contents are compared, as its encoded contents and its hash only say
+        that something differs."""
+        try:
+            old, new = (base64.b64decode(entry["content"]).decode("utf-8") for entry in (a, b))
+        except UnicodeDecodeError:
+            old = new = ""
+        text, differs = self.text(old, new)
+        if not differs:
+            return a
+        content = text.encode("utf-8")
+        sha1 = hashlib.sha1(content).hexdigest()
+        self.files[b["sha1"]] = sha1
+        self.differences.append((path, "text", old, text))
+        encoded = base64.b64encode(content).decode()
+        return dict(a, size=len(content), sha1=sha1, content=encoded)
 
     def value(self, a, b, path):
         """`b` with noise replaced by the values of `a`; records the differences."""
@@ -337,6 +362,8 @@ class Comparison:
             if a != b or type(a) is not type(b):
                 self.differences.append((path, "type" if type(a) is not type(b) else "value", a, b))
             return b
+        if isinstance(a, dict) and "content" in a and "content" in b and a.get("sha1") != b.get("sha1"):
+            return self.file(a, b, path)
         if isinstance(a, dict):
             # the clock of a request: what the request writes has its time
             # times are compared with the clocks of their own scenario only: any two times
@@ -405,6 +432,9 @@ class Comparison:
             return [self.value(x, y, path + [index]) for index, (x, y) in enumerate(zip(a, b))]
         if a == b:
             return b
+        if isinstance(a, str) and b in self.files:
+            self.differences.append((path, "value", a, self.files[b]))
+            return self.files[b]
         if isinstance(a, str):
             text, differs = self.text(a, b)
             if differs:

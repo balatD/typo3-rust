@@ -436,13 +436,14 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
             if ($location !== '') {
                 $locations[] = $location;
             }
-            // tables and files are recorded when the step changed them
+            // Tables and files are recorded when the step changed them. The session is always: the step that changes
+            // its time depends on the speed of the recording, which differs between the database systems.
             $tables = $this->observedTables();
             $currentFiles = $this->fileSystem();
             $recorded[] = [
                 'request' => $request,
                 'response' => $request['compare'] ? $response : ['body' => ''] + $response,
-                'database' => array_filter($tables, static fn(array $rows, string $table): bool => $rows !== ($lastTables[$table] ?? null), ARRAY_FILTER_USE_BOTH),
+                'database' => array_filter($tables, static fn(array $rows, string $table): bool => $table === 'be_sessions' || $rows !== ($lastTables[$table] ?? null), ARRAY_FILTER_USE_BOTH),
             ] + ($currentFiles !== $lastFiles ? ['files' => $currentFiles] : []);
             $lastTables = $tables;
             $lastFiles = $currentFiles;
