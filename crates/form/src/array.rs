@@ -1,5 +1,6 @@
 //! `ArrayUtility` and the PHP array functions the form framework uses.
 
+use typo3_extbase::{Error, Result};
 use typo3_php::{Array, Key, Value};
 
 /// `convertBooleanStringsToBooleanRecursive()`.
@@ -85,4 +86,72 @@ pub(crate) fn key_string(key: &Key) -> String {
 /// `$value ?? null`.
 pub(crate) fn isset<'a>(array: &'a Array, name: &str) -> Option<&'a Value> {
     array.get(&name.into()).filter(|value| !value.is_null())
+}
+
+/// `ArrayUtility::flattenPlain()`: empty arrays vanish.
+pub(crate) fn flatten_plain(array: &Array) -> Array {
+    fn flatten(array: &Array, prefix: &str) -> Array {
+        let parts: Vec<Array> = array
+            .iter()
+            .map(|(key, value)| {
+                let path = format!("{prefix}{}", key_string(key).replace('.', "\\."));
+                match value {
+                    Value::Array(nested) => flatten(nested, &format!("{path}.")),
+                    value => Array::from_iter([(path, value.clone())]),
+                }
+            })
+            .collect();
+        typo3_php::array::array_merge(&parts.iter().collect::<Vec<_>>())
+    }
+    flatten(array, "")
+}
+
+/// `ArrayProcessor::forEach()` with one processing: the paths that match, their values and the groups.
+pub(crate) fn matching(array: &Array, expression: &str) -> Vec<(String, Value, Vec<String>)> {
+    let expression = format!("#{expression}#");
+    let mut found = Vec::new();
+    for (key, value) in flatten_plain(array).iter() {
+        let path = key_string(key);
+        let captures = typo3_php::pcre::preg_match(expression.as_bytes(), path.as_bytes());
+        if let Ok(Some(captures)) = captures {
+            let group = |index| String::from_utf8_lossy(captures.get(index).unwrap_or_default());
+            let groups = (0..captures.len()).map(|index| group(index).into_owned());
+            let groups = groups.collect();
+            found.push((path, value.clone(), groups));
+        }
+    }
+    found
+}
+
+fn segments(path: &str, codes: [i64; 2]) -> Result<Vec<Key>> {
+    let error = |code, message| Err(Error::new("RuntimeException", code, message));
+    if path.is_empty() {
+        return error(codes[0], "Path must not be empty");
+    }
+    let segments = path_segments(path);
+    if segments.iter().any(Vec::is_empty) {
+        return error(codes[1], "Invalid path segment specified");
+    }
+    Ok(segments.iter().map(|name| Key::from_bytes(name)).collect())
+}
+
+/// `setValueByPath()` with dots.
+pub(crate) fn set_value_by_path(array: &mut Array, path: &str, value: Value) -> Result<()> {
+    fn set(array: &mut Array, segments: &[Key], value: Value) {
+        let Some((segment, rest)) = segments.split_first() else {
+            return;
+        };
+        if rest.is_empty() {
+            array.insert(segment.clone(), value);
+            return;
+        }
+        let mut nested = match array.get(segment) {
+            Some(Value::Array(nested)) => nested.clone(),
+            _ => Array::new(),
+        };
+        set(&mut nested, rest, value);
+        array.insert(segment.clone(), nested);
+    }
+    set(array, &segments(path, [1341406194, 1341406846])?, value);
+    Ok(())
 }

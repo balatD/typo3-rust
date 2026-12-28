@@ -3502,6 +3502,7 @@ dependencies = [
 name = "typo3-form"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "indexmap",
  "regex",
  "serde_json",
@@ -3516,6 +3517,8 @@ dependencies = [
  "typo3-fluid",
  "typo3-fluid-typo3",
  "typo3-frontend",
+ "typo3-html",
+ "typo3-localization",
  "typo3-page-renderer",
  "typo3-php",
  "typo3-resource",

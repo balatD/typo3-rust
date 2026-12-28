@@ -14,12 +14,15 @@ typo3-datahandler = { path = "../datahandler" }
 typo3-extbase = { path = "../extbase" }
 typo3-fluid = { path = "../fluid" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
+typo3-html = { path = "../html" }
+typo3-localization = { path = "../localization" }
 typo3-page-renderer = { path = "../page-renderer" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource" }
 typo3-site = { path = "../site" }
 
 [dev-dependencies]
+base64 = "0.22"
 indexmap = "2"
 regex = "1"
 sha1 = "0.10"

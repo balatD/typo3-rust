@@ -8,10 +8,12 @@ mod array;
 pub mod configuration;
 pub mod data;
 pub mod event;
+mod flex_form;
 mod inheritance;
 pub mod persistence;
 pub mod security;
 pub mod storage;
+mod translation;
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -34,10 +36,15 @@ use class;
 pub fn extension() -> Extension {
     let guard = Rc::new(security::FormDefinitionPersistenceGuard::default());
     let hook = security::FormDefinitionDataHandlerHook(guard.clone());
-    Extension::new("form")
+    let slot = Rc::new(security::FilePersistenceSlot::default());
+    security::listen_to_files(Extension::new("form"), &slot)
         .provide(configuration::Cache::default())
         .provide(guard)
+        .provide(slot)
         .data_handler_hook(security::HOOK, hook)
+        .evaluation(flex_form::EVALUATION, flex_form::evaluate_email)
+        .listen(flex_form::modify_identifier)
+        .listen(flex_form::modify_data_structure)
 }
 
 /// The forms as a user sees them. A frontend request has no user: no permission of a backend user

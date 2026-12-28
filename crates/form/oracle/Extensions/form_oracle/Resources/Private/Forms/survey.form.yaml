@@ -1,0 +1,24 @@
+type: Form
+identifier: survey
+label: 'Survey of an <b>extension</b>'
+prototypeName: standard
+finishers:
+  -
+    identifier: Redirect
+    options:
+      pageUid: '1'
+      additionalParameters: 'a=1'
+  -
+    identifier: Confirmation
+    options:
+      message: 'Thanks'
+renderables:
+  -
+    type: Page
+    identifier: page-1
+    label: First
+    renderables:
+      -
+        type: Text
+        identifier: text-1
+        label: Name
