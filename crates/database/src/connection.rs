@@ -557,6 +557,21 @@ impl Connection {
         Ok(rows.iter().map(|row| row["name"].as_string()).collect())
     }
 
+    /// The tables `OPTIMIZE TABLE` can work on, by name; none on SQLite and PostgreSQL.
+    pub fn optimizable_tables(&self) -> Result<Vec<String>, Error> {
+        if !matches!(self.platform, Platform::MariaDb | Platform::MySql) {
+            return Ok(Vec::new());
+        }
+        let rows = self.fetch_all(
+            "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_TYPE = 'BASE TABLE' \
+             AND ENGINE IN ('InnoDB', 'MyISAM', 'ARCHIVE') AND TABLE_SCHEMA = DATABASE()",
+            &[],
+        )?;
+        let mut tables: Vec<String> = rows.iter().map(|row| row["name"].as_string()).collect();
+        tables.sort_unstable();
+        Ok(tables)
+    }
+
     /// What the checks of TYPO3's install tool look at, and the rights the user lacks.
     pub fn status(&self) -> Result<Status, Error> {
         let text = |row: &Row, name: &str| row.get(name).map(Value::as_string).unwrap_or_default();

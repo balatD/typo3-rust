@@ -2,7 +2,6 @@
 
 use std::rc::Rc;
 
-use typo3_database::Platform;
 use typo3_extbase::{Error, Extbase, Extension, Result};
 use typo3_fluid_typo3::php::get;
 use typo3_php::array::ArrayPath;
@@ -111,16 +110,7 @@ fn optimizable_tables(extbase: &Rc<Extbase>, _: &Array, mut items: Array) -> Res
         return Err(Error::unsupported("optimizing tables on other connections"));
     }
     let connection = extbase.services().connection();
-    if !matches!(connection.platform(), Platform::MariaDb | Platform::MySql) {
-        return Ok(items);
-    }
-    let tables = connection.fetch_all(
-        "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_TYPE = 'BASE TABLE' AND ENGINE IN ('InnoDB', 'MyISAM', 'ARCHIVE') AND TABLE_SCHEMA = DATABASE()",
-        &[],
-    )?;
-    let mut tables: Vec<String> = tables.iter().map(|row| row["name"].as_string()).collect();
-    tables.sort_unstable();
-    for table in tables {
+    for table in connection.optimizable_tables()? {
         items.push(item(&table, &table));
     }
     Ok(items)
