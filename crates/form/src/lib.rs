@@ -10,6 +10,7 @@ pub mod data;
 pub mod event;
 mod flex_form;
 mod inheritance;
+mod lists;
 mod manager;
 pub mod persistence;
 mod references;
@@ -48,6 +49,10 @@ pub fn extension() -> Extension {
         .evaluation(flex_form::EVALUATION, flex_form::evaluate_email)
         .listen(flex_form::modify_identifier)
         .listen(flex_form::modify_data_structure)
+        .listen_to_core(lists::modify_record_actions)
+        .listen_to_core(lists::modify_table_actions)
+        .listen_to_core(lists::modify_record_row)
+        .listen_to_core(lists::modify_file_actions)
         .controller(manager::FormManagerController)
 }
 

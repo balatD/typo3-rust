@@ -8,6 +8,7 @@ version.workspace = true
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 typo3-authentication = { path = "../authentication" }
+typo3-backend = { path = "../backend" }
 typo3-backend-utility = { path = "../backend-utility" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
@@ -28,7 +29,6 @@ indexmap = "2"
 regex = "1"
 sha1 = "0.10"
 tempfile = "3"
-typo3-backend = { path = "../backend" }
 typo3-frontend = { path = "../frontend" }
 typo3-page = { path = "../page" }
 typo3-routing = { path = "../routing" }

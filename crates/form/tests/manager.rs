@@ -1,6 +1,6 @@
 //! Replays the form manager for users with different rights, recorded by
 //! `Build/Scripts/rustFunctionalOracle.sh crates/form/oracle/FormManagerOracleTest.php` and
-//! `FormExtensionStorageOracleTest.php`.
+//! `FormExtensionStorageOracleTest.php`, and the lists of records and files of `FormListsOracleTest.php`.
 
 #[path = "../../backend/tests/common/mod.rs"]
 mod common;
@@ -22,4 +22,9 @@ fn replays_recorded_requests() {
 #[test]
 fn replays_changes_of_forms_in_extensions() {
     replay("form-extension-storage.json");
+}
+
+#[test]
+fn replays_lists_with_forms() {
+    replay("form-lists.json");
 }
