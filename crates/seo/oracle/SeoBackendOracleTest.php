@@ -55,6 +55,8 @@ final class SeoBackendOracleTest extends BackendModulesOracleTest
         $columns = implode(', ', ['uid', 'title', 'description', 'sys_language_uid', 'l10n_parent', 'l10n_state', ...self::FIELDS]);
         $tables['pages'] = $connection->executeQuery('SELECT ' . $columns . ' FROM pages ORDER BY uid')->fetchAllAssociative();
         $tables['sys_history'] = $connection->executeQuery('SELECT uid, actiontype, tablename, recuid, history_data FROM sys_history ORDER BY uid')->fetchAllAssociative();
+        // Each request in a second of its own: one shows the errors all requests of its second logged
+        time_sleep_until(floor(microtime(true)) + 1);
         return $tables;
     }
 
