@@ -22,6 +22,7 @@ use axum::response::Response;
 use axum::routing::get;
 use serde_json::{Value as Json, json};
 use tokio::sync::watch;
+use typo3_server::command::COMMAND;
 use typo3_server::{Options, Problem, PublicFile, Registration, Site};
 
 const SCRIPT: &str = include_str!("reload.js");
@@ -55,11 +56,16 @@ fn report(event: &Json) {
     let _ = writeln!(std::io::stdout(), "\u{1e}{event}");
 }
 
-/// `main()` of a development server with the extensions `register` adds.
+/// `main()` of a development server with the extensions `register` adds. It runs console commands like the
+/// other one.
 pub fn run(
     arguments: impl IntoIterator<Item = String>,
     register: fn(&mut Registration),
 ) -> ExitCode {
+    let arguments: Vec<String> = arguments.into_iter().collect();
+    if arguments.first().is_some_and(|first| first == COMMAND) {
+        return typo3_server::run(arguments, register);
+    }
     match start(arguments, register) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
