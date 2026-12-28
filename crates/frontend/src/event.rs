@@ -95,6 +95,13 @@ pub struct FilterMenuItemsEvent {
     pub current_page: Record,
 }
 
+/// Dispatched with the hreflang tags of a page, which has them if there is more than one.
+pub struct ModifyHrefLangTagsEvent {
+    pub request: ServerRequest,
+    /// `setHrefLangs()`: the language tag and the address of the page in that language.
+    pub href_langs: indexmap::IndexMap<String, String>,
+}
+
 /// Dispatched with the records of a `CONTENT` object, for each level of `slide`.
 pub struct ModifyRecordsAfterFetchingContentEvent {
     /// `setRecords()`.
@@ -215,10 +222,11 @@ classes! {
     BeforePageCacheIdentifierIsHashedEvent,
     ShouldUseCachedPageDataIfAvailableEvent,
     FilterMenuItemsEvent,
+    ModifyHrefLangTagsEvent,
 }
 
 /// The error of a listener ends the request.
-pub(crate) fn listener_error(error: EventError) -> Error {
+pub fn listener_error(error: EventError) -> Error {
     match error.into_exception() {
         Ok((_, code, message)) => Error::exception(code as u64, message),
         Err(what) => Error::Unsupported(what),

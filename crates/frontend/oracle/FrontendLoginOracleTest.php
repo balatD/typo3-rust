@@ -685,6 +685,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         file_put_contents($this->instancePath . '/fileadmin/archive/index.html', '');
         file_put_contents($this->instancePath . '/fileadmin/docs/manual.txt', 'Manual');
         touch($this->instancePath . '/fileadmin/docs/manual.txt', 1733400000);
+        $this->provideFiles();
         $connection = $this->connection();
         if (self::$hashes === []) {
             self::$hashes = [
@@ -781,8 +782,21 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             'configuration' => $configuration,
             'sql' => $sql,
             'steps' => $recorded,
-        ];
+        ] + $this->providedFiles();
         self::assertTrue(true);
+    }
+
+    /**
+     * More files of a scenario.
+     */
+    protected function provideFiles(): void {}
+
+    /**
+     * These files, and the executions of the image tools.
+     */
+    protected function providedFiles(): array
+    {
+        return [];
     }
 
     /**

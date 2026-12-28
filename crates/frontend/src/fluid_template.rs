@@ -451,7 +451,7 @@ fn sanitize_trailing_separator(path: &str) -> String {
     format!("{}/", path.trim_end_matches('/'))
 }
 
-fn string(value: &PhpValue) -> Result<String, Error> {
+pub(crate) fn string(value: &PhpValue) -> Result<String, Error> {
     match value {
         PhpValue::String(s) => String::from_utf8(s.clone()).map_err(|_| Error::NotUtf8),
         PhpValue::Object(object) => match object.to_php_string() {

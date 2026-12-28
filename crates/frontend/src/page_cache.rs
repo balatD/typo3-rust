@@ -103,6 +103,7 @@ pub(crate) struct CachedPage {
     pub nonce: Option<String>,
     /// The hashes of its scripts and styles for the Content Security Policy.
     pub hashes: typo3_page_renderer::DirectiveHashCollection,
+    pub policy_mutations: Vec<typo3_csp::Mutation>,
     pub content: String,
     pub content_type: String,
     /// `INTincScript`.

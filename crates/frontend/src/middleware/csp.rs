@@ -253,6 +253,7 @@ fn prepare(
             features(scope),
         )
         .map_err(error)?;
+        mutations.extend_from_slice(&scope.policy_mutations.borrow());
         mutations.extend_from_slice(additional);
         let events = &scope.instance.events;
         let own_scope = scope_name(request);

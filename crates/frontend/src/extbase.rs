@@ -46,6 +46,8 @@ pub struct ExtbaseSettings {
     pub persistence_classes: PhpArray,
     /// The hooks of the DataHandler, as `SC_OPTIONS` registers them.
     pub data_handler_hooks: DataHandlerHooks,
+    /// The user functions of the hook `generateMetaTags`, as `SC_OPTIONS` registers them.
+    pub meta_tag_hooks: Vec<String>,
 }
 
 impl ExtbaseSettings {
@@ -60,6 +62,7 @@ impl ExtbaseSettings {
             other_configuration: PhpArray::new(),
             persistence_classes,
             data_handler_hooks: DataHandlerHooks::default(),
+            meta_tag_hooks: Vec::new(),
         }
     }
 

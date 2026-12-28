@@ -458,7 +458,8 @@ fn to_field(value: &PhpValue) -> Field {
     }
 }
 
-fn to_record(array: &PhpArray) -> Record {
+/// A PHP array as record.
+pub fn to_record(array: &PhpArray) -> Record {
     array
         .iter()
         .map(|(key, value)| (crate::instance::key_string(key), to_field(value)))
@@ -477,7 +478,8 @@ fn to_php(field: &Field) -> PhpValue {
     }
 }
 
-pub(crate) fn from_record(record: &Record) -> PhpArray {
+/// A record as PHP array.
+pub fn from_record(record: &Record) -> PhpArray {
     record
         .iter()
         .map(|(key, field)| (Key::from(key.as_str()), to_php(field)))

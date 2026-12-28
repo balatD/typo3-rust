@@ -14,6 +14,8 @@ use crate::bridge::{
     php_array, php_string, record_to_array, site_array, site_value, ts_array, ts_string, ts_truthy,
     typoscript_to_php,
 };
+use crate::event::{ModifyHrefLangTagsEvent, listener_error};
+use crate::extension::{HrefLangGenerator, PageTitleProvider};
 use crate::http::Response;
 use crate::middleware::csp;
 use crate::page_cache::{CacheLifetimeCalculator, CachedPage};
@@ -72,18 +74,12 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         let mut user = user.borrow_mut();
         user.cookie_in_global_request = request.server.cookie_params.contains_key(&user.name);
     }
-    if scope.instance.packages.is_active("seo") {
-        return Err(Error::unsupported(
-            "EXT:seo (meta tag generator, hreflang tags)",
-        ));
-    }
     if scope.policy_bag.borrow().is_some() {
         let nonce = ConsumableNonce::new(scope.globals.request_id.nonce.clone());
         scope.page_renderer.borrow_mut().set_nonce(Some(nonce));
     }
-    let titles = std::rc::Rc::new(std::cell::RefCell::new(PageTitleProviderManager::new(
-        false,
-    )));
+    let titles = PageTitleProviderManager::new(scope.instance.packages.is_active("seo"));
+    let titles = std::rc::Rc::new(std::cell::RefCell::new(titles));
     let mut handler = Handler {
         scope,
         request: &request,
@@ -217,6 +213,7 @@ impl Handler<'_, '_> {
             CachedPage {
                 nonce: self.generated_nonce.clone(),
                 hashes: page_renderer.hashes.clone(),
+                policy_mutations: self.scope.policy_mutations.borrow().clone(),
                 content: content.to_string(),
                 content_type: self.http_content_type(),
                 not_cached,
@@ -237,6 +234,7 @@ impl Handler<'_, '_> {
         self.generated_nonce = page.nonce.clone();
         let has_uncached = page.nonce.is_some() || !page.not_cached.is_empty();
         csp::restore_page(self.scope, has_uncached);
+        *self.scope.policy_mutations.borrow_mut() = page.policy_mutations.clone();
         self.render.page_parts.not_cached = page.not_cached.clone();
         let mut page_renderer = self.scope.page_renderer.borrow_mut();
         page_renderer.update_state(page.page_renderer.clone());
@@ -663,8 +661,8 @@ impl Handler<'_, '_> {
         let title = self.generate_page_title()?;
         self.scope.page_renderer.borrow_mut().set_title(&title);
 
-        // generateHrefLangTags(): the only ModifyHrefLangTagsEvent listener comes with EXT:seo,
-        // which is rejected in handle().
+        self.call_meta_tag_hooks()?;
+        self.generate_href_lang_tags()?;
         if let Some(meta) = ts_array(&page, "meta.") {
             self.generate_meta_tag_html(meta)?;
         }
@@ -1047,6 +1045,76 @@ impl Handler<'_, '_> {
         Ok(html_tag)
     }
 
+    /// The hook `generateMetaTags`.
+    fn call_meta_tag_hooks(&mut self) -> Result<(), Error> {
+        let functions = self.scope.instance.user_functions();
+        for name in &self.scope.instance.extbase().meta_tag_hooks {
+            let Some(function) = functions.get(name.trim_start_matches('\\')) else {
+                return Err(Error::unsupported(format!(
+                    "the PHP code of the hook generateMetaTags: {name}"
+                )));
+            };
+            function(&mut self.renderer(), Value::Null, &TypoScriptArray::new())?;
+        }
+        Ok(())
+    }
+
+    /// `generateHrefLangTags()`.
+    fn generate_href_lang_tags(&mut self) -> Result<(), Error> {
+        if ts_truthy(self.config(), "disableHrefLang") {
+            return Ok(());
+        }
+        let mut event = ModifyHrefLangTagsEvent {
+            request: self.request.server.clone(),
+            href_langs: IndexMap::new(),
+        };
+        let extbase = self.scope.instance.extbase();
+        for generator in extbase.registry.provided::<HrefLangGenerator>() {
+            (generator.0)(&mut self.renderer(), &mut event)?;
+        }
+        let events = &self.scope.instance.events;
+        let mut links = event.href_langs.clone();
+        let event = events.dispatch(|| ModifyHrefLangTagsEvent { ..event });
+        if let Some(event) = event.map_err(listener_error)? {
+            links = event.href_langs;
+        }
+        if links.len() < 2 {
+            return Ok(());
+        }
+        let doc_type = DocType::from_configuration_key(self.config_string("doctype").unwrap_or(""));
+        let ending_slash = if doc_type.is_xml_compliant() { "/" } else { "" };
+        let tags: Vec<String> = links
+            .iter()
+            .map(|(language, url)| {
+                let mut attributes = typo3_php::Array::new();
+                attributes.insert("rel", "alternate");
+                attributes.insert("hreflang", language.as_str());
+                attributes.insert("href", url.as_str());
+                format!(
+                    "<link {}{ending_slash}>",
+                    typo3_page_renderer::util::implode_attributes(&attributes, true, false)
+                )
+            })
+            .collect();
+        self.scope
+            .page_renderer
+            .borrow_mut()
+            .add_header_data(&tags.join(LF));
+        Ok(())
+    }
+
+    /// The title of a provider in the Rust code of an extension.
+    fn provided_title(&mut self, class: &str) -> Result<Option<String>, Error> {
+        let extbase = self.scope.instance.extbase();
+        let mut providers = extbase.registry.provided::<PageTitleProvider>();
+        match providers.find(|provider| provider.class.eq_ignore_ascii_case(class)) {
+            Some(provider) => (provider.title)(&mut self.renderer()).map(Some),
+            None => Err(Error::unsupported(format!(
+                "the page title provider {class}"
+            ))),
+        }
+    }
+
     /// `generateMetaTagHtml()`.
     fn generate_meta_tag_html(&mut self, meta: &TypoScriptArray) -> Result<(), Error> {
         let plain = convert_typoscript_array_to_plain_array(&typoscript_to_php(meta));
@@ -1154,11 +1222,13 @@ impl Handler<'_, '_> {
             .borrow_mut()
             .set_page_title_cache(self.parts.page_title_cache.clone());
         let page_record = php_array(&self.page_record_array());
-        let mut page_title = self
-            .titles
-            .borrow_mut()
-            .title(&typoscript_to_php(&config), &page_record)
-            .map_err(page_renderer_error)?;
+        let titles = self.titles.clone();
+        let mut page_title =
+            titles
+                .borrow_mut()
+                .title_with(&typoscript_to_php(&config), &page_record, |class| {
+                    self.provided_title(class)
+                })?;
         self.parts.page_title_cache = self.titles.borrow().page_title_cache().clone();
         let show_page_title_first = ts_truthy(&config, "pageTitleFirst");
         let show_website_title = match config.get("showWebsiteTitle") {
@@ -1488,12 +1558,11 @@ fn content_object_request(
         frontend_user: scope.frontend_user.borrow().clone(),
         security: Some(scope.security.clone()),
         user_functions: instance.user_functions(),
-        services: Some(std::rc::Rc::new(services(
-            scope,
-            request,
-            information,
-            titles,
-        ))),
+        services: Some(std::rc::Rc::new(crate::services::Services {
+            policy_mutations: scope.policy_mutations.clone(),
+            server_request: Some(request.server.clone()),
+            ..services(scope, request, information, titles)
+        })),
         ..Request::default()
     }
 }
