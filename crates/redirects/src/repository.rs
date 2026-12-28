@@ -4,7 +4,9 @@
 use typo3_authentication::php::{to_int, to_string};
 use typo3_authentication::row_to_array;
 use typo3_core::Tca;
-use typo3_database::{Connection, Order, QueryBuilder, Restriction, Restrictions};
+use typo3_database::{
+    Connection, Order, Platform, QueryBuilder, Restriction, Restrictions, Value as DatabaseValue,
+};
 use typo3_extbase::{Error, Extbase, Result};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Value};
@@ -326,8 +328,14 @@ fn existing_users(connection: &Connection) -> String {
     )
 }
 
-/// `removeByDemand()`: what the command `redirects:cleanup` deletes; protected redirects stay.
-pub fn remove(connection: &Connection, tca: &Tca, demand: &Demand) -> Result<u64> {
+/// `removeByDemand()`: what the command `redirects:cleanup` deletes; protected redirects stay. The status
+/// codes are as given: PostgreSQL refuses text that is no number, the drivers of the others make 0 of it.
+pub fn remove(
+    connection: &Connection,
+    tca: &Tca,
+    demand: &Demand,
+    status_codes: &[String],
+) -> Result<u64> {
     let mut query = QueryBuilder::new(connection, tca, Restrictions::default());
     let unprotected = query.create_named_parameter(0);
     let mut conditions = vec![query.expr().eq("protected", unprotected)];
@@ -340,8 +348,13 @@ pub fn remove(connection: &Connection, tca: &Tca, demand: &Demand) -> Result<u64
         let hosts = query.create_named_parameter_array(hosts);
         conditions.push(query.expr().in_list("source_host", &hosts));
     }
-    if !demand.status_codes.is_empty() {
-        let codes = query.create_named_parameter_array(demand.status_codes.iter().copied());
+    if !status_codes.is_empty() {
+        let is_checked_by_server = connection.platform() == Platform::PostgreSql;
+        let codes = status_codes.iter().map(|code| match is_checked_by_server {
+            true => DatabaseValue::from(code.as_str()),
+            false => DatabaseValue::Int(to_int(&code.as_str().into())),
+        });
+        let codes = query.create_named_parameter_array(codes);
         conditions.push(query.expr().in_list("target_statuscode", &codes));
     }
     if let Some(time) = demand.older_than {

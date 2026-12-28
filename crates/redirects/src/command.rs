@@ -179,7 +179,6 @@ fn clean_up(context: &CommandContext, input: &mut Input, _: &Output) -> Result<i
     };
     let demand = Demand {
         source_hosts: domains.iter().map(to_string).collect(),
-        status_codes: codes.iter().map(to_int).collect(),
         max_hits: to_int(&input.option("hitCount")),
         older_than: Some(days_ago(context, &input.option("days"))?),
         source_path: input.option_text("path").unwrap_or_default(),
@@ -188,7 +187,8 @@ fn clean_up(context: &CommandContext, input: &mut Input, _: &Output) -> Result<i
         ..Demand::default()
     };
     let services = context.extbase.services();
-    repository::remove(&services.connection(), &services.tca(), &demand)?;
+    let codes: Vec<String> = codes.iter().map(to_string).collect();
+    repository::remove(&services.connection(), &services.tca(), &demand, &codes)?;
     Ok(0)
 }
 
