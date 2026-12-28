@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 
+use typo3_extbase::persistence::OBJECT_STORAGE;
 use typo3_extbase::{Error, Extbase, Result};
 use typo3_fluid_typo3::date::PhpDateTime;
 use typo3_php::array::ArrayPath;
@@ -12,6 +13,7 @@ use typo3_php::{Array, Key, Object, Value};
 use crate::array::{set_value_by_path, value_by_path};
 use crate::class;
 use crate::signature::{Scope, sign, verify};
+use crate::upload::{self, PSEUDO_FILE_REFERENCE, PseudoFileReference};
 
 const CLASS: &str = class!("Domain\\Runtime\\FormState");
 const BAD_REQUEST: &str = "TYPO3\\CMS\\Core\\Error\\Http\\BadRequestException";
@@ -124,8 +126,12 @@ impl FormState {
 
     /// The signed state for the hidden field `__state`.
     pub(crate) fn to_signed(&self, extbase: &Extbase) -> Result<String> {
-        check_objects(&self.form_values)?;
-        let serialized = serialize(&self.to_value());
+        let state = Self {
+            form_values: upload::serializable(&self.form_values)?,
+            ..self.clone()
+        };
+        check_objects(&state.form_values)?;
+        let serialized = serialize(&state.to_value());
         let encoded = typo3_php::base64::base64_encode(&serialized);
         sign(
             extbase,
@@ -145,9 +151,22 @@ impl FormState {
         })?;
         let serialized = typo3_php::base64::base64_decode(encoded.as_bytes());
         let failure = RefCell::new(None);
+        let keep_error = |value: Result<Value>| match value {
+            Ok(value) => Some(value),
+            Err(error) => {
+                *failure.borrow_mut() = Some(error);
+                None
+            }
+        };
         let create = |class: &[u8], properties: Array| match class {
             b"DateTime" => date_time(&properties),
             class if class == CLASS.as_bytes() => Some(properties.into()),
+            class if class == OBJECT_STORAGE.as_bytes() => {
+                keep_error(upload::storage_from_state(&properties))
+            }
+            class if class == PSEUDO_FILE_REFERENCE.as_bytes() => {
+                keep_error(PseudoFileReference::from_state(&properties, extbase))
+            }
             class => {
                 *failure.borrow_mut() = Some(Error::unsupported(format!(
                     "the state of a form with an object of {}",

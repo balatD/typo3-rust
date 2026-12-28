@@ -26,7 +26,7 @@ pub(crate) fn display_value(
         let target = element.clone().into();
         let options = translate_element_value(&target, &["options"], runtime, None)?;
         if let Value::Array(options) = options {
-            return Ok(option_labels(value, &options));
+            return option_labels(value, &options);
         }
     }
     if let Some(storage) = ObjectStorage::from_value(value) {

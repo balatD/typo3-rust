@@ -3,11 +3,12 @@
 use typo3_extbase::validation::{AbstractValidator, SupportedOption, Validation};
 use typo3_extbase::{Error, Result};
 use typo3_fluid_typo3::date::{PhpDateTime, strtotime};
-use typo3_fluid_typo3::php::{php_empty, php_trim, to_int, value_to_string};
+use typo3_fluid_typo3::php::{format_size, php_empty, php_trim, to_int, value_to_string};
 use typo3_php::datetime::DateTime;
 use typo3_php::{Array, Value};
 
 use crate::class;
+use crate::upload::{self, PseudoFile};
 
 pub(crate) const EMPTY: &str = class!("Mvc\\Validation\\EmptyValidator");
 pub(crate) const COUNT: &str = class!("Mvc\\Validation\\CountValidator");
@@ -201,6 +202,128 @@ impl AbstractValidator for DateRange {
     }
 }
 
+/// The size of a file and its type and name, before or after it is stored.
+struct FileValue {
+    size: Option<i64>,
+    mime_type: Option<String>,
+    extension: String,
+}
+
+fn file_value(value: &Value) -> Result<Option<FileValue>> {
+    if let Some(file) = PseudoFile::of(value) {
+        return Ok(Some(FileValue {
+            size: Some(file.size).filter(|size| *size != 0),
+            mime_type: file.mime_type.clone(),
+            extension: upload::extension_of(&file.name),
+        }));
+    }
+    let file = upload::reference(value).map(upload::PseudoFileReference::value);
+    let file = file.transpose()?.flatten();
+    Ok(file.map(|(size, mime_type, extension)| FileValue {
+        size: Some(size),
+        mime_type: Some(mime_type),
+        extension,
+    }))
+}
+
+/// `getBytesFromSizeMeasurement()` of a text like "10K", `None` in another format.
+fn bytes(measurement: &str) -> Option<i64> {
+    let measurement = measurement.strip_suffix('\n').unwrap_or(measurement);
+    let (number, unit) = measurement.split_at_checked(measurement.len().checked_sub(1)?)?;
+    let exponent = "BKMG".find(&unit.to_ascii_uppercase())?;
+    let has_digits = number.ends_with(|c: char| c.is_ascii_digit());
+    let digits = number.replacen('.', "", 1);
+    if !has_digits || !digits.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some((number.parse::<f64>().ok()? * 1024f64.powi(exponent as i32)) as i64)
+}
+
+const SIZES: &str = " Bytes| Kilobyte| Megabyte| Gigabyte";
+
+pub(crate) struct FileSize;
+
+impl AbstractValidator for FileSize {
+    fn supported_options(&self) -> Vec<SupportedOption> {
+        vec![
+            SupportedOption::new("minimum", "0B"),
+            SupportedOption::new("maximum", format!("{}B", i64::MAX)),
+        ]
+    }
+
+    fn is_valid(&self, value: &Value, validation: &Validation) -> Result<()> {
+        let mut limits = Vec::new();
+        for (name, code) in [("minimum", 1505304205), ("maximum", 1505304206)] {
+            let option = value_to_string(validation.option(name))?;
+            limits.push(bytes(&option).ok_or_else(|| {
+                invalid_options(
+                    code,
+                    format!("The option \"{name}\" has an invalid format. Valid formats are something like this: \"10B|K|M|G\"."),
+                )
+            })?);
+        }
+        let Some(file) = file_value(value)? else {
+            return add_error(validation, 1505303626, Array::new());
+        };
+        let size = file.size.unwrap_or(0);
+        for (is_outside, limit, code) in [
+            (size < limits[0], limits[0], 1505305752),
+            (size > limits[1], limits[1], 1505305753),
+        ] {
+            if is_outside {
+                let limit = Value::from(format_size(limit, SIZES));
+                add_error(validation, code, [limit].into_iter().collect())?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(crate) struct MimeType;
+
+impl AbstractValidator for MimeType {
+    fn supported_options(&self) -> Vec<SupportedOption> {
+        vec![SupportedOption::new("allowedMimeTypes", Value::Null).required()]
+    }
+
+    fn is_valid(&self, value: &Value, validation: &Validation) -> Result<()> {
+        let allowed: Vec<&str> = match validation.option("allowedMimeTypes") {
+            Value::Array(types) if !types.is_empty() => {
+                types.values().filter_map(Value::as_str).collect()
+            }
+            _ => {
+                return Err(invalid_options(
+                    1471713296,
+                    "The option \"allowedMimeTypes\" must be an array with at least one item.",
+                ));
+            }
+        };
+        let Some(file) = file_value(value)? else {
+            return add_error(validation, 1471708997, Array::new());
+        };
+        let mime_type = file.mime_type.as_deref();
+        if !mime_type.is_some_and(|mime_type| allowed.contains(&mime_type)) {
+            let mime_type = mime_type.map_or(Value::Null, Value::from);
+            return add_error(validation, 1471708998, [mime_type].into_iter().collect());
+        }
+        // A PDF with the name "text.txt" is not accepted where only PDFs are allowed.
+        let of_extension = typo3_resource::mime::mime_types_for_file_extension(&file.extension);
+        if !of_extension
+            .iter()
+            .any(|mime_type| allowed.contains(&mime_type.as_str()))
+        {
+            let extension = Value::from(file.extension);
+            return add_error(validation, 1613126216, [extension].into_iter().collect());
+        }
+        Ok(())
+    }
+}
+
+fn invalid_options(code: i64, message: impl Into<String>) -> Error {
+    let class = "TYPO3\\CMS\\Extbase\\Validation\\Exception\\InvalidValidationOptionsException";
+    Error::new(class, code, message)
+}
+
 /// `gettype()`.
 pub(crate) fn gettype(value: &Value) -> &'static str {
     match value {
@@ -211,5 +334,52 @@ pub(crate) fn gettype(value: &Value) -> &'static str {
         Value::String(_) => "string",
         Value::Array(_) => "array",
         Value::Object(_) => "object",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{bytes, is_absolute_date};
+
+    #[test]
+    fn knows_absolute_dates() {
+        for date in ["2024-01-31", "0000-12-01", "2024-02-30", "2024-01-01\n"] {
+            assert!(is_absolute_date(date), "{date}");
+        }
+        for text in [
+            "2024-01-32",
+            "2024-01-00",
+            "2024-13-01",
+            "2024-00-01",
+            "24-01-01",
+            "2024-1-1",
+            "2024/01/01",
+            "+2024-01-0",
+            "2024-01-01 ",
+            "today",
+            "",
+        ] {
+            assert!(!is_absolute_date(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn reads_file_sizes() {
+        for (text, size) in [
+            ("0B", Some(0)),
+            ("10K", Some(10 * 1024)),
+            ("1.5m", Some(1024 * 1024 * 3 / 2)),
+            (".5G", Some(1024 * 1024 * 1024 / 2)),
+            ("9223372036854775807B", Some(i64::MAX)),
+            ("10", None),
+            ("K", None),
+            ("1.K", None),
+            ("1.2.3K", None),
+            ("-1K", None),
+            ("1 K", None),
+            ("", None),
+        ] {
+            assert_eq!(bytes(text), size, "{text}");
+        }
     }
 }

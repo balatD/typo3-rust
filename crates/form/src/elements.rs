@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use typo3_extbase::domain::Country;
+use typo3_extbase::persistence::ObjectStorage;
 use typo3_extbase::property::DATE_TIME_CONVERTER;
 use typo3_extbase::{Error, Extbase, Result};
 use typo3_fluid_typo3::date::PhpDateTime;
@@ -13,7 +14,7 @@ use typo3_php::{Array, Key, Value};
 use crate::model::{ElementClass, ElementKind, FILE_UPLOAD, Renderable};
 use crate::runtime::FormRuntime;
 use crate::translation_frontend::{translate, translate_element_value};
-use crate::{array::isset, class};
+use crate::{array::isset, class, upload};
 
 pub(crate) const UNKNOWN: &str = class!("Domain\\Model\\FormElements\\UnknownFormElement");
 const GENERIC: &str = class!("Domain\\Model\\FormElements\\GenericFormElement");
@@ -95,24 +96,29 @@ impl ElementClass for Plain {
 }
 
 /// `$options[$value] ?? $value`; what cannot be a key stays as it is.
-fn option_label(value: &Value, options: &Array) -> Value {
+fn option_label(value: &Value, options: &Array) -> Result<Value> {
     let key = match value {
         Value::Null => Key::from(""),
         Value::Bool(value) => Key::Int(i64::from(*value)),
         Value::Int(value) => Key::Int(*value),
         Value::String(value) => Key::from_bytes(value),
-        _ => return value.clone(),
+        _ => return Err(illegal_offset()),
     };
     let label = options.get(&key).filter(|label| !label.is_null());
-    label.unwrap_or(value).clone()
+    Ok(label.unwrap_or(value).clone())
+}
+
+/// A list or an object as key of an array.
+pub(crate) fn illegal_offset() -> Error {
+    Error::new(typo3_php::Error::TYPE_ERROR, 0, "Illegal offset type")
 }
 
 /// The labels of the chosen options.
-pub(crate) fn option_labels(value: &Value, options: &Array) -> Value {
+pub(crate) fn option_labels(value: &Value, options: &Array) -> Result<Value> {
     match value {
         Value::Array(values) => {
             let labels = values.values().map(|value| option_label(value, options));
-            Value::Array(labels.collect())
+            Ok(Value::Array(labels.collect::<Result<_>>()?))
         }
         value => option_label(value, options),
     }
@@ -142,7 +148,7 @@ impl ElementClass for Optionable {
         let element = element.clone().into();
         Ok(Some(
             match translate_element_value(&element, &["options"], runtime, None)? {
-                Value::Array(options) => option_labels(value, &options),
+                Value::Array(options) => option_labels(value, &options)?,
                 _ => value.clone(),
             },
         ))
@@ -283,7 +289,31 @@ impl ElementClass for FileUpload {
         &[STRINGABLE, PROCESSABLE]
     }
 
-    fn initialize(&self, _: &Rc<Renderable>, _: &Rc<Extbase>) -> Result<()> {
-        Err(Error::unsupported("file uploads in forms"))
+    fn initialize(&self, element: &Rc<Renderable>, _: &Rc<Extbase>) -> Result<()> {
+        upload::initialize_element(element)
     }
+
+    fn process_value(
+        &self,
+        _: &Rc<Renderable>,
+        value: &Value,
+        _: &Rc<FormRuntime>,
+    ) -> Result<Option<Value>> {
+        let mut names = file_names(value)?.into_iter().map(Value::from);
+        Ok(Some(match ObjectStorage::from_value(value) {
+            Some(_) => Value::Array(names.collect()),
+            None => names.next().unwrap_or_else(|| value.clone()),
+        }))
+    }
+
+    fn value_to_string(&self, _: &Renderable, value: &Value) -> Result<Option<String>> {
+        Ok(Some(file_names(value)?.join(", ")))
+    }
+}
+
+/// `getFileNames()`.
+fn file_names(value: &Value) -> Result<Vec<String>> {
+    let files = upload::files_of(value)?;
+    let files = files.iter().filter_map(upload::reference);
+    Ok(files.filter_map(|file| Some(file.file()?.name())).collect())
 }

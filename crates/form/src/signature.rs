@@ -13,6 +13,8 @@ use crate::class;
 pub(crate) enum Scope {
     FormState,
     FormSession,
+    ResourcePointer,
+    DeleteFile,
 }
 
 impl Scope {
@@ -20,11 +22,16 @@ impl Scope {
         match self {
             Scope::FormState => class!("Security\\HashScope::__state"),
             Scope::FormSession => class!("Security\\HashScope::__session"),
+            Scope::ResourcePointer => class!("Security\\HashScope::resourcePointer"),
+            Scope::DeleteFile => class!("Security\\HashScope::__deleteFile"),
         }
     }
 
     fn algorithm(self) -> (HashAlgo, usize) {
-        (HashAlgo::Sha3_256, 64)
+        match self {
+            Scope::FormState | Scope::FormSession => (HashAlgo::Sha3_256, 64),
+            Scope::ResourcePointer | Scope::DeleteFile => (HashAlgo::Sha1, 40),
+        }
     }
 }
 

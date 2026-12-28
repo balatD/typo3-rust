@@ -5,6 +5,7 @@ mod picker;
 mod preview;
 mod render;
 mod translate;
+mod upload;
 
 use std::rc::Rc;
 
@@ -32,6 +33,8 @@ pub(crate) fn register(extension: Extension) -> Extension {
     let extension = add(extension, || grid::GridColumnClassAutoConfiguration);
     let extension = add(extension, picker::DatePicker::default);
     let extension = add(extension, picker::TimePicker::default);
+    let extension = add(extension, upload::UploadedResource::default);
+    let extension = add(extension, upload::UploadDeleteCheckbox::default);
     let extension = add(extension, || preview::RenderContentElementPreview);
     let extension = add(extension, || render::Render);
     let extension = add(extension, || render::RenderAllFormValues);

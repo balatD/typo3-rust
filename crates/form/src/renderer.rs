@@ -25,6 +25,10 @@ fn root_paths(options: &Array, name: &str, code: i64, target: &str) -> Result<Pa
             format!("The option {name} must be set for {target}"),
         ));
     };
+    self::paths(paths)
+}
+
+pub(crate) fn paths(paths: &Array) -> Result<Paths> {
     let paths = paths
         .iter()
         .map(|(key, path)| Ok((to_int(&key.to_value()), value_to_string(path)?)));
