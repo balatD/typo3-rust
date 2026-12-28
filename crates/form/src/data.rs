@@ -21,15 +21,7 @@ pub struct FormData {
 }
 
 fn type_error(position: usize, name: &str, expected: &str, value: &Value) -> Error {
-    let given = match value {
-        Value::Null => "null",
-        Value::Bool(_) => "bool",
-        Value::Int(_) => "int",
-        Value::Float(_) => "float",
-        Value::String(_) => "string",
-        Value::Array(_) => "array",
-        Value::Object(_) => "object",
-    };
+    let given = typo3_php::php::type_name(value);
     Error::new(
         typo3_php::Error::TYPE_ERROR,
         0,

@@ -1,0 +1,5 @@
+name: rust-oracle/disabled
+priority: "5"
+prototypes:
+  disabled:
+    set: loaded

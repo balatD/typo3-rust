@@ -1,0 +1,5 @@
+name: rust-oracle/saving
+priority: 300
+persistenceManager:
+  allowSaveToExtensionPaths: true
+  allowDeleteFromExtensionPaths: "1"

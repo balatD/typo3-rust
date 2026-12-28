@@ -1,0 +1,42 @@
+imports:
+  - { resource: 'Elements.yaml' }
+
+name: rust-oracle/base
+priority: 200
+
+persistenceManager:
+  allowedFileMounts:
+    20: '1:/more'
+    30: '2:/hidden/'
+    40: '1:/user_upload/created/'
+  allowedExtensionPaths:
+    10: EXT:rust_oracle_form/Resources/Private/Forms/
+    20: EXT:unknown_extension/Forms/
+    30: 'fileadmin/'
+    40: EXT:rust_oracle_form/Resources/Private/Missing/
+    50: EXT:rust_oracle_form/Resources/Private/Forms
+
+prototypes:
+  oracle:
+    texts:
+      'true': 'false'
+      yes: 'true'
+      30: c
+      10: a
+      20: b
+    empty: null
+    nothing:
+      deep: ~
+    referenced: '%prototypes.oracle.texts.30%'
+    formElementsDefinition:
+      Text:
+        formEditor:
+          editors:
+            20:
+              fieldExplanationText: old
+              description: overwritten
+            10:
+              identifier: header
+              fieldExplanationText: { nested: value }
+        fieldExplanationText: kept
+      Empty: {}

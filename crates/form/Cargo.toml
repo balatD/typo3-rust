@@ -17,3 +17,8 @@ typo3-page-renderer = { path = "../page-renderer" }
 typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource" }
 typo3-site = { path = "../site" }
+
+[dev-dependencies]
+sha1 = "0.10"
+typo3-localization = { path = "../localization" }
+typo3-page = { path = "../page" }

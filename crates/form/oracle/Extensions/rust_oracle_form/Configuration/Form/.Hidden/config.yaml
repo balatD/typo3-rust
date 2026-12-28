@@ -1,0 +1,4 @@
+name: rust-oracle/hidden
+prototypes:
+  hidden:
+    set: loaded

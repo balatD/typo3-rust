@@ -68,7 +68,7 @@ pub struct Host {
     pub connection: Rc<Connection>,
     /// The directory of the test instance.
     pub directory: PathBuf,
-    configuration: Array,
+    pub configuration: Array,
     files: Rc<Files>,
     fluid: Rc<RenderingContextFactory>,
     tca: Rc<Tca>,
@@ -145,7 +145,7 @@ impl Host {
     }
 }
 
-fn file_configuration(variables: &Json) -> typo3_resource::Configuration {
+pub fn file_configuration(variables: &Json) -> typo3_resource::Configuration {
     let sys = &variables["SYS"];
     let text = |name: &str| sys[name].as_str().unwrap().to_string();
     let types = &sys["FileInfo"]["mimeTypeCompatibility"];

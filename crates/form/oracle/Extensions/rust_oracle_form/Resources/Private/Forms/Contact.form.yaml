@@ -1,0 +1,22 @@
+# A comment
+identifier: contact
+type: Form
+label: 'Contact & more'
+prototypeName: standard
+renderables:
+  -
+    identifier: page-1
+    type: Page
+    label: 'Step'
+    renderables:
+      -
+        identifier: name
+        type: Text
+        label: '%env("RUST_ORACLE_UNSET")%'
+        properties:
+          fluidAdditionalAttributes: { required: 'true' }
+      -
+        identifier: choice
+        type: SingleSelect
+        properties:
+          options: { b: B, a: A, 10: ten, 9: nine }
