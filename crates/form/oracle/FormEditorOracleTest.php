@@ -171,6 +171,13 @@ class FormEditorOracleTest extends FormManagerOracleTest
         }
     }
 
+    protected function observedTables(): array
+    {
+        // One request in a second, so that the times of the systems are assigned to the same request
+        time_sleep_until(time() + 1);
+        return parent::observedTables();
+    }
+
     protected function environment(): array
     {
         return parent::environment() + ['exactMessages' => true];
