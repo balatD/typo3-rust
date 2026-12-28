@@ -191,8 +191,15 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Regis
         }
     }
     let mut uncalled = typo3_backend::snapshot::uncalled(environment).unwrap_or_default();
+    let extensions = registration.extensions.iter();
+    let nodes: Vec<&str> = extensions.flat_map(Extension::form_node_classes).collect();
     uncalled.retain(|entry| {
-        !entry.is_data_handler_hook() || !hooks.iter().any(|hook| same(&entry.class, hook))
+        let classes = match entry {
+            entry if entry.is_data_handler_hook() => &hooks,
+            entry if entry.is_form_node() => &nodes,
+            _ => return true,
+        };
+        !classes.iter().any(|class| same(&entry.class, class))
     });
     Ok(uncalled)
 }
@@ -997,6 +1004,28 @@ mod tests {
     struct Guard;
 
     impl DataHandlerHook for Guard {}
+
+    #[test]
+    fn a_node_with_rust_code_is_no_longer_uncalled() {
+        let entry = |kind: &str, class: &str| json!({"extension": "my_ext", "kind": kind, "class": class, "isCheck": false});
+        let environment = json!({"uncalled": [
+            entry("FormEngine node", "\\My\\Element"),
+            entry("FormEngine node", "My\\Other"),
+            entry("FormEngine node resolver", "My\\Element"),
+        ]});
+        let extension = Extension::new("my_ext");
+        let extension = extension.form_node("My\\element", |_| Ok(Default::default()));
+        let registration = Registration {
+            extensions: vec![extension],
+            user_functions: UserFunctions::default(),
+            items_processors: HashMap::new(),
+        };
+        let left = uncalled(&environment, &registration).unwrap();
+        let left = left.iter().map(|entry| (&*entry.kind, &*entry.class));
+        let left: Vec<_> = left.collect();
+        let resolver = ("FormEngine node resolver", "My\\Element");
+        assert_eq!(left, [("FormEngine node", "My\\Other"), resolver]);
+    }
 
     #[test]
     fn a_hook_with_rust_code_is_no_longer_uncalled() {

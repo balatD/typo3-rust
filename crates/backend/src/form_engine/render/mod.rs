@@ -10,12 +10,15 @@ mod expansion;
 mod files;
 mod flex;
 mod inline;
+mod nodes;
 pub(crate) mod rich_text;
 mod select;
 mod site_language;
 
 pub(crate) use containers::override_field_conf;
 pub(crate) use flex::FlexFormPosition;
+pub(crate) use nodes::NodeTypes;
+pub(crate) use typo3_extbase::form_node::{NodeResult, form_max_width};
 use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Key, Value};
@@ -23,40 +26,6 @@ use typo3_php::{Array, Key, Value};
 use super::{FormData, FormEngine};
 use crate::Error;
 use crate::php::{htmlspecialchars, to_string};
-
-/// The result array of a node (`initializeResultArray()`).
-#[derive(Debug, Clone, Default)]
-pub(crate) struct NodeResult {
-    pub html: String,
-    pub stylesheet_files: Vec<String>,
-    pub java_script_modules: Vec<JavaScriptModuleInstruction>,
-    pub inline_language_label_files: Vec<String>,
-    pub inline_data: Array,
-}
-
-impl NodeResult {
-    /// `mergeChildReturnIntoExistingResult()`.
-    pub fn merge(&mut self, child: NodeResult, merge_html: bool) {
-        if merge_html && !child.html.is_empty() && child.html != "0" {
-            self.html.push('\n');
-            self.html.push_str(&child.html);
-        }
-        self.stylesheet_files.extend(child.stylesheet_files);
-        self.java_script_modules.extend(child.java_script_modules);
-        self.inline_language_label_files
-            .extend(child.inline_language_label_files);
-        if !child.inline_data.is_empty() {
-            typo3_page_renderer::util::merge_recursive_with_overrule(
-                &mut self.inline_data,
-                &child.inline_data,
-            );
-        }
-    }
-
-    pub fn module(&mut self, instruction: JavaScriptModuleInstruction) {
-        self.java_script_modules.push(instruction);
-    }
-}
 
 /// `JavaScriptModuleInstruction::create($name)`.
 pub(crate) fn module(name: &str) -> JavaScriptModuleInstruction {
@@ -108,12 +77,6 @@ pub(crate) fn force_integer_in_range(value: &Value, min: i64, max: i64, default:
     typo3_datahandler::php::force_integer_in_range(value, min, max, default)
 }
 
-/// `AbstractFormElement::formMaxWidth($size)`.
-pub(crate) fn form_max_width(size: i64) -> i64 {
-    let compensated = (size as f64 * 1.33).round();
-    (compensated * 12.0).ceil() as i64
-}
-
 impl FormEngine<'_, '_, '_> {
     /// `NodeFactory::create($data)->render()`.
     pub(crate) fn render(&self, data: &FormData) -> Result<NodeResult, Error> {
@@ -148,14 +111,8 @@ impl FormEngine<'_, '_, '_> {
                 ));
             }
         };
-        if let Some(Value::Array(registry)) = self.sys(&["formEngine", "nodeRegistry"])
-            && registry
-                .values()
-                .any(|entry| matches!(entry, Value::Array(e) if e.get(&Key::from("nodeName")).map(to_string).as_deref() == Some(render_type.as_str())))
-        {
-            return Err(Error::unsupported(format!(
-                "nodes registered for the render type {render_type}"
-            )));
+        if let Some(class) = self.registered_node(&render_type)? {
+            return self.node_of_extension(data, &class);
         }
         if render_type == "text" && self.rich_text_resolved(data)? {
             return self.render_rich_text(data);

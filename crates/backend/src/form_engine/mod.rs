@@ -41,6 +41,8 @@ pub(crate) struct FormEngine<'h, 's, 'a> {
     pub rte_parser: RefCell<Option<typo3_html::RteHtmlParser>>,
     /// The FAL of the request (`ResourceFactory` and the processed files), created on first use.
     fal: std::cell::OnceCell<crate::fal::BackendFal<'h>>,
+    /// The classes extensions register for render types, read on first use.
+    node_types: std::cell::OnceCell<render::NodeTypes>,
 }
 
 impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
@@ -53,6 +55,7 @@ impl<'h, 's, 'a> FormEngine<'h, 's, 'a> {
             code_editor_registrations: std::cell::Cell::new(0),
             rte_parser: RefCell::new(None),
             fal: std::cell::OnceCell::new(),
+            node_types: std::cell::OnceCell::new(),
         }
     }
 

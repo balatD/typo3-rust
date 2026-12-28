@@ -422,6 +422,14 @@ pub(crate) fn with_extbase<T>(
     result.map_err(from_extbase_error)
 }
 
+/// [`with_extbase`] with the services of the backend.
+pub(crate) fn with_module_host<T>(
+    shell: &Shell<'_, '_>,
+    code: impl FnOnce(&Rc<Extbase>, &dyn ModuleHost) -> typo3_extbase::Result<T>,
+) -> Result<T, Error> {
+    with_extbase(shell, |extbase| code(extbase, &Module::new(shell)))
+}
+
 /// Extbase for the request of the shell.
 fn create(
     shell: &Shell<'_, '_>,

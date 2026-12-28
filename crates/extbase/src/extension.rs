@@ -13,6 +13,7 @@ use typo3_php::{Array, Value};
 
 use crate::domain_object::BackedEnum;
 use crate::event::Event;
+use crate::form_node::{FormNode, FormNodeContext, NodeResult};
 use crate::mvc::{
     ActionArguments, ActionContext, Controller, Response, RouteContext, RouteHandler,
 };
@@ -86,6 +87,7 @@ pub struct Extension {
     evaluations: Vec<(String, Evaluation)>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     preview_renderers: Vec<(String, PreviewRenderer)>,
+    form_nodes: Vec<(String, FormNode)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
@@ -301,6 +303,23 @@ impl Extension {
         self
     }
 
+    /// `render()` of a FormEngine node: an element, a field information or a field wizard. As in PHP,
+    /// `ext_localconf.yaml` registers the class in `SYS/formEngine/nodeRegistry`.
+    pub fn form_node(
+        mut self,
+        class: &str,
+        render: impl Fn(&FormNodeContext) -> Result<NodeResult> + 'static,
+    ) -> Self {
+        let class = class.trim_start_matches('\\').to_owned();
+        self.form_nodes.push((class, Rc::new(render)));
+        self
+    }
+
+    /// The class names of the FormEngine nodes.
+    pub fn form_node_classes(&self) -> impl Iterator<Item = &str> {
+        self.form_nodes.iter().map(|(class, _)| class.as_str())
+    }
+
     /// A value for other extensions, which get it by its type with [`Registry::provided`]. It lives
     /// until the instance boots again.
     pub fn provide<T: 'static>(mut self, value: T) -> Self {
@@ -375,6 +394,7 @@ pub struct Registry {
     backend_routes: Table<RouteHandler>,
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
     preview_renderers: Table<PreviewRenderer>,
+    form_nodes: Table<FormNode>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     evaluations: Vec<(String, Evaluation)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
@@ -399,6 +419,7 @@ impl Registry {
             backend_routes: Table::new("backend route target"),
             data_handler_hooks: Table::new("DataHandler hook"),
             preview_renderers: Table::new("preview renderer"),
+            form_nodes: Table::new("FormEngine node"),
             hidden_menu_items: Vec::new(),
             evaluations: Vec::new(),
             provided: Vec::new(),
@@ -459,6 +480,9 @@ impl Registry {
         }
         for (class, renderer) in extension.preview_renderers {
             self.preview_renderers.insert(&class, renderer);
+        }
+        for (class, node) in extension.form_nodes {
+            self.form_nodes.insert(&class, node);
         }
         self.hidden_menu_items.extend(extension.hidden_menu_items);
         self.evaluations.extend(extension.evaluations);
@@ -557,6 +581,11 @@ impl Registry {
 
     pub fn preview_renderer(&self, class: &str) -> Option<PreviewRenderer> {
         self.preview_renderers.find(class)
+    }
+
+    /// The FormEngine node of a class; `Unsupported` if no extension brings it.
+    pub fn form_node(&self, class: &str) -> Result<FormNode> {
+        self.form_nodes.get(class)
     }
 
     /// The evaluations of all extensions by class name.
