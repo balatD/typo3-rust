@@ -22,7 +22,7 @@ status 501 ("Not supported by the Rust port yet").
 ## Open
 
 ### Frontend
-- Mails with attachments, mail spools, and mail services other than SMTP and sendmail
+- Mail spools, and mail services other than SMTP and sendmail
 - GIFBUILDER and the SVG content object
 - The login form on error pages. Website users with an active MFA provider cannot log in; TYPO3 has
   no second step for them either

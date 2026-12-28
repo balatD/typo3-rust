@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
-  <img src="https://img.shields.io/badge/progress-~70%25-ffb066" alt="Progress: about 70 percent">
+  <img src="https://img.shields.io/badge/progress-~72%25-ffb066" alt="Progress: about 72 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
   <img src="https://img.shields.io/badge/database-SQLite%20%7C%20MariaDB%20%7C%20MySQL%20%7C%20PostgreSQL-003b57" alt="Databases: SQLite, MariaDB, MySQL, PostgreSQL">
@@ -40,9 +40,9 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 
 ## Progress
 
-**Overall: about 70%**
+**Overall: about 72%**
 
-`████████████████████████████░░░░░░░░░░░░`
+`█████████████████████████████░░░░░░░░░░░`
 
 | Area | Progress | Works | Open |
 |---|---|---|---|
@@ -50,9 +50,9 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 | **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions, hooks of extensions | workspaces |
 | **Backend** | `██████████` 99% | login with second factor, password reset by mail, page tree, page wizard, Layout, Records and Media modules, users, groups, permissions, user settings, log, page info, preview, sites, TypoScript and Page TSconfig, edit forms with nested records and flex forms, link browser, clipboard, bookmarks, record download, live search, status report, Content Security Policies | details, see [Status](docs/Status.md#backend) |
-| **Extbase and plugins** | `███████░░░` 72% | plugins, modules and backend pages written in Rust: controllers, models, database access, forms, validation, uploads, mails by SMTP, listeners that decide about access; the login plugin with password recovery | middlewares, scheduler tasks and form functions of extensions |
+| **Extbase and plugins** | `███████░░░` 72% | plugins, modules and backend pages written in Rust: controllers, models, database access, forms, validation, uploads, mails by SMTP, frontend middlewares, FormEngine nodes, console commands, listeners that decide about access; the login plugin with password recovery | form functions and cache backends of extensions |
 | **Setup and configuration** | `█████████░` 90% | new sites, updates of the database and the configuration of all system extensions, without PHP and Docker; converting the configuration of other extensions | Composer installations, an installer in the browser |
-| **System extensions** | `███░░░░░░░` 30% | form with its editor, reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate, redirects | install, workspaces, scheduler, search and more |
+| **System extensions** | `████░░░░░░` 41% | form with its editor, seo with sitemaps, redirects, scheduler, reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate | install, workspaces, search and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
 [porting log](PORTING.md) has the recorded cases per subsystem.
