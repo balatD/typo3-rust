@@ -55,8 +55,14 @@ status 501 ("Not supported by the Rust port yet").
 - Everything but the calculation of the next time of a task (cron expressions, intervals, clock changes).
   **No task runs**, the module answers with status 501
 
+### Redirects (EXT:redirects)
+- `RedirectWasHitMessage`, which EXT:webhooks sends
+- `redirects:cleanup --days` takes whole numbers only, PHP also understands "1 month 2"
+- `redirects:checkintegrity` and `redirects:cleanup` run with `typo3-rust command`. As tasks they wait for
+  the scheduler
+
 ### Whole areas
-- **System extensions:** install, workspaces, scheduler, redirects, indexed_search, impexp,
+- **System extensions:** install, workspaces, scheduler, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
   styleguide, seo and others
 

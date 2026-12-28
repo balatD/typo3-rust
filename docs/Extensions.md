@@ -143,13 +143,16 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | Controllers, models, repositories, validators, ViewHelpers | the crate of the extension, see [below](#the-rust-crate) |
 | Targets of backend routes and modules | `backend_route`, see [below](#backend-pages) |
 | Event listeners | `core_event_listener` or `event_listener`, see [below](#events), for the events marked as possible in the output of `convert`; what a listener does with the TCA belongs in `Overrides/` |
-| Hooks of the DataHandler (`processDatamapClass`, `processCmdmapClass`, `checkModifyAccessList`) | `data_handler_hook`, see [below](#hooks-of-the-datahandler) |
+| Hooks of the DataHandler (`processDatamapClass`, `processCmdmapClass`, `checkModifyAccessList`, `clearCachePostProc`) | `data_handler_hook`, see [below](#hooks-of-the-datahandler) |
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
-| Own field evaluations (`formevals`) | `evaluation`, for `evaluateFieldValue()` |
+| Own field evaluations (`formevals`) | `evaluation`, for `evaluateFieldValue()`, and `evaluation_script` for `returnFieldJS()` |
 | Previews in the page module (`previewRenderer`) | `preview_renderer`, for the content below the header |
 | Console commands | `command`, see [below](#console-commands) |
 | FormEngine nodes: elements, field information, field wizards | `form_node`, see [below](#formengine-nodes); a form that uses one without Rust code answers with status 501 |
-| Other hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
+| Field controls, form data providers, `USER:` conditions of `displayCond` | `field_control`, `form_data_provider`, `display_condition`, see [below](#formengine-nodes) |
+| Middlewares of the frontend | `frontend_middleware`, see [below](#frontend-middlewares) |
+| Notifications of the backend (`updateSignalHook`) | `update_signal` |
+| Other hooks (`SC_OPTIONS`), middlewares of the backend, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
 | Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
 
 `typo3-rust convert` ends with the list of what the extension registers and no Rust code calls. Hooks that
@@ -169,7 +172,7 @@ decide about access first. An event is "possible in Rust now" when the server di
 ```
 
 Read both lists before you put the site online: a check that is missing is a security problem. The server
-prints the first list when it starts, without the hooks and FormEngine nodes that have Rust code. It does not know the listeners and says nothing about them. Listeners that PHP code registers, such as `Services.php` or
+prints the first list when it starts, without the hooks, middlewares, FormEngine nodes and data providers that have Rust code. It does not know the listeners and says nothing about them. Listeners that PHP code registers, such as `Services.php` or
 a compiler pass, are not found.
 
 With a login service that an extension registers with `addService` the server does not start, because it
@@ -371,7 +374,46 @@ Extension::new("book_list").data_handler_hook("Vendor\\BookList\\Hooks\\Guard", 
 - `check_record_update_access` is only asked for changes. New records, deletions and moves need
   `check_modify_access_list` or the methods for commands.
 - An error ends the run. What was written before stays, as in PHP.
-- The server does not start if a hook has Rust code but no entry in one of the three lists.
+- The server does not start if a hook has Rust code but no entry in one of the four lists.
+- `typo3_extbase::hook_services(context)` has the database, the sites, the user and the page cache, as in a module.
+  `context.process_datamap()` writes further records as a DataHandler of its own.
+  `context.host()` adds flash messages and sets update signals.
+
+### Frontend middlewares
+
+A middleware answers a request before TYPO3 looks for a page, or lets it pass.
+`Configuration/RequestMiddlewares.yaml` registers the class with its place, as in PHP:
+
+```yaml
+frontend:
+  vendor/book-list/old-addresses:
+    target: Vendor\BookList\Middleware\OldAddresses
+    before: [typo3/cms-frontend/base-redirect-resolver]
+```
+
+```rust
+use typo3_extbase::middleware::MiddlewareHost;
+use typo3_extbase::mvc::Response;
+use typo3_extbase::{Extension, Result};
+
+fn old_addresses(host: &dyn MiddlewareHost) -> Result<Option<Response>> {
+    if host.request().uri.path != "/books.php" {
+        return Ok(None);
+    }
+    let response = Response::new("text/html; charset=utf-8", "").with_status(301);
+    Ok(Some(response.with_header("location", "/books")))
+}
+
+Extension::new("book_list").frontend_middleware("Vendor\\BookList\\Middleware\\OldAddresses", old_addresses)
+```
+
+- `None` stands for `$handler->handle($request)`. A middleware can neither change the request nor the response of
+  the page.
+- `host` has the database, the sites, the files, the links (`link_service()`, `site_link()`) and `cached()` and
+  `cache()` for own data in the page cache. There is no page and no TypoScript yet.
+- **Check every address before you redirect to it.** Values of the visitor in a `location` header lead to other
+  sites.
+- The server does not start if a middleware has Rust code but is not registered.
 
 ### FormEngine nodes
 
@@ -416,7 +458,12 @@ Extension::new("book_list").form_node("Vendor\\BookList\\Form\\RatingElement", r
   result and return the HTML. `label()` and `fieldset()` are those of `AbstractFormElement`,
   `context.form.render()` renders another node, such as an element of TYPO3 with changed data.
 - **Escape every value yourself**, as in PHP: the HTML goes into the form as it is.
-- Field controls and node resolvers have no interface here.
+- Node resolvers have no interface here.
+
+`field_control` registers the button next to a field in the same way, its function returns a `FieldControl` or
+`None`. `form_data_provider` is `addData()` of a class in `SYS/formEngine/formDataGroup`: it changes the array of the
+form before it is rendered. `display_condition` has the name `Vendor\\Class->method` of a `displayCond` that starts with
+`USER:`. Hiding a field with it is no protection, the DataHandler still accepts its value.
 
 ### Console commands
 
