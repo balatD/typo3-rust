@@ -241,7 +241,7 @@ fn to_plain_array(typoscript: &Array) -> Array {
 }
 
 /// `TypoScriptService::convertPlainArrayToTypoScriptArray()`.
-fn to_typoscript_array(plain: &Array) -> Array {
+pub fn to_typoscript_array(plain: &Array) -> Array {
     let mut typoscript = Array::new();
     for (key, value) in plain.iter() {
         match value {

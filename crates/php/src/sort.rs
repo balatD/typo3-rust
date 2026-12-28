@@ -190,7 +190,7 @@ pub fn zend_sort<T>(items: &mut [T], cmp: &mut Compare<T>) {
 }
 
 /// Sorts with a comparison made stable by the original positions, like PHP 8's sort functions.
-fn stable_sort<T: Clone>(items: &[T], cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
+pub fn stable_sort<T: Clone>(items: &[T], cmp: &mut dyn FnMut(&T, &T) -> i32) -> Vec<T> {
     let mut indexed: Vec<(usize, T)> = items.iter().cloned().enumerate().collect();
     zend_sort(
         &mut indexed,

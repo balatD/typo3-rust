@@ -8,7 +8,8 @@ use typo3_datahandler::log::{action, error as log_error};
 use typo3_datahandler::{DataHandlerHook, Error, HookCommand, HookContext, php};
 use typo3_php::{Array, Value};
 
-pub const TABLE: &str = "form_definition";
+use crate::storage::TABLE;
+
 pub const HOOK: &str = "TYPO3\\CMS\\Form\\Hooks\\FormDefinitionDataHandlerHook";
 
 /// `FormDefinitionPersistenceCommand` with the identifier of the record.

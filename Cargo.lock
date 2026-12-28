@@ -3513,10 +3513,14 @@ dependencies = [
  "typo3-database",
  "typo3-datahandler",
  "typo3-extbase",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
  "typo3-frontend",
+ "typo3-page-renderer",
  "typo3-php",
  "typo3-resource",
  "typo3-routing",
+ "typo3-site",
 ]
 
 [[package]]
