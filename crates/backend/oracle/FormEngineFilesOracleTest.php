@@ -499,7 +499,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
     /**
      * Resolves the placeholders of a request template, in values and keys.
      */
-    private function resolvePlaceholders(mixed $value, array $bodies, array $locations): mixed
+    protected function resolvePlaceholders(mixed $value, array $bodies, array $locations): mixed
     {
         if (is_array($value)) {
             $resolved = [];

@@ -484,6 +484,75 @@ fn resolve(template: &str, bodies: &[String]) -> String {
         .into_owned()
 }
 
+/// `{formDefinition:<operations>}` of `FormEditorOracleTest`: the definition of the latest response after
+/// the operations, a list of [path, value], [path, null, path of the value] or [path].
+fn form_definition(placeholder: &str, bodies: &[String]) -> String {
+    let operations = placeholder.strip_prefix("{formDefinition:").unwrap();
+    let operations = base64::engine::general_purpose::STANDARD
+        .decode(operations.strip_suffix('}').unwrap())
+        .unwrap();
+    let operations: Json = serde_json::from_slice(&operations).unwrap();
+    let start = "\"formDefinition\":";
+    let mut found = bodies.iter().rev().filter_map(|body| {
+        let position = body.find(&format!("{start}{{"))?;
+        let text = &body[position + start.len()..];
+        serde_json::Deserializer::from_str(text).into_iter().next()
+    });
+    let Some(mut definition) = found.next().map(Result::<Json, _>::unwrap) else {
+        return String::new();
+    };
+    let key = |segment: &Json| match segment {
+        Json::String(name) => name.clone(),
+        other => other.to_string(),
+    };
+    for operation in operations.as_array().unwrap() {
+        let path: Vec<String> = operation[0].as_array().unwrap().iter().map(key).collect();
+        let source = operation.get(2).and_then(Json::as_array);
+        let copy = source.map(|source| {
+            let pointer: String = source
+                .iter()
+                .map(|name| format!("/{}", key(name)))
+                .collect();
+            definition.pointer(&pointer).unwrap().clone()
+        });
+        let (last, path) = path.split_last().unwrap();
+        let mut pointer = &mut definition;
+        for segment in path {
+            pointer = match pointer {
+                Json::Array(list) => &mut list[segment.parse::<usize>().unwrap()],
+                other => &mut other[segment.as_str()],
+            };
+        }
+        match (copy.as_ref().or(operation.get(1)), pointer) {
+            (Some(value), Json::Array(list)) => {
+                let index: usize = last.parse().unwrap();
+                match index < list.len() {
+                    true => list[index] = value.clone(),
+                    // as PHP does: a list, or an array with the key
+                    false if index == list.len() => list.push(value.clone()),
+                    false => panic!("{placeholder}: no index {index}"),
+                }
+            }
+            (Some(value), pointer) => pointer[last.as_str()] = value.clone(),
+            (None, pointer @ Json::Array(_)) => {
+                // PHP keeps the keys of the others, so that only the start of a list stays a list
+                let index: usize = last.parse().unwrap();
+                let list = pointer.as_array_mut().unwrap();
+                list.remove(index);
+                if index < list.len() {
+                    let keys = (0..=list.len()).filter(|key| *key != index);
+                    let entries = keys.map(|key| key.to_string()).zip(std::mem::take(list));
+                    *pointer = Json::Object(entries.collect());
+                }
+            }
+            (None, pointer) => {
+                pointer.as_object_mut().unwrap().shift_remove(last);
+            }
+        }
+    }
+    definition.to_string()
+}
+
 fn form_body(body: &Json, bodies: &[String]) -> String {
     fn fields(prefix: &str, value: &Json, bodies: &[String], out: &mut Vec<String>) {
         match value {
@@ -504,7 +573,10 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
                 }
             }
             other => {
-                let value = resolve(other.as_str().unwrap_or_default(), bodies);
+                let value = match other.as_str().unwrap_or_default() {
+                    text if text.starts_with("{formDefinition:") => form_definition(text, bodies),
+                    text => resolve(text, bodies),
+                };
                 out.push(format!(
                     "{}={}",
                     typo3_routing::php::rawurlencode(prefix.as_bytes()),
@@ -808,6 +880,19 @@ fn run_scenario(
                 let expected_code = response["exception"]["code"].as_i64();
                 if !(expected_code.is_some() && expected_code == Some(error.code())) && selected {
                     failures.push(format!("{name} #{index} {}: {error}", incoming.url));
+                }
+                // The place of a call in PHP
+                let expected = response["exception"]["message"].as_str();
+                let expected = expected.and_then(|message| message.split(", called in ").next());
+                if environment["exactMessages"] == Json::Bool(true)
+                    && selected
+                    && expected.is_some_and(|expected| !error.to_string().contains(expected))
+                {
+                    failures.push(format!(
+                        "{name} #{index} {}: message {error}\n  expected: {}",
+                        incoming.url,
+                        expected.unwrap_or_default()
+                    ));
                 }
                 bodies.push(String::new());
                 None
