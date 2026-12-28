@@ -7,7 +7,6 @@ namespace TYPO3\CMS\RustOracle\Redirects;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
 require_once __DIR__ . '/RedirectsRecording.php';
-require_once __DIR__ . '/Extensions/rust_oracle_redirects/Classes/Listeners.php';
 
 /**
  * Records the modules for redirects, QR codes and short URLs with their filters for users with different rights, and

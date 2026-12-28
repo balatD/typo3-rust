@@ -7,8 +7,6 @@ namespace TYPO3\CMS\RustOracle\Redirects;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 
 require_once __DIR__ . '/RedirectsRecording.php';
-require_once __DIR__ . '/Extensions/rust_oracle_redirects/Classes/Listeners.php';
-require_once __DIR__ . '/Extensions/rust_oracle_redirects/Classes/CommandController.php';
 
 /**
  * Records `redirects:checkintegrity` and `redirects:cleanup` with their options: what they write to the output and to

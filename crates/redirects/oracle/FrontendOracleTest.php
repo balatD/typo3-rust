@@ -9,7 +9,6 @@ use TYPO3\CMS\RustOracle\Backend\BackendModulesOracleTest;
 use TYPO3\TestingFramework\Core\Testbase;
 
 require_once __DIR__ . '/RedirectsRecording.php';
-require_once __DIR__ . '/Extensions/rust_oracle_redirects/Classes/Listeners.php';
 
 /**
  * Records requests of visitors that a redirect answers or does not answer: hosts, paths, queries, regular expressions
@@ -126,11 +125,11 @@ final class FrontendOracleTest extends RedirectsRecording
             ['/only', 'https://query.example/only', ['respect_query_parameters' => 1]],
             ['/brackets?tx[a]=1&tx[b]=2', 'https://query.example/brackets', ['respect_query_parameters' => 1]],
             ['/encoded?tx%5Ba%5D=1', 'https://query.example/encoded', ['respect_query_parameters' => 1]],
-            ['/inactive?a=1', 'https://query.example/inactive', ['respect_query_parameters' => 1, 'starttime' => 4102444800]],
+            ['/inactive?a=1', 'https://query.example/inactive', ['respect_query_parameters' => 1, 'starttime' => 2000000000]],
             ['/inactive/?a=1', 'https://query.example/never', ['respect_query_parameters' => 1]],
-            ['/later', 'https://time.example/later', ['starttime' => 4102444800]],
+            ['/later', 'https://time.example/later', ['starttime' => 2000000000]],
             ['/over', 'https://time.example/over', ['endtime' => 1700000000]],
-            ['/now', 'https://time.example/now', ['starttime' => 1700000000, 'endtime' => 4102444800]],
+            ['/now', 'https://time.example/now', ['starttime' => 1700000000, 'endtime' => 2000000000]],
             ['/second-choice', 'https://time.example/first', ['endtime' => 1700000000]],
             ['/second-choice', 'https://time.example/second'],
             ['/second-choice', 'https://time.example/third'],

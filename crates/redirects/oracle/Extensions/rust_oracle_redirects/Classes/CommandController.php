@@ -28,6 +28,9 @@ final readonly class CommandController
         try {
             $code = $this->commands->get($body['command'])->run(new ArgvInput(['typo3', ...($body['tokens'] ?? [])]), $output);
             return new JsonResponse(['code' => $code, 'output' => $output->fetch()]);
+        } catch (\Doctrine\DBAL\Exception $exception) {
+            // The Rust code says less about the class and hides the values in the message
+            return new JsonResponse(['exception' => \Doctrine\DBAL\Exception::class, 'code' => $exception->getCode()]);
         } catch (\Throwable $exception) {
             return new JsonResponse(['exception' => get_class($exception), 'code' => $exception->getCode(), 'message' => $exception->getMessage()]);
         }

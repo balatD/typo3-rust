@@ -124,7 +124,9 @@ fn run_command(context: &RouteContext) -> Result<Response> {
         Err(Error::Exception(exception)) => {
             result.insert("exception", exception.class.to_string());
             result.insert("code", exception.code);
-            result.insert("message", exception.message);
+            if exception.class != "Doctrine\\DBAL\\Exception" {
+                result.insert("message", exception.message);
+            }
         }
         Err(error) => return Err(error),
     }

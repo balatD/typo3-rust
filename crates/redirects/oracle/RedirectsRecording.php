@@ -15,6 +15,9 @@ use TYPO3\TestingFramework\Core\Testbase;
 
 require_once __DIR__ . '/../../backend/oracle/BackendModulesOracleTest.php';
 require_once __DIR__ . '/../../extbase/oracle/ExtbaseRecording.php';
+// The container of the fixture extension needs its classes
+require_once __DIR__ . '/Extensions/rust_oracle_redirects/Classes/Listeners.php';
+require_once __DIR__ . '/Extensions/rust_oracle_redirects/Classes/CommandController.php';
 
 /**
  * What the recordings of EXT:redirects share: three sites with hosts, redirects of all types and users with different
