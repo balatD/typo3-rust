@@ -5,6 +5,7 @@
 //! user of the request.
 
 mod array;
+pub mod cleanup;
 pub mod configuration;
 mod controller;
 mod conversion;
@@ -49,6 +50,7 @@ macro_rules! class {
 use class;
 
 pub use preview::render_preview;
+pub use upload::upload_folder_name;
 
 /// The classes of the extension.
 pub fn extension() -> Extension {

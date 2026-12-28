@@ -16,7 +16,7 @@ require_once __DIR__ . '/FormFrontendOracleTest.php';
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/form/oracle/FormSubmissionOracleTest.php
  */
-final class FormSubmissionOracleTest extends FormFrontendOracleTest
+class FormSubmissionOracleTest extends FormFrontendOracleTest
 {
     protected const FIXTURE = '../../../form/tests/fixtures/submission.json';
 
@@ -58,8 +58,8 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         $stored = [];
         $directory = $this->instancePath . '/fileadmin/';
         if (is_dir($directory)) {
-            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS)) as $file) {
-                $stored[] = substr($file->getPathname(), strlen($directory)) . ' ' . sha1_file($file->getPathname());
+            foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST) as $file) {
+                $stored[] = substr($file->getPathname(), strlen($directory)) . ($file->isDir() ? '/' : ' ' . sha1_file($file->getPathname()));
             }
         }
         return parent::observedTables() + [
@@ -112,6 +112,9 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         'another file instead' => [1 => self::ALERT, 2 => self::SECOND, 3 => 'other.txt', 'files' => 2],
         'an image' => [1 => self::SECOND, 2 => 'pixel.png', 4 => 'pixel.png', 'files' => 1],
         'several files' => [1 => self::SECOND, 2 => 'other.txt', 5 => self::SECOND, 6 => 'third.txt', 'files' => 2, 'stored' => '!/text.txt '],
+        'one of several files again' => [1 => self::ALERT, 2 => self::SECOND, 3 => 'text.txt', 'files' => 1],
+        'files of two visitors' => [1 => self::SECOND, 3 => self::SECOND, 'files' => 2],
+        'a file that is gone from the disk' => [1 => self::ALERT, 2 => self::SECOND, 3 => '!text.txt'],
         'files are removed' => [1 => self::ALERT, 2 => self::SECOND, 3 => '!text.txt', 'files' => 0, 'stored' => '!/form_'],
         'removal of a file that may not be removed' => [1 => self::ALERT, 2 => self::SECOND, 3 => 'text.txt', 'files' => 2],
         'upload of a file of the right size' => [1 => self::SECOND, 2 => 'text.txt', 'files' => 1],
@@ -192,6 +195,7 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         'mail with files' => [1 => self::SECOND, 2 => self::SUMMARY, 3 => '!<form', 'mails' => 'Content-Disposition: attachment', 'submissions' => 1, 'files' => 4],
         'mail without *' => [1 => self::FAILED, 'mails' => ''],
         'mail that cannot be sent' => [1 => self::FAILED, 'mails' => ''],
+        'mail with a listener: modify' => [1 => 'Sent', 'mails' => 'Subject: Subject of the listener for Ada Lovelace'],
         'mail*' => [1 => 'Sent', 'mails' => 'Subject: '],
         // Placeholders
         'value that is a placeholder of an object' => [1 => self::FAILED],
@@ -206,7 +210,7 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         'date without value' => [1 => '|'],
         // FlexForm
         'options of the content element: 1' => [1 => 'From the <b>editor</b>', 'mails' => 'Subject: Subject of the editor'],
-        'options of the content element: 0' => [1 => 'From the form', 'mails' => 'Subject: Subject of the form'],
+        'options of the content element: 0' => [1 => 'Label of the finisher', 'mails' => 'Subject: Subject of the form'],
     ];
 
     protected function assertRecorded(array $steps): void
@@ -264,7 +268,6 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         yield from self::confirmationScenarios();
         yield from self::redirectScenarios();
         yield from self::flashMessageScenarios();
-        yield from self::databaseScenarios();
         yield from self::mailScenarios();
         yield from self::placeholderScenarios();
         yield from self::flexFormScenarios();
@@ -386,6 +389,34 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
                 self::send('uploads', [], 1),
                 self::send('uploads', [], 0),
                 self::upload(['many#0' => ['text.txt', 'third.txt']], self::submitted('many', 2, [0])),
+                $summary,
+            ],
+            [],
+            [],
+            $place,
+        ];
+        yield 'one of several files again' => [
+            [self::show(), self::upload(['many#0' => 'text.txt'], ['note' => 'too long for it']), self::upload([], self::submitted('many') + ['note' => 'ok']), $summary],
+            [],
+            [],
+            $place,
+        ];
+        yield 'files of two visitors' => [
+            [
+                self::show('/form', ['browser' => 'a']),
+                ['browser' => 'a'] + self::upload(['document' => 'text.txt']),
+                self::show('/form', ['browser' => 'b']),
+                ['browser' => 'b'] + self::upload(['document' => 'text.txt']),
+            ],
+            [],
+            [],
+            $place,
+        ];
+        yield 'a file that is gone from the disk' => [
+            [
+                self::show(),
+                self::upload(['document' => 'text.txt'], ['note' => 'too long for it']),
+                ['sql' => ["UPDATE sys_file SET identifier = '/user_upload/gone.txt' WHERE name = 'text.txt'"]] + self::upload([], self::submitted('document') + ['note' => 'ok']),
                 $summary,
             ],
             [],
@@ -532,7 +563,7 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         }
     }
 
-    private static function databaseScenarios(): \Generator
+    protected static function databaseScenarios(): \Generator
     {
         $table = 'tx_rustoracleformfrontend_submission';
         $elements = [
@@ -550,8 +581,13 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         );
         yield 'row of lists for texts' => self::submission($save(['elements' => $elements]), ['name' => ['a', 'b'], 'nested' => ['x' => ['y' => 'z']]]);
         yield 'row with a format of the date' => self::submission($save(['elements' => ['day' => ['mapOnDatabaseColumn' => 'name', 'dateFormat' => 'D, d.m.Y']]]));
+        yield 'row of the first part of a name' => self::submission(
+            $save(['elements' => ['sub' => ['mapOnDatabaseColumn' => 'name'], 'name' => ['mapOnDatabaseColumn' => 'nested']]]),
+            ['sub' => ['part' => 'x']],
+            ['renderables' => [0 => ['renderables' => [8 => ['type' => 'Text', 'identifier' => 'sub.part', 'label' => 'Part']]]]],
+        );
         yield 'row with a hashed password' => self::submission($save(['elements' => ['password' => ['mapOnDatabaseColumn' => 'password', 'hashed' => true], 'name' => ['mapOnDatabaseColumn' => 'name', 'hashed' => '1']]]));
-        yield 'row with given times' => self::submission($save(['databaseColumnMappings' => ['crdate' => ['value' => 5], 'tstamp' => ['value' => '{__currentTimestamp}'], 'name' => ['value' => 'x']]]));
+        yield 'row with given times' => self::submission($save(['databaseColumnMappings' => ['crdate' => ['value' => 5], 'tstamp' => ['value' => '{__currentTimestamp}'], 'message' => ['value' => '', 'skipIfValueIsEmpty' => true], 'colors' => ['value' => ''], 'name' => ['value' => 'x']]]));
         yield 'row of a table without TCA' => self::submission($save(['table' => 'tx_rustoracleformfrontend_plain', 'elements' => ['name' => ['mapOnDatabaseColumn' => 'name'], 'nested' => ['mapOnDatabaseColumn' => 'value']]]));
         yield 'several rows' => self::submission([
             self::finisher('SaveToDatabase', [
@@ -604,6 +640,11 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         yield 'mail without template' => $mail(['templateName' => '']);
         yield 'mail with the old template' => $mail(['templateName' => '{@format}.html']);
         yield 'mail with an own template' => $mail(['templateName' => 'Mail', 'templateRootPaths' => [20 => 'EXT:rust_oracle_formfrontend/Resources/Private/Templates/'], 'variables' => ['extra' => 'An <extra>']]);
+        foreach (['record', 'modify'] as $mode) {
+            $scenario = $mail();
+            $scenario[1] = ['EXTCONF' => ['rust_oracle_formfrontend' => $mode]];
+            yield 'mail with a listener: ' . $mode => $scenario;
+        }
         yield 'mail in German' => $mail(['translation' => ['language' => 'de']], [], 'EmailToReceiver', ['renderables' => [0 => ['renderables' => [0 => ['renderingOptions' => ['translation' => ['translationFiles' => ['EXT:rust_oracle_formfrontend/Resources/Private/Language/forms.xlf']]]]]]]]);
         yield 'mail with a long subject' => $mail(['subject' => str_repeat('Ein längerer Betreff mit Umlauten äöü ', 5)]);
         yield 'mail that cannot be sent' => self::submission(
@@ -684,7 +725,7 @@ final class FormSubmissionOracleTest extends FormFrontendOracleTest
         ];
         foreach (['1', '0'] as $override) {
             $of = ['sDEF' => ['settings.persistenceIdentifier' => '1', 'settings.overrideFinishers' => $override]] + $sheets;
-            yield 'options of the content element: ' . $override => self::submission($finishers, [], [], $of);
+            yield 'options of the content element: ' . $override => self::submission($finishers, [], ['renderingOptions' => ['translation' => ['translationFiles' => [20 => 'EXT:rust_oracle_formfrontend/Resources/Private/Language/forms.xlf']]]], $of);
         }
     }
 }

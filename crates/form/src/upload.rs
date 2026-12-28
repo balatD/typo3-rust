@@ -8,6 +8,7 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use typo3_authentication::security::{HashAlgo, HashService};
 use typo3_extbase::error::Message;
 use typo3_extbase::persistence::{OBJECT_STORAGE, ObjectStorage};
 use typo3_extbase::property::file_upload::uploaded_file;
@@ -607,15 +608,10 @@ impl UploadedFileReferenceConverter {
                 return Ok(Converted::Error(error.clone()));
             }
         }
-        let name = hash_service(extbase)?;
-        let name = name.hmac(
-            &self.seed.borrow(),
-            CONVERTER,
-            typo3_authentication::security::HashAlgo::Sha1,
-        );
+        let name = upload_folder_name(&hash_service(extbase)?, &self.seed.borrow());
         let folder = self.folder.borrow().clone();
         let folder = folder.as_deref().unwrap_or(DEFAULT_FOLDER);
-        let file = store(&fal, folder, &format!("form_{name}"), upload).map_err(fal_error)?;
+        let file = store(&fal, folder, &name, upload).map_err(fal_error)?;
         fal.stream_public_url(&file.identifier());
         drop(fal);
         let reference = PseudoFileReference::new(&file, files)?;
@@ -648,6 +644,12 @@ fn submitted_file(pointer: &Value, extbase: &Extbase) -> Result<Option<Value>> {
     };
     let reference = PseudoFileReference::new(&file, files)?;
     Ok(Some(Value::Object(reference)))
+}
+
+/// The folder of a visitor: nobody can derive it from the public parts of the form.
+pub fn upload_folder_name(service: &HashService, session: &str) -> String {
+    let hash = service.hmac(session, CONVERTER, HashAlgo::Sha1);
+    format!("form_{hash}")
 }
 
 fn target_folder(
