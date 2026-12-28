@@ -2,6 +2,7 @@
 //! values of the last page over when they are valid, and runs the finishers after the last page.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
 use typo3_extbase::error::ErrorResult;
@@ -37,6 +38,8 @@ pub struct FormRuntime {
     last_displayed_page: RefCell<Option<Rc<Renderable>>>,
     current_finisher: RefCell<Option<Rc<ConfiguredFinisher>>>,
     honeypot_name_is_missing: Cell<bool>,
+    /// The content elements in the preview of the form editor by their uid.
+    pub(crate) content_previews: RefCell<HashMap<i64, String>>,
 }
 
 impl FormRuntime {
@@ -54,6 +57,7 @@ impl FormRuntime {
             last_displayed_page: RefCell::default(),
             current_finisher: RefCell::default(),
             honeypot_name_is_missing: Cell::new(false),
+            content_previews: RefCell::default(),
         });
         runtime.initialize()?;
         Ok(runtime)

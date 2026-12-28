@@ -9,6 +9,7 @@ pub mod configuration;
 mod controller;
 mod conversion;
 pub mod data;
+mod editor;
 mod elements;
 pub mod event;
 pub mod finisher;
@@ -18,11 +19,12 @@ mod inheritance;
 mod listeners;
 mod lists;
 mod manager;
+pub mod model;
+mod page_preview;
+pub mod persistence;
 mod preview;
 mod references;
 mod renderer;
-pub mod model;
-pub mod persistence;
 pub mod runtime;
 pub mod security;
 mod signature;
@@ -58,7 +60,7 @@ pub fn extension() -> Extension {
     let guard = Rc::new(security::FormDefinitionPersistenceGuard::default());
     let hook = security::FormDefinitionDataHandlerHook(guard.clone());
     let slot = Rc::new(security::FilePersistenceSlot::default());
-    let extension = view_helpers::register(Extension::new("form"));
+    let extension = view_helpers::register(editor::register(Extension::new("form")));
     security::listen_to_files(extension, &slot)
         .controller(controller::FormFrontendController)
         .provide(configuration::Cache::default())
@@ -73,6 +75,7 @@ pub fn extension() -> Extension {
         .listen_to_core(lists::modify_record_row)
         .listen_to_core(lists::modify_file_actions)
         .controller(manager::FormManagerController)
+        .preview_renderer(page_preview::RENDERER, page_preview::render)
         .listen(listeners::format_date)
         .listen(listeners::translate_default_value)
         .listen(listeners::validate_advanced_password)

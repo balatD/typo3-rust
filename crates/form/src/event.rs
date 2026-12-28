@@ -106,6 +106,8 @@ form_events! {
     BeforeFormIsCreatedEvent
     /// Listeners may change the identifier and the copy.
     BeforeFormIsDuplicatedEvent
+    /// Listeners may change the identifier and the form of the editor.
+    BeforeFormIsSavedEvent
 }
 
 /// Before a form without references is deleted.
