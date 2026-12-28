@@ -6,6 +6,7 @@ namespace TYPO3\CMS\RustOracle\Form;
 
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
 use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\TestingFramework\Core\Testbase;
 
 require_once __DIR__ . '/FormContentElementOracleTest.php';
 
@@ -76,6 +77,10 @@ class FormManagerOracleTest extends FormContentElementOracleTest
                 'pi_flexform' => self::flexForm($form, ''), 'tstamp' => 1700000000, 'crdate' => 1700000000,
             ]);
         }
+        // PostgreSQL counts rows with a given uid only then, and the replay continues behind them
+        foreach (['pages', 'form_definition', 'tt_content'] as $table) {
+            Testbase::resetTableSequences($pool->getConnectionForTable($table), $table);
+        }
         $references = $pool->getConnectionForTable('sys_refindex');
         $contact = (int)$pool->getConnectionForTable('sys_file')->select(['uid'], 'sys_file', ['identifier' => '/form_definitions/contact.form.yaml'])->fetchOne();
         if ($contact === 0) {
@@ -102,8 +107,9 @@ class FormManagerOracleTest extends FormContentElementOracleTest
 
     protected function observedTables(): array
     {
-        $rows = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME)
-            ->executeQuery("SELECT DISTINCT tag FROM cache_pages_tags WHERE tag LIKE 'pageId\\_%' ESCAPE '\\' ORDER BY tag")->fetchFirstColumn();
+        $tags = $this->get(ConnectionPool::class)->getConnectionForTable('cache_pages_tags')->executeQuery('SELECT DISTINCT tag FROM cache_pages_tags')->fetchFirstColumn();
+        $rows = array_values(array_filter($tags, static fn(string $tag): bool => str_starts_with($tag, 'pageId_')));
+        sort($rows);
         return parent::observedTables() + ['cachedPages' => $rows];
     }
 
@@ -131,10 +137,10 @@ class FormManagerOracleTest extends FormContentElementOracleTest
         ];
     }
 
-    /** The user loses the modules of the forms after the login, so that the tokens stay valid. */
+    /** The user moves to the group without the modules of the forms after the login, so that the tokens stay valid. */
     protected static function withoutModule(array $step): array
     {
-        $step[2]['sql'] = ["UPDATE be_groups SET groupMods = 'web_layout,records' WHERE uid = 10"];
+        $step[2]['sql'] = ["UPDATE be_users SET usergroup = '13' WHERE uid = 10"];
         return $step;
     }
 

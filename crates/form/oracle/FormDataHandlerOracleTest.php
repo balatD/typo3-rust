@@ -51,6 +51,8 @@ final class FormDataHandlerOracleTest extends BackendModulesOracleTest
 
     protected function observedTables(): array
     {
+        // DataHandler repeats the errors its user caused in the same second
+        time_sleep_until(time() + 1);
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = parent::observedTables();
         foreach ([
