@@ -561,7 +561,7 @@ fn backend_module_validator<'a>(
         return next(request);
     }
     match crate::modules::validate(scope, &request)? {
-        crate::modules::Validation::Respond(response) => Ok(response),
+        crate::modules::Validation::Respond(response) => Ok(*response),
         crate::modules::Validation::Pass => next(request),
         crate::modules::Validation::Continue {
             module,

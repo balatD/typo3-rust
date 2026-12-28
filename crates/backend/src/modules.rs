@@ -40,7 +40,7 @@ pub(crate) enum Validation {
         module_data: Array,
         persist: bool,
     },
-    Respond(Response),
+    Respond(Box<Response>),
     /// A route without module (one that inherits the access of a module).
     Pass,
 }
@@ -57,7 +57,7 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
             .modules()
             .access_granted(inherited, &shell.module_user(user)?)
         {
-            return Ok(Validation::Respond(Response::new(403)));
+            return Ok(Validation::Respond(Box::new(Response::new(403))));
         }
     }
     let Some(identifier) = route.module.clone() else {
@@ -147,7 +147,11 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
         };
         enqueue_redirect_message(&shell, &module.identifier, &first)?;
         let uri = shell.uri(&first, &Array::new())?;
-        return Ok(Validation::Respond(Response::redirect(&uri, 302, &[])));
+        return Ok(Validation::Respond(Box::new(Response::redirect(
+            &uri,
+            302,
+            &[],
+        ))));
     }
     let id = request
         .query
@@ -182,7 +186,11 @@ pub(crate) fn validate(scope: &Scope<'_>, request: &BackendRequest) -> Result<Va
             Some(redirect),
             ReferenceType::AbsolutePath,
         )?;
-        return Ok(Validation::Respond(Response::redirect(&uri, 302, &[])));
+        return Ok(Validation::Respond(Box::new(Response::redirect(
+            &uri,
+            302,
+            &[],
+        ))));
     }
     if let Some(parent) = registry.parent(&module.identifier)
         && registry.parent(parent).is_some()
