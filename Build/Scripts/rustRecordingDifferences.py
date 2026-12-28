@@ -441,6 +441,10 @@ class Comparison:
             if differs:
                 self.differences.append((path, "text", a, text))
             return text
+        if path[-1:] == ["timeAfter"] and path[-2:-1] == ["globals"]:
+            # the clock the replay is given, not something a request answers
+            self.noise["timestamp"] += 1
+            return a
         if path[2:3] == ["database"] and 1_000_000_000 < a < 10_000_000_000 and abs(b - a - self.shift) <= 900:
             # a time of the rows a scenario starts with was set before its first request:
             # a clock of its own
