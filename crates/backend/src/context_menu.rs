@@ -215,7 +215,7 @@ pub(crate) fn context_menu_action(
         return Ok(response);
     }
     let shell = Shell::new(scope, request)?;
-    let items = if table == "pages" {
+    let mut items = if table == "pages" {
         let provider = PageProvider::new(&shell, &identifier, &context)?;
         provider.prepare_items(PAGE_ITEMS)?
     } else if table == "sys_file" {
@@ -232,6 +232,8 @@ pub(crate) fn context_menu_action(
     } else {
         Vec::new()
     };
+    let registry = &scope.instance.extbase().registry;
+    items.retain(|(name, _)| !registry.hides_context_menu_item(&table, &identifier, name));
     Ok(crate::tree::json_response(&Value::Array(clean_items(
         items,
     ))))
