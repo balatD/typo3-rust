@@ -289,6 +289,9 @@ fn page_error(error: typo3_page::Error) -> Exception {
 }
 
 fn routing_error(error: typo3_routing::Error) -> Exception {
+    if error.class == typo3_routing::UNSUPPORTED {
+        return unsupported(&error.message);
+    }
     Exception::new(error.class, error.message, error.code)
 }
 

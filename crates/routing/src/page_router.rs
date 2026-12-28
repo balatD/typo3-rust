@@ -25,7 +25,9 @@ use crate::symfony::{
     GenerateError, ReferenceType, RequestContext, Route, RouteCollection, RouteOptions, generate,
 };
 use crate::uri::{with_fragment, with_query};
-use crate::{Environment, Error, ROUTE_NOT_FOUND, language_aspect, null_site_language};
+use crate::{
+    Environment, Error, ROUTE_NOT_FOUND, UNSUPPORTED, language_aspect, null_site_language,
+};
 
 /// The page to generate a URI for: a page id or a page record.
 #[derive(Debug, Clone)]
@@ -447,7 +449,7 @@ impl<'a, 's> PageRouter<'a, 's> {
         for configuration in configurations.values() {
             let configuration = configuration.as_array().cloned().unwrap_or_default();
             if let Some(Value::Array(limitations)) = configuration.get("limitToPages")
-                && !self.matches_page_limitation(limitations, page_id, page, language)
+                && !self.matches_page_limitation(limitations, page_id, page, language)?
             {
                 continue;
             }
@@ -473,28 +475,30 @@ impl<'a, 's> PageRouter<'a, 's> {
         page_id: i64,
         page: &Record,
         language: &SiteLanguage,
-    ) -> bool {
+    ) -> Result<bool, Error> {
         for limitation in limitations.values() {
             match limitation {
                 Value::Int(id) => {
                     if *id == page_id {
-                        return true;
+                        return Ok(true);
                     }
                 }
                 Value::String(expression) if !expression.is_empty() => {
                     if page.is_empty() {
                         continue;
                     }
-                    if let Some(evaluate) = self.environment.limit_to_pages
-                        && let Ok(true) = evaluate(expression, page, self.site, language)
-                    {
-                        return true;
+                    let evaluate = self
+                        .environment
+                        .limit_to_pages
+                        .ok_or_else(|| Error::new(UNSUPPORTED, 0, "expressions in limitToPages"))?;
+                    if let Ok(true) = evaluate(expression, page, self.site, language) {
+                        return Ok(true);
                     }
                 }
                 _ => {}
             }
         }
-        false
+        Ok(false)
     }
 
     /// `isRouteReallyValidForLanguage()`.

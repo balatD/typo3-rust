@@ -139,19 +139,27 @@ impl<'a> Scope<'a> {
     /// The conditions environment with the current context and users.
     pub fn condition_environment(&self) -> typo3_condition::Environment {
         let frontend_user = self.frontend_user.borrow().clone();
+        let mut context = self.context.borrow().clone();
+        // `DefaultProvider` is a shared service from before a preview changes the time
+        context.date.timestamp = self.globals.exec_time;
         crate::conditions::request_environment(
             self.instance,
-            &self.context.borrow(),
+            &context,
             self.backend_user.borrow().as_ref(),
             frontend_user.as_ref().map(|user| user.borrow()).as_deref(),
         )
     }
 
+    /// `$GLOBALS['SIM_ACCESS_TIME']`, which a preview changes.
+    pub fn access_time(&self) -> i64 {
+        self.context.borrow().date.access_time()
+    }
+
     /// The `$GLOBALS` values `PageRepository` and `RootlineUtility` read.
     pub fn page_globals(&self) -> Globals {
         Globals {
-            sim_exec_time: self.globals.exec_time,
-            sim_access_time: self.globals.sim_access_time,
+            sim_exec_time: self.context.borrow().date.timestamp,
+            sim_access_time: self.access_time(),
             enable_mount_pids: self.instance.fe_flag("enable_mount_pids"),
             hide_pages_if_not_translated_by_default: self
                 .instance
