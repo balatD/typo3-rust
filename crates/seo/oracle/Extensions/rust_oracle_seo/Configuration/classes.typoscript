@@ -1,0 +1,7 @@
+oracleClasses {
+  TitleProvider = TYPO3\CMS\RustOracleSeo\TitleProvider
+  SitemapProvider = TYPO3\CMS\RustOracleSeo\SitemapProvider
+  NoProvider = TYPO3\CMS\RustOracleSeo\NoProvider
+  PagesXmlSitemapDataProvider = TYPO3\CMS\Seo\XmlSitemap\PagesXmlSitemapDataProvider
+  RecordsXmlSitemapDataProvider = TYPO3\CMS\Seo\XmlSitemap\RecordsXmlSitemapDataProvider
+}
