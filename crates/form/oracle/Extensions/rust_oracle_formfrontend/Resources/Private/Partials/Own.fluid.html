@@ -4,6 +4,7 @@
 		<dt>{element.identifier} {element.type} {element.uniqueIdentifier} {element.index} {element.required} {element.enabled}</dt>
 		<dd>{element.parentRenderable.identifier} {element.rootForm.identifier} {element.rootForm.pages.0.elements.1.identifier}</dd>
 		<dd>{formvh:translateElementProperty(element: element, property: 'label')}</dd>
+		<dd>{element.properties.rich -> f:format.raw()}</dd>
 	</dl>
 	<f:form.textfield property="{element.identifier}" />
 </formvh:renderRenderable>

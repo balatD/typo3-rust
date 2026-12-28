@@ -51,8 +51,14 @@ pub(crate) fn get_image(
     if let Value::Object(object) = image
         && object.has_method("getOriginalResource")
     {
+        let resource = object
+            .call_method("getOriginalResource", Vec::new())
+            .map_err(|error| typo3_resource::Error::exception(&error.class, 0, error.message))?;
+        if let Some((resource, _)) = resource::of_value(&resource) {
+            return Ok(resource);
+        }
         return Err(typo3_resource::Error::unsupported(
-            "Extbase file models in ImageService::getImage()",
+            "an Extbase file model without file in ImageService::getImage()",
         ));
     }
     if !image.is_null() {
@@ -1010,7 +1016,7 @@ impl ViewHelper for Media {
     }
 
     fn render(&self, this: &Invocation) -> Result<Value> {
-        let file_argument = this.argument("file");
+        let mut file_argument = this.argument("file");
         let additional_config = match this.argument("additionalConfig") {
             Value::Array(config) => config,
             Value::Null => Array::new(),
@@ -1027,7 +1033,7 @@ impl ViewHelper for Media {
         if let Value::Object(object) = &file_argument
             && object.has_method("getOriginalResource")
         {
-            return Err(crate::unsupported("Extbase file models in f:media"));
+            file_argument = object.call_method("getOriginalResource", Vec::new())?;
         }
         let (file, provider) = match resource::of_value(&file_argument) {
             Some((resource, provider)) if resource.is_file_interface() => (resource, provider),

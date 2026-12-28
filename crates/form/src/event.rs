@@ -61,6 +61,12 @@ events! {
         renderable: Rc<Renderable>,
         request: Rc<Request>,
     }
+    /// Before a mail is written, for example to the editor or the visitor.
+    BeforeEmailFinisherInitializedEvent("Event\\BeforeEmailFinisherInitializedEvent") {
+        runtime: Rc<FormRuntime>,
+        /// `setOptions()`.
+        options: Array,
+    }
     /// Before the form and each of its renderables are rendered.
     BeforeRenderableIsRenderedEvent("Event\\BeforeRenderableIsRenderedEvent") {
         renderable: Target,

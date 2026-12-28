@@ -165,6 +165,17 @@ impl Normalizer {
     }
 }
 
+/// The ids of objects are keys in the object storages of a state.
+fn without_object_ids(state: &str) -> String {
+    let ids = Regex::new("i:([0-9]+);(a:2:\\{s:3:\"obj\"|i:[0-9]+;)").unwrap();
+    let storage = Regex::new("(?s)\\*\0storage\"(.*?)removedObjectsPositions").unwrap();
+    storage
+        .replace_all(state, |found: &regex::Captures| {
+            ids.replace_all(&found[0], "i:<id>;$2").into_owned()
+        })
+        .into_owned()
+}
+
 impl Normalizer {
     fn number(&mut self, kind: &str, value: &str) -> String {
         let count = self.seen.len() + 1;
@@ -181,6 +192,14 @@ impl Normalizer {
                 self.number("session", &found[1])
             })
             .into_owned();
+        let processed = Regex::new(r"_processed_/[0-9a-f]/(?:[0-9a-f]/)?").unwrap();
+        out = processed.replace_all(&out, "_processed_/").into_owned();
+        let folder = Regex::new(r"form_([0-9a-f]{40})").unwrap();
+        out = folder
+            .replace_all(&out, |found: &regex::Captures| {
+                format!("form_{}", self.number("folder", &found[1]))
+            })
+            .into_owned();
         let state = r#"(\[__state\]\\" value=\\")([A-Za-z0-9+/=]+)[0-9a-f]{64}"#;
         let state = Regex::new(state).unwrap();
         let list = Regex::new(r#"honeypotNames";a:\d+:\{([^}]+)\}"#).unwrap();
@@ -190,6 +209,11 @@ impl Normalizer {
             .replace_all(&out, |found: &regex::Captures| {
                 let decoded = typo3_php::base64::base64_decode(found[2].as_bytes());
                 let decoded = String::from_utf8_lossy(&decoded).into_owned();
+                if decoded.contains("ObjectStorage") {
+                    let decoded = without_object_ids(&decoded);
+                    let decoded = json!(decoded).to_string();
+                    return format!("{}{}", &found[1], decoded.trim_matches('"'));
+                }
                 let Some(list) = list.captures(&decoded) else {
                     return found[0].to_string();
                 };
@@ -584,6 +608,24 @@ fn run_file_operation(instance: &Instance, confvars: &Json, step: &Json) {
     }
 }
 
+/// The files below a directory with the hashes of their contents.
+fn stored_files(root: &std::path::Path, directory: &std::path::Path) -> Vec<String> {
+    use sha1::Digest;
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(directory).into_iter().flatten() {
+        let path = entry.unwrap().path();
+        let name = path.strip_prefix(root).unwrap().to_string_lossy();
+        if path.is_dir() {
+            files.push(format!("{name}/"));
+            files.extend(stored_files(root, &path));
+        } else {
+            let hash = sha1::Sha1::digest(std::fs::read(&path).unwrap());
+            files.push(format!("{name} {hash:x}"));
+        }
+    }
+    files
+}
+
 fn observed_tables(instance: &Instance) -> Json {
     let rows = |sql: &str| -> Json {
         let rows = instance.connection.fetch_all(sql, &[]).unwrap();
@@ -594,7 +636,10 @@ fn observed_tables(instance: &Instance) -> Json {
                         let value = match value {
                             typo3_database::Value::Null => Json::Null,
                             typo3_database::Value::Int(i) => Json::from(i),
-                            typo3_database::Value::Float(f) => Json::from(f as i64),
+                            typo3_database::Value::Float(f) if f.fract() == 0.0 => {
+                                (f as i64).into()
+                            }
+                            typo3_database::Value::Float(f) => Json::from(f),
                             typo3_database::Value::Text(s) => Json::from(s),
                             typo3_database::Value::Bool(b) => Json::Bool(b),
                             typo3_database::Value::Blob(b) => {
@@ -643,6 +688,19 @@ fn observed_tables(instance: &Instance) -> Json {
     }
     if instance.packages.is_active("rust_oracle_formfrontend") {
         tables["events"] = rows("SELECT * FROM tx_rustoracleformfrontend_event ORDER BY uid");
+        let submissions = "SELECT * FROM tx_rustoracleformfrontend_submission ORDER BY uid";
+        tables["submissions"] = rows(submissions);
+        let plain = "SELECT * FROM tx_rustoracleformfrontend_plain ORDER BY name, value";
+        tables["plain"] = rows(plain);
+        tables["files"] = rows(
+            "SELECT uid, storage, type, missing, identifier, extension, mime_type, name, sha1, size FROM sys_file ORDER BY uid",
+        );
+        let extbase = instance.extbase();
+        if extbase.other_configuration.contains_key(&Key::from("MAIL")) {
+            tables["mails"] = mails(&mbox(instance)).into();
+        }
+        let directory = instance.environment.real_path("/instance/fileadmin");
+        tables["stored"] = json!(stored_files(&directory, &directory));
     }
     tables
 }
@@ -801,8 +859,9 @@ pub fn run_scenario(
                     };
                     let mut expected = normalize(&expected, &mut expected_normalizer);
                     let mut actual = normalize(&actual, &mut actual_normalizer);
-                    if expected["body"].to_string().contains("<honeypot:") {
-                        // The names have random lengths.
+                    let body = expected["body"].to_string();
+                    if body.contains("<honeypot:") || body.contains("<id>") {
+                        // The names and the ids of objects have different lengths.
                         for response in [&mut expected, &mut actual] {
                             response["headers"]["Content-Length"] = Json::Null;
                         }
@@ -871,6 +930,9 @@ pub fn run_scenario(
         let mut expected = normalize(&recorded_tables(step), &mut expected_normalizer);
         let mut actual = normalize(&observed_tables(&instance), &mut actual_normalizer);
         for tables in [&mut expected, &mut actual] {
+            if let Some(Json::Array(stored)) = tables.get_mut("stored") {
+                stored.sort_by_key(Json::to_string);
+            }
             // Sessions of the same second are ordered by their random ids in the database.
             let sessions = tables["fe_sessions"].as_array_mut().unwrap();
             sessions.sort_by_key(Json::to_string);

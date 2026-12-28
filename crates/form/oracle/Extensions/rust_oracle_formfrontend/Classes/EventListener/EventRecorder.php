@@ -9,6 +9,7 @@ use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Form\Domain\Model\FormElements\FormElementInterface;
 use TYPO3\CMS\Form\Event\AfterCurrentPageIsResolvedEvent;
 use TYPO3\CMS\Form\Event\AfterFormIsBuiltEvent;
+use TYPO3\CMS\Form\Event\BeforeEmailFinisherInitializedEvent;
 use TYPO3\CMS\Form\Event\BeforeRenderableIsAddedToFormEvent;
 use TYPO3\CMS\Form\Event\BeforeRenderableIsRemovedFromFormEvent;
 use TYPO3\CMS\Form\Event\BeforeRenderableIsRenderedEvent;
@@ -90,11 +91,21 @@ final readonly class EventRecorder
     }
 
     #[AsEventListener]
+    public function mail(BeforeEmailFinisherInitializedEvent $event): void
+    {
+        $options = $event->getOptions();
+        $context = $event->getFinisherContext();
+        if ($this->record($event, $options['subject'], $context->getFormRuntime()->getIdentifier(), $context->getFormValues()['name']) === 'modify') {
+            $event->setOptions(['subject' => 'Subject of the listener for {name}', 'addHtmlPart' => '0'] + $options);
+        }
+    }
+
+    #[AsEventListener]
     public function rendered(BeforeRenderableIsRenderedEvent $event): void
     {
         $renderable = $event->renderable;
         $identifier = $renderable->getType() === 'Honeypot' ? '' : $renderable->getIdentifier();
-        if ($this->record($event, $identifier, $event->formRuntime->getCurrentPage()?->getIdentifier()) === 'modify'
+        if ($this->record($event, $identifier, $event->formRuntime->getCurrentPage()?->getIdentifier(), count($event->formRuntime->getFormDefinition()->getElements())) === 'modify'
             && $renderable instanceof FormElementInterface
             && $identifier === 'two'
         ) {

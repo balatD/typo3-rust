@@ -12,7 +12,7 @@ mod stream;
 mod transport;
 
 pub use fluid_email::{FluidEmail, TemplatePathOverrides};
-pub use message::{Address, Email};
+pub use message::{Address, Attachment, Email};
 pub use transport::Mailer;
 
 pub type Result<T> = std::result::Result<T, typo3_fluid::Exception>;

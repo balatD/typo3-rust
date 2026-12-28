@@ -5,7 +5,7 @@ use typo3_fluid::Exception;
 use typo3_php::datetime::{DateTime, TimeZone};
 
 use crate::Result;
-use crate::header::{encode_body, encode_words, fold, phrase};
+use crate::header::{encode_body, encode_words, fold, parameterized, phrase};
 
 /// `Address`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,12 +138,21 @@ pub(crate) struct Message {
     pub content: Vec<u8>,
 }
 
+/// `DataPart`: a file of a mail.
+#[derive(Debug, Clone)]
+pub struct Attachment {
+    pub body: Vec<u8>,
+    pub name: String,
+    pub content_type: String,
+}
+
 /// `Email`: the headers in the order they were set.
 #[derive(Debug, Clone, Default)]
 pub struct Email {
     headers: Vec<(String, Header)>,
     pub text: Option<Vec<u8>>,
     pub html: Option<Vec<u8>>,
+    pub attachments: Vec<Attachment>,
 }
 
 impl Email {
@@ -219,7 +228,7 @@ impl Email {
             let class = "Symfony\\Component\\Mime\\Exception\\LogicException";
             Err(Exception::new(class, message, 0))
         };
-        if self.text.is_none() && self.html.is_none() {
+        if self.text.is_none() && self.html.is_none() && self.attachments.is_empty() {
             return logic("A message must have a text or an HTML part or attachments.");
         }
         if ["To", "Cc", "Bcc"]
@@ -232,6 +241,7 @@ impl Email {
         let Some(first) = from.first() else {
             return logic("An email must have a \"From\" or a \"Sender\" header.");
         };
+        self.ensure_no_embedded_files()?;
         let mut email = self.clone();
         let raw = |email: &mut Email, name: &str, value: String| {
             if !email.has_header(name) {
@@ -284,25 +294,79 @@ impl Email {
         let mut message = message.into_bytes();
         let text = self.text.as_ref().map(|text| text_part("plain", text));
         let html = self.html.as_ref().map(|html| text_part("html", html));
-        match (text, html) {
-            (Some(text), Some(html)) => {
-                let boundary = base64_encode(&random_bytes(6))
-                    .replace('+', "-")
-                    .replace('/', "_");
-                message.extend(
-                    format!("Content-Type: multipart/alternative; boundary={boundary}\r\n\r\n")
-                        .bytes(),
-                );
-                for part in [text, html] {
-                    message.extend(format!("--{boundary}\r\n").bytes());
-                    message.extend(part);
-                    message.extend(b"\r\n");
-                }
-                message.extend(format!("--{boundary}--\r\n").bytes());
-            }
-            (text, html) => message.extend(text.or(html).unwrap_or_default()),
+        let body = match (text, html) {
+            (Some(text), Some(html)) => Some(multipart("alternative", vec![text, html])),
+            (text, html) => text.or(html),
+        };
+        if self.attachments.is_empty() {
+            message.extend(body.unwrap_or_default());
+        } else {
+            let files = self.attachments.iter().map(Attachment::to_part);
+            message.extend(multipart("mixed", body.into_iter().chain(files).collect()));
         }
         message
+    }
+
+    /// An `<img src="cid:name">` with the name of an attachment would move it into the text.
+    fn ensure_no_embedded_files(&self) -> Result<()> {
+        let html = String::from_utf8_lossy(self.html.as_deref().unwrap_or_default());
+        let html = html.to_lowercase();
+        let is_embedded = |file: &Attachment| {
+            !file.name.is_empty() && html.contains(&format!("cid:{}", file.name.to_lowercase()))
+        };
+        if self.attachments.iter().any(is_embedded) {
+            return Err(typo3_fluid_typo3::unsupported(
+                "mails whose text embeds an attachment",
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `AbstractMultipartPart::toString()`.
+fn multipart(subtype: &str, parts: Vec<Vec<u8>>) -> Vec<u8> {
+    let boundary = base64_encode(&random_bytes(6))
+        .replace('+', "-")
+        .replace('/', "_");
+    let mut content =
+        format!("Content-Type: multipart/{subtype}; boundary={boundary}\r\n\r\n").into_bytes();
+    for part in parts {
+        content.extend(format!("--{boundary}\r\n").bytes());
+        content.extend(part);
+        content.extend(b"\r\n");
+    }
+    content.extend(format!("--{boundary}--\r\n").bytes());
+    content
+}
+
+impl Attachment {
+    /// `DataPart::toString()`.
+    fn to_part(&self) -> Vec<u8> {
+        let name = Some(self.name.as_str()).filter(|name| !name.is_empty());
+        let names = |parameters: &[&'static str]| -> Vec<(&'static str, String)> {
+            let names = parameters
+                .iter()
+                .filter_map(|parameter| Some((*parameter, name?)));
+            names
+                .map(|(parameter, name)| (parameter, name.to_owned()))
+                .collect()
+        };
+        let mut part = parameterized("Content-Type", &self.content_type, &names(&["name"]));
+        part += "\r\nContent-Transfer-Encoding: base64\r\n";
+        part += &parameterized(
+            "Content-Disposition",
+            "attachment",
+            &names(&["name", "filename"]),
+        );
+        part += "\r\n\r\n";
+        let encoded = base64_encode(&self.body);
+        let lines: Vec<&str> = encoded
+            .as_bytes()
+            .chunks(76)
+            .map(|line| std::str::from_utf8(line).unwrap_or_default())
+            .collect();
+        part += &lines.join("\r\n");
+        part.into_bytes()
     }
 }
 

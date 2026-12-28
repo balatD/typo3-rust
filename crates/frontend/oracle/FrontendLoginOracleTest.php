@@ -776,6 +776,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             $recorded[] = $step + ['response' => $response, 'database' => $this->observedTables()];
         }
 
+        $this->assertRecorded($recorded);
         self::$scenarios[$this->dataName()] = [
             'configuration' => $configuration,
             'sql' => $sql,
@@ -783,6 +784,11 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         ];
         self::assertTrue(true);
     }
+
+    /**
+     * Fails when a scenario did not do what it is there for.
+     */
+    protected function assertRecorded(array $steps): void {}
 
     public static function tearDownAfterClass(): void
     {

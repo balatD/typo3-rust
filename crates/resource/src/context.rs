@@ -146,6 +146,9 @@ pub struct Fal<'a> {
     pub page_caches: Option<&'a dyn typo3_core::PageCaches>,
     /// Receives the cache tags of the files whose public URL is used (`AddCacheTagEvent`).
     pub add_cache_tag: Option<AddCacheTag<'a>>,
+    /// The files that are served by the script although their storage is public; a host that makes
+    /// several `Fal` for a request shares them.
+    pub streamed_files: Rc<RefCell<Vec<String>>>,
     /// The listeners of the extensions.
     pub events: typo3_core::Events,
     pub(crate) state: RefCell<State>,
@@ -207,6 +210,7 @@ impl<'a> Fal<'a> {
             frontend_user_groups: vec![0, -1],
             page_caches: None,
             add_cache_tag: None,
+            streamed_files: Rc::default(),
             state: RefCell::new(State::default()),
         }
     }
@@ -302,6 +306,20 @@ impl<'a> Fal<'a> {
 
     pub fn set_show_hidden_files_and_folders(&self, show: bool) {
         self.state.borrow_mut().show_hidden_files_and_folders = show;
+    }
+
+    /// Makes the public address of a file that of the script that checks the signature of the
+    /// address, for the rest of the request (`ResourcePublicationSlot` of EXT:form).
+    pub fn stream_public_url(&self, identifier: &str) {
+        if !self.is_streamed(identifier) {
+            let mut files = self.streamed_files.borrow_mut();
+            files.push(identifier.to_owned());
+        }
+    }
+
+    pub(crate) fn is_streamed(&self, identifier: &str) -> bool {
+        let files = self.streamed_files.borrow();
+        files.iter().any(|known| known == identifier)
     }
 
     /// `getCache('hash')->has()`.

@@ -53,7 +53,7 @@ status 501 ("Not supported by the Rust port yet").
 
 ## What extensions can do
 
-[Backend pages, listeners of 108 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 109 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
 - 2 of the 69 events that decide about access: those of indexed_search and lowlevel

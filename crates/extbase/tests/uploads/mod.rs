@@ -28,7 +28,7 @@ pub fn files(
             let file = UploadedFile {
                 temporary_path: format!("{}/{path}", environment.public_path),
                 size: copy.metadata().unwrap().len() as i64,
-                error: 0,
+                error: file["error"].as_i64().unwrap_or(0),
                 client_filename: file["name"].as_str().unwrap().to_owned(),
                 client_media_type: "application/octet-stream".into(),
                 is_array: false,

@@ -5,6 +5,7 @@
 //! user of the request.
 
 mod array;
+pub mod cleanup;
 pub mod configuration;
 mod controller;
 mod conversion;
@@ -33,6 +34,7 @@ pub mod storage;
 mod translation;
 pub mod translation_frontend;
 mod validation;
+mod upload;
 mod view_helpers;
 
 use std::cell::OnceCell;
@@ -54,6 +56,7 @@ macro_rules! class {
 use class;
 
 pub use preview::render_preview;
+pub use upload::upload_folder_name;
 
 /// The classes of the extension.
 pub fn extension() -> Extension {
@@ -82,6 +85,8 @@ pub fn extension() -> Extension {
         .validator(validation::EMPTY, validation::Empty)
         .validator(validation::COUNT, validation::Count)
         .validator(validation::DATE_RANGE, validation::DateRange)
+        .validator(validation::FILE_SIZE, validation::FileSize)
+        .validator(validation::MIME_TYPE, validation::MimeType)
 }
 
 /// The forms as a user sees them. A frontend request has no user: no permission of a backend user

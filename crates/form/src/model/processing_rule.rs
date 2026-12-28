@@ -10,12 +10,15 @@ use typo3_extbase::validation::ConfiguredValidator;
 use typo3_extbase::{Extbase, Result};
 use typo3_php::Value;
 
+use crate::upload::UploadedFileReferenceConverter;
 use crate::validation::validates_each_file;
 
 pub struct ProcessingRule {
     pub data_type: RefCell<Option<String>>,
     pub configuration: RefCell<PropertyMappingConfiguration>,
     pub validators: RefCell<Vec<ConfiguredValidator>>,
+    /// Of an element for uploads.
+    pub(crate) uploads: RefCell<Option<Rc<UploadedFileReferenceConverter>>>,
     messages: Rc<ErrorResult>,
 }
 
@@ -25,6 +28,7 @@ impl Default for ProcessingRule {
             data_type: RefCell::default(),
             configuration: RefCell::default(),
             validators: RefCell::default(),
+            uploads: RefCell::default(),
             messages: ErrorResult::new(),
         }
     }

@@ -1,0 +1,6 @@
+<html xmlns:f="http://typo3.org/ns/TYPO3/CMS/Fluid/ViewHelpers" xmlns:formvh="http://typo3.org/ns/TYPO3/CMS/Form/ViewHelpers" data-namespace-typo3-fluid="true">
+<p>{message} {extra} {form.identifier} {form.name} {isPreparedMessage}</p>
+<formvh:renderAllFormValues renderable="{form.formDefinition}" as="entry">
+	<p>{entry.element.identifier}: {f:if(condition: entry.isMultiValue, then: 'list', else: entry.processedValue)}</p>
+</formvh:renderAllFormValues>
+</html>

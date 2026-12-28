@@ -1,0 +1,29 @@
+type: Form
+identifier: uploads
+label: Uploads
+prototypeName: standard
+renderingOptions: { honeypot: { enable: false } }
+renderables:
+  - type: Page
+    identifier: files
+    label: Files
+    renderables:
+      - { type: FileUpload, identifier: document, label: Document, properties: { allowedMimeTypes: [application/pdf, text/plain], elementDescription: 'PDF or text' } }
+      - { type: ImageUpload, identifier: image, label: Image, properties: { allowedMimeTypes: [image/png, image/jpeg], allowRemoval: true } }
+      - { type: ImageUpload, identifier: drawing, label: Drawing, properties: { allowedMimeTypes: [image/svg+xml] } }
+      - { type: FileUpload, identifier: many, label: Many, properties: { multiple: true, allowRemoval: true, allowedMimeTypes: [text/plain] } }
+      - { type: FileUpload, identifier: counted, label: Counted, properties: { multiple: true, allowedMimeTypes: [text/plain] }, validators: [ { identifier: Count, options: { minimum: 0, maximum: 3 } } ] }
+      - { type: FileUpload, identifier: removable, label: Removable, properties: { allowRemoval: true, allowedMimeTypes: [text/plain] } }
+      - { type: FileUpload, identifier: any, label: Any }
+      - { type: FileUpload, identifier: limited, label: Limited, properties: { allowedMimeTypes: [text/plain, application/x-empty, inode/x-empty] }, validators: [ { identifier: FileSize, options: { minimum: 5B, maximum: 1K } } ] }
+      - { type: FileUpload, identifier: elsewhere, label: Elsewhere, properties: { saveToFileMount: '1:/new/deep/folder/', allowedMimeTypes: [text/plain] } }
+      - { type: FileUpload, identifier: required, label: Required, properties: { allowedMimeTypes: [text/plain] } }
+      - { type: Text, identifier: note, label: Note, validators: [ { identifier: StringLength, options: { maximum: 5 } } ] }
+  - type: Page
+    identifier: second
+    label: Second
+    renderables:
+      - { type: Text, identifier: text, label: Text }
+  - type: SummaryPage
+    identifier: summary
+    label: Summary

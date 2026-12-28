@@ -22,6 +22,7 @@
 			<trans-unit id="element.Page.renderingOptions.label"><source>Not used</source></trans-unit>
 			<trans-unit id="element.page.properties.label"><source>Not used</source></trans-unit>
 			<trans-unit id="element.page.renderingOptions.label"><source>Label of the page</source></trans-unit>
+			<trans-unit id="contact.finisher.Confirmation.message"><source>Label of the finisher</source></trans-unit>
 		</body>
 	</file>
 </xliff>

@@ -92,53 +92,7 @@ pub(crate) fn md5int(text: &str) -> i64 {
     i64::from_str_radix(&md5(text)[..7], 16).unwrap_or(0)
 }
 
-/// `GeneralUtility::formatSize()` with the decimal point of the C locale.
-pub(crate) fn format_size(size: i64, labels: &str) -> String {
-    let (base, labels): (f64, Vec<String>) = match labels {
-        "" | "iec" => (
-            1024.0,
-            [" ", " Ki", " Mi", " Gi", " Ti", " Pi", " Ei", " Zi", " Yi"]
-                .iter()
-                .map(|label| label.to_string())
-                .collect(),
-        ),
-        "si" => (
-            1000.0,
-            [" ", " k", " M", " G", " T", " P", " E", " Z", " Y"]
-                .iter()
-                .map(|label| label.to_string())
-                .collect(),
-        ),
-        labels => (
-            1024.0,
-            labels
-                .replace('"', "")
-                .split('|')
-                .map(str::to_string)
-                .collect(),
-        ),
-    };
-    let size = size.max(0) as f64;
-    let mut multiplier = ((if size > 0.0 { size.ln() } else { 0.0 }) / base.ln()).floor();
-    let units = size / base.powf(multiplier);
-    if units > base * 0.9 {
-        multiplier += 1.0;
-    }
-    let multiplier = multiplier.min((labels.len() - 1) as f64);
-    let units = size / base.powf(multiplier);
-    let decimals = if multiplier > 0.0 && units < 20.0 {
-        2
-    } else {
-        0
-    };
-    format!(
-        "{}{}",
-        String::from_utf8_lossy(&typo3_php::format::number_format(
-            units, decimals, b".", b""
-        )),
-        labels[multiplier as usize]
-    )
-}
+pub(crate) use typo3_fluid_typo3::php::format_size;
 
 /// `SortDirection`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

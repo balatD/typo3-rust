@@ -111,6 +111,20 @@ fn validated(event: &mut BeforeRenderableIsValidatedEvent, extbase: &Extbase) ->
     Ok(())
 }
 
+fn mail(event: &mut BeforeEmailFinisherInitializedEvent, extbase: &Extbase) -> Result<()> {
+    let detail = [
+        event.options.at(&["subject"]).unwrap().clone(),
+        event.runtime.form().identifier().into(),
+        event.runtime.state().form_value("name"),
+    ];
+    if record::<BeforeEmailFinisherInitializedEvent>(extbase, detail)? == "modify" {
+        let subject = "Subject of the listener for {name}";
+        event.options.insert("subject", subject);
+        event.options.insert("addHtmlPart", "0");
+    }
+    Ok(())
+}
+
 fn rendered(event: &mut BeforeRenderableIsRenderedEvent, extbase: &Extbase) -> Result<()> {
     let runtime = &event.form_runtime;
     let identifier = match &event.renderable {
@@ -118,7 +132,8 @@ fn rendered(event: &mut BeforeRenderableIsRenderedEvent, extbase: &Extbase) -> R
         Target::Renderable(renderable) => identifier(renderable),
     };
     let page = runtime.current_page();
-    let detail = [identifier.into(), of(page.as_deref())];
+    let count = runtime.form().elements().len() as i64;
+    let detail = [identifier.into(), of(page.as_deref()), count.into()];
     let mode = record::<BeforeRenderableIsRenderedEvent>(extbase, detail)?;
     if mode == "modify"
         && identifier == "two"
@@ -136,5 +151,6 @@ pub fn extension() -> Extension {
         .listen(removed)
         .listen(page)
         .listen(validated)
+        .listen(mail)
         .listen(rendered)
 }

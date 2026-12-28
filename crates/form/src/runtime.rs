@@ -40,6 +40,10 @@ pub struct FormRuntime {
     honeypot_name_is_missing: Cell<bool>,
     /// The content elements in the preview of the form editor by their uid.
     pub(crate) content_previews: RefCell<HashMap<i64, String>>,
+    /// The elements whose files are gone since they were submitted.
+    paths_without_files: RefCell<Vec<String>>,
+    /// An earlier page that is not valid without them.
+    page_without_files: RefCell<Option<(Rc<Renderable>, Rc<ErrorResult>)>>,
 }
 
 impl FormRuntime {
@@ -58,6 +62,8 @@ impl FormRuntime {
             current_finisher: RefCell::default(),
             honeypot_name_is_missing: Cell::new(false),
             content_previews: RefCell::default(),
+            paths_without_files: RefCell::default(),
+            page_without_files: RefCell::default(),
         });
         runtime.initialize()?;
         Ok(runtime)
@@ -145,6 +151,7 @@ impl FormRuntime {
         }
         self.initialize_session()?;
         self.initialize_state()?;
+        crate::upload::configure_elements(self)?;
         self.process_variants()?;
         self.initialize_current_page()?;
         self.initialize_honeypot()?;
@@ -186,7 +193,10 @@ impl FormRuntime {
         }
         let method = "TYPO3\\CMS\\Core\\Crypto\\HashService::validateAndStripHmac()";
         if let Some(signed) = self.internal_argument("__state", method, ("string", "string"))? {
-            *self.state.borrow_mut() = FormState::from_signed(self.extbase(), &signed)?;
+            let mut state = FormState::from_signed(self.extbase(), &signed)?;
+            let missing = crate::upload::remove_missing_files(&mut state.form_values, "")?;
+            *self.paths_without_files.borrow_mut() = missing;
+            *self.state.borrow_mut() = state;
         }
         Ok(())
     }
@@ -223,7 +233,41 @@ impl FormRuntime {
             };
             *self.current_page.borrow_mut() = enabled;
         }
+        self.go_to_page_without_files(&last)?;
         self.dispatch_current_page(Some(last))
+    }
+
+    /// `resolveEarlierPageWithRemovedUploads()`: such a page is shown again.
+    fn go_to_page_without_files(&self, last: &Rc<Renderable>) -> Result<()> {
+        let paths = self.paths_without_files.borrow().clone();
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let pages = self.form.pages();
+        let current = self.current_page().map_or(pages.len(), |page| page.index());
+        for page in &pages[..current] {
+            if Rc::ptr_eq(page, last) {
+                continue;
+            }
+            let result = ErrorResult::new();
+            for element in page.renderables_recursively() {
+                let path = element.identifier();
+                if !paths.iter().any(|known| known == path) || !element.is_enabled_with_parents() {
+                    continue;
+                }
+                let rule = self.form.processing_rule(path);
+                let value = self.state.borrow().form_value(path);
+                rule.process(&value, self.extbase())?;
+                let property = format!("{}.{path}", self.form.identifier());
+                result.for_property(&property).merge(&rule.messages());
+            }
+            if result.has_errors() {
+                *self.current_page.borrow_mut() = Some(page.clone());
+                *self.page_without_files.borrow_mut() = Some((page.clone(), result));
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// `determineCurrentPageIndex()`: at most the page after the last displayed one, so that no
@@ -409,11 +453,22 @@ impl FormRuntime {
         }
         if result.has_errors() && !self.user_went_back() {
             *self.current_page.borrow_mut() = Some(last);
-            let mut request = (*self.request()).clone();
-            request.original_request_mapping_results = Some(result);
-            *self.request.borrow_mut() = Rc::new(request);
+            self.show_errors(result);
+        }
+        let without_files = self.page_without_files.borrow().clone();
+        if let (Some((page, result)), Some(current)) = (without_files, self.current_page())
+            && Rc::ptr_eq(&page, &current)
+        {
+            self.show_errors(result);
         }
         Ok(())
+    }
+
+    /// `setOriginalRequestMappingResults()`.
+    fn show_errors(&self, result: Rc<ErrorResult>) {
+        let mut request = (*self.request()).clone();
+        request.original_request_mapping_results = Some(result);
+        *self.request.borrow_mut() = Rc::new(request);
     }
 
     /// `mapAndValidatePage()`: takes over the values of the elements of the page, and of no others.
@@ -497,7 +552,7 @@ impl FormRuntime {
     }
 
     fn invoke_finishers(&self) -> Result<String> {
-        FinisherContext { runtime: self.rc() }.run_all()
+        FinisherContext::new(self.rc()).run_all()
     }
 
     pub(crate) fn set_current_finisher(&self, finisher: &Rc<ConfiguredFinisher>) {
