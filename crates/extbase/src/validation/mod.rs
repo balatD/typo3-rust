@@ -15,6 +15,7 @@ use typo3_php::{Array, Key, Value};
 pub use composite::{ConjunctionValidator, DisjunctionValidator};
 pub use constraint::{Constraint, Violation};
 pub use object::{CollectionValidator, GenericObjectValidator, ValidatedInstances};
+pub use upload::format_size;
 
 use crate::error::{ErrorResult, Message};
 use crate::persistence::OBJECT_STORAGE;

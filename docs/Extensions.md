@@ -145,7 +145,9 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | Event listeners | `core_event_listener` or `event_listener`, see [below](#events), for the events marked as possible in the output of `convert`; what a listener does with the TCA belongs in `Overrides/` |
 | Hooks of the DataHandler (`processDatamapClass`, `processCmdmapClass`, `checkModifyAccessList`) | `data_handler_hook`, see [below](#hooks-of-the-datahandler) |
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
-| FormEngine nodes, own field evaluations | no interface yet; a form that uses one answers with status 501 |
+| Own field evaluations (`formevals`) | `evaluation`, for `evaluateFieldValue()` |
+| Previews in the page module (`previewRenderer`) | `preview_renderer`, for the content below the header |
+| FormEngine nodes | no interface yet; a form that uses one answers with status 501 |
 | Other hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
 | Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
 

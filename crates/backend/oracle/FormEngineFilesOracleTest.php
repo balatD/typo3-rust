@@ -85,6 +85,9 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
      */
     protected const MTIME = 1767225600;
 
+    /** The folders whose files are recorded. */
+    protected const FILE_ROOTS = ['fileadmin', 'typo3temp/assets/_processed_'];
+
     private const IMAGES = 'typo3/sysext/core/Tests/Functional/Imaging/Fixtures/';
 
     /**
@@ -410,6 +413,9 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
                 'url' => $url,
                 'body' => $options['body'] ?? null,
             ];
+            foreach ($options['sql'] ?? [] as $statement) {
+                $connection->executeStatement($statement);
+            }
             $body = $this->resolvePlaceholders($options['body'] ?? null, $bodies, $locations);
             $url = $this->resolvePlaceholders($url, $bodies, $locations);
             $request = [
@@ -422,7 +428,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
                 'files' => $this->uploadedFiles($options['files'] ?? [], $index),
                 'template' => $template,
                 'compare' => $options['compare'] ?? true,
-            ];
+            ] + array_intersect_key($options, ['sql' => 0]);
             $response = $this->executeRequest($request);
             $jar = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
             $location = implode("\n", $response['headers']['location'] ?? []);
@@ -430,13 +436,14 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
             if ($location !== '') {
                 $locations[] = $location;
             }
-            // tables and files are recorded when the step changed them
+            // Tables and files are recorded when the step changed them. The session is always: the step that changes
+            // its time depends on the speed of the recording, which differs between the database systems.
             $tables = $this->observedTables();
             $currentFiles = $this->fileSystem();
             $recorded[] = [
                 'request' => $request,
                 'response' => $request['compare'] ? $response : ['body' => ''] + $response,
-                'database' => array_filter($tables, static fn(array $rows, string $table): bool => $rows !== ($lastTables[$table] ?? null), ARRAY_FILTER_USE_BOTH),
+                'database' => array_filter($tables, static fn(array $rows, string $table): bool => $table === 'be_sessions' || $rows !== ($lastTables[$table] ?? null), ARRAY_FILTER_USE_BOTH),
             ] + ($currentFiles !== $lastFiles ? ['files' => $currentFiles] : []);
             $lastTables = $tables;
             $lastFiles = $currentFiles;
@@ -493,7 +500,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
     /**
      * Resolves the placeholders of a request template, in values and keys.
      */
-    private function resolvePlaceholders(mixed $value, array $bodies, array $locations): mixed
+    protected function resolvePlaceholders(mixed $value, array $bodies, array $locations): mixed
     {
         if (is_array($value)) {
             $resolved = [];
@@ -704,7 +711,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
      * `modification_date` of files written by a request the time of the request) are replaced
      * by markers.
      */
-    private function observedTables(): array
+    protected function observedTables(): array
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];
@@ -732,7 +739,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
     {
         clearstatcache();
         $entries = [];
-        foreach (['fileadmin', 'typo3temp/assets/_processed_'] as $root) {
+        foreach (static::FILE_ROOTS as $root) {
             $directory = $this->instancePath . '/' . $root;
             if (!is_dir($directory)) {
                 continue;
@@ -743,6 +750,10 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
                 \RecursiveIteratorIterator::SELF_FIRST
             );
             foreach ($iterator as $path) {
+                if (!file_exists($path->getPathname())) {
+                    // A symbolic link to a deleted file
+                    continue;
+                }
                 $relative = $root . '/' . substr($path->getPathname(), strlen($directory) + 1);
                 if ($path->isDir()) {
                     $entries[$relative] = ['type' => 'dir', 'mtime' => $path->getMTime()];

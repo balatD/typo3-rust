@@ -9,8 +9,8 @@ use typo3_core::{PageCaches, Tca};
 use typo3_database::Connection;
 use typo3_extbase::configuration::current_page_id;
 use typo3_extbase::mvc::{
-    BackendModule, Bootstrap, ModuleHost, ModuleView, RouteContext, RouteHandler, attach_request,
-    flash_message_queue,
+    BackendModule, Bootstrap, ModuleCommandKind, ModuleHost, ModuleView, RecordChanges,
+    RichTextTarget, RouteContext, RouteHandler, attach_request, flash_message_queue,
 };
 use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
@@ -27,9 +27,12 @@ use typo3_site::Sites;
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
+use crate::form_engine::render::rich_text;
 use crate::php::{can_be_interpreted_as_integer, path, to_int, to_string};
 use crate::shell::Shell;
-use crate::template::{Button, LinkButton, Menu, ModuleTemplate};
+use crate::template::{
+    Attributes, Breadcrumb, Button, GenericButton, InputButton, LinkButton, Menu, ModuleTemplate,
+};
 
 fn module_of(scope: &Scope<'_>, request: &BackendRequest) -> Option<BackendModule> {
     let module = scope.backend.modules.module(request.module.as_deref()?)?;
@@ -113,9 +116,11 @@ struct Host {
     sites: Rc<Sites>,
     user: Option<BackendUser>,
     conditions: BackendConditions,
+    /// Of the root, which rich text without a record uses; `None` outside of a module.
+    root_ts_config: Option<Rc<Array>>,
 }
 
-fn to_extbase_error(error: Error) -> typo3_extbase::Error {
+pub(crate) fn to_extbase_error(error: Error) -> typo3_extbase::Error {
     match error {
         Error::Exception {
             class,
@@ -256,6 +261,12 @@ impl HostServices for Host {
         user.ok_or_else(|| typo3_extbase::Error::unsupported("modules without backend user"))
     }
 
+    fn page_ts_config(&self, page: i64) -> typo3_extbase::Result<Array> {
+        let configuration = self.root_ts_config.as_ref().filter(|_| page == 0);
+        let configuration = configuration.map(|configuration| (**configuration).clone());
+        configuration.ok_or_else(|| typo3_extbase::Error::unsupported("page TSconfig"))
+    }
+
     fn sites(&self) -> typo3_extbase::Result<Rc<Sites>> {
         Ok(self.sites.clone())
     }
@@ -344,7 +355,20 @@ fn run(
     let shell = Shell::new(scope, request)?;
     let session = Rc::new(SessionData::default());
     let propagated = Rc::new(RefCell::new(None));
-    let extbase = create(&shell, session.clone(), propagated.clone())?;
+    let is_logged_in = |user: &BackendUser| user.is_logged_in();
+    let root_ts_config = match scope.user.borrow().as_ref().is_some_and(is_logged_in) {
+        true => Some(typo3_backend_utility::tsconfig::pages_ts_config(
+            &shell.utility(),
+            0,
+        )?),
+        false => None,
+    };
+    let has_user = root_ts_config.is_some();
+    let extbase = create(&shell, session.clone(), propagated.clone(), root_ts_config)?;
+    if has_user {
+        let links = crate::view_helpers::transform::links(&shell)?;
+        links.register(extbase.services().fluid().registry());
+    }
     let result = code(&extbase, &Module::new(&shell));
     let result = match extbase.take_reported_error() {
         Some(error) => Err(error),
@@ -379,9 +403,17 @@ pub(crate) fn dispatch<E: typo3_extbase::event::Event>(
     if !registry.has_event_listeners(E::CLASS) {
         return Ok(None);
     }
+    with_extbase(shell, |extbase| extbase.dispatch(event))
+}
+
+/// Runs code of an extension with Extbase outside of a module.
+pub(crate) fn with_extbase<T>(
+    shell: &Shell<'_, '_>,
+    code: impl FnOnce(&Rc<Extbase>) -> typo3_extbase::Result<T>,
+) -> Result<T, Error> {
     let session = Rc::new(SessionData::default());
-    let extbase = create(shell, session.clone(), Rc::default())?;
-    let result = extbase.dispatch(event);
+    let extbase = create(shell, session.clone(), Rc::default(), None)?;
+    let result = code(&extbase);
     let result = match extbase.take_reported_error() {
         Some(error) => Err(error),
         None => result,
@@ -395,6 +427,7 @@ fn create(
     shell: &Shell<'_, '_>,
     session: Rc<SessionData>,
     propagated: Rc<RefCell<Option<Propagation>>>,
+    root_ts_config: Option<Rc<Array>>,
 ) -> Result<Rc<Extbase>, Error> {
     let (scope, request) = (shell.scope, shell.request);
     let instance = scope.instance;
@@ -440,6 +473,7 @@ fn create(
     );
     let host = Host {
         conditions,
+        root_ts_config,
         connection: instance.connection.clone(),
         tca: scope.backend.tca.clone(),
         context,
@@ -620,6 +654,84 @@ impl ModuleHost for Module<'_, '_, '_> {
         self.shell.uri(route, parameters).map_err(to_extbase_error)
     }
 
+    fn change_records(
+        &self,
+        data_map: Array,
+        command_map: Array,
+    ) -> typo3_extbase::Result<RecordChanges> {
+        let mut ids: Vec<String> = Vec::new();
+        for records in data_map.values() {
+            if let Value::Array(records) = records {
+                ids.extend(records.keys().map(|id| to_string(&id.to_value())));
+            }
+        }
+        crate::data_handler::with_data_handler(self.shell, |data_handler| {
+            let has_data = !data_map.is_empty();
+            let result = data_handler.start(data_map, command_map).and_then(|()| {
+                if has_data {
+                    data_handler.process_datamap()
+                } else {
+                    data_handler.process_cmdmap()
+                }
+            });
+            result.map_err(crate::data_handler::data_handler_error)?;
+            let new_id = |id: String| Some((data_handler.substituted_id(&id)?, id));
+            let new_ids = ids.into_iter().filter_map(new_id);
+            Ok(RecordChanges {
+                new_ids: new_ids.map(|(uid, id)| (id, uid)).collect(),
+                errors: data_handler.error_log().to_vec(),
+            })
+        })
+        .map_err(to_extbase_error)
+    }
+
+    fn record_icon(&self, table: &str, record: &Array) -> typo3_extbase::Result<String> {
+        let factory = &self.shell.scope.backend.icon_factory;
+        let icon = factory.get_icon_for_record(table, record, IconSize::Small);
+        Ok(icon.and_then(|icon| icon.render(None))?)
+    }
+
+    fn rich_text_configuration(&self, preset: &str) -> typo3_extbase::Result<Array> {
+        rich_text::preset_configuration(self.shell, preset).map_err(to_extbase_error)
+    }
+
+    fn rich_text_editor_options(&self, preset: &str) -> typo3_extbase::Result<Array> {
+        rich_text::preset_editor_options(self.shell, preset).map_err(to_extbase_error)
+    }
+
+    fn content_element_preview(
+        &self,
+        uid: i64,
+        request_uri: Option<String>,
+    ) -> typo3_extbase::Result<String> {
+        let mut request = self.shell.request.clone();
+        if let Some(uri) = request_uri {
+            request.normalized_params.request_uri = uri;
+        }
+        let shell = Shell::new(self.shell.scope, &request).map_err(to_extbase_error)?;
+        crate::page_layout::content_element_preview(&shell, uid).map_err(to_extbase_error)
+    }
+
+    fn transform_rich_text(
+        &self,
+        html: &str,
+        processing: &Array,
+        target: RichTextTarget,
+    ) -> typo3_extbase::Result<String> {
+        let environment = crate::data_handler::rte_environment(self.shell);
+        let mut parser = typo3_html::RteHtmlParser::new(environment.map_err(to_extbase_error)?);
+        let html = match target {
+            RichTextTarget::Persistence => {
+                parser.transform_text_for_persistence(html.as_bytes(), processing)
+            }
+            RichTextTarget::Editor => {
+                parser.transform_text_for_rich_text_editor(html.as_bytes(), processing)
+            }
+        };
+        let html = html.map_err(rich_text::html_error);
+        Ok(String::from_utf8_lossy(&html.map_err(to_extbase_error)?).into_owned())
+    }
+
     fn module_data(&self) -> &RefCell<Array> {
         &self.data
     }
@@ -655,6 +767,46 @@ fn doc_header(template: &mut ModuleTemplate<'_, '_, '_>, view: &ModuleView) -> R
             .doc_header
             .add_button(Button::Link(link), "left", button.group);
     }
+    for command in &view.commands {
+        let mut attributes = Attributes::new();
+        for (name, value) in &command.attributes {
+            attributes.set(name, value.clone());
+        }
+        let icon = Some(template.icon(&command.icon, IconSize::Small)?);
+        let (classes, show_label_text) = (command.classes.clone(), command.shows_label);
+        let button = match &command.kind {
+            ModuleCommandKind::Button => Button::Generic(GenericButton {
+                label: command.label.clone(),
+                icon,
+                classes,
+                attributes,
+                show_label_text,
+                ..Default::default()
+            }),
+            ModuleCommandKind::Input { name, value } => Button::Input(InputButton {
+                name: name.clone(),
+                value: value.clone(),
+                title: command.label.clone(),
+                icon,
+                classes,
+                attributes,
+                show_label_text,
+                ..Default::default()
+            }),
+            ModuleCommandKind::Link { href } => Button::Link(LinkButton {
+                href: href.clone(),
+                title: command.label.clone(),
+                icon,
+                classes,
+                attributes,
+                show_label_text,
+                ..Default::default()
+            }),
+        };
+        template
+            .doc_header
+            .add_button(button, "left", command.group);
+    }
     template.doc_header.menu = view.menu.as_ref().map(|menu| Menu {
         label: menu.label.clone(),
         items: menu.items.clone(),
@@ -689,6 +841,33 @@ fn render_module(
         let mut renderer = shell.renderer.borrow_mut();
         renderer
             .load_java_script_module(name)
+            .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
+    }
+    template.module_class.clone_from(&view.module_class);
+    if let Some([identifier, label, icon]) = &view.breadcrumb_suffix {
+        let nodes = crate::modules::breadcrumb(shell, name, None);
+        let mut nodes = nodes.map_err(to_extbase_error)?;
+        nodes.push(crate::modules::node(
+            identifier, label, icon, None, None, false,
+        ));
+        template.doc_header.breadcrumb = Breadcrumb::Nodes(nodes);
+    }
+    for file in &view.css_files {
+        let mut renderer = shell.renderer.borrow_mut();
+        renderer
+            .add_css_file(file.as_str(), Default::default())
+            .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
+    }
+    if !view.inline_settings.is_empty() {
+        let mut renderer = shell.renderer.borrow_mut();
+        renderer
+            .add_inline_setting_array(None, &view.inline_settings)
+            .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
+    }
+    for instruction in &view.java_script_instructions {
+        let mut renderer = shell.renderer.borrow_mut();
+        renderer
+            .add_java_script_module_instruction(instruction.clone())
             .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
     }
     doc_header(&mut template, view).map_err(to_extbase_error)?;

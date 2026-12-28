@@ -60,14 +60,16 @@ pub(crate) fn sort_integer_keys_recursive(array: &Array) -> Array {
 
 /// `getValueByPath()` with dots, `None` for a `MissingArrayPathException`.
 pub(crate) fn value_by_path(array: &Array, path: &str) -> Option<Value> {
-    let mut value = Value::Array(array.clone());
-    for segment in path_segments(path) {
-        let Value::Array(array) = &value else {
-            return None;
-        };
-        value = array.get(&Key::from_bytes(&segment))?.clone();
-    }
-    Some(value)
+    value_at_path(array, path).cloned()
+}
+
+pub(crate) fn value_at_path<'a>(array: &'a Array, path: &str) -> Option<&'a Value> {
+    let mut segments = path_segments(path).into_iter();
+    let first = array.get(&Key::from_bytes(&segments.next()?))?;
+    segments.try_fold(first, |value, segment| match value {
+        Value::Array(array) => array.get(&Key::from_bytes(&segment)),
+        _ => None,
+    })
 }
 
 /// `str_getcsv($path, '.', '"', '\\')`.
@@ -86,6 +88,29 @@ pub(crate) fn key_string(key: &Key) -> String {
 /// `$value ?? null`.
 pub(crate) fn isset<'a>(array: &'a Array, name: &str) -> Option<&'a Value> {
     array.get(&name.into()).filter(|value| !value.is_null())
+}
+
+/// The value when it is an array.
+pub(crate) fn as_array(value: &Value) -> Option<&Array> {
+    match value {
+        Value::Array(array) => Some(array),
+        _ => None,
+    }
+}
+
+/// Changes the arrays of a list, other entries stay.
+pub(crate) fn map_arrays(
+    list: &Array,
+    mut change: impl FnMut(&Array) -> Result<Array>,
+) -> Result<Array> {
+    let entries = list.iter().map(|(key, entry)| {
+        let entry = match entry {
+            Value::Array(entry) => change(entry)?.into(),
+            entry => entry.clone(),
+        };
+        Ok((key.clone(), entry))
+    });
+    entries.collect()
 }
 
 /// `ArrayUtility::flattenPlain()`: empty arrays vanish.
@@ -154,4 +179,29 @@ pub(crate) fn set_value_by_path(array: &mut Array, path: &str, value: Value) -> 
     }
     set(array, &segments(path, [1341406194, 1341406846])?, value);
     Ok(())
+}
+
+/// `stripTagsFromValuesRecursive()`.
+pub(crate) fn strip_tags(array: &Array) -> Array {
+    map(array, &|value| match value {
+        Value::String(text) => Value::String(typo3_php::string::strip_tags(text, None)),
+        value => value.clone(),
+    })
+}
+
+/// `reIndexNumericArrayKeysRecursive()`: arrays without a string key become lists.
+pub(crate) fn reindex(array: &Array) -> Array {
+    let is_numeric = array.keys().all(|key| matches!(key, Key::Int(_)));
+    let mut result = Array::new();
+    for (key, value) in array.iter() {
+        let value = match value {
+            Value::Array(nested) => reindex(nested).into(),
+            value => value.clone(),
+        };
+        match is_numeric {
+            true => result.push(value),
+            false => result.insert(key.clone(), value),
+        }
+    }
+    result
 }

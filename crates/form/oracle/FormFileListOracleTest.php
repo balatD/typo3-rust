@@ -64,6 +64,11 @@ final class FormFileListOracleTest extends FormContentElementOracleTest
         ];
         foreach (['admin', 'forms', 'reader'] as $user) {
             yield $user => [[...self::start($user), ...$steps]];
+            yield $user . ' menus' => [[...self::start($user), ...array_map(static fn(string $file): array => [
+                'GET',
+                $https . '/typo3/ajax/context-menu?token={token:/typo3/ajax/context-menu}&table=sys_file&uid=' . rawurlencode($forms . $file),
+                [],
+            ], ['contact.form.yaml', 'other.yaml', 'team/', 'missing.form.yaml'])]];
         }
     }
 }

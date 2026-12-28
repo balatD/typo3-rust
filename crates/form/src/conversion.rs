@@ -14,14 +14,14 @@ use crate::array::{isset, key_string};
 use crate::configuration;
 
 /// The preset of the editor by property path.
-type Fields = HashMap<String, String>;
+pub(crate) type Fields = HashMap<String, String>;
 
 /// `extractRtePropertyPaths()`.
-struct RichTextFields {
+pub(crate) struct RichTextFields {
     /// By type of the element.
-    elements: HashMap<String, Fields>,
+    pub(crate) elements: HashMap<String, Fields>,
     /// By identifier of the finisher.
-    finishers: HashMap<String, Fields>,
+    pub(crate) finishers: HashMap<String, Fields>,
 }
 
 fn text(array: &Array, name: &str) -> Option<String> {
@@ -30,26 +30,30 @@ fn text(array: &Array, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The preset of an editor of a text with markup.
+pub(crate) fn rich_text_preset(editor: &Array) -> Option<String> {
+    let is_rich_text = text(editor, "templateName").as_deref() == Some("Inspector-TextareaEditor")
+        && matches!(editor.at(&["enableRichtext"]), Some(Value::Bool(true)));
+    let preset = || text(editor, "richtextConfiguration");
+    is_rich_text.then(|| preset().unwrap_or_else(|| "form-label".into()))
+}
+
 fn rich_text_fields(editors: Option<&Array>) -> Fields {
     let mut fields = Fields::new();
     for editor in editors.into_iter().flat_map(Array::values) {
         let Value::Array(editor) = editor else {
             continue;
         };
-        let is_rich_text = text(editor, "templateName").as_deref()
-            == Some("Inspector-TextareaEditor")
-            && matches!(editor.at(&["enableRichtext"]), Some(Value::Bool(true)));
         let path = text(editor, "propertyPath").filter(|path| !path.is_empty());
-        if let Some(path) = path.filter(|_| is_rich_text) {
-            let preset = text(editor, "richtextConfiguration");
-            fields.insert(path, preset.unwrap_or_else(|| "form-label".into()));
+        if let Some((path, preset)) = path.zip(rich_text_preset(editor)) {
+            fields.insert(path, preset);
         }
     }
     fields
 }
 
 impl RichTextFields {
-    fn new(prototype: &Array) -> Self {
+    pub(crate) fn new(prototype: &Array) -> Self {
         let mut elements = HashMap::new();
         let definitions = prototype.array_at(&["formElementsDefinition"]);
         for (name, definition) in definitions.into_iter().flat_map(Array::iter) {

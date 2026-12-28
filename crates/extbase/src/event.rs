@@ -20,7 +20,7 @@ use crate::{Extbase, Result};
 pub trait Event: Any {
     const CLASS: &'static str;
 
-    /// `StoppableEventInterface::isPropagationStopped()`.
+    /// `StoppableEventInterface`: the remaining listeners are not called.
     fn is_propagation_stopped(&self) -> bool {
         false
     }

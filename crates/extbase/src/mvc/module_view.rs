@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Value};
 
 use super::{ActionContext, Request, Response};
@@ -24,7 +25,19 @@ pub struct ModuleView {
     pub normal_layout: bool,
     /// `PageRenderer::loadJavaScriptModule()`.
     pub java_script_modules: Vec<String>,
+    /// `JavaScriptRenderer::addJavaScriptModuleInstruction()`, after the modules.
+    pub java_script_instructions: Vec<JavaScriptModuleInstruction>,
+    /// `setModuleClass()`.
+    pub module_class: String,
+    /// `PageRenderer::addCssFile()`.
+    pub css_files: Vec<String>,
+    /// `PageRenderer::addInlineSettingArray()` without a namespace.
+    pub inline_settings: Array,
+    /// `DocHeaderComponent::addBreadcrumbSuffixNode()`: identifier, label and icon.
+    pub breadcrumb_suffix: Option<[String; 3]>,
     pub buttons: Vec<ModuleButton>,
+    /// Buttons for the JavaScript of the module, after the links.
+    pub commands: Vec<ModuleCommand>,
     /// The menu of the document header.
     pub menu: Option<ModuleMenu>,
     pub shortcut: Option<ModuleShortcut>,
@@ -39,6 +52,44 @@ pub struct ModuleButton {
     pub title: String,
     pub href: String,
     pub group: i64,
+}
+
+/// A button on the left of the button bar that JavaScript handles.
+#[derive(Debug, Clone)]
+pub struct ModuleCommand {
+    pub kind: ModuleCommandKind,
+    pub icon: String,
+    pub label: String,
+    pub classes: String,
+    pub attributes: Vec<(String, String)>,
+    pub shows_label: bool,
+    pub group: i64,
+}
+
+#[derive(Debug, Clone)]
+pub enum ModuleCommandKind {
+    /// A `GenericButton` with the tag "button".
+    Button,
+    /// An `InputButton`.
+    Input { name: String, value: String },
+    /// A `LinkButton`.
+    Link { href: String },
+}
+
+/// The direction of `RteHtmlParser`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RichTextTarget {
+    Persistence,
+    Editor,
+}
+
+/// What `DataHandler` did.
+#[derive(Debug, Clone, Default)]
+pub struct RecordChanges {
+    /// `$substNEWwithIDs`.
+    pub new_ids: Array,
+    /// `$errorLog`.
+    pub errors: Vec<String>,
 }
 
 /// A `Menu` of the `MenuRegistry`.
@@ -81,6 +132,30 @@ pub trait ModuleHost {
     /// `UriBuilder::buildUriFromRoute()`.
     fn uri(&self, route: &str, parameters: &Array) -> Result<String>;
 
+    /// `DataHandler::process_datamap()` or `process_cmdmap()`, whichever map has entries.
+    fn change_records(&self, data_map: Array, command_map: Array) -> Result<RecordChanges>;
+
+    /// `IconFactory::getIconForRecord()` in the small size, rendered.
+    fn record_icon(&self, table: &str, record: &Array) -> Result<String>;
+
+    /// `Richtext::getConfiguration()` of a preset, for a field no table has.
+    fn rich_text_configuration(&self, preset: &str) -> Result<Array>;
+
+    /// The options of CKEditor for a preset, empty without EXT:rte_ckeditor.
+    fn rich_text_editor_options(&self, preset: &str) -> Result<Array>;
+
+    /// The preview of a content element in the page module. Its links return to the URI, by default that of
+    /// the request.
+    fn content_element_preview(&self, uid: i64, request_uri: Option<String>) -> Result<String>;
+
+    /// `RteHtmlParser` with the processing options of a preset.
+    fn transform_rich_text(
+        &self,
+        html: &str,
+        processing: &Array,
+        target: RichTextTarget,
+    ) -> Result<String>;
+
     /// `BackendUtility::setUpdateSignal()` without parameters.
     fn set_update_signal(&self, signal: &str) -> Result<()>;
 
@@ -105,7 +180,13 @@ impl ModuleView {
             shows_flash_messages: false,
             normal_layout: false,
             java_script_modules: Vec::new(),
+            java_script_instructions: Vec::new(),
+            module_class: String::new(),
+            css_files: Vec::new(),
+            inline_settings: Array::new(),
+            breadcrumb_suffix: None,
             buttons: Vec::new(),
+            commands: Vec::new(),
             menu: None,
             shortcut: None,
             request,

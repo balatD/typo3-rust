@@ -111,6 +111,104 @@ pub(crate) fn richtext_configuration(
     Ok(configuration)
 }
 
+/// The configuration of a preset for the form editor, which has no record.
+pub(crate) fn preset_configuration(shell: &Shell<'_, '_>, preset: &str) -> Result<Array, Error> {
+    let field: Array = [("richtextConfiguration", preset)].into_iter().collect();
+    richtext_configuration(shell, "tx_form_dummy", "dummy_field", 0, "", &field)
+}
+
+/// `RichTextConfigurationService::resolveCkEditorConfiguration()` of EXT:form.
+pub(crate) fn preset_editor_options(shell: &Shell<'_, '_>, preset: &str) -> Result<Array, Error> {
+    if !shell.scope.instance.packages.is_active("rte_ckeditor") {
+        return Ok(Array::new());
+    }
+    let editor = array_of(&preset_configuration(shell, preset)?, "editor");
+    let mut options: Array = [("customConfig", ""), ("label", "")].into_iter().collect();
+    options = typo3_php::standard::array_replace_recursive(&options, &array_of(&editor, "config"));
+    let parameters: Array = [
+        ("table", Value::from("tx_form")),
+        ("uid", 0.into()),
+        ("fieldName", "form_field".into()),
+        ("recordType", "".into()),
+        ("pid", 0.into()),
+        ("richtextConfigurationName", "".into()),
+    ]
+    .into_iter()
+    .collect();
+    let parameters: Array = [("P", parameters)].into_iter().collect();
+    for (name, plugin) in array_of(&editor, "externalPlugins").iter() {
+        let Value::Array(mut plugin) = plugin.clone() else {
+            return Err(Error::unsupported(
+                "external plugins of the rich text editor that are not arrays",
+            ));
+        };
+        let isset = |name: &str| plugin.get(&name.into()).filter(|value| !value.is_null());
+        let config_name = isset("configName").map(to_string);
+        let config_name = config_name.unwrap_or_else(|| crate::form_engine::key_string(name));
+        if let Some(route) = isset("route").map(to_string) {
+            plugin.insert("routeUrl", shell.uri(&route, &parameters)?);
+        }
+        for name in ["route", "configName", "resource"] {
+            plugin.remove(&name.into());
+        }
+        if plugin.is_empty() {
+            continue;
+        }
+        let config_name = Key::from(config_name.as_str());
+        match options.get(&config_name).cloned() {
+            None | Some(Value::Null) => options.insert(config_name, plugin),
+            Some(Value::Array(existing)) => {
+                let merged = typo3_php::standard::array_replace_recursive(&plugin, &existing);
+                options.insert(config_name, merged);
+            }
+            Some(_) => {}
+        }
+    }
+    let language = options.get(&"language".into()).cloned();
+    let mut language = match language.filter(Value::to_bool) {
+        Some(Value::Array(language)) => language,
+        Some(ui) => [("ui", ui)].into_iter().collect(),
+        None => Array::new(),
+    };
+    if !language.get(&"ui".into()).is_some_and(Value::to_bool) {
+        let user = shell.scope.user.borrow();
+        let user_language = user.as_ref().and_then(|user| user.user_field("lang"));
+        let user_language = user_language.map_or_else(|| "en".into(), to_string);
+        let is_default = user_language == "default";
+        language.insert("ui", if is_default { "en" } else { &user_language });
+    }
+    language.insert("content", "en");
+    options.insert("language", language);
+    let options = translate_labels(shell, &options)?;
+    let mut options = FormEngine::new(shell).replace_extension_paths(&options)?;
+    if options.get(&"debug".into()).is_none_or(Value::is_null) {
+        let context = &shell.scope.instance.application_context;
+        let debug = shell
+            .scope
+            .backend
+            .be(&["debug"])
+            .is_some_and(Value::to_bool);
+        options.insert("debug", debug && context.starts_with("Development"));
+    }
+    Ok(options)
+}
+
+/// `replaceLanguageFileReferences()`.
+fn translate_labels(shell: &Shell<'_, '_>, options: &Array) -> Result<Array, Error> {
+    let mut translated = Array::new();
+    for (key, value) in options.iter() {
+        let value = match value {
+            Value::Array(nested) => translate_labels(shell, nested)?.into(),
+            Value::String(text) if text.starts_with(b"LLL:") => {
+                shell.sl(&String::from_utf8_lossy(text))?.into()
+            }
+            value => value.clone(),
+        };
+        translated.insert(key.clone(), value);
+    }
+    Ok(translated)
+}
+
 impl FormEngine<'_, '_, '_> {
     /// `RichTextNodeResolver::resolve()`: whether a text field renders as rich text element.
     pub(crate) fn rich_text_resolved(&self, data: &FormData) -> Result<bool, Error> {

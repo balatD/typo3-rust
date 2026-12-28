@@ -43,6 +43,19 @@ pub type AuthorizationCallback = Rc<dyn Fn(&ActionContext, &ActionArguments) -> 
 /// Creates the object of a core type from the value of a field.
 pub type CoreTypeConstructor = Rc<dyn Fn(&Value) -> Result<Value>>;
 
+/// The names of the items of the context menu that the record of a table does not have.
+pub type HiddenMenuItems = Rc<dyn Fn(&str, &str) -> &'static [&'static str]>;
+
+/// The preview of a content element for its row and the label of its type.
+pub type PreviewRenderer = Rc<dyn Fn(&Rc<Extbase>, &Array, &str) -> Result<ContentPreview>>;
+
+#[derive(Default)]
+pub struct ContentPreview {
+    pub html: String,
+    /// Title and message of an error above the page module.
+    pub error: Option<(String, String)>,
+}
+
 /// A class whose objects hold the value of a single field, besides enums and PHP's own classes.
 #[derive(Clone)]
 pub enum ValueClass {
@@ -71,6 +84,8 @@ pub struct Extension {
     backend_routes: Vec<(String, RouteHandler)>,
     data_handler_hooks: Vec<(String, Rc<dyn DataHandlerHook>)>,
     evaluations: Vec<(String, Evaluation)>,
+    hidden_menu_items: Vec<HiddenMenuItems>,
+    preview_renderers: Vec<(String, PreviewRenderer)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
@@ -265,6 +280,27 @@ impl Extension {
         self
     }
 
+    /// An item provider that takes items out of the context menu.
+    pub fn hide_context_menu_items(
+        mut self,
+        items: impl Fn(&str, &str) -> &'static [&'static str] + 'static,
+    ) -> Self {
+        self.hidden_menu_items.push(Rc::new(items));
+        self
+    }
+
+    /// `renderPageModulePreviewContent()` of a class that `previewRenderer` of a content type names;
+    /// header, footer and the link to the form stay those of `StandardContentPreviewRenderer`.
+    pub fn preview_renderer(
+        mut self,
+        class: &str,
+        render: impl Fn(&Rc<Extbase>, &Array, &str) -> Result<ContentPreview> + 'static,
+    ) -> Self {
+        self.preview_renderers
+            .push((class.to_owned(), Rc::new(render)));
+        self
+    }
+
     /// A value for other extensions, which get it by its type with [`Registry::provided`]. It lives
     /// until the instance boots again.
     pub fn provide<T: 'static>(mut self, value: T) -> Self {
@@ -338,6 +374,8 @@ pub struct Registry {
     authorizations: Table<AuthorizationCallback>,
     backend_routes: Table<RouteHandler>,
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
+    preview_renderers: Table<PreviewRenderer>,
+    hidden_menu_items: Vec<HiddenMenuItems>,
     evaluations: Vec<(String, Evaluation)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
@@ -360,6 +398,8 @@ impl Registry {
             authorizations: Table::new("authorization callback"),
             backend_routes: Table::new("backend route target"),
             data_handler_hooks: Table::new("DataHandler hook"),
+            preview_renderers: Table::new("preview renderer"),
+            hidden_menu_items: Vec::new(),
             evaluations: Vec::new(),
             provided: Vec::new(),
         };
@@ -417,6 +457,10 @@ impl Registry {
         for (class, hook) in extension.data_handler_hooks {
             self.data_handler_hooks.insert(&class, hook);
         }
+        for (class, renderer) in extension.preview_renderers {
+            self.preview_renderers.insert(&class, renderer);
+        }
+        self.hidden_menu_items.extend(extension.hidden_menu_items);
         self.evaluations.extend(extension.evaluations);
         self.provided.extend(extension.provided);
     }
@@ -504,6 +548,15 @@ impl Registry {
     /// The hook of a class name, if an extension brings one.
     pub fn data_handler_hook(&self, class: &str) -> Option<Rc<dyn DataHandlerHook>> {
         self.data_handler_hooks.find(class)
+    }
+
+    pub fn hides_context_menu_item(&self, table: &str, identifier: &str, item: &str) -> bool {
+        let mut providers = self.hidden_menu_items.iter();
+        providers.any(|items| items(table, identifier).contains(&item))
+    }
+
+    pub fn preview_renderer(&self, class: &str) -> Option<PreviewRenderer> {
+        self.preview_renderers.find(class)
     }
 
     /// The evaluations of all extensions by class name.

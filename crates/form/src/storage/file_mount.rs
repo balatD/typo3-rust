@@ -13,18 +13,17 @@ use typo3_resource::folder::FilterMode;
 use typo3_resource::storage::ResourceStorage;
 use typo3_resource::{AnyFile, Fal, Folder, class as fal_class, storage_repository};
 
-use super::database::is_integer;
 use super::{
     StorageAdapter, caught, check_definition, directory, extract_metadata,
-    has_valid_file_extension, is_form, is_yaml, matches, no_such_file, persistence_error,
-    write_file_mount,
+    has_valid_file_extension, is_form, is_integer, is_yaml, matches, no_such_file,
+    persistence_error, unique_file, write_file_mount,
 };
 use crate::Forms;
 use crate::configuration::{Source, load_yaml};
 use crate::data::{FormData, FormMetadata, SearchCriteria};
 
 pub struct FileMountStorage<'a> {
-    pub(crate) forms: &'a Forms,
+    pub(crate) forms: &'a Forms<'a>,
 }
 
 /// `getStorageByUid()`: only storages that can be browsed.
@@ -297,7 +296,8 @@ impl StorageAdapter for FileMountStorage<'_> {
         form_identifier: &str,
         storage_location: &str,
     ) -> Result<String> {
-        write_file_mount::unique_persistence_identifier(self, form_identifier, storage_location)
+        let now = self.forms.extbase.services().now();
+        unique_file(self, form_identifier, storage_location, now)
     }
 
     fn is_allowed_storage_location(&self, location: &str) -> Result<bool> {

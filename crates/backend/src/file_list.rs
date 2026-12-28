@@ -9,11 +9,13 @@ use typo3_fluid_typo3::icon::{Icon, IconSize};
 use typo3_fluid_typo3::messaging::Severity;
 use typo3_frontend::Response;
 use typo3_php::{Array, Key, Value};
+use typo3_resource::event::EventResource;
 use typo3_resource::{FilterMode, Folder, class, folder_role};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::clipboard::Clipboard;
+use crate::event::ProcessFileListActionsEvent;
 use crate::fal::{BackendFal, fal_error};
 use crate::php::{htmlspecialchars, path, to_int, to_string};
 use crate::shell::Shell;
@@ -390,10 +392,17 @@ impl<'f, 's, 'a> FileList<'f, 's, 'a> {
                 .get(&Key::from("titleLen"))
                 .map_or(1, to_int)
                 .max(30),
-            field_array: ["_SELECTOR_", "icon", "name", "_CONTROL_", "record_type", "size"]
-                .iter()
-                .map(|field| field.to_string())
-                .collect(),
+            field_array: [
+                "_SELECTOR_",
+                "icon",
+                "name",
+                "_CONTROL_",
+                "record_type",
+                "size",
+            ]
+            .iter()
+            .map(|field| field.to_string())
+            .collect(),
             folder,
             clip_obj: Clipboard::initialize(shell)?,
             search_term: None,
@@ -422,10 +431,9 @@ impl<'f, 's, 'a> FileList<'f, 's, 'a> {
     pub(crate) fn set_selected_columns(&mut self) {
         let fields: Vec<String> = {
             let user = self.shell.scope.user.borrow();
-            match user
-                .as_ref()
-                .and_then(|user| user.module_data(&self.shell.scope.auth(), "list/displayFields", ""))
-            {
+            match user.as_ref().and_then(|user| {
+                user.module_data(&self.shell.scope.auth(), "list/displayFields", "")
+            }) {
                 Some(Value::Array(fields)) => match fields.get(&Key::from("_FILE")) {
                     Some(Value::Array(fields)) => fields.values().map(to_string).collect(),
                     _ => Vec::new(),
@@ -999,7 +1007,10 @@ impl FileList<'_, '_, '_> {
             }
             let variables: Array = [
                 ("displayThumbs", Value::Bool(self.thumbs)),
-                ("displayCheckbox", Value::Bool(self.selectable_matcher.is_some())),
+                (
+                    "displayCheckbox",
+                    Value::Bool(self.selectable_matcher.is_some()),
+                ),
                 (
                     "defaultLanguageAccess",
                     Value::Bool(self.check_language_access(0)),
@@ -1014,7 +1025,14 @@ impl FileList<'_, '_, '_> {
             let header = self.list_table_header()?;
             let body = self.list_table_body(&views)?;
             let variables: Array = [
-                ("mode", Value::from(if self.mode == ListMode::Browse { "browse" } else { "manage" })),
+                (
+                    "mode",
+                    Value::from(if self.mode == ListMode::Browse {
+                        "browse"
+                    } else {
+                        "manage"
+                    }),
+                ),
                 ("tableHeader", Value::from(header)),
                 ("tableBody", Value::from(body)),
             ]
@@ -1071,7 +1089,6 @@ impl FileList<'_, '_, '_> {
                 resource.public_url(fal)?.map_or(Value::Null, Value::from),
             ),
             ("isSelectable", Value::Bool(resource.is_selectable)),
-            ("canMove", Value::Bool(resource.can(fal, "move")?)),
             (
                 "iconLarge",
                 Value::from(resource.render_icon(IconSize::Large)?),
@@ -1451,8 +1468,12 @@ impl FileList<'_, '_, '_> {
         url = htmlspecialchars(&url);
         Ok(format!(
             "<br><img src=\"{url}\" width=\"{}\" height=\"{}\" loading=\"lazy\" alt=\"\" />",
-            htmlspecialchars(&to_string(&processed.property(fal, "width").map_err(fal_error)?)),
-            htmlspecialchars(&to_string(&processed.property(fal, "height").map_err(fal_error)?))
+            htmlspecialchars(&to_string(
+                &processed.property(fal, "width").map_err(fal_error)?
+            )),
+            htmlspecialchars(&to_string(
+                &processed.property(fal, "height").map_err(fal_error)?
+            ))
         ))
     }
 
@@ -1618,7 +1639,7 @@ impl FileList<'_, '_, '_> {
         .into_iter()
         .map(str::to_string)
         .collect();
-        let actions: Vec<(&str, Option<Button>)> = vec![
+        let mut actions: Vec<(&str, Option<Button>)> = vec![
             ("edit", self.control_edit_content(view)?),
             ("metadata", self.control_edit_metadata(view)?),
             ("translations", self.control_translation(view)?),
@@ -1633,6 +1654,17 @@ impl FileList<'_, '_, '_> {
             ("paste", self.control_paste(view)?),
             ("updateOnlineMedia", self.control_update_online_media(view)?),
         ];
+        let events = &self.shell.scope.instance.events;
+        let event = events.dispatch(|| ProcessFileListActionsEvent {
+            resource: match &view.resource {
+                Resource::File(file) => EventResource::File(file.clone()),
+                Resource::Folder(folder) => EventResource::Folder(folder.clone()),
+            },
+            actions: actions.iter().map(|(name, _)| name.to_string()).collect(),
+        })?;
+        if let Some(event) = event {
+            actions.retain(|(name, _)| event.actions.iter().any(|action| action == name));
+        }
         let environment = crate::template::ButtonEnvironment {
             icons: self.shell.scope.backend.icon_factory.clone(),
             renderer: self.shell.renderer.clone(),
@@ -1754,7 +1786,10 @@ impl FileList<'_, '_, '_> {
         if actions.is_empty() {
             return Ok(String::new());
         }
-        Ok(format!("<div class=\"btn-group\">{}</div>", actions.join(" ")))
+        Ok(format!(
+            "<div class=\"btn-group\">{}</div>",
+            actions.join(" ")
+        ))
     }
 
     fn control_edit_content(&self, view: &ResourceView) -> Result<Option<Button>, Error> {
@@ -1798,8 +1833,7 @@ impl FileList<'_, '_, '_> {
         {
             return Ok(None);
         }
-        let label =
-            "LLL:EXT:filelist/Resources/Private/Language/locallang_mod_file_list.xlf:reloadMetadata";
+        let label = "LLL:EXT:filelist/Resources/Private/Language/locallang_mod_file_list.xlf:reloadMetadata";
         Ok(Some(self.generic(
             label,
             "actions-refresh",

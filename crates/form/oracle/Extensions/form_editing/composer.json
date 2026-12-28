@@ -1,0 +1,19 @@
+{
+    "name": "typo3-rust/form-editing",
+    "type": "typo3-cms-extension",
+    "description": "Forms of an extension for the recordings",
+    "license": "GPL-2.0-or-later",
+    "version": "1.0.0",
+    "require": {
+        "typo3/cms-form": "*"
+    },
+    "extra": {
+        "typo3/cms": {
+            "extension-key": "form_editing",
+            "version": "1.0.0",
+            "Package": {
+                "providesPackages": {}
+            }
+        }
+    }
+}

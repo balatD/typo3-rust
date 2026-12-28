@@ -138,6 +138,13 @@ fn restore_mtimes(directory: &Path, files: &Json) {
     }
 }
 
+/// The folders the oracles record; the last one is an extension an instance has a copy of.
+const ROOTS: [&str; 3] = [
+    "fileadmin",
+    "typo3temp/assets/_processed_",
+    "typo3conf/ext/form_writable",
+];
+
 /// The files and folders of `fileadmin/` and of the processing folder of the fallback storage
 /// as the oracle records them, without modification times.
 fn file_system(directory: &Path) -> IndexMap<String, Json> {
@@ -149,7 +156,13 @@ fn file_system(directory: &Path) -> IndexMap<String, Json> {
             let name = entry.file_name().to_string_lossy().into_owned();
             let relative = format!("{prefix}/{name}");
             let path = entry.path();
-            if path.is_dir() {
+            if !path.exists() {
+                // a symbolic link to a deleted file
+                continue;
+            }
+            if path.is_dir() && path.is_symlink() {
+                entries.push((relative, serde_json::json!({"type": "dir"})));
+            } else if path.is_dir() {
                 entries.push((relative.clone(), serde_json::json!({"type": "dir"})));
                 walk(&path, &relative, entries);
             } else {
@@ -166,7 +179,7 @@ fn file_system(directory: &Path) -> IndexMap<String, Json> {
         }
     }
     let mut entries = Vec::new();
-    for root in ["fileadmin", "typo3temp/assets/_processed_"] {
+    for root in ROOTS {
         let path = directory.join(root);
         if path.is_dir() {
             entries.push((root.to_string(), serde_json::json!({"type": "dir"})));
@@ -212,6 +225,12 @@ fn boot(
     }
     std::fs::create_dir_all(directory.join("typo3temp/var/transient")).unwrap();
     write_files(directory, &scenario["files"]);
+    // Symbolic links by their path, after the files they lead to
+    for (path, target) in environment["links"].as_object().into_iter().flatten() {
+        let path = directory.join(path);
+        let _ = std::fs::remove_dir(&path).or_else(|_| std::fs::remove_file(&path));
+        std::os::unix::fs::symlink(target.as_str().unwrap(), path).unwrap();
+    }
     let environment = environment.clone();
     let (connection, own) = database(&environment, scenario, databases);
     let (instance, mut backend) =
@@ -465,6 +484,75 @@ fn resolve(template: &str, bodies: &[String]) -> String {
         .into_owned()
 }
 
+/// `{formDefinition:<operations>}` of `FormEditorOracleTest`: the definition of the latest response after
+/// the operations, a list of [path, value], [path, null, path of the value] or [path].
+fn form_definition(placeholder: &str, bodies: &[String]) -> String {
+    let operations = placeholder.strip_prefix("{formDefinition:").unwrap();
+    let operations = base64::engine::general_purpose::STANDARD
+        .decode(operations.strip_suffix('}').unwrap())
+        .unwrap();
+    let operations: Json = serde_json::from_slice(&operations).unwrap();
+    let start = "\"formDefinition\":";
+    let mut found = bodies.iter().rev().filter_map(|body| {
+        let position = body.find(&format!("{start}{{"))?;
+        let text = &body[position + start.len()..];
+        serde_json::Deserializer::from_str(text).into_iter().next()
+    });
+    let Some(mut definition) = found.next().map(Result::<Json, _>::unwrap) else {
+        return String::new();
+    };
+    let key = |segment: &Json| match segment {
+        Json::String(name) => name.clone(),
+        other => other.to_string(),
+    };
+    for operation in operations.as_array().unwrap() {
+        let path: Vec<String> = operation[0].as_array().unwrap().iter().map(key).collect();
+        let source = operation.get(2).and_then(Json::as_array);
+        let copy = source.map(|source| {
+            let pointer: String = source
+                .iter()
+                .map(|name| format!("/{}", key(name)))
+                .collect();
+            definition.pointer(&pointer).unwrap().clone()
+        });
+        let (last, path) = path.split_last().unwrap();
+        let mut pointer = &mut definition;
+        for segment in path {
+            pointer = match pointer {
+                Json::Array(list) => &mut list[segment.parse::<usize>().unwrap()],
+                other => &mut other[segment.as_str()],
+            };
+        }
+        match (copy.as_ref().or(operation.get(1)), pointer) {
+            (Some(value), Json::Array(list)) => {
+                let index: usize = last.parse().unwrap();
+                match index < list.len() {
+                    true => list[index] = value.clone(),
+                    // as PHP does: a list, or an array with the key
+                    false if index == list.len() => list.push(value.clone()),
+                    false => panic!("{placeholder}: no index {index}"),
+                }
+            }
+            (Some(value), pointer) => pointer[last.as_str()] = value.clone(),
+            (None, pointer @ Json::Array(_)) => {
+                // PHP keeps the keys of the others, so that only the start of a list stays a list
+                let index: usize = last.parse().unwrap();
+                let list = pointer.as_array_mut().unwrap();
+                list.remove(index);
+                if index < list.len() {
+                    let keys = (0..=list.len()).filter(|key| *key != index);
+                    let entries = keys.map(|key| key.to_string()).zip(std::mem::take(list));
+                    *pointer = Json::Object(entries.collect());
+                }
+            }
+            (None, pointer) => {
+                pointer.as_object_mut().unwrap().shift_remove(last);
+            }
+        }
+    }
+    definition.to_string()
+}
+
 fn form_body(body: &Json, bodies: &[String]) -> String {
     fn fields(prefix: &str, value: &Json, bodies: &[String], out: &mut Vec<String>) {
         match value {
@@ -485,7 +573,10 @@ fn form_body(body: &Json, bodies: &[String]) -> String {
                 }
             }
             other => {
-                let value = resolve(other.as_str().unwrap_or_default(), bodies);
+                let value = match other.as_str().unwrap_or_default() {
+                    text if text.starts_with("{formDefinition:") => form_definition(text, bodies),
+                    text => resolve(text, bodies),
+                };
                 out.push(format!(
                     "{}={}",
                     typo3_routing::php::rawurlencode(prefix.as_bytes()),
@@ -528,6 +619,15 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
             )
         })
         .collect()
+}
+
+/// The pages in the page cache.
+fn cached_pages(instance: &Instance) -> Json {
+    let entries = instance.page_cache.entries();
+    let tags = entries.iter().flat_map(|entry| &entry.tags);
+    let pages = tags.filter(|tag| tag.starts_with("pageId_"));
+    let pages: std::collections::BTreeSet<&String> = pages.collect();
+    serde_json::json!(pages)
 }
 
 /// The columns and the order the oracle reads a table with.
@@ -702,6 +802,12 @@ fn run_scenario(
             database.insert(table.clone(), rows.clone());
         }
         let template = &request["template"];
+        for statement in request["sql"].as_array().into_iter().flatten() {
+            instance
+                .connection
+                .execute_batch(statement.as_str().unwrap())
+                .expect("statement of the step");
+        }
         // random values are numbered per request: steps the port does not support yet would
         // shift the numbers of all later requests
         let mut expected_normalizer = Normalizer::default();
@@ -774,6 +880,19 @@ fn run_scenario(
                 let expected_code = response["exception"]["code"].as_i64();
                 if !(expected_code.is_some() && expected_code == Some(error.code())) && selected {
                     failures.push(format!("{name} #{index} {}: {error}", incoming.url));
+                }
+                // The place of a call in PHP
+                let expected = response["exception"]["message"].as_str();
+                let expected = expected.and_then(|message| message.split(", called in ").next());
+                if environment["exactMessages"] == Json::Bool(true)
+                    && selected
+                    && expected.is_some_and(|expected| !error.to_string().contains(expected))
+                {
+                    failures.push(format!(
+                        "{name} #{index} {}: message {error}\n  expected: {}",
+                        incoming.url,
+                        expected.unwrap_or_default()
+                    ));
                 }
                 bodies.push(String::new());
                 None
@@ -866,6 +985,16 @@ fn run_scenario(
             continue;
         }
         for (table, expected_rows) in &database {
+            if table == "cachedPages" {
+                let actual = cached_pages(&instance);
+                if *expected_rows != actual {
+                    failures.push(format!(
+                        "{name} #{index} {}: cached pages {actual} instead of {expected_rows}",
+                        incoming.url
+                    ));
+                }
+                continue;
+            }
             let (columns, order) = observation(table);
             let mut expected_rows = expected_rows.as_array().unwrap().clone();
             let mut actual_rows = table_rows(&instance.connection, table, columns, order);

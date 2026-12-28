@@ -10,7 +10,9 @@ mod permission;
 mod write_database;
 mod write_extension;
 mod write_file_mount;
+mod yaml;
 
+pub(crate) use database::is_integer;
 pub use database::{DatabaseStorage, TABLE};
 pub use extension::ExtensionStorage;
 pub use file_mount::FileMountStorage;
@@ -91,6 +93,30 @@ pub(crate) fn caught(error: Error) -> Result<String> {
 
 pub fn has_valid_file_extension(identifier: &str) -> bool {
     identifier.ends_with(FORM_DEFINITION_FILE_EXTENSION)
+}
+
+/// `AbstractFileStorageAdapter::getUniquePersistenceIdentifier()`: a file that does not exist yet.
+fn unique_file(
+    storage: &dyn StorageAdapter,
+    form_identifier: &str,
+    location: &str,
+    now: i64,
+) -> Result<String> {
+    let location = location.trim_end_matches('/');
+    let numbers = (1..100).chain([now]).map(|number| format!("_{number}"));
+    for number in std::iter::once(String::new()).chain(numbers) {
+        let file = format!("{location}/{form_identifier}{number}{FORM_DEFINITION_FILE_EXTENSION}");
+        if !storage.exists(&file)? {
+            return Ok(file);
+        }
+    }
+    Err(Error::new(
+        class!("Mvc\\Persistence\\Exception\\NoUniquePersistenceIdentifierException"),
+        1764879439,
+        format!(
+            "Could not find a unique persistence identifier for form identifier \"{form_identifier}\" after 100 attempts"
+        ),
+    ))
 }
 
 /// `pathinfo($identifier, PATHINFO_EXTENSION) === 'yaml'`.

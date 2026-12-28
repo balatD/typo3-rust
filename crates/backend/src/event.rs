@@ -5,10 +5,12 @@
 
 use std::rc::Rc;
 
+use indexmap::IndexMap;
 use typo3_core::CoreEvent;
 use typo3_csp::{Policy, Report, Suggestion};
 use typo3_frontend::ServerRequest;
 use typo3_php::Array;
+use typo3_resource::event::EventResource;
 use typo3_resource::{File, Folder};
 
 use crate::Error;
@@ -28,6 +30,39 @@ macro_rules! events {
         )*
     };
 }
+
+/// Builds addresses of the backend for the user of the request.
+#[derive(Clone)]
+pub struct BackendUris(pub(crate) crate::uri_builder::DetachedUriBuilder);
+
+impl BackendUris {
+    /// `UriBuilder::buildUriFromRoute()`.
+    pub fn uri(&self, route: &str, parameters: &Array) -> typo3_extbase::Result<String> {
+        self.0
+            .build(
+                route,
+                parameters,
+                crate::routing::ReferenceType::AbsolutePath,
+            )
+            .map_err(crate::extbase::to_extbase_error)
+    }
+}
+
+/// An action of a record in a list.
+#[derive(Clone)]
+pub enum RecordAction {
+    /// What the core shows, also when the user may not do it.
+    Core,
+    /// A link with the identifier of an icon and a text or label.
+    Link {
+        icon: String,
+        title: String,
+        href: String,
+    },
+}
+
+/// The actions by identifier, in their order.
+pub type RecordActions = IndexMap<String, RecordAction>;
 
 /// An item of the page tree.
 #[derive(Clone)]
@@ -57,6 +92,17 @@ pub struct InvestigateMutationsEvent {
 impl CoreEvent for InvestigateMutationsEvent {
     const CLASS: &'static str =
         "TYPO3\\CMS\\Core\\Security\\ContentSecurityPolicy\\Event\\InvestigateMutationsEvent";
+}
+
+/// Dispatched with the actions of each file and folder in the module Media.
+pub struct ProcessFileListActionsEvent {
+    pub resource: EventResource,
+    /// The identifiers; an action that is removed is not shown.
+    pub actions: Vec<String>,
+}
+
+impl CoreEvent for ProcessFileListActionsEvent {
+    const CLASS: &'static str = "TYPO3\\CMS\\Filelist\\Event\\ProcessFileListActionsEvent";
 }
 
 /// The columns of a download of records, by the page TSconfig.
@@ -236,6 +282,31 @@ events! {
         first_result: i64,
         max_results: i64,
         conditions: Vec<String>,
+    }
+    /// Dispatched with the actions of each record of a list. Listeners may replace and remove them.
+    ModifyRecordListRecordActionsEvent("RecordList\\Event") {
+        table: String,
+        record: Array,
+        primary: RecordActions,
+        secondary: RecordActions,
+        /// `getRecordList()->listURL()`.
+        list_url: String,
+        uris: BackendUris,
+    }
+    /// Dispatched with the actions for the selected records of a table.
+    ModifyRecordListTableActionsEvent("RecordList\\Event") {
+        table: String,
+        /// The identifiers; an action that is removed is not shown.
+        actions: Vec<String>,
+    }
+    /// Dispatched with the cells of a record before the row is rendered.
+    AfterRecordListRowPreparedEvent("RecordList\\Event") {
+        table: String,
+        record: Array,
+        /// `setData()`: HTML by column.
+        data: IndexMap<String, String>,
+        list_url: String,
+        uris: BackendUris,
     }
     /// Dispatched before the module Layout reads the content of a page.
     ModifyDatabaseQueryForContentEvent("View\\Event") {

@@ -3510,6 +3510,7 @@ dependencies = [
  "tempfile",
  "typo3-authentication",
  "typo3-backend",
+ "typo3-backend-utility",
  "typo3-condition",
  "typo3-core",
  "typo3-database",
