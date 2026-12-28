@@ -542,23 +542,25 @@ impl FormEditorController {
             Value::Null => None,
             form => Some(value_to_string(&form)?),
         };
+        let page = to_int(&arguments.value("pageIndex"));
         let html = render_preview(
             &context.extbase,
             &context.request,
             &definition,
             Some(&prototype),
-            to_int(&arguments.value("pageIndex")),
+            page,
             form.as_deref(),
-            content_previews(context, &definition, form.as_deref())?,
+            || content_previews(context, &definition, page, form.as_deref()),
         )?;
         context.html_response(Some(&html))
     }
 }
 
-/// The content elements of the definition; the links to edit them return to the editor.
+/// The content elements of a page; the links to edit them return to the editor.
 fn content_previews(
     context: &ActionContext,
     definition: &Array,
+    page: i64,
     form: Option<&str>,
 ) -> Result<HashMap<i64, String>> {
     let uri = match form.filter(|form| !php_empty(form)) {
@@ -570,7 +572,13 @@ fn content_previews(
     };
     let host = context.module_host()?;
     let mut previews = HashMap::new();
-    for (_, uid, _) in matching(definition, r"\.properties\.contentElementUid$") {
+    let pages = definition.array_at(&["renderables"]);
+    let page = usize::try_from(page).ok().zip(pages);
+    let page = page.and_then(|(index, pages)| as_array(pages.values().nth(index)?));
+    for (_, uid, _) in matching(
+        page.unwrap_or(&Array::new()),
+        r"\.properties\.contentElementUid$",
+    ) {
         let uid = to_int(&uid);
         if let Entry::Vacant(entry) = previews.entry(uid) {
             entry.insert(host.content_element_preview(uid, uri.clone())?);

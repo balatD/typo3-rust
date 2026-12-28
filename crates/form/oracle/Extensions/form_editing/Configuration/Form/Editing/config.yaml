@@ -1,0 +1,35 @@
+name: typo3-rust/form-editing
+label: 'Elements for the recordings of the form editor'
+priority: 210
+
+prototypes:
+  standard:
+    formElementsDefinition:
+      # Without a group nobody can create it, but it offers a validator
+      LockedElement:
+        implementationClassName: TYPO3\CMS\Form\Domain\Model\FormElements\GenericFormElement
+        renderingOptions:
+          templateName: Text
+        formEditor:
+          label: Locked
+          iconIdentifier: form-text
+          editors:
+            100:
+              identifier: header
+              templateName: Inspector-FormElementHeaderEditor
+            900:
+              identifier: validators
+              templateName: Inspector-ValidatorsEditor
+              label: Validators
+              selectOptions:
+                10: { value: '', label: '' }
+                20: { value: NotEmpty, label: 'Not empty' }
+          propertyCollections:
+            validators:
+              10:
+                identifier: NotEmpty
+                editors:
+                  100:
+                    identifier: header
+                    templateName: Inspector-CollectionElementHeaderEditor
+                    label: 'Not empty'

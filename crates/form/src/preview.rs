@@ -13,7 +13,7 @@ use crate::{Forms, model};
 
 /// Renders a page of a definition that need not be stored. The persistence identifier is that of
 /// the form in the editor, and
-/// `content_previews` has the content elements by their uid.
+/// `content_previews` renders the content elements by their uid.
 pub fn render_preview(
     extbase: &Rc<Extbase>,
     request: &Rc<Request>,
@@ -21,7 +21,7 @@ pub fn render_preview(
     prototype: Option<&str>,
     page_index: i64,
     persistence_identifier: Option<&str>,
-    content_previews: HashMap<i64, String>,
+    content_previews: impl FnOnce() -> Result<HashMap<i64, String>>,
 ) -> Result<String> {
     let mut definition = definition.clone();
     definition.set_at(&["renderingOptions", "previewMode"], Value::Bool(true));
@@ -32,7 +32,7 @@ pub fn render_preview(
             .set_rendering_option("formPersistenceIdentifier", &identifier.into());
     }
     let runtime = FormRuntime::bind(form, request.clone())?;
-    runtime.content_previews.replace(content_previews);
     runtime.override_current_page(page_index)?;
+    runtime.content_previews.replace(content_previews()?);
     runtime.render()
 }

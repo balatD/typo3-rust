@@ -6,8 +6,8 @@ use typo3_backend_utility::php::{htmlspecialchars, sprintf};
 use typo3_datahandler::flexform::xml2array;
 use typo3_extbase::{ContentPreview, Error, Extbase, Result};
 use typo3_fluid_typo3::php::{php_empty, value_to_string};
-use typo3_php::array::ArrayPath;
 use typo3_php::Array;
+use typo3_php::array::ArrayPath;
 
 use crate::array::isset;
 use crate::manager::is_persistence_error;

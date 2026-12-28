@@ -115,6 +115,8 @@ class FormEditorOracleTest extends FormManagerOracleTest
                         renderables:
                           - { type: Textarea, identifier: textarea-1, label: Area, properties: { gridColumnClassAutoConfiguration: { viewPorts: { lg: { numbersOfColumnsToUse: '6' } } } } }
                           - { type: Date, identifier: date-1, label: Date }
+                          - { type: ContentElement, identifier: element-1, label: 'My content', properties: { contentElementUid: '201' } }
+                          - { type: LockedElement, identifier: locked-1, label: Locked, validators: [{ identifier: NotEmpty }] }
                   -
                     type: OwnElement
                     identifier: own-1
@@ -132,6 +134,12 @@ class FormEditorOracleTest extends FormManagerOracleTest
     protected static function definition(array ...$operations): string
     {
         return '{formDefinition:' . base64_encode(json_encode($operations, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)) . '}';
+    }
+
+    protected function setUp(): void
+    {
+        $this->testExtensionsToLoad[] = 'crates/form/oracle/Extensions/form_editing';
+        parent::setUp();
     }
 
     protected function provideInstance(): void
@@ -326,6 +334,10 @@ class FormEditorOracleTest extends FormManagerOracleTest
             'the signature of another property' => [[$element(0, 'properties', 'evil'), 'value'], [$element(0, 'properties', '_orig_evil'), null, $element(0, 'properties', 'own', '_orig_deep')]],
             'the signature of another element' => [[$element(1, 'properties', 'own'), null, $element(0, 'properties', 'own')]],
             'the signature of another finisher' => [[['finishers', 0, 'options', 'secret'], null, ['finishers', 3, 'options', 'secret']], [['finishers', 0, 'options', '_orig_secret'], null, ['finishers', 3, 'options', '_orig_secret']]],
+            'an empty signature' => [[$element(0, 'properties', 'own', '_orig_deep', 'hmac'), '']],
+            'a new element that is not as the editor creates it' => [$new('ContentElement', ['properties' => ['contentElementUid' => '201']])],
+            'the label of an element with a default' => [[$element(6, 'renderables', 0, 'renderables', 2, 'label'), 'Changed']],
+            'a validator of an element nobody can create' => [[$element(6, 'renderables', 0, 'renderables', 3, 'validators', 1), ['identifier' => 'NotEmpty']]],
             'elements that are no list' => [[[...$page, 'renderables'], 'text']],
             'finishers that are no list' => [[['finishers'], 'text']],
             'no form' => [[['_formPersistenceIdentifier']]],
