@@ -1,6 +1,6 @@
 //! Extensions as values: the classes an extension brings, by their PHP names.
 
-use std::any::Any;
+use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -70,6 +70,7 @@ pub struct Extension {
     authorizations: Vec<(String, AuthorizationCallback)>,
     backend_routes: Vec<(String, RouteHandler)>,
     data_handler_hooks: Vec<(String, Rc<dyn DataHandlerHook>)>,
+    provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
 impl Extension {
@@ -239,6 +240,13 @@ impl Extension {
             .map(|(class, _)| class.as_str())
     }
 
+    /// A value for other extensions, which get it by its type with [`Registry::provided`]. It lives
+    /// until the instance boots again.
+    pub fn provide<T: 'static>(mut self, value: T) -> Self {
+        self.provided.push((TypeId::of::<T>(), Rc::new(value)));
+        self
+    }
+
     /// The callback `[$class, $method]` of `#[Authorize]`.
     pub fn authorization(
         mut self,
@@ -305,6 +313,7 @@ pub struct Registry {
     authorizations: Table<AuthorizationCallback>,
     backend_routes: Table<RouteHandler>,
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
+    provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
 impl Registry {
@@ -325,6 +334,7 @@ impl Registry {
             authorizations: Table::new("authorization callback"),
             backend_routes: Table::new("backend route target"),
             data_handler_hooks: Table::new("DataHandler hook"),
+            provided: Vec::new(),
         };
         for extension in std::iter::once(crate::domain::extension()).chain(extensions) {
             registry.add(extension);
@@ -380,6 +390,7 @@ impl Registry {
         for (class, hook) in extension.data_handler_hooks {
             self.data_handler_hooks.insert(&class, hook);
         }
+        self.provided.extend(extension.provided);
     }
 
     pub fn extension_keys(&self) -> &[String] {
@@ -461,6 +472,14 @@ impl Registry {
     /// The hook of a class name, if an extension brings one.
     pub fn data_handler_hook(&self, class: &str) -> Option<Rc<dyn DataHandlerHook>> {
         self.data_handler_hooks.find(class)
+    }
+
+    /// The values of a type from [`Extension::provide`], in loading order.
+    pub fn provided<T: 'static>(&self) -> impl Iterator<Item = Rc<T>> {
+        let values = self.provided.iter();
+        values
+            .filter(|(id, _)| *id == TypeId::of::<T>())
+            .filter_map(|(_, value)| value.clone().downcast().ok())
     }
 
     /// Makes the ViewHelpers of Extbase and the extensions known to the template engine. The
