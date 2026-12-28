@@ -146,7 +146,7 @@ class FormManagerOracleTest extends FormContentElementOracleTest
             $manager('searchTerm=%25'),
             ...array_map(
                 static fn(string $order): array => $manager('orderField=' . $order . '&orderDirection=desc'),
-                ['name', 'storageLocation', 'duplicateIdentifier', 'referenceCount', 'identifier', 'unknown']
+                ['name', 'storageLocation', 'referenceCount', 'identifier', 'unknown']
             ),
             $manager('orderField=referenceCount&orderDirection=asc'),
             $manager('orderField=name&orderDirection=sideways'),
@@ -221,9 +221,14 @@ class FormManagerOracleTest extends FormContentElementOracleTest
             $manager('controller=FormManager&action=delete&formPersistenceIdentifier=' . rawurlencode($fileForm('plain'))),
             $manager(),
         ];
+        // Without records there are no duplicates, and forms of the same rank have the order of the file system
+        $duplicates = $manager('orderField=duplicateIdentifier&orderDirection=desc');
         foreach (['admin', 'forms', 'reader', 'nomount', 'team', 'nomodule'] as $user) {
             foreach (['list' => $list, 'creations' => $creations, 'copies' => $copies, 'deletions' => $deletions] as $name => $steps) {
                 yield $user . ' ' . $name => [[...self::open($user), ...$steps]];
+            }
+            if (in_array($user, ['admin', 'forms', 'reader'], true)) {
+                yield $user . ' duplicates' => [[...self::open($user), $duplicates]];
             }
         }
     }

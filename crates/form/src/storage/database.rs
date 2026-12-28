@@ -1,6 +1,8 @@
 //! `DatabaseStorageAdapter` with the queries of `FormDefinitionRepository`: records of the table
 //! "form_definition", identified by their uid.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use typo3_authentication::row_to_array;
 use typo3_database::{QueryBuilder, Restrictions, Value as DbValue};
 use typo3_extbase::Result;
@@ -20,11 +22,11 @@ use crate::data::{FormData, FormMetadata, SearchCriteria};
 pub const TABLE: &str = "form_definition";
 
 pub struct DatabaseStorage<'a> {
-    pub(crate) forms: &'a Forms,
+    pub(crate) forms: &'a Forms<'a>,
 }
 
 /// `MathUtility::canBeInterpretedAsInteger()` of a string.
-pub(super) fn is_integer(text: &str) -> bool {
+pub(crate) fn is_integer(text: &str) -> bool {
     to_int(&text.into()).to_string() == text
 }
 
@@ -239,12 +241,12 @@ impl StorageAdapter for DatabaseStorage<'_> {
         Ok(forms)
     }
 
-    fn unique_persistence_identifier(
-        &self,
-        form_identifier: &str,
-        storage_location: &str,
-    ) -> Result<String> {
-        write_database::unique_persistence_identifier(self, form_identifier, storage_location)
+    fn unique_persistence_identifier(&self, _: &str, _: &str) -> Result<String> {
+        // StringUtility::getUniqueId(): 13 hexadecimal and 9 decimal digits
+        static UNIQUE: AtomicU64 = AtomicU64::new(0);
+        let number = UNIQUE.fetch_add(1, Ordering::Relaxed) + 1;
+        let now = self.forms.extbase.services().now();
+        Ok(format!("NEW{:013x}{number:09}", now * 1_000_000))
     }
 
     fn is_allowed_storage_location(&self, location: &str) -> Result<bool> {

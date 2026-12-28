@@ -11,15 +11,17 @@ use typo3_php::{Array, Value};
 
 use crate::Forms;
 use crate::array::isset;
+use crate::class;
 use crate::configuration::resolve_typoscript;
-use crate::data::{FormMetadata, SearchCriteria};
+use crate::data::{FormData, FormMetadata, SearchCriteria};
 use crate::event::AfterFormDefinitionLoadedEvent;
 use crate::storage::{
-    DatabaseStorage, ExtensionStorage, FileMountStorage, StorageAdapter, TABLE, caught,
+    DatabaseStorage, ExtensionStorage, FileMountStorage, StorageAdapter, TABLE, caught, is_integer,
+    persistence_error,
 };
 
 pub struct FormPersistenceManager<'a> {
-    pub(crate) forms: &'a Forms,
+    pub(crate) forms: &'a Forms<'a>,
 }
 
 impl<'a> FormPersistenceManager<'a> {
@@ -171,6 +173,77 @@ impl<'a> FormPersistenceManager<'a> {
                 Ok(forms) if !forms.is_empty() => return Ok(true),
                 Ok(_) => {}
                 Err(error) => drop(caught(error)?),
+            }
+        }
+        Ok(false)
+    }
+
+    /// `save()`: the identifier of the stored form.
+    pub fn save(
+        &self,
+        identifier: &str,
+        definition: &Array,
+        storage_location: Option<&str>,
+    ) -> Result<String> {
+        if !self.is_allowed_persistence_identifier(identifier)? {
+            return Err(persistence_error(
+                1477680881,
+                format!("Save to path \"{identifier}\" is not allowed."),
+            ));
+        }
+        let storage = self.storage_for(identifier)?;
+        let location = storage_location.filter(|location| is_integer(location));
+        let location = location.map(|location| to_int(&location.into()));
+        storage.write(identifier, &FormData::from_array(definition)?, location)
+    }
+
+    /// `delete()`.
+    pub fn delete(&self, identifier: &str) -> Result<()> {
+        let storage = self.storage_for(identifier)?;
+        if !storage.exists(identifier)? {
+            return Err(persistence_error(
+                1472239535,
+                format!("The form \"{identifier}\" does not exist."),
+            ));
+        }
+        storage.delete(identifier)
+    }
+
+    /// `getUniquePersistenceIdentifier()`.
+    pub fn unique_persistence_identifier(
+        &self,
+        r#type: &str,
+        form_identifier: &str,
+        location: &str,
+    ) -> Result<String> {
+        let storage = self.storage_by_type(r#type)?;
+        storage.unique_persistence_identifier(form_identifier, location)
+    }
+
+    /// `getUniqueIdentifier()`: an identifier no form of any storage has.
+    pub fn unique_identifier(&self, identifier: &str) -> Result<String> {
+        let now = self.forms.extbase.services().now();
+        let numbers = (1..100).chain([now]).map(|number| format!("_{number}"));
+        for number in std::iter::once(String::new()).chain(numbers) {
+            let candidate = format!("{identifier}{number}");
+            if !self.is_used(&candidate)? {
+                return Ok(candidate);
+            }
+        }
+        Err(Error::new(
+            class!("Mvc\\Persistence\\Exception\\NoUniqueIdentifierException"),
+            1477688567,
+            format!(
+                "Could not find a unique identifier for form identifier \"{identifier}_{now}\" after 100 attempts"
+            ),
+        ))
+    }
+
+    /// `checkForDuplicateIdentifier()`.
+    fn is_used(&self, form_identifier: &str) -> Result<bool> {
+        for storage in self.storages() {
+            if or_false(storage.exists_by_form_identifier(form_identifier))? {
+                return Ok(true);
             }
         }
         Ok(false)

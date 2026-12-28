@@ -10,7 +10,9 @@ pub mod data;
 pub mod event;
 mod flex_form;
 mod inheritance;
+mod manager;
 pub mod persistence;
+mod references;
 pub mod security;
 pub mod storage;
 mod translation;
@@ -20,6 +22,7 @@ use std::rc::Rc;
 
 use typo3_authentication::BackendUser;
 use typo3_extbase::configuration::ConfigurationType;
+use typo3_extbase::mvc::{ActionContext, ModuleHost};
 use typo3_extbase::{Error, Extbase, Extension, Result};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Value};
@@ -45,24 +48,41 @@ pub fn extension() -> Extension {
         .evaluation(flex_form::EVALUATION, flex_form::evaluate_email)
         .listen(flex_form::modify_identifier)
         .listen(flex_form::modify_data_structure)
+        .controller(manager::FormManagerController)
 }
 
 /// The forms as a user sees them. A frontend request has no user: no permission of a backend user
 /// is given then, and reading a form does not ask for one.
-pub struct Forms {
+pub struct Forms<'h> {
     extbase: Rc<Extbase>,
     user: Option<BackendUser>,
     settings: OnceCell<Array>,
+    host: Option<&'h dyn ModuleHost>,
 }
 
-impl Forms {
+impl<'h> Forms<'h> {
     /// `user` is `$GLOBALS['BE_USER']`. The access to files is that of the user of the request.
     pub fn new(extbase: &Rc<Extbase>, user: Option<BackendUser>) -> Self {
         Self {
             extbase: extbase.clone(),
             user,
             settings: OnceCell::new(),
+            host: None,
         }
+    }
+
+    /// The forms for a backend module, which can change records.
+    pub fn of_module(context: &ActionContext<'h>) -> Result<Self> {
+        let user = context.extbase.services().backend_user()?;
+        Ok(Self {
+            host: Some(context.module_host()?),
+            ..Self::new(&context.extbase, Some(user))
+        })
+    }
+
+    pub(crate) fn host(&self) -> Result<&'h dyn ModuleHost> {
+        self.host
+            .ok_or_else(|| Error::unsupported("changing form records outside of a backend module"))
     }
 
     pub fn extbase(&self) -> &Rc<Extbase> {

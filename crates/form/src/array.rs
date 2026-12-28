@@ -155,3 +155,28 @@ pub(crate) fn set_value_by_path(array: &mut Array, path: &str, value: Value) -> 
     set(array, &segments(path, [1341406194, 1341406846])?, value);
     Ok(())
 }
+
+/// `stripTagsFromValuesRecursive()`.
+pub(crate) fn strip_tags(array: &Array) -> Array {
+    map(array, &|value| match value {
+        Value::String(text) => Value::String(typo3_php::string::strip_tags(text, None).into()),
+        value => value.clone(),
+    })
+}
+
+/// `reIndexNumericArrayKeysRecursive()`: arrays without a string key become lists.
+pub(crate) fn reindex(array: &Array) -> Array {
+    let is_numeric = array.keys().all(|key| matches!(key, Key::Int(_)));
+    let mut result = Array::new();
+    for (key, value) in array.iter() {
+        let value = match value {
+            Value::Array(nested) => reindex(nested).into(),
+            value => value.clone(),
+        };
+        match is_numeric {
+            true => result.push(value),
+            false => result.insert(key.clone(), value),
+        }
+    }
+    result
+}

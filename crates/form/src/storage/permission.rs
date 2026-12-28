@@ -16,7 +16,7 @@ use crate::Forms;
 use crate::array::isset;
 
 pub struct DatabasePermissionChecker<'a> {
-    pub(super) forms: &'a Forms,
+    pub(super) forms: &'a Forms<'a>,
 }
 
 impl DatabasePermissionChecker<'_> {

@@ -9,14 +9,14 @@ use typo3_php::Array;
 use super::{
     StorageAdapter, caught, check_definition, directory, extract_metadata,
     has_valid_file_extension, is_form, is_yaml, matches, no_such_file, persistence_error,
-    storage_locations, write_extension,
+    storage_locations, unique_file, write_extension,
 };
 use crate::Forms;
 use crate::configuration::{Source, load_yaml};
 use crate::data::{FormData, FormMetadata, SearchCriteria};
 
 pub struct ExtensionStorage<'a> {
-    pub(crate) forms: &'a Forms,
+    pub(crate) forms: &'a Forms<'a>,
 }
 
 impl ExtensionStorage<'_> {
@@ -225,7 +225,8 @@ impl StorageAdapter for ExtensionStorage<'_> {
         form_identifier: &str,
         storage_location: &str,
     ) -> Result<String> {
-        write_extension::unique_persistence_identifier(self, form_identifier, storage_location)
+        let now = self.forms.extbase.services().now();
+        unique_file(self, form_identifier, storage_location, now)
     }
 
     fn is_allowed_storage_location(&self, location: &str) -> Result<bool> {
