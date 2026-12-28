@@ -1,0 +1,22 @@
+type: Form
+identifier: hidden-honeypot
+label: Honeypot
+prototypeName: standard
+renderingOptions:
+  honeypot:
+    enable: true
+    formElementToUse: Hidden
+renderables:
+  - type: Page
+    identifier: first
+    label: First
+    renderables:
+      - { type: Text, identifier: one, label: One, validators: [ { identifier: NotEmpty } ] }
+  - type: Page
+    identifier: second
+    label: Second
+    renderables:
+      - { type: Text, identifier: two, label: Two }
+  - type: SummaryPage
+    identifier: check
+    label: Check

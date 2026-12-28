@@ -1,0 +1,16 @@
+type: Form
+identifier: dotted
+label: Dotted
+prototypeName: standard
+renderingOptions:
+  honeypot: { enable: false }
+renderables:
+  - type: Page
+    identifier: page
+    label: Page
+    renderables:
+      - { type: Text, identifier: person.name, label: Name, defaultValue: Ada, validators: [ { identifier: NotEmpty } ] }
+      - { type: Text, identifier: person.address.city, label: City }
+  - type: SummaryPage
+    identifier: summary
+    label: Summary

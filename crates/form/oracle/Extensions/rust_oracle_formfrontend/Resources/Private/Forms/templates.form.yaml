@@ -1,0 +1,16 @@
+type: Form
+identifier: templates
+label: Templates
+prototypeName: standard
+renderingOptions:
+  honeypot: { enable: false }
+  partialRootPaths:
+    20: 'EXT:rust_oracle_formfrontend/Resources/Private/Partials/'
+renderables:
+  - type: Page
+    identifier: page
+    label: Page
+    renderables:
+      - { type: Text, identifier: text, label: Own, renderingOptions: { templateName: Own } }
+      - { type: Fieldset, identifier: group, label: Group, renderables: [ { type: Text, identifier: nested, label: Nested } ] }
+      - { type: Text, identifier: default, label: Default }

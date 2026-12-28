@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" datatype="plaintext" original="messages" date="2026-12-01T12:00:00Z" product-name="rust_oracle_formfrontend">
+		<body>
+			<trans-unit id="labels.element.by-form.properties.label"><source>Label of the form</source></trans-unit>
+			<trans-unit id="element.by-form.properties.label"><source>Label of the element, not used</source></trans-unit>
+			<trans-unit id="labels.element.by-form.properties.elementDescription"><source>Description of the form &amp; file</source></trans-unit>
+			<trans-unit id="labels.element.by-form.properties.placeholder"><source>Placeholder of the form</source></trans-unit>
+			<trans-unit id="labels.validation.error.by-form.1221560910"><source>Error of the element of the form</source></trans-unit>
+			<trans-unit id="labels.validation.error.by-form.1221560718"><source>Error of the element of the form</source></trans-unit>
+			<trans-unit id="element.by-element.properties.label"><source>Label of the element</source></trans-unit>
+			<trans-unit id="element.by-element.properties.defaultValue"><source>Default</source></trans-unit>
+			<trans-unit id="validation.error.1238108067"><source>Not between %s and %s</source></trans-unit>
+			<trans-unit id="validation.error.1428504122"><source>Not between %s and %s characters</source></trans-unit>
+			<trans-unit id="element.Text.properties.label"><source>Label of the type</source></trans-unit>
+			<trans-unit id="element.with-arguments.properties.label"><source>First %s, second %d</source></trans-unit>
+			<trans-unit id="element.in-german.properties.label"><source>English</source></trans-unit>
+			<trans-unit id="labels.element.options.properties.options.a"><source>A of the form</source></trans-unit>
+			<trans-unit id="element.options.properties.options.b"><source>B of the element</source></trans-unit>
+			<trans-unit id="element.options.properties.prependOptionLabel"><source>Choose in the file</source></trans-unit>
+			<trans-unit id="labels.element.labels.renderingOptions.submitButtonLabel"><source>Send in the file</source></trans-unit>
+			<trans-unit id="element.Page.renderingOptions.label"><source>Not used</source></trans-unit>
+			<trans-unit id="element.page.properties.label"><source>Not used</source></trans-unit>
+			<trans-unit id="element.page.renderingOptions.label"><source>Label of the page</source></trans-unit>
+		</body>
+	</file>
+</xliff>

@@ -1,0 +1,9 @@
+type: Form
+identifier: no-class
+label: Broken
+prototypeName: broken
+renderables:
+  - type: Page
+    identifier: page
+    renderables:
+      - { type: NoClass, identifier: element }

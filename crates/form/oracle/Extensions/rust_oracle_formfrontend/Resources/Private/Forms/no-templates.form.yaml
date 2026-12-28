@@ -1,0 +1,7 @@
+type: Form
+identifier: no-templates
+label: Broken
+prototypeName: standard
+renderingOptions: { templateRootPaths: ~ }
+renderables:
+  - { type: Page, identifier: page }

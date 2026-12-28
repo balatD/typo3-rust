@@ -1,0 +1,69 @@
+type: Form
+identifier: labels
+label: Labels
+prototypeName: standard
+renderingOptions:
+  honeypot:
+    enable: false
+  submitButtonLabel: 'Not translated'
+  translation:
+    translationFiles:
+      20: 'EXT:rust_oracle_formfrontend/Resources/Private/Language/forms.xlf'
+renderables:
+  - type: Page
+    identifier: page
+    label: Page
+    renderables:
+      - type: Text
+        identifier: by-form
+        label: 'By form'
+        properties:
+          elementDescription: 'Description in the form'
+          fluidAdditionalAttributes: { placeholder: 'Placeholder in the form', required: required }
+        validators:
+          - identifier: NotEmpty
+      - type: Text
+        identifier: by-element
+        label: 'By element'
+        defaultValue: 'Default in the form'
+        validators:
+          - identifier: StringLength
+            options: { minimum: 3, maximum: 5 }
+      - type: Text
+        identifier: by-type
+        label: ''
+      - type: Text
+        identifier: not-if-empty
+        label: ''
+        renderingOptions:
+          translation:
+            translatePropertyValueIfEmpty: false
+      - type: Text
+        identifier: with-arguments
+        label: 'With arguments'
+        renderingOptions:
+          translation:
+            arguments:
+              label: ['<A>', 7]
+      - type: Text
+        identifier: in-german
+        label: 'In German'
+        renderingOptions:
+          translation:
+            language: de
+      - type: Text
+        identifier: own-file
+        label: 'Own file'
+        renderingOptions:
+          translation:
+            translationFiles:
+              10: 'EXT:rust_oracle_formfrontend/Resources/Private/Language/other.xlf'
+      - type: SingleSelect
+        identifier: options
+        label: Options
+        properties:
+          prependOptionLabel: 'Choose in the form'
+          options: { a: 'A in the form', b: 'B in the form' }
+  - type: SummaryPage
+    identifier: summary
+    label: Summary

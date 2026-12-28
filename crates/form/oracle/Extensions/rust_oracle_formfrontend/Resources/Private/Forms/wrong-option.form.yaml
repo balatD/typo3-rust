@@ -1,0 +1,9 @@
+type: Form
+identifier: wrong-option
+label: Broken
+prototypeName: standard
+renderables:
+  - type: Page
+    identifier: page
+    renderables:
+      - { type: Text, identifier: text, unexpected: 1 }

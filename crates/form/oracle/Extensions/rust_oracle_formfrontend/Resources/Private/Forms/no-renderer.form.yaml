@@ -1,0 +1,6 @@
+type: Form
+identifier: no-renderer
+label: Broken
+prototypeName: broken
+renderables:
+  - { type: Page, identifier: page }

@@ -1,0 +1,72 @@
+type: Form
+identifier: variants
+label: Variants
+prototypeName: standard
+renderingOptions:
+  honeypot:
+    enable: false
+variants:
+  - identifier: form-label
+    condition: 'formValues["kind"] == "company"'
+    label: 'Variants for companies'
+    renderingOptions:
+      submitButtonLabel: 'Send as company'
+renderables:
+  - type: Page
+    identifier: start
+    label: Start
+    renderables:
+      - type: SingleSelect
+        identifier: kind
+        label: Kind
+        properties:
+          options: { person: Person, company: Company, skip: 'Skip a page' }
+      - type: Text
+        identifier: note
+        label: Note
+        variants:
+          - identifier: required
+            condition: 'formValues["kind"] == "company"'
+            label: 'Note of the company'
+            properties:
+              fluidAdditionalAttributes: { required: required }
+            validators:
+              - identifier: NotEmpty
+  - type: Page
+    identifier: details
+    label: Details
+    variants:
+      - identifier: skipped
+        condition: 'formValues["kind"] == "skip"'
+        renderingOptions: { enabled: false }
+    renderables:
+      - type: Text
+        identifier: tax
+        label: 'Tax number'
+        renderingOptions: { enabled: false }
+        validators:
+          - identifier: NotEmpty
+        variants:
+          - identifier: shown
+            condition: 'traverse(formValues, "kind") == "company"'
+            renderingOptions: { enabled: true }
+      - type: Text
+        identifier: birthday
+        label: Birthday
+        variants:
+          - identifier: hidden
+            condition: 'formValues["kind"] == "company"'
+            renderingOptions: { enabled: false }
+      - type: Text
+        identifier: step
+        label: Step
+        variants:
+          - { identifier: a, condition: 'stepIdentifier == "details"', label: 'In details' }
+          - { identifier: b, condition: 'stepType == "SummaryPage"', label: 'In the summary' }
+          - { identifier: c, condition: 'getFormValue("note") == "x"', label: 'With the note x' }
+          - { identifier: d, condition: 'getRootFormProperty("identifier") == "variants-10" && false', label: 'Never' }
+          - { identifier: e, condition: 'siteLanguage("languageId") == "1"', properties: { elementDescription: 'Auf Deutsch' } }
+          - { identifier: f, condition: 'contentObject["uid"] == 10 && request.getQueryParams()["x"] == null', properties: { elementDescription: 'With GET' } }
+  - type: SummaryPage
+    identifier: end
+    label: End

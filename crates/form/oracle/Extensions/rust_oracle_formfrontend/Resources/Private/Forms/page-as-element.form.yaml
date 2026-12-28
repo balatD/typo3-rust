@@ -1,0 +1,9 @@
+type: Form
+identifier: page-as-element
+label: Broken
+prototypeName: broken
+renderables:
+  - type: Page
+    identifier: page
+    renderables:
+      - { type: PageAsElement, identifier: element }

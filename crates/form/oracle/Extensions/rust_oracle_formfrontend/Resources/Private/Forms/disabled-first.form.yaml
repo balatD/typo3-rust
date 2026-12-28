@@ -1,0 +1,10 @@
+type: Form
+identifier: disabled-first
+label: Disabled
+prototypeName: standard
+renderingOptions: { honeypot: { enable: false } }
+renderables:
+  - type: Page
+    identifier: page
+    label: Page
+    renderingOptions: { enabled: false }

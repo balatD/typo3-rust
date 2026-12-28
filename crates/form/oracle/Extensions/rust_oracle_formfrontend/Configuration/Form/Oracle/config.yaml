@@ -1,0 +1,23 @@
+name: rust-oracle/frontend
+priority: 200
+
+persistenceManager:
+  allowedExtensionPaths:
+    10: EXT:rust_oracle_formfrontend/Resources/Private/Forms/
+
+prototypes:
+  # Without page for a renderer, templates and elements that are not ported or broken.
+  broken:
+    formElementsDefinition:
+      Form:
+        renderingOptions:
+          translation:
+            translationFiles:
+              10: 'EXT:form/Resources/Private/Language/locallang.xlf'
+      Page:
+        implementationClassName: TYPO3\CMS\Form\Domain\Model\FormElements\Page
+      Text:
+        implementationClassName: TYPO3\CMS\Form\Domain\Model\FormElements\GenericFormElement
+      NoClass: {  }
+      PageAsElement:
+        implementationClassName: TYPO3\CMS\Form\Domain\Model\FormElements\Page

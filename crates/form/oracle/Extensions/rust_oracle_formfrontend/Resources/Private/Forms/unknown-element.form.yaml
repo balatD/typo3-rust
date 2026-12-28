@@ -1,0 +1,12 @@
+type: Form
+identifier: unknown-element
+label: Unknown
+prototypeName: standard
+renderingOptions: { honeypot: { enable: false } }
+renderables:
+  - type: Page
+    identifier: page
+    label: Page
+    renderables:
+      - { type: Nothing, identifier: nothing, label: Nothing }
+      - { type: Text, identifier: text, label: Text }

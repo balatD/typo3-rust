@@ -1,0 +1,47 @@
+type: Form
+identifier: validators
+label: Validators
+prototypeName: standard
+renderingOptions:
+  honeypot:
+    enable: false
+renderables:
+  - type: Page
+    identifier: page-1
+    label: 'Everything is checked'
+    renderables:
+      - { type: Text, identifier: notempty, label: NotEmpty, validators: [ { identifier: NotEmpty } ] }
+      - { type: Text, identifier: alphanumeric, label: Alphanumeric, validators: [ { identifier: Alphanumeric } ] }
+      - { type: Text, identifier: text, label: Text, validators: [ { identifier: Text } ] }
+      - { type: Text, identifier: length, label: StringLength, validators: [ { identifier: StringLength, options: { minimum: 3, maximum: 5 } } ] }
+      - { type: Text, identifier: minlength, label: 'Minimum length', validators: [ { identifier: StringLength, options: { minimum: 3 } } ] }
+      - { type: Text, identifier: maxlength, label: 'Maximum length', validators: [ { identifier: StringLength, options: { maximum: 5 } } ] }
+      - { type: Text, identifier: email, label: EmailAddress, validators: [ { identifier: EmailAddress } ] }
+      - { type: Text, identifier: integer, label: Integer, validators: [ { identifier: Integer } ] }
+      - { type: Text, identifier: float, label: Float, validators: [ { identifier: Float } ] }
+      - { type: Text, identifier: numberfield, label: Number, validators: [ { identifier: Number } ] }
+      - { type: Text, identifier: range, label: NumberRange, validators: [ { identifier: NumberRange, options: { minimum: 1, maximum: 10 } } ] }
+      - { type: Text, identifier: regex, label: RegularExpression, validators: [ { identifier: RegularExpression, options: { regularExpression: '/^[a-z]+-\d+$/' } } ] }
+      - { type: Text, identifier: datetime, label: DateTime, validators: [ { identifier: DateTime } ] }
+      - { type: MultiCheckbox, identifier: count, label: Count, properties: { options: { a: A, b: B, c: C } }, validators: [ { identifier: Count, options: { minimum: 2, maximum: 2 } } ] }
+      - { type: Date, identifier: date, label: DateRange, validators: [ { identifier: DateRange, options: { minimum: '2024-01-01', maximum: '2024-12-31' } } ] }
+      - { type: AdvancedPassword, identifier: password, label: Password, validators: [ { identifier: NotEmpty }, { identifier: StringLength, options: { minimum: 4 } } ] }
+      - type: Text
+        identifier: message
+        label: 'Own message'
+        properties:
+          validationErrorMessages:
+            - { code: 1221560910, message: 'Own <b>text</b> of NotEmpty' }
+            - { code: 1221560718, message: 'Own <b>text</b> of NotEmpty' }
+            - { code: 1221551320, message: 'Own text without argument' }
+        validators:
+          - identifier: NotEmpty
+          - identifier: Alphanumeric
+      - type: Fieldset
+        identifier: group
+        label: Group
+        renderables:
+          - { type: Text, identifier: nested, label: Nested, validators: [ { identifier: NotEmpty } ] }
+  - type: Page
+    identifier: page-2
+    label: 'All is well'

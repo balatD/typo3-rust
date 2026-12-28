@@ -1,0 +1,6 @@
+type: Form
+identifier: element-as-page
+label: Broken
+prototypeName: standard
+renderables:
+  - { type: Text, identifier: page }
