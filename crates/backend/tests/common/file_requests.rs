@@ -29,6 +29,9 @@ mod services;
 
 use services::{Databases, Server, TestDatabase};
 
+/// Sets the instance up further, for example with the Rust code of an extension.
+pub type Prepare<'a> = &'a (dyn Fn(&Json, &mut Instance) + Sync);
+
 fn fixture_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
@@ -197,6 +200,7 @@ fn boot(
     environment: &Json,
     scenario: &Json,
     directory: &Path,
+    prepare: Prepare<'_>,
     databases: Option<&Databases>,
 ) -> (Option<TestDatabase>, Instance, Backend) {
     let site = directory
@@ -216,7 +220,8 @@ fn boot(
     backend.cli = true;
     // the recording comes from Linux
     backend.case_sensitive_file_system = true;
-    let instance = Instance::boot(instance).expect("instance boots");
+    let mut instance = Instance::boot(instance).expect("instance boots");
+    prepare(&environment, &mut instance);
     let backend = Backend::boot(&instance, backend).expect("backend boots");
     (own, instance, backend)
 }
@@ -662,6 +667,7 @@ fn run_scenario(
     name: &str,
     scenario: &Json,
     limit: usize,
+    prepare: Prepare<'_>,
     databases: Option<&Databases>,
 ) -> Vec<String> {
     let only: Option<usize> = std::env::var("ONLY")
@@ -676,7 +682,8 @@ fn run_scenario(
     let start = replay_start.min(recorded_start);
     let mtime = environment["mtime"].as_u64().unwrap();
     // declared before the instance, so that the database is dropped after its connection
-    let (_database, instance, backend) = boot(environment, scenario, directory.path(), databases);
+    let (_database, instance, backend) =
+        boot(environment, scenario, directory.path(), prepare, databases);
     let mut failures = Vec::new();
     let mut jar: IndexMap<String, String> = IndexMap::new();
     let mut bodies: Vec<String> = Vec::new();
@@ -942,7 +949,13 @@ fn first_difference(expected: &str, actual: &str) -> String {
 /// How many scenarios run at the same time.
 const THREADS: usize = 4;
 
+#[allow(dead_code)]
 pub fn replay(name: &str) {
+    replay_with(name, &|_, _| ());
+}
+
+#[allow(dead_code)]
+pub fn replay_with(name: &str, prepare: Prepare<'_>) {
     let fixture = fixture(name);
     let servers = services::selected();
     let names: Vec<String> = servers.iter().map(|server| server.name()).collect();
@@ -950,14 +963,18 @@ pub fn replay(name: &str) {
     let replay = |recording: &Json| {
         let server = recording["environment"]["server"].as_str();
         let server = server.and_then(|name| servers.iter().find(|server| server.name() == name));
-        differences(server.copied(), recording)
+        differences(server.copied(), recording, prepare)
     };
     let failures = recordings::replayed(&fixture_path(name), &fixture, names, replay);
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
 /// Replays a recording on SQLite or on a server; what differs, as the message of the failure.
-fn differences(server: Option<&'static Server>, fixture: &Json) -> Option<String> {
+fn differences(
+    server: Option<&'static Server>,
+    fixture: &Json,
+    prepare: Prepare<'_>,
+) -> Option<String> {
     let environment = &fixture["environment"];
     let schema = environment["schema"].as_array().into_iter().flatten();
     let schema = schema.map(|statement| statement.as_str().expect("statement").to_string());
@@ -993,6 +1010,7 @@ fn differences(server: Option<&'static Server>, fixture: &Json) -> Option<String
                             name,
                             scenario,
                             limit,
+                            prepare,
                             databases,
                         ));
                     }

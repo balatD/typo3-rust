@@ -112,6 +112,8 @@ fn expected(snapshot: &str, instance: &Path, actual: &Json) -> Json {
     let hooks = actual["dataHandlerHooks"].as_object().unwrap();
     assert!(!hooks["processDatamapClass"].as_array().unwrap().is_empty());
     expected["dataHandlerHooks"] = hooks.clone().into();
+    // New: the classes `eval` of a field can name, of which these extensions have none
+    expected["evaluations"] = json!({});
     // The testing framework has these, not the instance
     let system = &mut expected["confVars"]["SYS"];
     system["displayErrors"] = (-1).into();

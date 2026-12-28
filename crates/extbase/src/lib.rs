@@ -37,4 +37,4 @@ pub use service::{
     HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation, exception_of_status,
     status_of_exception,
 };
-pub use typo3_datahandler::Hooks as DataHandlerHooks;
+pub use typo3_datahandler::{Evaluation, Hooks as DataHandlerHooks};

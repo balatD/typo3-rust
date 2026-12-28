@@ -73,6 +73,28 @@ pub trait FileResolver {
     fn site_configurations(&self) -> Option<&dyn SiteConfigurations> {
         None
     }
+
+    /// `AfterFlexFormDataStructureIdentifierInitializedEvent`: the identifier after the listeners.
+    fn modify_data_structure_identifier(
+        &self,
+        table: &str,
+        field: &str,
+        row: &Array,
+        identifier: Array,
+    ) -> Result<Array, Error> {
+        let _ = (table, field, row);
+        Ok(identifier)
+    }
+
+    /// `AfterFlexFormDataStructureParsedEvent`: the data structure after the listeners.
+    fn modify_data_structure(
+        &self,
+        data_structure: Array,
+        identifier: &Array,
+    ) -> Result<Array, Error> {
+        let _ = identifier;
+        Ok(data_structure)
+    }
 }
 
 /// `SiteWriter` for the hook `CreateSiteConfiguration`.

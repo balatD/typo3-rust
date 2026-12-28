@@ -836,7 +836,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
         ];
     }
 
-    private function environment(): array
+    protected function environment(): array
     {
         $packages = [];
         foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {

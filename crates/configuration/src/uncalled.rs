@@ -72,7 +72,7 @@ impl fmt::Display for Registration {
 /// Classes the core and the system extensions register and whose behaviour is Rust code.
 ///
 /// `SvgHookHandler` cleans uploaded SVG files; the Rust code refuses them.
-pub const IMPLEMENTED: [&str; 19] = [
+pub const IMPLEMENTED: [&str; 20] = [
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerAuthenticationContext",
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerContentElementRestrictionHook",
     "TYPO3\\CMS\\Backend\\LoginProvider\\UsernamePasswordLoginProvider",
@@ -92,6 +92,7 @@ pub const IMPLEMENTED: [&str; 19] = [
     "TYPO3\\CMS\\RteCKEditor\\Form\\Resolver\\RichTextNodeResolver",
     "TYPO3\\CMS\\Tstemplate\\Hooks\\DataHandlerClearCachePostProcHook",
     "TYPO3\\CMS\\Core\\Resource\\Driver\\LocalDriver",
+    "TYPO3\\CMS\\Form\\Evaluation\\EmailOrFormElementIdentifier",
 ];
 
 /// Hooks of the system extensions that could refuse a change, but only add values or react to it.

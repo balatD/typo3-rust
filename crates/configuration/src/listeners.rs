@@ -77,8 +77,8 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 ];
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
-/// those of Extbase, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 91] = [
+/// those of Extbase, flex forms, forms, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
+pub const DISPATCHED_EVENTS: [&str; 94] = [
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
@@ -109,6 +109,8 @@ pub const DISPATCHED_EVENTS: [&str; 91] = [
     "TYPO3\\CMS\\Core\\Authentication\\Event\\BeforeUserLogoutEvent",
     "TYPO3\\CMS\\Core\\Authentication\\Event\\LoginAttemptFailedEvent",
     "TYPO3\\CMS\\Core\\Authentication\\Event\\MfaVerificationFailedEvent",
+    "TYPO3\\CMS\\Core\\Configuration\\Event\\AfterFlexFormDataStructureIdentifierInitializedEvent",
+    "TYPO3\\CMS\\Core\\Configuration\\Event\\AfterFlexFormDataStructureParsedEvent",
     "TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent",
     "TYPO3\\CMS\\Core\\Domain\\Event\\BeforePageIsRetrievedEvent",
     "TYPO3\\CMS\\Core\\Domain\\Event\\ModifyDefaultConstraintsForDatabaseQueryEvent",
@@ -154,6 +156,7 @@ pub const DISPATCHED_EVENTS: [&str; 91] = [
     "TYPO3\\CMS\\Extbase\\Event\\Persistence\\ModifyResultAfterFetchingObjectCountEvent",
     "TYPO3\\CMS\\Extbase\\Event\\Persistence\\ModifyResultAfterFetchingObjectDataEvent",
     "TYPO3\\CMS\\Extbase\\Event\\Service\\ModifyUploadedFileTargetFilenameEvent",
+    "TYPO3\\CMS\\Form\\Mvc\\Persistence\\Event\\AfterFormDefinitionLoadedEvent",
     "TYPO3\\CMS\\FrontendLogin\\Event\\BeforeRedirectEvent",
     "TYPO3\\CMS\\FrontendLogin\\Event\\LoginConfirmedEvent",
     "TYPO3\\CMS\\FrontendLogin\\Event\\LoginErrorOccurredEvent",

@@ -7,6 +7,9 @@
 
 use std::cell::{OnceCell, RefCell};
 use typo3_datahandler::records::Db;
+use typo3_extbase::event::{
+    AfterFlexFormDataStructureIdentifierInitializedEvent, AfterFlexFormDataStructureParsedEvent,
+};
 
 use typo3_datahandler::{
     ContentElementRestrictions, DataHandler, Environment, FileResolver, FileStorages,
@@ -182,6 +185,37 @@ impl FileResolver for Services<'_, '_> {
 
     fn site_configurations(&self) -> Option<&dyn SiteConfigurations> {
         Some(self)
+    }
+
+    fn modify_data_structure_identifier(
+        &self,
+        table: &str,
+        field: &str,
+        row: &Array,
+        identifier: Array,
+    ) -> Result<Array, typo3_datahandler::Error> {
+        let event = || AfterFlexFormDataStructureIdentifierInitializedEvent {
+            table_name: table.into(),
+            field_name: field.into(),
+            row: row.clone(),
+            identifier: identifier.clone(),
+        };
+        let event = crate::extbase::dispatch(self.shell, event).map_err(to_data_handler_error)?;
+        Ok(event.map_or(identifier, |event| event.identifier))
+    }
+
+    fn modify_data_structure(
+        &self,
+        data_structure: Array,
+        identifier: &Array,
+    ) -> Result<Array, typo3_datahandler::Error> {
+        let event =
+            crate::extbase::dispatch(self.shell, || AfterFlexFormDataStructureParsedEvent {
+                data_structure: data_structure.clone(),
+                identifier: identifier.clone(),
+            })
+            .map_err(to_data_handler_error)?;
+        Ok(event.map_or(data_structure, |event| event.data_structure))
     }
 }
 

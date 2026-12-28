@@ -15,6 +15,9 @@ pub mod class {
         "TYPO3\\CMS\\Core\\Utility\\Exception\\NotImplementedMethodException";
     pub const RESULT: &str = "TYPO3\\CMS\\Core\\Validation\\ResultException";
     pub const RESOURCE: &str = "TYPO3\\CMS\\Core\\Resource\\Exception";
+    /// Thrown by a listener of EXT:form.
+    pub const FORM_DEFINITION_PERSISTENCE: &str =
+        "TYPO3\\CMS\\Form\\Slot\\FormDefinitionPersistenceException";
     pub const ABSTRACT_FILE_OPERATION: &str =
         "TYPO3\\CMS\\Core\\Resource\\Exception\\AbstractFileOperationException";
     pub const EXISTING_TARGET_FILE_NAME: &str =
@@ -84,7 +87,7 @@ fn parent(class: &str) -> Option<&'static str> {
         "DivisionByZeroError" => "ArithmeticError",
         RUNTIME | LOGIC | CORE | CROP_INVALID_CONFIGURATION => EXCEPTION,
         INVALID_ARGUMENT => LOGIC,
-        UNEXPECTED_VALUE | NOT_IMPLEMENTED_METHOD => RUNTIME,
+        UNEXPECTED_VALUE | NOT_IMPLEMENTED_METHOD | FORM_DEFINITION_PERSISTENCE => RUNTIME,
         RESULT | RESOURCE | IMAGING => CORE,
         FILE_DOES_NOT_EXIST | FOLDER_DOES_NOT_EXIST => RESOURCE_DOES_NOT_EXIST,
         FILE_OPERATION_ERROR | UPLOAD | UPLOAD_SIZE => ABSTRACT_FILE_OPERATION,

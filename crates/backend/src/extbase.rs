@@ -63,6 +63,19 @@ struct SessionData {
     changes: RefCell<Array>,
 }
 
+impl SessionData {
+    fn save(&self, scope: &Scope<'_>) -> Result<(), Error> {
+        for (key, value) in self.changes.borrow().iter() {
+            let mut user = scope.user.borrow_mut();
+            if let Some(user) = user.as_mut() {
+                let key = to_string(&key.to_value());
+                user.set_and_save_session_data(&scope.auth(), &key, value.clone())?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl FlashMessageSession for SessionData {
     fn session_data(&self, identifier: &str) -> Value {
         let data = self.data.borrow();
@@ -320,11 +333,65 @@ fn run(
     ) -> typo3_extbase::Result<typo3_extbase::mvc::Response>,
 ) -> Result<Response, Error> {
     let shell = Shell::new(scope, request)?;
+    let session = Rc::new(SessionData::default());
+    let propagated = Rc::new(RefCell::new(None));
+    let extbase = create(&shell, session.clone(), propagated.clone())?;
+    let result = code(&extbase, &Module::new(&shell));
+    let result = match extbase.take_reported_error() {
+        Some(error) => Err(error),
+        None => result,
+    };
+    session.save(scope)?;
+    match result {
+        Ok(response) => {
+            let mut html = Response::new(response.status);
+            for (name, value) in response.headers {
+                html.headers.add(&name, vec![value]);
+            }
+            html.body = body(response.body)?;
+            Ok(html)
+        }
+        Err(typo3_extbase::Error::Exception(exception))
+            if exception.class == PROPAGATE_RESPONSE =>
+        {
+            propagated_response(scope, request, propagated.borrow_mut().take())
+        }
+        Err(error) => Err(from_extbase_error(error)),
+    }
+}
+
+/// Dispatches an event of the core to the listeners of the extensions, outside of a module: the event
+/// after them, `None` without any.
+pub(crate) fn dispatch<E: typo3_extbase::event::Event>(
+    shell: &Shell<'_, '_>,
+    event: impl FnOnce() -> E,
+) -> Result<Option<E>, Error> {
+    let registry = &shell.scope.instance.extbase().registry;
+    if !registry.has_event_listeners(E::CLASS) {
+        return Ok(None);
+    }
+    let session = Rc::new(SessionData::default());
+    let extbase = create(shell, session.clone(), Rc::default())?;
+    let result = extbase.dispatch(event);
+    let result = match extbase.take_reported_error() {
+        Some(error) => Err(error),
+        None => result,
+    };
+    session.save(shell.scope)?;
+    result.map_err(from_extbase_error)
+}
+
+/// Extbase for the request of the shell.
+fn create(
+    shell: &Shell<'_, '_>,
+    session: Rc<SessionData>,
+    propagated: Rc<RefCell<Option<Propagation>>>,
+) -> Result<Rc<Extbase>, Error> {
+    let (scope, request) = (shell.scope, shell.request);
     let instance = scope.instance;
     let settings = instance.extbase();
-    let session = Rc::new(SessionData::default());
     let queue_messages = Rc::new(FlashMessageService::with_session(session.clone()));
-    let services = crate::view::view_services(&shell, shell.renderer.clone(), queue_messages);
+    let services = crate::view::view_services(shell, shell.renderer.clone(), queue_messages);
     let view_request = crate::view::fluid_request(request);
     let flag = |name: &str| path(&instance.frontend, &[name]).is_some_and(Value::to_bool);
     let globals = Globals {
@@ -354,7 +421,6 @@ fn run(
             .map(|user| user.page_perms_clause(typo3_authentication::Permission::PAGE_SHOW));
         (typoscript, clause.unwrap_or_else(|| "1=0".into()))
     };
-    let propagated = Rc::new(RefCell::new(None));
     let host = Host {
         connection: instance.connection.clone(),
         tca: scope.backend.tca.clone(),
@@ -374,9 +440,9 @@ fn run(
             normalized_params: request.normalized_params.to_php_array(),
             uploaded_files: uploaded_files(&scope.globals.uploaded_files),
         },
-        fluid: Rc::new(crate::view::view_factory(&shell, services)),
+        fluid: Rc::new(crate::view::view_factory(shell, services)),
         files: match scope.user.borrow().as_ref() {
-            Some(user) if user.is_logged_in() => Some(crate::fal::view_files(&shell)?),
+            Some(user) if user.is_logged_in() => Some(crate::fal::view_files(shell)?),
             _ => None,
         },
         page_show_clause,
@@ -385,7 +451,7 @@ fn run(
         page_cache: instance.page_cache.clone(),
         remote_address: request.normalized_params.remote_address.clone(),
         now: scope.globals.now,
-        propagated: propagated.clone(),
+        propagated,
         sites: instance.sites().clone(),
         user: scope
             .user
@@ -393,35 +459,7 @@ fn run(
             .clone()
             .filter(BackendUser::is_logged_in),
     };
-    let extbase = Extbase::new(settings.registry.clone(), Rc::new(host));
-    let result = code(&extbase, &Module::new(&shell));
-    let result = match extbase.take_reported_error() {
-        Some(error) => Err(error),
-        None => result,
-    };
-    for (key, value) in session.changes.borrow().iter() {
-        let mut user = scope.user.borrow_mut();
-        if let Some(user) = user.as_mut() {
-            let key = to_string(&key.to_value());
-            user.set_and_save_session_data(&scope.auth(), &key, value.clone())?;
-        }
-    }
-    match result {
-        Ok(response) => {
-            let mut html = Response::new(response.status);
-            for (name, value) in response.headers {
-                html.headers.add(&name, vec![value]);
-            }
-            html.body = body(response.body)?;
-            Ok(html)
-        }
-        Err(typo3_extbase::Error::Exception(exception))
-            if exception.class == PROPAGATE_RESPONSE =>
-        {
-            propagated_response(scope, request, propagated.borrow_mut().take())
-        }
-        Err(error) => Err(from_extbase_error(error)),
-    }
+    Ok(Extbase::new(settings.registry.clone(), Rc::new(host)))
 }
 
 /// Whether the site of the page (`SiteResolver`) handles errors of this status.
