@@ -179,11 +179,11 @@ enum Command {
         instance: Option<PathBuf>,
     },
     /// List the console commands of the extensions, or run one
-    #[command(after_help = "\
+    #[command(name = "command", after_help = "\
 typo3-rust command                                  all commands
 typo3-rust command scheduler:run --help             the arguments of a command
 typo3-rust --project <directory> command <name>     for another project")]
-    Command {
+    Console {
         /// The name of the command and its arguments
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<String>,
@@ -457,7 +457,7 @@ pub fn run(cli: Cli) -> Result<(), Error> {
             let project = context.project(instance.as_deref())?;
             inspect::routes(&project, filter.as_deref())
         }
-        Command::Command { command } => {
+        Command::Console { command } => {
             std::process::exit(console::run(&context, &command)?.into())
         }
         Command::Config {

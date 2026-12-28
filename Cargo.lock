@@ -3763,6 +3763,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-scheduler"
+version = "0.1.0"
+dependencies = [
+ "jiff 0.2.46",
+ "serde_json",
+ "typo3-extbase",
+ "typo3-fluid-typo3",
+ "typo3-php",
+]
+
+[[package]]
 name = "typo3-schema"
 version = "0.1.0"
 dependencies = [
