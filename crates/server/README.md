@@ -87,7 +87,7 @@ Build/Scripts/rustFunctionalOracle.sh crates/server/demo/DemoInstanceTest.php
 - Frontend login: the page "Login" (<http://127.0.0.1:8080/login>) has the login plugin of
   EXT:felogin for the user `member` with the password `password`. A login leads to the page
   "Members"; the menu and "About us" show an additional entry then. The mail of "Forgot your
-  password?" is not sent but written to `var/demo-instance/typo3temp/var/log/mails.mbox`. Its link has no
+  password?" is not sent but written to `var/demo-instance/mails.mbox`. Its link has no
   host, as in TYPO3, because the site has the base `/`.
 - Pages are cached in memory until their records change in the backend, their cache is cleared or
   the server restarts.

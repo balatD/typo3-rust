@@ -17,14 +17,14 @@
         },
         "MAIL": {
             "transport": "mbox",
-            "transport_mbox_file": "/instance/typo3temp/var/log/mails.mbox",
+            "transport_mbox_file": "/instance/mails.mbox",
             "defaultMailFromAddress": "demo@example.com",
             "defaultMailFromName": "TYPO3 Rust Demo"
         }
     },
     "files": {
         "fileadmin/documents/report.csv": {
-            "modified": 1798147133,
+            "modified": 1798429941,
             "content": "month,visits\n1,42\n2,47\n"
         },
         "fileadmin/downloads/brochure.pdf": {
@@ -48,11 +48,11 @@
             "source": "typo3/sysext/frontend/Tests/Functional/Fixtures/Images/team-t3board10.jpg"
         },
         "fileadmin/user_upload/drafts/draft.txt": {
-            "modified": 1798147133,
+            "modified": 1798429941,
             "content": "A draft\n"
         },
         "fileadmin/user_upload/notes.txt": {
-            "modified": 1798147133,
+            "modified": 1798429941,
             "content": "Notes of the editors\n"
         },
         "typo3conf/sites/demo/config.yaml": {
@@ -512,15 +512,15 @@
         "sys_file": [
             {
                 "uid": 1,
-                "tstamp": 1798147133,
-                "last_indexed": 1798147133,
+                "tstamp": 1798429940,
+                "last_indexed": 1798429940,
                 "identifier": "/images/team.jpg",
                 "identifier_hash": "6ec1bd3d0ff1adb973b13f10eb1ef0a7f75a8463",
                 "folder_hash": "c1a406ab82b5588738d1587da2761746ec584a6c",
                 "extension": "jpg",
                 "name": "team.jpg",
                 "sha1": "ae6951147687ed1f94f60973fca7ef46e2ba2372",
-                "creation_date": 1798147133,
+                "creation_date": 1798429940,
                 "modification_date": 1733400000,
                 "size": 166843,
                 "storage": 1,
@@ -529,15 +529,15 @@
             },
             {
                 "uid": 2,
-                "tstamp": 1798147133,
-                "last_indexed": 1798147133,
+                "tstamp": 1798429940,
+                "last_indexed": 1798429940,
                 "identifier": "/images/portrait.jpg",
                 "identifier_hash": "3c778350666bd5c83b7ee7e60d384134f8536e00",
                 "folder_hash": "c1a406ab82b5588738d1587da2761746ec584a6c",
                 "extension": "jpg",
                 "name": "portrait.jpg",
                 "sha1": "05d8c6dda534a0b9e7023c3031e60e4b49c3da40",
-                "creation_date": 1798147133,
+                "creation_date": 1798429940,
                 "modification_date": 1733400000,
                 "size": 39037,
                 "storage": 1,
@@ -546,15 +546,15 @@
             },
             {
                 "uid": 3,
-                "tstamp": 1798147133,
-                "last_indexed": 1798147133,
+                "tstamp": 1798429940,
+                "last_indexed": 1798429940,
                 "identifier": "/images/logo.png",
                 "identifier_hash": "6644ca96f971cf54491df0a0a68e574fe037f1f8",
                 "folder_hash": "c1a406ab82b5588738d1587da2761746ec584a6c",
                 "extension": "png",
                 "name": "logo.png",
                 "sha1": "cdac36562aaa65d23831b25c48cd14863b5be2ad",
-                "creation_date": 1798147133,
+                "creation_date": 1798429940,
                 "modification_date": 1733400000,
                 "size": 1392,
                 "storage": 1,
@@ -563,15 +563,15 @@
             },
             {
                 "uid": 4,
-                "tstamp": 1798147133,
-                "last_indexed": 1798147133,
+                "tstamp": 1798429940,
+                "last_indexed": 1798429940,
                 "identifier": "/downloads/brochure.pdf",
                 "identifier_hash": "c43e68562198fd2bf3f99f2cbee0d22c8b7ffc5f",
                 "folder_hash": "54411e5483a280bcb37d9feababaa5d1f6c74a27",
                 "extension": "pdf",
                 "name": "brochure.pdf",
                 "sha1": "76f98c9b82660efbd4db0994933150adc07f67b2",
-                "creation_date": 1798147133,
+                "creation_date": 1798429940,
                 "modification_date": 1733400000,
                 "size": 4301,
                 "storage": 1,
@@ -580,15 +580,15 @@
             },
             {
                 "uid": 5,
-                "tstamp": 1798147133,
-                "last_indexed": 1798147133,
+                "tstamp": 1798429941,
+                "last_indexed": 1798429941,
                 "identifier": "/downloads/readme.txt",
                 "identifier_hash": "ebea3c0cca8744cfbab1481434ac8b639b4a6d8d",
                 "folder_hash": "54411e5483a280bcb37d9feababaa5d1f6c74a27",
                 "extension": "txt",
                 "name": "readme.txt",
                 "sha1": "1444dee9ef3d00d0d63368f000d2aa7036eba644",
-                "creation_date": 1798147133,
+                "creation_date": 1798429941,
                 "modification_date": 1733400000,
                 "size": 31,
                 "storage": 1,
@@ -599,8 +599,8 @@
         "sys_file_metadata": [
             {
                 "uid": 1,
-                "tstamp": 1798147130,
-                "crdate": 1798147130,
+                "tstamp": 1798429937,
+                "crdate": 1798429937,
                 "l10n_diffsource": "",
                 "title": "The team",
                 "alternative": "Team photo",
@@ -611,8 +611,8 @@
             },
             {
                 "uid": 2,
-                "tstamp": 1798147130,
-                "crdate": 1798147130,
+                "tstamp": 1798429937,
+                "crdate": 1798429937,
                 "l10n_diffsource": "",
                 "title": "Portrait",
                 "alternative": "A portrait",
@@ -622,8 +622,8 @@
             },
             {
                 "uid": 3,
-                "tstamp": 1798147130,
-                "crdate": 1798147130,
+                "tstamp": 1798429937,
+                "crdate": 1798429937,
                 "l10n_diffsource": "",
                 "title": "TYPO3 logo",
                 "alternative": "TYPO3 logo",
@@ -633,8 +633,8 @@
             },
             {
                 "uid": 4,
-                "tstamp": 1798147130,
-                "crdate": 1798147130,
+                "tstamp": 1798429937,
+                "crdate": 1798429937,
                 "l10n_diffsource": "",
                 "title": "Brochure",
                 "file": 4,
@@ -644,16 +644,16 @@
             },
             {
                 "uid": 5,
-                "tstamp": 1798147130,
-                "crdate": 1798147130,
+                "tstamp": 1798429937,
+                "crdate": 1798429937,
                 "l10n_diffsource": "",
                 "file": 5,
                 "description": "What the gallery shows"
             },
             {
                 "uid": 6,
-                "tstamp": 1798147130,
-                "crdate": 1798147130,
+                "tstamp": 1798429937,
+                "crdate": 1798429937,
                 "sys_language_uid": 1,
                 "l10n_parent": 1,
                 "l10n_diffsource": "",
@@ -666,8 +666,8 @@
             },
             {
                 "uid": 7,
-                "tstamp": 1798147130,
-                "crdate": 1798147130,
+                "tstamp": 1798429937,
+                "crdate": 1798429937,
                 "sys_language_uid": 1,
                 "l10n_parent": 4,
                 "l10n_diffsource": "",

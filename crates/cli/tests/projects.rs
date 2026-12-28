@@ -144,6 +144,7 @@ fn a_project_from_the_beginning_to_the_end() {
     }
     let ignored = std::fs::read_to_string(home.path("shop/.gitignore")).unwrap();
     assert!(ignored.contains("/instance/typo3conf/system/settings.yaml\n"));
+    assert!(ignored.contains("/instance/mails.mbox\n"));
     assert!(!home.log("shop").contains(password));
 
     // The log has requests, but nothing secret
