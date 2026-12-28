@@ -421,6 +421,14 @@ fn is_writable(object: &DomainObject, name: &str) -> bool {
 /// Reads and writes properties through getters, setters, adders and public properties.
 pub struct ObjectAccess;
 
+fn not_accessible(property_name: &str) -> Error {
+    Error::new(
+        "TYPO3\\CMS\\Extbase\\Reflection\\Exception\\PropertyNotAccessibleException",
+        NOT_ACCESSIBLE,
+        format!("The property \"{property_name}\" on the subject does not exist."),
+    )
+}
+
 impl ObjectAccess {
     /// `getProperty()`: fails with a `PropertyNotAccessibleException` (1476109666).
     pub fn get_property(subject: &Value, property_name: &str) -> Result<Value> {
@@ -433,21 +441,21 @@ impl ObjectAccess {
             (Some(list), _) => list,
             (None, Value::Array(array)) => array,
             (None, Value::Object(object)) if !object.is_array_access() => {
-                return read_path(subject, &path)?.ok_or_else(|| {
-                    Error::new(
-                        "TYPO3\\CMS\\Extbase\\Reflection\\Exception\\PropertyNotAccessibleException",
-                        NOT_ACCESSIBLE,
-                        format!(
-                            "The property \"{property_name}\" on the subject does not exist."
-                        ),
-                    )
-                });
+                return read_path(subject, &path)?.ok_or_else(|| not_accessible(property_name));
             }
-            (None, Value::Object(object)) => {
-                return Err(Error::unsupported(format!(
-                    "ObjectAccess::getProperty() of {}",
-                    object.class_name()
-                )));
+            // An ArrayAccess: what is no property is an offset.
+            (None, Value::Object(_)) => {
+                if let Some(value) = read_path(subject, &path)? {
+                    return Ok(value);
+                }
+                let offset: Vec<Segment> = path
+                    .into_iter()
+                    .map(|segment| Segment {
+                        index: true,
+                        ..segment
+                    })
+                    .collect();
+                return read_path(subject, &offset)?.ok_or_else(|| not_accessible(property_name));
             }
             _ => {
                 return Err(Error::new(
