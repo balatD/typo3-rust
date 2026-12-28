@@ -10,6 +10,7 @@
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
+pub mod command;
 pub mod database;
 pub mod environment;
 pub mod event;
@@ -415,8 +416,20 @@ fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathB
 }
 
 /// Runs TYPO3 requests on the current thread until the channel closes.
-fn work(instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
+fn work(config: &Config, instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
+    let flushed = command::flushed_file(&config.instance);
+    let last_flush = || {
+        let file = std::fs::metadata(&flushed);
+        file.and_then(|file| file.modified()).ok()
+    };
+    let mut seen = last_flush();
     for job in jobs {
+        // A command in another process has changed something
+        let flush = last_flush();
+        if flush != seen {
+            seen = flush;
+            typo3_core::PageCaches::flush(&instance.page_cache);
+        }
         let files: Vec<String> = job.uploads.iter().map(|file| file.name.clone()).collect();
         let (response, problem) = handle(instance, backend, &job.request, job.uploads);
         let problem = problem.map(|text| Problem(without_values(&text, &job.request, &files)));
@@ -587,7 +600,7 @@ fn start_worker(
             match booted {
             Ok((instance, backend)) => {
                 let _ = ready.send(Ok(()));
-                work(&instance, &backend, receiver);
+                work(&config, &instance, &backend, receiver);
                 // Whatever still refers to the instance, its connection ends with it.
                 instance.connection.close();
             }

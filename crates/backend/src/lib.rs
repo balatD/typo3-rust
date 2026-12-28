@@ -8,6 +8,7 @@ mod authentication;
 mod bookmarks;
 mod clipboard;
 mod code_editor;
+mod command;
 mod context_menu;
 mod contextual_record_edit;
 mod controller;
@@ -80,8 +81,8 @@ mod site_writer;
 pub mod snapshot;
 mod sort_pages;
 mod status_report;
-mod suggest;
 mod sudo_mode;
+mod suggest;
 mod switch_user;
 mod template;
 mod thumbnails;
@@ -98,5 +99,6 @@ pub use typo3_authentication::{Error, password_hashing, security, session};
 pub use application::{
     Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,
 };
+pub use command::run_command;
 pub use instance::{Backend, BackendConfiguration, SystemInformation};
 pub use items_processor::{ItemsProcessor, ItemsProcessorContext};

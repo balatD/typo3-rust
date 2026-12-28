@@ -123,6 +123,7 @@ struct Entry {
 #[derive(Default, Clone)]
 pub struct PageCache {
     entries: Rc<RefCell<IndexMap<String, Entry>>>,
+    was_flushed: Rc<Cell<bool>>,
 }
 
 /// An entry of the page cache without its content.
@@ -134,6 +135,12 @@ pub struct PageCacheEntry {
 }
 
 impl PageCache {
+    /// Whether something removed entries, or would have. Another process that has the same instance
+    /// also has a cache.
+    pub fn was_flushed(&self) -> bool {
+        self.was_flushed.get()
+    }
+
     /// The page, its tags and the seconds it is still valid.
     pub(crate) fn get(
         &self,
@@ -189,10 +196,12 @@ impl PageCache {
 
 impl typo3_core::PageCaches for PageCache {
     fn flush(&self) {
+        self.was_flushed.set(true);
         self.entries.borrow_mut().clear();
     }
 
     fn flush_by_tags(&self, tags: &[String]) {
+        self.was_flushed.set(true);
         self.entries
             .borrow_mut()
             .retain(|_, entry| !entry.tags.iter().any(|tag| tags.contains(tag)));

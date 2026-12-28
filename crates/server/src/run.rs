@@ -4,9 +4,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use crate::environment::EXTENSIONS_FILE;
-use crate::{Config, Registration, serve};
+use crate::{Config, Registration, command, serve};
 
 const USAGE: &str = "usage: typo3-rust --instance <directory> [--listen 127.0.0.1:8080] [--repository <checkout>] [--extensions <directory>]";
+
+const OPTIONS: [&str; 4] = ["--instance", "--listen", "--repository", "--extensions"];
 
 /// The options of a server. Without them it serves the package its binary lies in.
 pub struct Options {
@@ -76,11 +78,28 @@ impl Options {
     }
 }
 
-/// `main()` of a server with the extensions `register` adds.
+/// `main()` of a server with the extensions `register` adds. With `command` as first argument it runs a
+/// console command instead.
 pub fn run(
     arguments: impl IntoIterator<Item = String>,
     register: fn(&mut Registration),
 ) -> ExitCode {
+    let mut arguments: Vec<String> = arguments.into_iter().collect();
+    if arguments.first().is_some_and(|first| first == command::COMMAND) {
+        arguments.remove(0);
+        // The options of the instance come first, those after the name are for the command
+        let is_option = |argument: &String| OPTIONS.contains(&argument.as_str());
+        let pairs = arguments.iter().step_by(2).take_while(|one| is_option(one));
+        let own = (pairs.count() * 2).min(arguments.len());
+        let tokens = arguments.split_off(own);
+        return match Options::parse(arguments, register) {
+            Ok(options) => command::run(&options.config, &tokens).into(),
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match start(arguments, register) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

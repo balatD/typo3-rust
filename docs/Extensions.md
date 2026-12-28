@@ -147,6 +147,7 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
 | Own field evaluations (`formevals`) | `evaluation`, for `evaluateFieldValue()` |
 | Previews in the page module (`previewRenderer`) | `preview_renderer`, for the content below the header |
+| Console commands | `command`, see [below](#console-commands) |
 | FormEngine nodes: elements, field information, field wizards | `form_node`, see [below](#formengine-nodes); a form that uses one without Rust code answers with status 501 |
 | Other hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
 | Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
@@ -416,6 +417,44 @@ Extension::new("book_list").form_node("Vendor\\BookList\\Form\\RatingElement", r
   `context.form.render()` renders another node, such as an element of TYPO3 with changed data.
 - **Escape every value yourself**, as in PHP: the HTML goes into the form as it is.
 - Field controls and node resolvers have no interface here.
+
+### Console commands
+
+A command does something without a browser. `typo3-rust command` lists the commands of the project, and
+`typo3-rust command <name> …` runs one:
+
+```rust
+use typo3_extbase::command::{Argument, Command, CommandContext, Input, Opt, Output, Style};
+use typo3_extbase::{Extension, Result};
+
+fn export(context: &CommandContext, input: &mut Input, output: &Output) -> Result<i64> {
+    let file = input.argument_text("file");
+    let connection = context.extbase.services().connection();
+    let books = connection.fetch_all("SELECT title FROM tx_booklist_domain_model_item", &[])?;
+    if input.has_flag("verbose") {
+        output.writeln(&format!("{} books", books.len()))?;
+    }
+    Style::new(output).success(&format!("Exported to {file}"))?;
+    Ok(0)
+}
+
+Extension::new("book_list").command(
+    Command::new("booklist:export", "Writes all books to a file", export)
+        .argument(Argument::required("file", "The new file"))
+        .option(Opt::required("format", Some("f"), "csv or json").default("csv")),
+)
+```
+
+- The number is the exit code, 0 for success. An error is written to the standard error and ends with its code or 1.
+- Arguments and options are those of Symfony Console: `Argument::required`, `optional`, `Opt::flag`, `required`, `optional`,
+  `negatable`, each with `.array()` and `.default()`. Every command has `--help`, `--quiet`, `-v` to `-vvv`,
+  `--no-interaction` and `--no-ansi`. A description may be a label (`LLL:EXT:…`).
+- `Style` writes messages, `Table` tables, `confirm()` asks; without a terminal or with `--no-interaction` the answer is no.
+- `.with_user()` runs the command with the rights of `_cli_`, an administrator that is created if it is missing.
+  Without it there is no backend user. `.not_schedulable()` keeps the command out of the scheduler.
+- The command runs in a process of its own, also beside a running server. When it flushes the page cache, the
+  server does so before its next request.
+- A `console.command` of the PHP extension without Rust code is not in the list and cannot run.
 
 ### System extensions
 

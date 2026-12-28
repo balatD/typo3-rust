@@ -135,6 +135,15 @@ pub struct Backend {
 }
 
 impl Backend {
+    /// The English text of a label, for the console.
+    pub fn english_label(&self, label: &str) -> Result<String, crate::Error> {
+        let english = typo3_localization::LocaleArgument::Key("en");
+        let language = self.localization.create_language_service(english);
+        language
+            .sl(label)
+            .map_err(crate::controller::localization_error)
+    }
+
     /// Boots the backend of an instance.
     pub fn boot(
         instance: &Instance,

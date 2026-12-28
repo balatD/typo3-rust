@@ -130,6 +130,38 @@ pub(crate) struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
+    pub(crate) fn new(
+        instance: &'a Instance,
+        backend: &'a Backend,
+        globals: RequestGlobals,
+        remote_address: String,
+        request_remote_address: String,
+    ) -> Self {
+        // the runtime cache of the icon factory and the clock belong to the request
+        backend.icon_factory.flush_cache();
+        backend.icon_factory.set_exec_time(globals.exec_time);
+        Self {
+            instance,
+            backend,
+            database: Database {
+                connection: &instance.connection,
+                tca: &instance.tca,
+            },
+            security: RefCell::new(SecurityAspect::default()),
+            user: RefCell::new(None),
+            language: RefCell::new("en".into()),
+            typo3_request: Cell::new(false),
+            form_protection_token: RefCell::new(None),
+            nonce: RefCell::new(ConsumableNonce::new(globals.request_id.nonce.clone())),
+            error_page_policy: Cell::new(false),
+            frame_source: RefCell::new(None),
+            sudo_mode_claim: RefCell::new(None),
+            remote_address,
+            request_remote_address,
+            globals,
+        }
+    }
+
     pub(crate) fn session_manager(&self) -> crate::session::UserSessionManager<'_> {
         self.auth().session_manager()
     }
@@ -200,29 +232,13 @@ impl<'i> Application<'i> {
             .cloned()
             .unwrap_or_default();
         let normalized_params = normalized_params(self.instance, &request);
-        // the runtime cache of the icon factory and the clock belong to the request
-        self.backend.icon_factory.flush_cache();
-        self.backend.icon_factory.set_exec_time(globals.exec_time);
-        let scope = Scope {
-            instance: self.instance,
-            backend: self.backend,
-            database: Database {
-                connection: &self.instance.connection,
-                tca: &self.instance.tca,
-            },
-            security: RefCell::new(SecurityAspect::default()),
-            user: RefCell::new(None),
-            language: RefCell::new("en".into()),
-            typo3_request: Cell::new(false),
-            form_protection_token: RefCell::new(None),
-            nonce: RefCell::new(ConsumableNonce::new(globals.request_id.nonce.clone())),
-            error_page_policy: Cell::new(false),
-            frame_source: RefCell::new(None),
-            sudo_mode_claim: RefCell::new(None),
-            remote_address,
-            request_remote_address: normalized_params.remote_address.clone(),
+        let scope = Scope::new(
+            self.instance,
+            self.backend,
             globals,
-        };
+            remote_address,
+            normalized_params.remote_address.clone(),
+        );
         let request = BackendRequest {
             query: site_to_php(&request.query_params),
             body: request.parsed_body.as_ref().map(site_to_php),

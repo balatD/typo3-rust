@@ -174,3 +174,9 @@ impl From<Error> for typo3_fluid::Exception {
         typo3_php::Error::from(error).into()
     }
 }
+
+impl From<typo3_console::Error> for Error {
+    fn from(error: typo3_console::Error) -> Self {
+        Self::new(error.class(), 0, error.message)
+    }
+}

@@ -19,7 +19,7 @@ const GROUPS: [(&str, &[&str]); 5] = [
     (
         "Site",
         &[
-            "snapshot", "user", "routes", "config", "update", "package", "serve",
+            "snapshot", "user", "command", "routes", "config", "update", "package", "serve",
         ],
     ),
     ("AI assistants", &["ai", "mcp"]),

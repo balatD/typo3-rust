@@ -5,7 +5,8 @@
 #
 # Usage: Build/Scripts/rustOracle.sh <crate> [<name>]
 #
-# With a name, oracle/<name>.php writes tests/fixtures/<name>.json.
+# With a name, oracle/<name>.php writes tests/fixtures/<name>.json. PHP_IMAGE chooses another image,
+# such as one with the extension intl.
 
 set -euo pipefail
 
@@ -14,5 +15,5 @@ script="${2:-generate}"
 fixture="${2:-oracle}"
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 
-docker run --rm -v "$root":/app -w /app php:8.3-cli \
+docker run --rm -v "$root":/app -w /app "${PHP_IMAGE:-php:8.3-cli}" \
     php "crates/$crate/oracle/$script.php" "crates/$crate/tests/fixtures/$fixture.json"

@@ -8,6 +8,7 @@
 //! A host (frontend or backend) implements [`HostServices`] and creates one [`Extbase`] for each
 //! request; it stands for the DI container and holds the singletons.
 
+pub mod command;
 pub mod configuration;
 mod container;
 pub mod domain;

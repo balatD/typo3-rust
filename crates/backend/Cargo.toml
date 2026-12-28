@@ -16,6 +16,7 @@ sha2 = "0.10"
 typo3-authentication = { path = "../authentication" }
 typo3-backend-utility = { path = "../backend-utility" }
 typo3-configuration = { path = "../configuration" }
+typo3-console = { path = "../console" }
 typo3-core = { path = "../core" }
 typo3-csp = { path = "../csp" }
 typo3-database = { path = "../database" }

@@ -6,6 +6,7 @@ use indexmap::IndexMap;
 use typo3_database::{Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
+use crate::database::database_error;
 use crate::event::{
     AfterUserLoggedInEvent, BeforeLoadedUserTsConfigEvent, BeforeRequestTokenProcessedEvent,
     BeforeUserLogoutEvent, EventRequest, LoginAttemptFailedEvent, User,
@@ -801,6 +802,67 @@ impl BackendUser {
         self.backend_set_uc(ctx)?;
         let has_mfa = self.session.get("mfa").is_some_and(Value::to_bool);
         Ok(self.login_session_started && !has_mfa)
+    }
+
+    /// `new CommandLineUserAuthentication()`, nobody is logged in yet.
+    pub fn on_command_line(ctx: &Context<'_>) -> Result<Self, Error> {
+        if ![0, 2].contains(&ctx.be_int(&["adminOnly"])) {
+            return Err(Error::exception(
+                "RuntimeException",
+                1483971855,
+                "Login Error: TYPO3 is in maintenance mode at the moment. Only administrators are allowed access.",
+            ));
+        }
+        Ok(Self::new(ctx))
+    }
+
+    /// `CommandLineUserAuthentication::authenticate()`: the administrator `_cli_`, which is created if
+    /// there is none. One that is hidden or not valid now is no user.
+    pub fn log_in_on_command_line(&mut self, ctx: &Context<'_>) -> Result<(), Error> {
+        const NAME: &str = "_cli_";
+        let find = || {
+            let restrictions = Self::user_restrictions(ctx);
+            service::fetch_user_record(ctx, "be_users", restrictions, NAME)
+        };
+        self.user = find()?;
+        if !self.is_logged_in() {
+            let mut query = ctx.database.query_builder(Restrictions::default());
+            query.restrictions.add(Restriction::Deleted);
+            let name = query.create_named_parameter(NAME);
+            let condition = query.expr().eq("username", &name);
+            query.select(&["uid"]).from("be_users", None);
+            query.and_where(condition);
+            if !query.fetch_all().map_err(database_error)?.is_empty() {
+                return Err(Error::exception(
+                    "RuntimeException",
+                    1484050401,
+                    "No backend user named \"_cli_\" could be authenticated, maybe this user is \"hidden\"?",
+                ));
+            }
+            let hash = ctx.password_hash_factory().default_hash_instance("BE")?;
+            let password = hash.hashed_password(&crate::php::random_bytes(20))?;
+            let mut row = Row::new();
+            row.insert("username".into(), DbValue::Text(NAME.into()));
+            row.insert(
+                "password".into(),
+                DbValue::Text(password.unwrap_or_default()),
+            );
+            row.insert("admin".into(), DbValue::Int(1));
+            row.insert("tstamp".into(), DbValue::Int(ctx.exec_time));
+            row.insert("crdate".into(), DbValue::Int(ctx.exec_time));
+            ctx.database.insert("be_users", &row)?;
+            self.user = find()?;
+        }
+        if !self.is_logged_in() {
+            return Err(Error::exception(
+                "RuntimeException",
+                1476107195,
+                "No backend user named \"_cli_\" could be created.",
+            ));
+        }
+        self.unpack_uc();
+        self.fetch_group_data(ctx)?;
+        self.backend_set_uc(ctx)
     }
 
     /// `handleUserLoggedIn()`: a login ends the link to reset the password. What listeners of the

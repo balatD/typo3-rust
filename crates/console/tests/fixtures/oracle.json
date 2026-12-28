@@ -1,0 +1,4716 @@
+{
+    "inputs": [
+        {
+            "definition": "none",
+            "tokens": [],
+            "arguments": {},
+            "options": {}
+        },
+        {
+            "definition": "none",
+            "tokens": [
+                "a"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "No arguments expected, got \"a\"."
+        },
+        {
+            "definition": "none",
+            "tokens": [
+                "-x"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"-x\" option does not exist."
+        },
+        {
+            "definition": "none",
+            "tokens": [
+                "--x"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--x\" option does not exist."
+        },
+        {
+            "definition": "none",
+            "tokens": [
+                "--"
+            ],
+            "arguments": {},
+            "options": {}
+        },
+        {
+            "definition": "none",
+            "tokens": [
+                "--",
+                "a"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "No arguments expected, got \"a\"."
+        },
+        {
+            "definition": "none",
+            "tokens": [
+                "-"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "No arguments expected, got \"-\"."
+        },
+        {
+            "definition": "none",
+            "tokens": [
+                ""
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "No arguments expected, got \"\"."
+        },
+        {
+            "definition": "command",
+            "tokens": [],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"command\")."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "a"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "a"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "a",
+                "b"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Too many arguments to \"run\" command, expected arguments \"site\"."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--task=13",
+                "-f"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "13"
+                ],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--task",
+                "13",
+                "--task",
+                "14"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "13",
+                    "14"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--task"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    null
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--task="
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    ""
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--task=",
+                "x"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "x"
+            },
+            "options": {
+                "task": [
+                    ""
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-i13"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "13"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-i",
+                "13"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "13"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-i=13"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "=13"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-i",
+                "-f"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    null
+                ],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-fs"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": true,
+                "stop": true,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-fi13"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "13"
+                ],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-fsi"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    null
+                ],
+                "force": true,
+                "stop": true,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-fsi",
+                "9"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "9"
+                ],
+                "force": true,
+                "stop": true,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-fx"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"-x\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-x"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"-x\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-fä"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"-ä\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-ä"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"-ä\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--days"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--days\" option requires a value."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--days",
+                "3"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "3",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--days=3"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "3",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--days",
+                "-3"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--days\" option requires a value."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--days="
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--days",
+                ""
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-d3"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "3",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-d"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--days\" option requires a value."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--force=1"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--force\" option does not accept a value."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--force="
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--force\" option does not accept a value."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--unknown"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--unknown\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--unknown=1"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--unknown\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--watch"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--watch",
+                "5"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": "5",
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--watch",
+                "--force"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-w5"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": "5",
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--no-ansi"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": false
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--ansi"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": true
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--no-ansi=1"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--no-ansi\" option does not accept a value."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--no-force"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--no-force\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-v"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": true,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-vv"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": true,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-vvv"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": true,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-vvvv"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": true,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--",
+                "--force"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "--force"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "--force",
+                "run"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "--task",
+                "run"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"command\")."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                ""
+            ],
+            "arguments": {
+                "command": "run",
+                "site": ""
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "",
+                "b"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Too many arguments to \"run\" command, expected arguments \"site\"."
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "-"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "-"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--task=1=2"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "1=2"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--task=a b"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "a b"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--force",
+                "--force"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--days=1",
+                "--days=2"
+            ],
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "2",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "tokens": [
+                "run",
+                "--",
+                "--",
+                "a"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Too many arguments to \"run\" command, expected arguments \"site\"."
+        },
+        {
+            "definition": "only command",
+            "tokens": [
+                "run",
+                "a"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "No arguments expected for \"run\" command, got \"a\"."
+        },
+        {
+            "definition": "only command",
+            "tokens": [
+                "run",
+                "--a"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--a\" option does not exist."
+        },
+        {
+            "definition": "folders",
+            "tokens": [],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"first, folders\")."
+        },
+        {
+            "definition": "folders",
+            "tokens": [
+                "a"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"folders\")."
+        },
+        {
+            "definition": "folders",
+            "tokens": [
+                "a",
+                "b"
+            ],
+            "arguments": {
+                "first": "a",
+                "folders": [
+                    "b"
+                ]
+            },
+            "options": {
+                "list": [
+                    "a",
+                    "b"
+                ],
+                "x": false
+            }
+        },
+        {
+            "definition": "folders",
+            "tokens": [
+                "a",
+                "b",
+                "c",
+                "--x",
+                "d"
+            ],
+            "arguments": {
+                "first": "a",
+                "folders": [
+                    "b",
+                    "c",
+                    "d"
+                ]
+            },
+            "options": {
+                "list": [
+                    "a",
+                    "b"
+                ],
+                "x": true
+            }
+        },
+        {
+            "definition": "folders",
+            "tokens": [
+                "a",
+                "--list",
+                "c",
+                "b"
+            ],
+            "arguments": {
+                "first": "a",
+                "folders": [
+                    "b"
+                ]
+            },
+            "options": {
+                "list": [
+                    "c"
+                ],
+                "x": false
+            }
+        },
+        {
+            "definition": "folders",
+            "tokens": [
+                "a",
+                "b",
+                "--list"
+            ],
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "The \"--list\" option requires a value."
+        },
+        {
+            "definition": "folders",
+            "tokens": [
+                "a",
+                "b",
+                "-lc",
+                "-l",
+                "d"
+            ],
+            "arguments": {
+                "first": "a",
+                "folders": [
+                    "b"
+                ]
+            },
+            "options": {
+                "list": [
+                    "c",
+                    "d"
+                ],
+                "x": false
+            }
+        },
+        {
+            "definition": "folders",
+            "tokens": [
+                "a",
+                "b",
+                "-l",
+                ""
+            ],
+            "arguments": {
+                "first": "a",
+                "folders": [
+                    "b"
+                ]
+            },
+            "options": {
+                "list": [
+                    ""
+                ],
+                "x": false
+            }
+        },
+        {
+            "definition": "none",
+            "parameters": {},
+            "text": "",
+            "arguments": {},
+            "options": {}
+        },
+        {
+            "definition": "none",
+            "parameters": {
+                "a": "b"
+            },
+            "text": "b",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "message": "The \"a\" argument does not exist."
+        },
+        {
+            "definition": "none",
+            "parameters": {
+                "--a": 1
+            },
+            "text": "--a=1",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidOptionException",
+            "message": "The \"--a\" option does not exist."
+        },
+        {
+            "definition": "none",
+            "parameters": {
+                "-a": 1
+            },
+            "text": "-a 1",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidOptionException",
+            "message": "The \"-a\" option does not exist."
+        },
+        {
+            "definition": "none",
+            "parameters": {
+                "--": 1,
+                "a": "b"
+            },
+            "text": "--=1 b",
+            "arguments": {},
+            "options": {}
+        },
+        {
+            "definition": "only command",
+            "parameters": {},
+            "text": "",
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"command\")."
+        },
+        {
+            "definition": "only command",
+            "parameters": {
+                "a": 1
+            },
+            "text": "1",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "message": "The \"a\" argument does not exist."
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "command": "run"
+            },
+            "text": "run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "site": "a b",
+                "command": "run"
+            },
+            "text": "'a b' run",
+            "arguments": {
+                "command": "run",
+                "site": "a b"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "site": 0,
+                "command": "run"
+            },
+            "text": "0 run",
+            "arguments": {
+                "command": "run",
+                "site": 0
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "command": "run",
+                "--task": [
+                    1,
+                    "2 3"
+                ]
+            },
+            "text": "run --task=1 --task='2 3'",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    1,
+                    "2 3"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--task": null,
+                "command": "run"
+            },
+            "text": "--task run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": null,
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--task": [],
+                "command": "run"
+            },
+            "text": "run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--task": [
+                    ""
+                ],
+                "command": "run"
+            },
+            "text": "--task run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    ""
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--task": 5,
+                "command": "run"
+            },
+            "text": "--task=5 run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": 5,
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--force": null,
+                "command": "run"
+            },
+            "text": "--force run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--force": true,
+                "command": "run"
+            },
+            "text": "--force=1 run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": true,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--force": false,
+                "command": "run"
+            },
+            "text": "--force run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--force": "x",
+                "command": "run"
+            },
+            "text": "--force=x run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": "x",
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--days": null,
+                "command": "run"
+            },
+            "text": "--days run",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidOptionException",
+            "message": "The \"--days\" option requires a value."
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--days": "",
+                "command": "run"
+            },
+            "text": "--days run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--days": 0,
+                "command": "run"
+            },
+            "text": "--days=0 run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": 0,
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--days": "0",
+                "command": "run"
+            },
+            "text": "--days=0 run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "0",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "-d": 4,
+                "command": "run"
+            },
+            "text": "-d 4 run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": 4,
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "-x": 1,
+                "command": "run"
+            },
+            "text": "-x 1 run",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidOptionException",
+            "message": "The \"-x\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--watch": null,
+                "command": "run"
+            },
+            "text": "--watch run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--watch": 2,
+                "command": "run"
+            },
+            "text": "--watch=2 run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": 2,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--no-ansi": null,
+                "command": "run"
+            },
+            "text": "--no-ansi run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": false
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--ansi": null,
+                "command": "run"
+            },
+            "text": "--ansi run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": true
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--no-force": 1,
+                "command": "run"
+            },
+            "text": "--no-force=1 run",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidOptionException",
+            "message": "The \"--no-force\" option does not exist."
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "command": "run",
+                "--days": null
+            },
+            "text": "run --days",
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidOptionException",
+            "message": "The \"--days\" option requires a value."
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "site": "it's",
+                "command": "run"
+            },
+            "text": "'it'\\''s' run",
+            "arguments": {
+                "command": "run",
+                "site": "it's"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "site": "a_b-c",
+                "command": "run"
+            },
+            "text": "a_b-c run",
+            "arguments": {
+                "command": "run",
+                "site": "a_b-c"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "site": "",
+                "command": "run"
+            },
+            "text": "'' run",
+            "arguments": {
+                "command": "run",
+                "site": ""
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "--watch": "a;b",
+                "command": "run"
+            },
+            "text": "--watch='a;b' run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": "a;b",
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "command",
+            "parameters": {
+                "-i": [
+                    "a",
+                    "$x"
+                ],
+                "command": "run"
+            },
+            "text": "-i a -i '$x' run",
+            "arguments": {
+                "command": "run",
+                "site": "main"
+            },
+            "options": {
+                "task": [
+                    "a",
+                    "$x"
+                ],
+                "force": false,
+                "stop": false,
+                "days": "14",
+                "watch": null,
+                "verbose": false,
+                "ansi": null
+            }
+        },
+        {
+            "definition": "folders",
+            "parameters": {
+                "first": "a",
+                "folders": [
+                    "1:/a b/",
+                    "c"
+                ]
+            },
+            "text": "a '1:/a b/' c",
+            "arguments": {
+                "first": "a",
+                "folders": [
+                    "1:/a b/",
+                    "c"
+                ]
+            },
+            "options": {
+                "list": [
+                    "a",
+                    "b"
+                ],
+                "x": false
+            }
+        },
+        {
+            "definition": "folders",
+            "parameters": {
+                "folders": []
+            },
+            "text": "",
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"first\")."
+        },
+        {
+            "definition": "folders",
+            "parameters": {
+                "first": "a"
+            },
+            "text": "a",
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"folders\")."
+        },
+        {
+            "definition": "folders",
+            "parameters": {
+                "--list": [
+                    "x"
+                ]
+            },
+            "text": "--list=x",
+            "exception": "Symfony\\Component\\Console\\Exception\\RuntimeException",
+            "message": "Not enough arguments (missing: \"first, folders\")."
+        }
+    ],
+    "formatted": [
+        {
+            "message": "",
+            "decorated": false,
+            "result": "",
+            "escaped": ""
+        },
+        {
+            "message": "",
+            "decorated": true,
+            "result": "",
+            "escaped": ""
+        },
+        {
+            "message": "0",
+            "decorated": false,
+            "result": "0",
+            "escaped": "0"
+        },
+        {
+            "message": "0",
+            "decorated": true,
+            "result": "0",
+            "escaped": "0"
+        },
+        {
+            "message": "plain",
+            "decorated": false,
+            "result": "plain",
+            "escaped": "plain"
+        },
+        {
+            "message": "plain",
+            "decorated": true,
+            "result": "plain",
+            "escaped": "plain"
+        },
+        {
+            "message": "<info>info</info>",
+            "decorated": false,
+            "result": "info",
+            "escaped": "\\<info\\>info\\</info\\>"
+        },
+        {
+            "message": "<info>info</info>",
+            "decorated": true,
+            "result": "\u001b[32minfo\u001b[39m",
+            "escaped": "\\<info\\>info\\</info\\>"
+        },
+        {
+            "message": "<comment>a</comment> b <error>c</error>",
+            "decorated": false,
+            "result": "a b c",
+            "escaped": "\\<comment\\>a\\</comment\\> b \\<error\\>c\\</error\\>"
+        },
+        {
+            "message": "<comment>a</comment> b <error>c</error>",
+            "decorated": true,
+            "result": "\u001b[33ma\u001b[39m b \u001b[37;41mc\u001b[39;49m",
+            "escaped": "\\<comment\\>a\\</comment\\> b \\<error\\>c\\</error\\>"
+        },
+        {
+            "message": "<fg=red>r</> n",
+            "decorated": false,
+            "result": "r n",
+            "escaped": "\\<fg=red\\>r\\</\\> n"
+        },
+        {
+            "message": "<fg=red>r</> n",
+            "decorated": true,
+            "result": "\u001b[31mr\u001b[39m n",
+            "escaped": "\\<fg=red\\>r\\</\\> n"
+        },
+        {
+            "message": "<fg=red;bg=blue;options=bold,underscore>x</>",
+            "decorated": false,
+            "result": "x",
+            "escaped": "\\<fg=red;bg=blue;options=bold,underscore\\>x\\</\\>"
+        },
+        {
+            "message": "<fg=red;bg=blue;options=bold,underscore>x</>",
+            "decorated": true,
+            "result": "\u001b[31;44;1;4mx\u001b[39;49;22;24m",
+            "escaped": "\\<fg=red;bg=blue;options=bold,underscore\\>x\\</\\>"
+        },
+        {
+            "message": "<options=bold>Group (id:1) </>",
+            "decorated": false,
+            "result": "Group (id:1) ",
+            "escaped": "\\<options=bold\\>Group (id:1) \\</\\>"
+        },
+        {
+            "message": "<options=bold>Group (id:1) </>",
+            "decorated": true,
+            "result": "\u001b[1mGroup (id:1) \u001b[22m",
+            "escaped": "\\<options=bold\\>Group (id:1) \\</\\>"
+        },
+        {
+            "message": "<fg=yellow>a <fg=red>b</> c</>",
+            "decorated": false,
+            "result": "a b c",
+            "escaped": "\\<fg=yellow\\>a \\<fg=red\\>b\\</\\> c\\</\\>"
+        },
+        {
+            "message": "<fg=yellow>a <fg=red>b</> c</>",
+            "decorated": true,
+            "result": "\u001b[33ma \u001b[39m\u001b[31mb\u001b[39m\u001b[33m c\u001b[39m",
+            "escaped": "\\<fg=yellow\\>a \\<fg=red\\>b\\</\\> c\\</\\>"
+        },
+        {
+            "message": "<unknown>x</unknown>",
+            "decorated": false,
+            "result": "<unknown>x</unknown>",
+            "escaped": "\\<unknown\\>x\\</unknown\\>"
+        },
+        {
+            "message": "<unknown>x</unknown>",
+            "decorated": true,
+            "result": "<unknown>x</unknown>",
+            "escaped": "\\<unknown\\>x\\</unknown\\>"
+        },
+        {
+            "message": "a < b > c",
+            "decorated": false,
+            "result": "a < b > c",
+            "escaped": "a \\< b \\> c"
+        },
+        {
+            "message": "a < b > c",
+            "decorated": true,
+            "result": "a < b > c",
+            "escaped": "a \\< b \\> c"
+        },
+        {
+            "message": "\\<info>x\\</info>",
+            "decorated": false,
+            "result": "<info>x</info>",
+            "escaped": "\\\\<info\\>x\\\\</info\\>"
+        },
+        {
+            "message": "\\<info>x\\</info>",
+            "decorated": true,
+            "result": "<info>x</info>",
+            "escaped": "\\\\<info\\>x\\\\</info\\>"
+        },
+        {
+            "message": "<info>open",
+            "decorated": false,
+            "result": "open",
+            "escaped": "\\<info\\>open"
+        },
+        {
+            "message": "<info>open",
+            "decorated": true,
+            "result": "\u001b[32mopen\u001b[39m",
+            "escaped": "\\<info\\>open"
+        },
+        {
+            "message": "x</info>",
+            "decorated": false,
+            "result": "x",
+            "escaped": "x\\</info\\>"
+        },
+        {
+            "message": "x</info>",
+            "decorated": true,
+            "result": "x",
+            "escaped": "x\\</info\\>"
+        },
+        {
+            "message": "<href=https://example.com>link</>",
+            "decorated": false,
+            "result": "link",
+            "escaped": "\\<href=https://example.com\\>link\\</\\>"
+        },
+        {
+            "message": "<href=https://example.com>link</>",
+            "decorated": true,
+            "result": "\u001b]8;;https://example.com\u001b\\link\u001b]8;;\u001b\\",
+            "escaped": "\\<href=https://example.com\\>link\\</\\>"
+        },
+        {
+            "message": "<fg=#ff8700>hex</>",
+            "decorated": false,
+            "result": "hex",
+            "escaped": "\\<fg=#ff8700\\>hex\\</\\>"
+        },
+        {
+            "message": "<fg=#ff8700>hex</>",
+            "decorated": true,
+            "result": "\u001b[38;2;255;135;0mhex\u001b[39m",
+            "escaped": "\\<fg=#ff8700\\>hex\\</\\>"
+        },
+        {
+            "message": "<fg=nocolor>x</>",
+            "decorated": false,
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "error": "Invalid \"nocolor\" color; expected one of (black, red, green, yellow, blue, magenta, cyan, white, default, gray, bright-red, bright-green, bright-yellow, bright-blue, bright-magenta, bright-cyan, bright-white)."
+        },
+        {
+            "message": "<fg=nocolor>x</>",
+            "decorated": true,
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "error": "Invalid \"nocolor\" color; expected one of (black, red, green, yellow, blue, magenta, cyan, white, default, gray, bright-red, bright-green, bright-yellow, bright-blue, bright-magenta, bright-cyan, bright-white)."
+        },
+        {
+            "message": "<options=wrong>x</>",
+            "decorated": false,
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "error": "Invalid option specified: \"wrong\". Expected one of (bold, underscore, blink, reverse, conceal)."
+        },
+        {
+            "message": "<options=wrong>x</>",
+            "decorated": true,
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "error": "Invalid option specified: \"wrong\". Expected one of (bold, underscore, blink, reverse, conceal)."
+        },
+        {
+            "message": "<bg=default;fg=gray>x</>",
+            "decorated": false,
+            "result": "x",
+            "escaped": "\\<bg=default;fg=gray\\>x\\</\\>"
+        },
+        {
+            "message": "<bg=default;fg=gray>x</>",
+            "decorated": true,
+            "result": "\u001b[90;49mx\u001b[39;49m",
+            "escaped": "\\<bg=default;fg=gray\\>x\\</\\>"
+        },
+        {
+            "message": "<INFO>x</INFO>",
+            "decorated": false,
+            "result": "x",
+            "escaped": "\\<INFO\\>x\\</INFO\\>"
+        },
+        {
+            "message": "<INFO>x</INFO>",
+            "decorated": true,
+            "result": "\u001b[32mx\u001b[39m",
+            "escaped": "\\<INFO\\>x\\</INFO\\>"
+        },
+        {
+            "message": "<info>a</comment>",
+            "decorated": false,
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "error": "Incorrectly nested style tag found."
+        },
+        {
+            "message": "<info>a</comment>",
+            "decorated": true,
+            "exception": "Symfony\\Component\\Console\\Exception\\InvalidArgumentException",
+            "error": "Incorrectly nested style tag found."
+        },
+        {
+            "message": "trailing \\",
+            "decorated": false,
+            "result": "trailing \\",
+            "escaped": "trailing \u0000"
+        },
+        {
+            "message": "trailing \\",
+            "decorated": true,
+            "result": "trailing \\",
+            "escaped": "trailing \u0000"
+        },
+        {
+            "message": "<info>trailing \\</info>",
+            "decorated": false,
+            "result": "trailing </info>",
+            "escaped": "\\<info\\>trailing \\\\</info\\>"
+        },
+        {
+            "message": "<info>trailing \\</info>",
+            "decorated": true,
+            "result": "\u001b[32mtrailing </info>\u001b[39m",
+            "escaped": "\\<info\\>trailing \\\\</info\\>"
+        },
+        {
+            "message": "<foo=bar>x</foo>",
+            "decorated": false,
+            "result": "<foo=bar>x</foo>",
+            "escaped": "\\<foo=bar\\>x\\</foo\\>"
+        },
+        {
+            "message": "<foo=bar>x</foo>",
+            "decorated": true,
+            "result": "<foo=bar>x</foo>",
+            "escaped": "\\<foo=bar\\>x\\</foo\\>"
+        },
+        {
+            "message": "1<2 and 3>2",
+            "decorated": false,
+            "result": "1<2 and 3>2",
+            "escaped": "1\\<2 and 3\\>2"
+        },
+        {
+            "message": "1<2 and 3>2",
+            "decorated": true,
+            "result": "1<2 and 3>2",
+            "escaped": "1\\<2 and 3\\>2"
+        },
+        {
+            "message": "<question>?</question>",
+            "decorated": false,
+            "result": "?",
+            "escaped": "\\<question\\>?\\</question\\>"
+        },
+        {
+            "message": "<question>?</question>",
+            "decorated": true,
+            "result": "\u001b[30;46m?\u001b[39;49m",
+            "escaped": "\\<question\\>?\\</question\\>"
+        },
+        {
+            "message": "two\nlines",
+            "decorated": false,
+            "result": "two\nlines",
+            "escaped": "two\nlines"
+        },
+        {
+            "message": "two\nlines",
+            "decorated": true,
+            "result": "two\nlines",
+            "escaped": "two\nlines"
+        },
+        {
+            "message": "<fg=black;bg=bright-white>x</>",
+            "decorated": false,
+            "result": "x",
+            "escaped": "\\<fg=black;bg=bright-white\\>x\\</\\>"
+        },
+        {
+            "message": "<fg=black;bg=bright-white>x</>",
+            "decorated": true,
+            "result": "\u001b[30;107mx\u001b[39;49m",
+            "escaped": "\\<fg=black;bg=bright-white\\>x\\</\\>"
+        },
+        {
+            "message": "<a>",
+            "decorated": false,
+            "result": "<a>",
+            "escaped": "\\<a\\>"
+        },
+        {
+            "message": "<a>",
+            "decorated": true,
+            "result": "<a>",
+            "escaped": "\\<a\\>"
+        },
+        {
+            "message": "</a>",
+            "decorated": false,
+            "result": "</a>",
+            "escaped": "\\</a\\>"
+        },
+        {
+            "message": "</a>",
+            "decorated": true,
+            "result": "</a>",
+            "escaped": "\\</a\\>"
+        },
+        {
+            "message": "Größe 日本",
+            "decorated": false,
+            "result": "Größe 日本",
+            "escaped": "Größe 日本"
+        },
+        {
+            "message": "Größe 日本",
+            "decorated": true,
+            "result": "Größe 日本",
+            "escaped": "Größe 日本"
+        },
+        {
+            "message": "<info></info>",
+            "decorated": false,
+            "result": "",
+            "escaped": "\\<info\\>\\</info\\>"
+        },
+        {
+            "message": "<info></info>",
+            "decorated": true,
+            "result": "",
+            "escaped": "\\<info\\>\\</info\\>"
+        }
+    ],
+    "styles": [
+        {
+            "calls": [
+                [
+                    "success",
+                    "Done."
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [OK] Done.                                                                     \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Done."
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] Done.                                                                     \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Done."
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [OK] Done.                             \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Done."
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] Done.                             \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Done."
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [OK] Done.                                                                                                             \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Done."
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] Done.                                                                                                             \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "Failed."
+                ],
+                [
+                    "warning",
+                    "Careful"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [ERROR] Failed.                                                                \n\n [WARNING] Careful                                                              \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "Failed."
+                ],
+                [
+                    "warning",
+                    "Careful"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                \u001b[39;49m\n\u001b[37;41m [ERROR] Failed.                                                                \u001b[39;49m\n\u001b[37;41m                                                                                \u001b[39;49m\n\n\u001b[30;43m                                                                                \u001b[39;49m\n\u001b[30;43m [WARNING] Careful                                                              \u001b[39;49m\n\u001b[30;43m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "Failed."
+                ],
+                [
+                    "warning",
+                    "Careful"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [ERROR] Failed.                        \n\n [WARNING] Careful                      \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "Failed."
+                ],
+                [
+                    "warning",
+                    "Careful"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                        \u001b[39;49m\n\u001b[37;41m [ERROR] Failed.                        \u001b[39;49m\n\u001b[37;41m                                        \u001b[39;49m\n\n\u001b[30;43m                                        \u001b[39;49m\n\u001b[30;43m [WARNING] Careful                      \u001b[39;49m\n\u001b[30;43m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "Failed."
+                ],
+                [
+                    "warning",
+                    "Careful"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [ERROR] Failed.                                                                                                        \n\n [WARNING] Careful                                                                                                      \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "Failed."
+                ],
+                [
+                    "warning",
+                    "Careful"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\u001b[37;41m [ERROR] Failed.                                                                                                        \u001b[39;49m\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\n\u001b[30;43m                                                                                                                        \u001b[39;49m\n\u001b[30;43m [WARNING] Careful                                                                                                      \u001b[39;49m\n\u001b[30;43m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n ! [NOTE] The quick brown fox jumps over the lazy dog, and then it runs away    \n !        from                                                                  \n !        https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\n !        because the dog is awake.                                             \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[33m ! [NOTE] The quick brown fox jumps over the lazy dog, and then it runs away    \u001b[39m\n\u001b[33m !        from                                                                  \u001b[39m\n\u001b[33m !        https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\u001b[39m\n\u001b[33m !        because the dog is awake.                                             \u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n ! [NOTE] The quick brown fox jumps over\n !        the lazy dog, and then it runs\n !        away from                     \n !        https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\n !        because the dog is awake.     \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[33m ! [NOTE] The quick brown fox jumps over\u001b[39m\n\u001b[33m !        the lazy dog, and then it runs\u001b[39m\n\u001b[33m !        away from                     \u001b[39m\n\u001b[33m !        https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\u001b[39m\n\u001b[33m !        because the dog is awake.     \u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n ! [NOTE] The quick brown fox jumps over the lazy dog, and then it runs away from                                       \n !        https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is \n !        awake.                                                                                                        \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[33m ! [NOTE] The quick brown fox jumps over the lazy dog, and then it runs away from                                       \u001b[39m\n\u001b[33m !        https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is \u001b[39m\n\u001b[33m !        awake.                                                                                                        \u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [OK] The quick brown fox jumps over the lazy dog, and then it runs away from   \n      https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\n      because the dog is awake.                                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] The quick brown fox jumps over the lazy dog, and then it runs away from   \u001b[39;49m\n\u001b[30;42m      https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\u001b[39;49m\n\u001b[30;42m      because the dog is awake.                                                 \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [OK] The quick brown fox jumps over the\n      lazy dog, and then it runs away   \n      from                              \n      https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\n      because the dog is awake.         \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] The quick brown fox jumps over the\u001b[39;49m\n\u001b[30;42m      lazy dog, and then it runs away   \u001b[39;49m\n\u001b[30;42m      from                              \u001b[39;49m\n\u001b[30;42m      https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long\u001b[39;49m\n\u001b[30;42m      because the dog is awake.         \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [OK] The quick brown fox jumps over the lazy dog, and then it runs away from                                           \n      https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is     \n      awake.                                                                                                            \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "The quick brown fox jumps over the lazy dog, and then it runs away from https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is awake."
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] The quick brown fox jumps over the lazy dog, and then it runs away from                                           \u001b[39;49m\n\u001b[30;42m      https://example.com/a/very/long/address/that/does/not/fit/into/one/line?because=it&is=long because the dog is     \u001b[39;49m\n\u001b[30;42m      awake.                                                                                                            \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "info",
+                    "x"
+                ],
+                [
+                    "comment",
+                    "<info>c</info>"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [INFO] x                                                                       \n\n // c                                                                           \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "info",
+                    "x"
+                ],
+                [
+                    "comment",
+                    "<info>c</info>"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[32m                                                                                \u001b[39m\n\u001b[32m [INFO] x                                                                       \u001b[39m\n\u001b[32m                                                                                \u001b[39m\n\n\u001b[39;49m // \u001b[39;49m\u001b[32mc\u001b[39m                                                                           \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "info",
+                    "x"
+                ],
+                [
+                    "comment",
+                    "<info>c</info>"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [INFO] x                               \n\n // c                                   \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "info",
+                    "x"
+                ],
+                [
+                    "comment",
+                    "<info>c</info>"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[32m                                        \u001b[39m\n\u001b[32m [INFO] x                               \u001b[39m\n\u001b[32m                                        \u001b[39m\n\n\u001b[39;49m // \u001b[39;49m\u001b[32mc\u001b[39m                                   \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "info",
+                    "x"
+                ],
+                [
+                    "comment",
+                    "<info>c</info>"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [INFO] x                                                                                                               \n\n // c                                                                                                                   \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "info",
+                    "x"
+                ],
+                [
+                    "comment",
+                    "<info>c</info>"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[32m                                                                                                                        \u001b[39m\n\u001b[32m [INFO] x                                                                                                               \u001b[39m\n\u001b[32m                                                                                                                        \u001b[39m\n\n\u001b[39;49m // \u001b[39;49m\u001b[32mc\u001b[39m                                                                                                                   \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "section",
+                    "Scanning <info>folders</info>"
+                ],
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\nScanning folders\n----------------\n\na\n\n [OK] b                                                                         \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "section",
+                    "Scanning <info>folders</info>"
+                ],
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[33mScanning \u001b[39m\u001b[32mfolders\u001b[39m\n\u001b[33m----------------\u001b[39m\n\na\n\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] b                                                                         \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "section",
+                    "Scanning <info>folders</info>"
+                ],
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\nScanning folders\n----------------\n\na\n\n [OK] b                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "section",
+                    "Scanning <info>folders</info>"
+                ],
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[33mScanning \u001b[39m\u001b[32mfolders\u001b[39m\n\u001b[33m----------------\u001b[39m\n\na\n\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] b                                 \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "section",
+                    "Scanning <info>folders</info>"
+                ],
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\nScanning folders\n----------------\n\na\n\n [OK] b                                                                                                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "section",
+                    "Scanning <info>folders</info>"
+                ],
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[33mScanning \u001b[39m\u001b[32mfolders\u001b[39m\n\u001b[33m----------------\u001b[39m\n\na\n\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] b                                                                                                                 \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "title",
+                    "Größe"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\nGröße\n=====\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "title",
+                    "Größe"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[33mGröße\u001b[39m\n\u001b[33m=====\u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "title",
+                    "Größe"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\nGröße\n=====\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "title",
+                    "Größe"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[33mGröße\u001b[39m\n\u001b[33m=====\u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "title",
+                    "Größe"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\nGröße\n=====\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "title",
+                    "Größe"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[33mGröße\u001b[39m\n\u001b[33m=====\u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "writeln",
+                    "b"
+                ],
+                [
+                    "note",
+                    "c"
+                ],
+                [
+                    "writeln",
+                    "d"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "a\nb\n\n ! [NOTE] c                                                                     \n\nd\n"
+        },
+        {
+            "calls": [
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "writeln",
+                    "b"
+                ],
+                [
+                    "note",
+                    "c"
+                ],
+                [
+                    "writeln",
+                    "d"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "a\nb\n\n\u001b[33m ! [NOTE] c                                                                     \u001b[39m\n\nd\n"
+        },
+        {
+            "calls": [
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "writeln",
+                    "b"
+                ],
+                [
+                    "note",
+                    "c"
+                ],
+                [
+                    "writeln",
+                    "d"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "a\nb\n\n ! [NOTE] c                             \n\nd\n"
+        },
+        {
+            "calls": [
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "writeln",
+                    "b"
+                ],
+                [
+                    "note",
+                    "c"
+                ],
+                [
+                    "writeln",
+                    "d"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "a\nb\n\n\u001b[33m ! [NOTE] c                             \u001b[39m\n\nd\n"
+        },
+        {
+            "calls": [
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "writeln",
+                    "b"
+                ],
+                [
+                    "note",
+                    "c"
+                ],
+                [
+                    "writeln",
+                    "d"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "a\nb\n\n ! [NOTE] c                                                                                                             \n\nd\n"
+        },
+        {
+            "calls": [
+                [
+                    "writeln",
+                    "a"
+                ],
+                [
+                    "writeln",
+                    "b"
+                ],
+                [
+                    "note",
+                    "c"
+                ],
+                [
+                    "writeln",
+                    "d"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "a\nb\n\n\u001b[33m ! [NOTE] c                                                                                                             \u001b[39m\n\nd\n"
+        },
+        {
+            "calls": [
+                [
+                    "write",
+                    "a"
+                ],
+                [
+                    "text",
+                    "b"
+                ],
+                [
+                    "listing",
+                    [
+                        "c",
+                        "d"
+                    ]
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "a\n b\n * c\n * d\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "write",
+                    "a"
+                ],
+                [
+                    "text",
+                    "b"
+                ],
+                [
+                    "listing",
+                    [
+                        "c",
+                        "d"
+                    ]
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "a\n b\n * c\n * d\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "write",
+                    "a"
+                ],
+                [
+                    "text",
+                    "b"
+                ],
+                [
+                    "listing",
+                    [
+                        "c",
+                        "d"
+                    ]
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "a\n b\n * c\n * d\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "write",
+                    "a"
+                ],
+                [
+                    "text",
+                    "b"
+                ],
+                [
+                    "listing",
+                    [
+                        "c",
+                        "d"
+                    ]
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "a\n b\n * c\n * d\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "write",
+                    "a"
+                ],
+                [
+                    "text",
+                    "b"
+                ],
+                [
+                    "listing",
+                    [
+                        "c",
+                        "d"
+                    ]
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "a\n b\n * c\n * d\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "write",
+                    "a"
+                ],
+                [
+                    "text",
+                    "b"
+                ],
+                [
+                    "listing",
+                    [
+                        "c",
+                        "d"
+                    ]
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "a\n b\n * c\n * d\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    [
+                        "First\n",
+                        "Second <b>",
+                        "File: x"
+                    ]
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [ERROR] First                                                                  \n                                                                                \n         Second <b>                                                             \n                                                                                \n         File: x                                                                \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    [
+                        "First\n",
+                        "Second <b>",
+                        "File: x"
+                    ]
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                \u001b[39;49m\n\u001b[37;41m [ERROR] First                                                                  \u001b[39;49m\n\u001b[37;41m                                                                                \u001b[39;49m\n\u001b[37;41m         Second <b>                                                             \u001b[39;49m\n\u001b[37;41m                                                                                \u001b[39;49m\n\u001b[37;41m         File: x                                                                \u001b[39;49m\n\u001b[37;41m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    [
+                        "First\n",
+                        "Second <b>",
+                        "File: x"
+                    ]
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [ERROR] First                          \n                                        \n         Second <b>                     \n                                        \n         File: x                        \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    [
+                        "First\n",
+                        "Second <b>",
+                        "File: x"
+                    ]
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                        \u001b[39;49m\n\u001b[37;41m [ERROR] First                          \u001b[39;49m\n\u001b[37;41m                                        \u001b[39;49m\n\u001b[37;41m         Second <b>                     \u001b[39;49m\n\u001b[37;41m                                        \u001b[39;49m\n\u001b[37;41m         File: x                        \u001b[39;49m\n\u001b[37;41m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    [
+                        "First\n",
+                        "Second <b>",
+                        "File: x"
+                    ]
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [ERROR] First                                                                                                          \n                                                                                                                        \n         Second <b>                                                                                                     \n                                                                                                                        \n         File: x                                                                                                        \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    [
+                        "First\n",
+                        "Second <b>",
+                        "File: x"
+                    ]
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\u001b[37;41m [ERROR] First                                                                                                          \u001b[39;49m\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\u001b[37;41m         Second <b>                                                                                                     \u001b[39;49m\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\u001b[37;41m         File: x                                                                                                        \u001b[39;49m\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "a\r\nb\n\nc"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [OK] a                                                                         \n      b                                                                         \n                                                                                \n      c                                                                         \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "a\r\nb\n\nc"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] a                                                                         \u001b[39;49m\n\u001b[30;42m      b                                                                         \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m      c                                                                         \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "a\r\nb\n\nc"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [OK] a                                 \n      b                                 \n                                        \n      c                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "a\r\nb\n\nc"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] a                                 \u001b[39;49m\n\u001b[30;42m      b                                 \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m      c                                 \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "a\r\nb\n\nc"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [OK] a                                                                                                                 \n      b                                                                                                                 \n                                                                                                                        \n      c                                                                                                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "a\r\nb\n\nc"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] a                                                                                                                 \u001b[39;49m\n\u001b[30;42m      b                                                                                                                 \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m      c                                                                                                                 \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "backslash \\"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [ERROR] backslash \\                                                            \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "backslash \\"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                \u001b[39;49m\n\u001b[37;41m [ERROR] backslash \\                                                            \u001b[39;49m\n\u001b[37;41m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "backslash \\"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [ERROR] backslash \\                    \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "backslash \\"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                        \u001b[39;49m\n\u001b[37;41m [ERROR] backslash \\                    \u001b[39;49m\n\u001b[37;41m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "backslash \\"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [ERROR] backslash \\                                                                                                    \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "backslash \\"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\u001b[37;41m [ERROR] backslash \\                                                                                                    \u001b[39;49m\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "日本語のとても長い名前がここにあります。もっと長い名前がここにあります。"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [OK] 日本語のとても長い名前がここにあります。もっと長い名前がここにあります。  \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "日本語のとても長い名前がここにあります。もっと長い名前がここにあります。"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] 日本語のとても長い名前がここにあります。もっと長い名前がここにあります。  \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "日本語のとても長い名前がここにあります。もっと長い名前がここにあります。"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [OK] 日本語のとても長い名前がここにあり\n      ます。もっと長い名前がここにありま\n      す。                              \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "日本語のとても長い名前がここにあります。もっと長い名前がここにあります。"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] 日本語のとても長い名前がここにあり\u001b[39;49m\n\u001b[30;42m      ます。もっと長い名前がここにありま\u001b[39;49m\n\u001b[30;42m      す。                              \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "日本語のとても長い名前がここにあります。もっと長い名前がここにあります。"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [OK] 日本語のとても長い名前がここにあります。もっと長い名前がここにあります。                                          \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "日本語のとても長い名前がここにあります。もっと長い名前がここにあります。"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] 日本語のとても長い名前がここにあります。もっと長い名前がここにあります。                                          \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "warning",
+                    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [WARNING] xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx       \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "warning",
+                    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[30;43m                                                                                \u001b[39;49m\n\u001b[30;43m [WARNING] xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx       \u001b[39;49m\n\u001b[30;43m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "warning",
+                    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [WARNING] xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxx   \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "warning",
+                    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[30;43m                                        \u001b[39;49m\n\u001b[30;43m [WARNING] xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxx   \u001b[39;49m\n\u001b[30;43m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "warning",
+                    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [WARNING] xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n           xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                  \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "warning",
+                    "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[30;43m                                                                                                                        \u001b[39;49m\n\u001b[30;43m [WARNING] xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u001b[39;49m\n\u001b[30;43m           xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx                  \u001b[39;49m\n\u001b[30;43m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    ""
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n ! [NOTE]                                                                       \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    ""
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[33m ! [NOTE]                                                                       \u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    ""
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n ! [NOTE]                               \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    ""
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[33m ! [NOTE]                               \u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    ""
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n ! [NOTE]                                                                                                               \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "note",
+                    ""
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[33m ! [NOTE]                                                                                                               \u001b[39m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "text",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": " a\n\n [OK] b                                                                         \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "text",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": " a\n\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] b                                                                         \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "text",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": " a\n\n [OK] b                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "text",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": " a\n\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] b                                 \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "text",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": " a\n\n [OK] b                                                                                                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "text",
+                    "a"
+                ],
+                [
+                    "success",
+                    "b"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": " a\n\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] b                                                                                                                 \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "newLine",
+                    2
+                ],
+                [
+                    "success",
+                    "x"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n\n [OK] x                                                                         \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "newLine",
+                    2
+                ],
+                [
+                    "success",
+                    "x"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] x                                                                         \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "newLine",
+                    2
+                ],
+                [
+                    "success",
+                    "x"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n\n [OK] x                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "newLine",
+                    2
+                ],
+                [
+                    "success",
+                    "x"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] x                                 \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "newLine",
+                    2
+                ],
+                [
+                    "success",
+                    "x"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n\n [OK] x                                                                                                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "newLine",
+                    2
+                ],
+                [
+                    "success",
+                    "x"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] x                                                                                                                 \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "a <info>not</info> a tag"
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [ERROR] a <info>not</info> a tag                                               \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "a <info>not</info> a tag"
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                \u001b[39;49m\n\u001b[37;41m [ERROR] a <info>not</info> a tag                                               \u001b[39;49m\n\u001b[37;41m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "a <info>not</info> a tag"
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [ERROR] a <info>not</info> a tag       \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "a <info>not</info> a tag"
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                        \u001b[39;49m\n\u001b[37;41m [ERROR] a <info>not</info> a tag       \u001b[39;49m\n\u001b[37;41m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "a <info>not</info> a tag"
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [ERROR] a <info>not</info> a tag                                                                                       \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "error",
+                    "a <info>not</info> a tag"
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\u001b[37;41m [ERROR] a <info>not</info> a tag                                                                                       \u001b[39;49m\n\u001b[37;41m                                                                                                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Exact word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+                ]
+            ],
+            "columns": 80,
+            "decorated": false,
+            "result": "\n [OK] Exact word word word word word word word word word word word word word    \n      word word word word word word word word word word word word word word word\n      word word                                                                 \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Exact word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+                ]
+            ],
+            "columns": 80,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                \u001b[39;49m\n\u001b[30;42m [OK] Exact word word word word word word word word word word word word word    \u001b[39;49m\n\u001b[30;42m      word word word word word word word word word word word word word word word\u001b[39;49m\n\u001b[30;42m      word word                                                                 \u001b[39;49m\n\u001b[30;42m                                                                                \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Exact word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+                ]
+            ],
+            "columns": 40,
+            "decorated": false,
+            "result": "\n [OK] Exact word word word word word    \n      word word word word word word word\n      word word word word word word word\n      word word word word word word word\n      word word word word               \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Exact word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+                ]
+            ],
+            "columns": 40,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                        \u001b[39;49m\n\u001b[30;42m [OK] Exact word word word word word    \u001b[39;49m\n\u001b[30;42m      word word word word word word word\u001b[39;49m\n\u001b[30;42m      word word word word word word word\u001b[39;49m\n\u001b[30;42m      word word word word word word word\u001b[39;49m\n\u001b[30;42m      word word word word               \u001b[39;49m\n\u001b[30;42m                                        \u001b[39;49m\n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Exact word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+                ]
+            ],
+            "columns": 200,
+            "decorated": false,
+            "result": "\n [OK] Exact word word word word word word word word word word word word word word word word word word word word word    \n      word word word word word word word word word                                                                      \n\n"
+        },
+        {
+            "calls": [
+                [
+                    "success",
+                    "Exact word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "
+                ]
+            ],
+            "columns": 200,
+            "decorated": true,
+            "result": "\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\u001b[30;42m [OK] Exact word word word word word word word word word word word word word word word word word word word word word    \u001b[39;49m\n\u001b[30;42m      word word word word word word word word word                                                                      \u001b[39;49m\n\u001b[30;42m                                                                                                                        \u001b[39;49m\n\n"
+        }
+    ],
+    "tables": [
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "1",
+                    "2"
+                ],
+                [
+                    "longer",
+                    "3"
+                ]
+            ],
+            "decorated": false,
+            "result": "+--------+---+\n| a      | b |\n+--------+---+\n| 1      | 2 |\n| longer | 3 |\n+--------+---+\n",
+            "again": "+--------+---+\n| a      | b |\n+--------+---+\n| 1      | 2 |\n| longer | 3 |\n+--------+---+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "1",
+                    "2"
+                ],
+                [
+                    "longer",
+                    "3"
+                ]
+            ],
+            "decorated": true,
+            "result": "+--------+---+\n|\u001b[32m a      \u001b[39m|\u001b[32m b \u001b[39m|\n+--------+---+\n| 1      | 2 |\n| longer | 3 |\n+--------+---+\n",
+            "again": "+--------+---+\n|\u001b[32m a      \u001b[39m|\u001b[32m b \u001b[39m|\n+--------+---+\n| 1      | 2 |\n| longer | 3 |\n+--------+---+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [],
+            "decorated": false,
+            "result": "+---+---+\n| a | b |\n+---+---+\n",
+            "again": "+---+---+\n| a | b |\n+---+---+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [],
+            "decorated": true,
+            "result": "+---+---+\n|\u001b[32m a \u001b[39m|\u001b[32m b \u001b[39m|\n+---+---+\n",
+            "again": "+---+---+\n|\u001b[32m a \u001b[39m|\u001b[32m b \u001b[39m|\n+---+---+\n"
+        },
+        {
+            "headers": [],
+            "rows": [
+                [
+                    "1",
+                    "2"
+                ]
+            ],
+            "decorated": false,
+            "result": "+---+---+\n| 1 | 2 |\n+---+---+\n",
+            "again": "+---+---+\n| 1 | 2 |\n+---+---+\n"
+        },
+        {
+            "headers": [],
+            "rows": [
+                [
+                    "1",
+                    "2"
+                ]
+            ],
+            "decorated": true,
+            "result": "+---+---+\n| 1 | 2 |\n+---+---+\n",
+            "again": "+---+---+\n| 1 | 2 |\n+---+---+\n"
+        },
+        {
+            "headers": [
+                "uid",
+                "Größe"
+            ],
+            "rows": [
+                [
+                    "1",
+                    "日本"
+                ],
+                [
+                    "2",
+                    "ä"
+                ]
+            ],
+            "decorated": false,
+            "result": "+-----+-------+\n| uid | Größe |\n+-----+-------+\n| 1   | 日本  |\n| 2   | ä     |\n+-----+-------+\n",
+            "again": "+-----+-------+\n| uid | Größe |\n+-----+-------+\n| 1   | 日本  |\n| 2   | ä     |\n+-----+-------+\n"
+        },
+        {
+            "headers": [
+                "uid",
+                "Größe"
+            ],
+            "rows": [
+                [
+                    "1",
+                    "日本"
+                ],
+                [
+                    "2",
+                    "ä"
+                ]
+            ],
+            "decorated": true,
+            "result": "+-----+-------+\n|\u001b[32m uid \u001b[39m|\u001b[32m Größe \u001b[39m|\n+-----+-------+\n| 1   | 日本  |\n| 2   | ä     |\n+-----+-------+\n",
+            "again": "+-----+-------+\n|\u001b[32m uid \u001b[39m|\u001b[32m Größe \u001b[39m|\n+-----+-------+\n| 1   | 日本  |\n| 2   | ä     |\n+-----+-------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "1",
+                    "2"
+                ],
+                {
+                    "separator": true
+                },
+                [
+                    "3",
+                    "4"
+                ]
+            ],
+            "decorated": false,
+            "result": "+---+---+\n| a | b |\n+---+---+\n| 1 | 2 |\n+---+---+\n| 3 | 4 |\n+---+---+\n",
+            "again": "+---+---+\n| a | b |\n+---+---+\n| 1 | 2 |\n+---+---+\n| 3 | 4 |\n+---+---+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "1",
+                    "2"
+                ],
+                {
+                    "separator": true
+                },
+                [
+                    "3",
+                    "4"
+                ]
+            ],
+            "decorated": true,
+            "result": "+---+---+\n|\u001b[32m a \u001b[39m|\u001b[32m b \u001b[39m|\n+---+---+\n| 1 | 2 |\n+---+---+\n| 3 | 4 |\n+---+---+\n",
+            "again": "+---+---+\n|\u001b[32m a \u001b[39m|\u001b[32m b \u001b[39m|\n+---+---+\n| 1 | 2 |\n+---+---+\n| 3 | 4 |\n+---+---+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b",
+                "c"
+            ],
+            "rows": [
+                [
+                    "1"
+                ],
+                [
+                    "1",
+                    "2"
+                ],
+                [
+                    "1",
+                    "2",
+                    "3"
+                ]
+            ],
+            "decorated": false,
+            "result": "+---+---+---+\n| a | b | c |\n+---+---+---+\n| 1 |   |   |\n| 1 | 2 |   |\n| 1 | 2 | 3 |\n+---+---+---+\n",
+            "again": "+---+---+---+\n| a | b | c |\n+---+---+---+\n| 1 |   |   |\n| 1 | 2 |   |\n| 1 | 2 | 3 |\n+---+---+---+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b",
+                "c"
+            ],
+            "rows": [
+                [
+                    "1"
+                ],
+                [
+                    "1",
+                    "2"
+                ],
+                [
+                    "1",
+                    "2",
+                    "3"
+                ]
+            ],
+            "decorated": true,
+            "result": "+---+---+---+\n|\u001b[32m a \u001b[39m|\u001b[32m b \u001b[39m|\u001b[32m c \u001b[39m|\n+---+---+---+\n| 1 |   |   |\n| 1 | 2 |   |\n| 1 | 2 | 3 |\n+---+---+---+\n",
+            "again": "+---+---+---+\n|\u001b[32m a \u001b[39m|\u001b[32m b \u001b[39m|\u001b[32m c \u001b[39m|\n+---+---+---+\n| 1 |   |   |\n| 1 | 2 |   |\n| 1 | 2 | 3 |\n+---+---+---+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "one",
+                    "two\nlines"
+                ],
+                [
+                    "x\ny\nz",
+                    "1"
+                ]
+            ],
+            "decorated": false,
+            "result": "+-----+-------+\n| a   | b     |\n+-----+-------+\n| one | two   |\n|     | lines |\n| x   | 1     |\n| y   |       |\n| z   |       |\n+-----+-------+\n",
+            "again": "+-----+-------+\n| a   | b     |\n+-----+-------+\n| one | two   |\n|     | lines |\n| x   | 1     |\n| y   |       |\n| z   |       |\n+-----+-------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "one",
+                    "two\nlines"
+                ],
+                [
+                    "x\ny\nz",
+                    "1"
+                ]
+            ],
+            "decorated": true,
+            "result": "+-----+-------+\n|\u001b[32m a   \u001b[39m|\u001b[32m b     \u001b[39m|\n+-----+-------+\n| one | two   |\n|     | lines |\n| x   | 1     |\n| y   |       |\n| z   |       |\n+-----+-------+\n",
+            "again": "+-----+-------+\n|\u001b[32m a   \u001b[39m|\u001b[32m b     \u001b[39m|\n+-----+-------+\n| one | two   |\n|     | lines |\n| x   | 1     |\n| y   |       |\n| z   |       |\n+-----+-------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "<info>one",
+                    "<fg=red>two\nlines</>"
+                ],
+                [
+                    "<error>bad</error>",
+                    "<"
+                ]
+            ],
+            "decorated": false,
+            "result": "+-----+-------+\n| a   | b     |\n+-----+-------+\n| one | two   |\n|     | lines |\n| bad | <     |\n+-----+-------+\n",
+            "again": "+-----+-------+\n| a   | b     |\n+-----+-------+\n| one | two   |\n|     | lines |\n| bad | <     |\n+-----+-------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    "<info>one",
+                    "<fg=red>two\nlines</>"
+                ],
+                [
+                    "<error>bad</error>",
+                    "<"
+                ]
+            ],
+            "decorated": true,
+            "result": "+-----+-------+\n|\u001b[32m a   \u001b[39m|\u001b[32m b     \u001b[39m|\n+-----+-------+\n| \u001b[32mone\u001b[39m | \u001b[31mtwo\u001b[39m   |\n|     | \u001b[31mlines\u001b[39m |\n| \u001b[37;41mbad\u001b[39;49m | <     |\n+-----+-------+\n",
+            "again": "+-----+-------+\n|\u001b[32m a   \u001b[39m|\u001b[32m b     \u001b[39m|\n+-----+-------+\n| \u001b[32mone\u001b[39m | \u001b[31mtwo\u001b[39m   |\n|     | \u001b[31mlines\u001b[39m |\n| \u001b[37;41mbad\u001b[39;49m | <     |\n+-----+-------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "maximum": {
+                "1": 10
+            },
+            "rows": [
+                [
+                    "one",
+                    "a text that is much longer than ten"
+                ],
+                [
+                    "two",
+                    "averyveryverylongword"
+                ],
+                [
+                    "three",
+                    "<fg=green>a colored text that wraps</>"
+                ]
+            ],
+            "decorated": false,
+            "result": "+-------+------------+\n| a     | b          |\n+-------+------------+\n| one   | a text     |\n|       | that is    |\n|       | much       |\n|       | longer     |\n|       | than ten   |\n| two   | averyveryv |\n|       | erylongwor |\n|       | d          |\n| three | a colored  |\n|       | text that  |\n|       | wraps      |\n+-------+------------+\n",
+            "again": "+-------+------------+\n| a     | b          |\n+-------+------------+\n| one   | a text     |\n|       | that is    |\n|       | much       |\n|       | longer     |\n|       | than ten   |\n| two   | averyveryv |\n|       | erylongwor |\n|       | d          |\n| three | a colored  |\n|       | text that  |\n|       | wraps      |\n+-------+------------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "maximum": {
+                "1": 10
+            },
+            "rows": [
+                [
+                    "one",
+                    "a text that is much longer than ten"
+                ],
+                [
+                    "two",
+                    "averyveryverylongword"
+                ],
+                [
+                    "three",
+                    "<fg=green>a colored text that wraps</>"
+                ]
+            ],
+            "decorated": true,
+            "result": "+-------+------------+\n|\u001b[32m a     \u001b[39m|\u001b[32m b          \u001b[39m|\n+-------+------------+\n| one   | a text     |\n|       | that is    |\n|       | much       |\n|       | longer     |\n|       | than ten   |\n| two   | averyveryv |\n|       | erylongwor |\n|       | d          |\n| three | \u001b[32ma colored\u001b[39m  |\n|       | \u001b[32mtext that\u001b[39m  |\n|       | \u001b[32mwraps\u001b[39m      |\n+-------+------------+\n",
+            "again": "+-------+------------+\n|\u001b[32m a     \u001b[39m|\u001b[32m b          \u001b[39m|\n+-------+------------+\n| one   | a text     |\n|       | that is    |\n|       | much       |\n|       | longer     |\n|       | than ten   |\n| two   | averyveryv |\n|       | erylongwor |\n|       | d          |\n| three | \u001b[32ma colored\u001b[39m  |\n|       | \u001b[32mtext that\u001b[39m  |\n|       | \u001b[32mwraps\u001b[39m      |\n+-------+------------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    {
+                        "text": "both of them with a long text",
+                        "colspan": 2
+                    }
+                ],
+                [
+                    "1",
+                    "2"
+                ]
+            ],
+            "decorated": false,
+            "result": "+-----------------+----------------+\n| a               | b              |\n+-----------------+----------------+\n| both of them with a long text    |\n| 1               | 2              |\n+-----------------+----------------+\n",
+            "again": "+-----------------+----------------+\n| a               | b              |\n+-----------------+----------------+\n| both of them with a long text    |\n| 1               | 2              |\n+-----------------+----------------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b"
+            ],
+            "rows": [
+                [
+                    {
+                        "text": "both of them with a long text",
+                        "colspan": 2
+                    }
+                ],
+                [
+                    "1",
+                    "2"
+                ]
+            ],
+            "decorated": true,
+            "result": "+-----------------+----------------+\n|\u001b[32m a               \u001b[39m|\u001b[32m b              \u001b[39m|\n+-----------------+----------------+\n| both of them with a long text    |\n| 1               | 2              |\n+-----------------+----------------+\n",
+            "again": "+-----------------+----------------+\n|\u001b[32m a               \u001b[39m|\u001b[32m b              \u001b[39m|\n+-----------------+----------------+\n| both of them with a long text    |\n| 1               | 2              |\n+-----------------+----------------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b",
+                "c"
+            ],
+            "rows": [
+                [
+                    {
+                        "text": "two",
+                        "colspan": 2
+                    },
+                    "x"
+                ],
+                [
+                    "1",
+                    "2",
+                    "3"
+                ],
+                [
+                    "1",
+                    {
+                        "text": "two",
+                        "colspan": 2
+                    }
+                ]
+            ],
+            "decorated": false,
+            "result": "+----+----+---+\n| a  | b  | c |\n+----+----+---+\n| two     | x |\n| 1  | 2  | 3 |\n| 1  | two    |\n+----+--------+\n",
+            "again": "+----+----+---+\n| a  | b  | c |\n+----+----+---+\n| two     | x |\n| 1  | 2  | 3 |\n| 1  | two    |\n+----+--------+\n"
+        },
+        {
+            "headers": [
+                "a",
+                "b",
+                "c"
+            ],
+            "rows": [
+                [
+                    {
+                        "text": "two",
+                        "colspan": 2
+                    },
+                    "x"
+                ],
+                [
+                    "1",
+                    "2",
+                    "3"
+                ],
+                [
+                    "1",
+                    {
+                        "text": "two",
+                        "colspan": 2
+                    }
+                ]
+            ],
+            "decorated": true,
+            "result": "+----+----+---+\n|\u001b[32m a  \u001b[39m|\u001b[32m b  \u001b[39m|\u001b[32m c \u001b[39m|\n+----+----+---+\n| two     | x |\n| 1  | 2  | 3 |\n| 1  | two    |\n+----+--------+\n",
+            "again": "+----+----+---+\n|\u001b[32m a  \u001b[39m|\u001b[32m b  \u001b[39m|\u001b[32m c \u001b[39m|\n+----+----+---+\n| two     | x |\n| 1  | 2  | 3 |\n| 1  | two    |\n+----+--------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [],
+            "decorated": false,
+            "result": "+----+------+-------------+-----------+--------+\n| ID | Task | Description | Frequency | Status |\n+----+------+-------------+-----------+--------+\n",
+            "again": "+----+------+-------------+-----------+--------+\n| ID | Task | Description | Frequency | Status |\n+----+------+-------------+-----------+--------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [],
+            "decorated": true,
+            "result": "+----+------+-------------+-----------+--------+\n|\u001b[32m ID \u001b[39m|\u001b[32m Task \u001b[39m|\u001b[32m Description \u001b[39m|\u001b[32m Frequency \u001b[39m|\u001b[32m Status \u001b[39m|\n+----+------+-------------+-----------+--------+\n",
+            "again": "+----+------+-------------+-----------+--------+\n|\u001b[32m ID \u001b[39m|\u001b[32m Task \u001b[39m|\u001b[32m Description \u001b[39m|\u001b[32m Frequency \u001b[39m|\u001b[32m Status \u001b[39m|\n+----+------+-------------+-----------+--------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>No task group defined (id:0) </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ]
+            ],
+            "decorated": false,
+            "result": "+--------+--------+-------------+-----------+--------+\n| ID     | Task   | Description | Frequency | Status |\n+--------+--------+-------------+-----------+--------+\n|----------------------------------------------------|\n| No task group defined (id:0)                       |\n|----------------------------------------------------|\n+----------------------------------------------------+\n",
+            "again": "+--------+--------+-------------+-----------+--------+\n| ID     | Task   | Description | Frequency | Status |\n+--------+--------+-------------+-----------+--------+\n|----------------------------------------------------|\n| No task group defined (id:0)                       |\n|----------------------------------------------------|\n+----------------------------------------------------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>No task group defined (id:0) </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ]
+            ],
+            "decorated": true,
+            "result": "+--------+--------+-------------+-----------+--------+\n|\u001b[32m ID     \u001b[39m|\u001b[32m Task   \u001b[39m|\u001b[32m Description \u001b[39m|\u001b[32m Frequency \u001b[39m|\u001b[32m Status \u001b[39m|\n+--------+--------+-------------+-----------+--------+\n|----------------------------------------------------|\n| \u001b[1mNo task group defined (id:0) \u001b[22m                      |\n|----------------------------------------------------|\n+----------------------------------------------------+\n",
+            "again": "+--------+--------+-------------+-----------+--------+\n|\u001b[32m ID     \u001b[39m|\u001b[32m Task   \u001b[39m|\u001b[32m Description \u001b[39m|\u001b[32m Frequency \u001b[39m|\u001b[32m Status \u001b[39m|\n+--------+--------+-------------+-----------+--------+\n|----------------------------------------------------|\n| \u001b[1mNo task group defined (id:0) \u001b[22m                      |\n|----------------------------------------------------|\n+----------------------------------------------------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>No task group defined (id:0) </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    "1",
+                    "Caching garbage collection (caching)",
+                    "",
+                    "",
+                    "<fg=green>Enabled</>"
+                ]
+            ],
+            "decorated": false,
+            "result": "+--------+--------------------------------------+-------------+-----------+---------+\n| ID     | Task                                 | Description | Frequency | Status  |\n+--------+--------------------------------------+-------------+-----------+---------+\n|-----------------------------------------------------------------------------------|\n| No task group defined (id:0)                                                      |\n|-----------------------------------------------------------------------------------|\n| 1      | Caching garbage collection (caching) |             |           | Enabled |\n+--------+--------------------------------------+-------------+-----------+---------+\n",
+            "again": "+--------+--------------------------------------+-------------+-----------+---------+\n| ID     | Task                                 | Description | Frequency | Status  |\n+--------+--------------------------------------+-------------+-----------+---------+\n|-----------------------------------------------------------------------------------|\n| No task group defined (id:0)                                                      |\n|-----------------------------------------------------------------------------------|\n| 1      | Caching garbage collection (caching) |             |           | Enabled |\n+--------+--------------------------------------+-------------+-----------+---------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>No task group defined (id:0) </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    "1",
+                    "Caching garbage collection (caching)",
+                    "",
+                    "",
+                    "<fg=green>Enabled</>"
+                ]
+            ],
+            "decorated": true,
+            "result": "+--------+--------------------------------------+-------------+-----------+---------+\n|\u001b[32m ID     \u001b[39m|\u001b[32m Task                                 \u001b[39m|\u001b[32m Description \u001b[39m|\u001b[32m Frequency \u001b[39m|\u001b[32m Status  \u001b[39m|\n+--------+--------------------------------------+-------------+-----------+---------+\n|-----------------------------------------------------------------------------------|\n| \u001b[1mNo task group defined (id:0) \u001b[22m                                                     |\n|-----------------------------------------------------------------------------------|\n| 1      | Caching garbage collection (caching) |             |           | \u001b[32mEnabled\u001b[39m |\n+--------+--------------------------------------+-------------+-----------+---------+\n",
+            "again": "+--------+--------------------------------------+-------------+-----------+---------+\n|\u001b[32m ID     \u001b[39m|\u001b[32m Task                                 \u001b[39m|\u001b[32m Description \u001b[39m|\u001b[32m Frequency \u001b[39m|\u001b[32m Status  \u001b[39m|\n+--------+--------------------------------------+-------------+-----------+---------+\n|-----------------------------------------------------------------------------------|\n| \u001b[1mNo task group defined (id:0) \u001b[22m                                                     |\n|-----------------------------------------------------------------------------------|\n| 1      | Caching garbage collection (caching) |             |           | \u001b[32mEnabled\u001b[39m |\n+--------+--------------------------------------+-------------+-----------+---------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>Group A (id:1) <fg=yellow>disabled</></>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    "12",
+                    "Table garbage collection (scheduler) (sys_log, 180 days and more text)",
+                    "A description that is so long that it needs several lines in the column of the table",
+                    "0 */2 * * mon-fri",
+                    "<fg=red>Failure (Exception: something is wrong with this task and it says so at length)</>, <fg=blue>Running</>"
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>Second (id:2) </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    "3",
+                    "x",
+                    "multi\nline",
+                    "3600",
+                    ""
+                ]
+            ],
+            "decorated": false,
+            "result": "+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n| ID    | Task                                               | Description                                 | Frequency         | Status                                           |\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| Group A (id:1) disabled                                                                                                                                                         |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 12    | Table garbage collection (scheduler) (sys_log, 180 | A description that is so long that it needs | 0 */2 * * mon-fri | Failure (Exception: something is wrong with this |\n|       | days and more text)                                | several lines in the column of the table    |                   | task and it says so at length), Running          |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| Second (id:2)                                                                                                                                                                   |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 3     | x                                                  | multi                                       | 3600              |                                                  |\n|       |                                                    | line                                        |                   |                                                  |\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n",
+            "again": "+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n| ID    | Task                                               | Description                                 | Frequency         | Status                                           |\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| Group A (id:1) disabled                                                                                                                                                         |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 12    | Table garbage collection (scheduler) (sys_log, 180 | A description that is so long that it needs | 0 */2 * * mon-fri | Failure (Exception: something is wrong with this |\n|       | days and more text)                                | several lines in the column of the table    |                   | task and it says so at length), Running          |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| Second (id:2)                                                                                                                                                                   |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 3     | x                                                  | multi                                       | 3600              |                                                  |\n|       |                                                    | line                                        |                   |                                                  |\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>Group A (id:1) <fg=yellow>disabled</></>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    "12",
+                    "Table garbage collection (scheduler) (sys_log, 180 days and more text)",
+                    "A description that is so long that it needs several lines in the column of the table",
+                    "0 */2 * * mon-fri",
+                    "<fg=red>Failure (Exception: something is wrong with this task and it says so at length)</>, <fg=blue>Running</>"
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>Second (id:2) </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    "3",
+                    "x",
+                    "multi\nline",
+                    "3600",
+                    ""
+                ]
+            ],
+            "decorated": true,
+            "result": "+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n|\u001b[32m ID    \u001b[39m|\u001b[32m Task                                               \u001b[39m|\u001b[32m Description                                 \u001b[39m|\u001b[32m Frequency         \u001b[39m|\u001b[32m Status                                           \u001b[39m|\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| \u001b[1mGroup A (id:1) \u001b[22m\u001b[33mdisabled\u001b[39m                                                                                                                                                         |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 12    | Table garbage collection (scheduler) (sys_log, 180 | A description that is so long that it needs | 0 */2 * * mon-fri | \u001b[31mFailure (Exception: something is wrong with this\u001b[39m |\n|       | days and more text)                                | several lines in the column of the table    |                   | \u001b[31mtask and it says so at length)\u001b[39m, \u001b[34mRunning\u001b[39m          |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| \u001b[1mSecond (id:2) \u001b[22m                                                                                                                                                                  |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 3     | x                                                  | multi                                       | 3600              |                                                  |\n|       |                                                    | line                                        |                   |                                                  |\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n",
+            "again": "+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n|\u001b[32m ID    \u001b[39m|\u001b[32m Task                                               \u001b[39m|\u001b[32m Description                                 \u001b[39m|\u001b[32m Frequency         \u001b[39m|\u001b[32m Status                                           \u001b[39m|\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| \u001b[1mGroup A (id:1) \u001b[22m\u001b[33mdisabled\u001b[39m                                                                                                                                                         |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 12    | Table garbage collection (scheduler) (sys_log, 180 | A description that is so long that it needs | 0 */2 * * mon-fri | \u001b[31mFailure (Exception: something is wrong with this\u001b[39m |\n|       | days and more text)                                | several lines in the column of the table    |                   | \u001b[31mtask and it says so at length)\u001b[39m, \u001b[34mRunning\u001b[39m          |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| \u001b[1mSecond (id:2) \u001b[22m                                                                                                                                                                  |\n|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| 3     | x                                                  | multi                                       | 3600              |                                                  |\n|       |                                                    | line                                        |                   |                                                  |\n+-------+----------------------------------------------------+---------------------------------------------+-------------------+--------------------------------------------------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ]
+            ],
+            "decorated": false,
+            "result": "+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n| ID                                 | Task                               | Description                        | Frequency                          | Status                           |\n+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long             |\n| group name A long group name A long group name A long group name A long group name                                                                                                   |\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+\n",
+            "again": "+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n| ID                                 | Task                               | Description                        | Frequency                          | Status                           |\n+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long             |\n| group name A long group name A long group name A long group name A long group name                                                                                                   |\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+\n"
+        },
+        {
+            "headers": [
+                "ID",
+                "Task",
+                "Description",
+                "Frequency",
+                "Status"
+            ],
+            "maximum": {
+                "1": 50,
+                "2": 50,
+                "4": 50
+            },
+            "rows": [
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ],
+                [
+                    {
+                        "text": "<options=bold>A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name </>",
+                        "colspan": 5
+                    }
+                ],
+                [
+                    {
+                        "colspan": 5,
+                        "separator": true
+                    }
+                ]
+            ],
+            "decorated": true,
+            "result": "+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n|\u001b[32m ID                                 \u001b[39m|\u001b[32m Task                               \u001b[39m|\u001b[32m Description                        \u001b[39m|\u001b[32m Frequency                          \u001b[39m|\u001b[32m Status                           \u001b[39m|\n+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| \u001b[1mA long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long\u001b[22m             |\n| \u001b[1mgroup name A long group name A long group name A long group name A long group name \u001b[22m                                                                                                  |\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+\n",
+            "again": "+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n|\u001b[32m ID                                 \u001b[39m|\u001b[32m Task                               \u001b[39m|\u001b[32m Description                        \u001b[39m|\u001b[32m Frequency                          \u001b[39m|\u001b[32m Status                           \u001b[39m|\n+------------------------------------+------------------------------------+------------------------------------+------------------------------------+----------------------------------+\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n| \u001b[1mA long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long group name A long\u001b[22m             |\n| \u001b[1mgroup name A long group name A long group name A long group name A long group name \u001b[22m                                                                                                  |\n|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|\n+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+\n"
+        },
+        {
+            "headers": [
+                "a"
+            ],
+            "rows": [
+                [
+                    "back\\"
+                ],
+                [
+                    "\\<info>"
+                ]
+            ],
+            "decorated": false,
+            "result": "+--------+\n| a      |\n+--------+\n| back\\  |\n| <info> |\n+--------+\n",
+            "again": "+--------+\n| a      |\n+--------+\n| back\\  |\n| <info> |\n+--------+\n"
+        },
+        {
+            "headers": [
+                "a"
+            ],
+            "rows": [
+                [
+                    "back\\"
+                ],
+                [
+                    "\\<info>"
+                ]
+            ],
+            "decorated": true,
+            "result": "+--------+\n|\u001b[32m a      \u001b[39m|\n+--------+\n| back\\  |\n| <info> |\n+--------+\n",
+            "again": "+--------+\n|\u001b[32m a      \u001b[39m|\n+--------+\n| back\\  |\n| <info> |\n+--------+\n"
+        }
+    ]
+}
