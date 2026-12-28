@@ -48,6 +48,12 @@ class FormFrontendOracleTest extends FrontendLoginOracleTest
         ],
     ];
 
+    protected function setUp(): void
+    {
+        $this->configurationToUseInTestInstance['RTE']['Presets']['form-oracle'] = 'EXT:rust_oracle_formfrontend/Configuration/RTE/Oracle.yaml';
+        parent::setUp();
+    }
+
     protected function importFixtures(): void
     {
         $this->importCSVDataSet(__DIR__ . '/Fixtures/frontend.csv');
@@ -114,7 +120,7 @@ class FormFrontendOracleTest extends FrontendLoginOracleTest
     protected static function flexForm(string $form, array $sheets = []): string
     {
         $xml = '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><T3FlexForms><data>';
-        foreach (['sDEF' => ['settings.persistenceIdentifier' => $form]] + $sheets as $sheet => $fields) {
+        foreach (array_replace(['sDEF' => ['settings.persistenceIdentifier' => $form]], $sheets) as $sheet => $fields) {
             $xml .= '<sheet index="' . $sheet . '"><language index="lDEF">';
             foreach ($fields as $name => $value) {
                 $xml .= '<field index="' . $name . '">' . (is_array($value) ? $value[0] : '<value index="vDEF">' . htmlspecialchars((string)$value) . '</value>') . '</field>';

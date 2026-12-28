@@ -1,0 +1,5 @@
+processing:
+  mode: default
+  HTMLparser_db:
+    htmlSanitize:
+      build: i18n

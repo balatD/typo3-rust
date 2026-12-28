@@ -11,6 +11,6 @@ renderables:
     identifier: page
     label: Page
     renderables:
-      - { type: Text, identifier: text, label: Own, renderingOptions: { templateName: Own } }
+      - { type: Text, identifier: text, label: Own, properties: { rich: '<p>A <b>bold</b> <a href="/x">link</a></p>' }, renderingOptions: { templateName: Own } }
       - { type: Fieldset, identifier: group, label: Group, renderables: [ { type: Text, identifier: nested, label: Nested } ] }
       - { type: Text, identifier: default, label: Default }

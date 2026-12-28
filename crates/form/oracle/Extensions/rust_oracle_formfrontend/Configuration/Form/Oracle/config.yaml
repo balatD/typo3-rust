@@ -6,6 +6,18 @@ persistenceManager:
     10: EXT:rust_oracle_formfrontend/Resources/Private/Forms/
 
 prototypes:
+  standard:
+    formElementsDefinition:
+      Text:
+        formEditor:
+          editors:
+            9100:
+              identifier: rich
+              templateName: Inspector-TextareaEditor
+              propertyPath: properties.rich
+              enableRichtext: true
+              richtextConfiguration: form-oracle
+
   # Without page for a renderer, templates and elements that are not ported or broken.
   broken:
     formElementsDefinition:
