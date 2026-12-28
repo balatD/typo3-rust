@@ -16,7 +16,11 @@ use typo3_php::{Array, Key, Value};
 use super::translation::{self, SystemLanguage};
 use crate::Error;
 use crate::clipboard::Clipboard;
-use crate::event::ModifyDatabaseQueryForRecordListingEvent;
+use crate::event::{
+    AfterRecordListRowPreparedEvent, BackendUris, ModifyDatabaseQueryForRecordListingEvent,
+    ModifyRecordListRecordActionsEvent, ModifyRecordListTableActionsEvent, RecordAction,
+    RecordActions,
+};
 use crate::page_context::{Language, PageContext};
 use crate::php::{htmlspecialchars, to_int, to_string};
 use crate::shell::Shell;
@@ -34,6 +38,12 @@ enum Action {
     Link(LinkButton),
     Divider,
 }
+
+/// The actions of a group after the listeners.
+type ListedActions = Vec<(String, Option<Action>)>;
+
+/// The actions of a group by identifier; without an action a placeholder is shown.
+type CoreActions = IndexMap<&'static str, Option<Action>>;
 
 /// `DatabaseRecordList`.
 pub(crate) struct DatabaseRecordList<'h, 's, 'a> {
@@ -1874,6 +1884,18 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             ("data-table".to_string(), table.to_string()),
             ("title".to_string(), format!("id={uid}")),
         ];
+        if self.has_listeners::<AfterRecordListRowPreparedEvent>() {
+            let list_url = self.list_url(None, None, &[])?;
+            let events = &self.shell.scope.instance.events;
+            let event = events.dispatch(|| AfterRecordListRowPreparedEvent {
+                table: table.to_string(),
+                record: record.clone(),
+                data: data.clone(),
+                list_url,
+                uris: BackendUris(self.shell.uri.clone()),
+            })?;
+            data = event.map_or(data, |event| event.data);
+        }
         Ok(self.add_element(
             &data,
             uid,
@@ -2517,8 +2539,8 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
         let user_ts_config = self.utility.user_ts_config()?;
         let uid = get_int(record, "uid");
         let pid = get_int(record, "pid");
-        let mut primary: IndexMap<&'static str, Option<Action>> = IndexMap::new();
-        let mut secondary: IndexMap<&'static str, Option<Action>> = IndexMap::new();
+        let mut primary = CoreActions::new();
+        let mut secondary = CoreActions::new();
         let language_field = schema.language_field().unwrap_or_default();
         let pointer_field = schema
             .translation_origin_pointer_field()
@@ -2993,6 +3015,7 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 secondary.insert(identifier, action);
             }
         }
+        let (primary, secondary) = self.modify_actions(table, record, primary, secondary)?;
         let empty_icon = self.icon("empty-empty", IconSize::Medium)?;
         let mut empty = GenericButton {
             tag: "span".into(),
@@ -3745,6 +3768,14 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
                 }
             }
         }
+        let events = &self.shell.scope.instance.events;
+        let event = events.dispatch(|| ModifyRecordListTableActionsEvent {
+            table: table.to_string(),
+            actions: actions.iter().map(|(name, _)| name.to_string()).collect(),
+        })?;
+        if let Some(event) = event {
+            actions.retain(|(name, _)| event.actions.iter().any(|action| action == name));
+        }
         if actions.is_empty() {
             return Ok(format!(
                 "\n                <span class=\"badge badge-info\">\n                    {}\n                </span>\n                ",
@@ -3756,6 +3787,66 @@ impl<'h, 's, 'a> DatabaseRecordList<'h, 's, 'a> {
             .map(|(_, html)| html)
             .collect::<Vec<_>>()
             .join("\n"))
+    }
+
+    fn has_listeners<E: typo3_core::CoreEvent>(&self) -> bool {
+        self.shell.scope.instance.events.has_listeners(E::CLASS)
+    }
+
+    /// The actions of a record after the listeners.
+    fn modify_actions(
+        &self,
+        table: &str,
+        record: &Array,
+        primary: CoreActions,
+        secondary: CoreActions,
+    ) -> Result<(ListedActions, ListedActions), Error> {
+        let core = |actions: CoreActions| -> ListedActions {
+            let actions = actions.into_iter();
+            actions
+                .map(|(name, action)| (name.into(), action))
+                .collect()
+        };
+        if !self.has_listeners::<ModifyRecordListRecordActionsEvent>() {
+            return Ok((core(primary), core(secondary)));
+        }
+        let of_core = |actions: &CoreActions| -> RecordActions {
+            let identifiers = actions.keys().map(ToString::to_string);
+            identifiers.map(|name| (name, RecordAction::Core)).collect()
+        };
+        let list_url = self.list_url(None, None, &[])?;
+        let events = &self.shell.scope.instance.events;
+        let event = events.dispatch(|| ModifyRecordListRecordActionsEvent {
+            table: table.to_string(),
+            record: record.clone(),
+            primary: of_core(&primary),
+            secondary: of_core(&secondary),
+            list_url,
+            uris: BackendUris(self.shell.uri.clone()),
+        })?;
+        let Some(event) = event else {
+            return Ok((core(primary), core(secondary)));
+        };
+        let modify = |mut actions: CoreActions, modified: RecordActions| {
+            let mut result = ListedActions::new();
+            for (identifier, action) in modified {
+                let action = match action {
+                    RecordAction::Core => actions.shift_remove(identifier.as_str()).flatten(),
+                    RecordAction::Link { icon, title, href } => Some(Action::Link(LinkButton {
+                        icon: Some(self.icon(&icon, IconSize::Small)?),
+                        title: self.sl(&title)?,
+                        href,
+                        ..Default::default()
+                    })),
+                };
+                result.push((identifier, action));
+            }
+            Ok::<_, Error>(result)
+        };
+        Ok((
+            modify(primary, event.primary)?,
+            modify(secondary, event.secondary)?,
+        ))
     }
 
     /// `getFieldLabel()`.

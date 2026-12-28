@@ -114,7 +114,7 @@ struct Host {
     user: Option<BackendUser>,
 }
 
-fn to_extbase_error(error: Error) -> typo3_extbase::Error {
+pub(crate) fn to_extbase_error(error: Error) -> typo3_extbase::Error {
     match error {
         Error::Exception {
             class,
