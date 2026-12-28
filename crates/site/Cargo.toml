@@ -6,6 +6,7 @@ license.workspace = true
 version.workspace = true
 
 [dependencies]
+idna = "1"
 indexmap = "2"
 regex = "1"
 saphyr-parser = "0.4"

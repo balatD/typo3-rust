@@ -59,7 +59,7 @@ pub fn parse_url(url: &str) -> Option<UrlParts> {
                 .iter()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'));
             if !valid_scheme {
-                if e + 1 < length && find(0, length, b'?').is_some_and(|question| e < question) {
+                if e + 1 < length && !bytes[..e].iter().any(|b| matches!(b, b'?' | b'#')) {
                     Next::Port(e)
                 } else if is_relative_scheme(s) {
                     s += 2;
@@ -544,6 +544,14 @@ impl Uri {
         authority
     }
 
+    /// `withQuery()`.
+    pub fn with_query(&self, query: &str) -> Self {
+        Self {
+            query: sanitize_query(query),
+            ..self.clone()
+        }
+    }
+
     /// `getPort()`.
     pub fn port(&self) -> Option<u16> {
         if self.is_non_standard_port() {
@@ -613,86 +621,12 @@ impl fmt::Display for Uri {
     }
 }
 
-/// `idn_to_ascii()` as far as URL validation depends on it: lowercased labels, non-ASCII
-/// labels Punycode encoded. Full UTS #46 mapping is not applied.
+/// `idn_to_ascii()`: `None` for hosts with characters that are not allowed.
 fn idn_to_ascii(host: &str) -> Option<String> {
-    let labels: Option<Vec<String>> = host
-        .split('.')
-        .map(|label| {
-            let label = label.to_lowercase();
-            if label.is_ascii() {
-                Some(label)
-            } else {
-                punycode(&label).map(|encoded| format!("xn--{encoded}"))
-            }
-        })
-        .collect();
-    labels.map(|labels| labels.join("."))
-}
-
-/// RFC 3492 Punycode encoding.
-fn punycode(input: &str) -> Option<String> {
-    const BASE: u32 = 36;
-    let adapt = |mut delta: u32, points: u32, first: bool| -> u32 {
-        delta = if first { delta / 700 } else { delta / 2 };
-        delta += delta / points;
-        let mut k = 0;
-        while delta > ((BASE - 1) * 26) / 2 {
-            delta /= BASE - 1;
-            k += BASE;
-        }
-        k + (BASE * delta) / (delta + 38)
-    };
-    let digit = |d: u32| -> char {
-        (if d < 26 {
-            b'a' + d as u8
-        } else {
-            b'0' + (d - 26) as u8
-        }) as char
-    };
-    let code_points: Vec<u32> = input.chars().map(u32::from).collect();
-    let mut output: String = input.chars().filter(char::is_ascii).collect();
-    let basic = output.len() as u32;
-    if basic > 0 {
-        output.push('-');
+    match host.is_ascii() {
+        true => Some(host.to_ascii_lowercase()),
+        false => idna::domain_to_ascii(host).ok(),
     }
-    let (mut n, mut delta, mut bias, mut handled) = (128u32, 0u32, 72u32, basic);
-    while (handled as usize) < code_points.len() {
-        let m = *code_points.iter().filter(|c| **c >= n).min()?;
-        delta = delta.checked_add((m - n).checked_mul(handled + 1)?)?;
-        n = m;
-        for c in &code_points {
-            if *c < n {
-                delta = delta.checked_add(1)?;
-            }
-            if *c == n {
-                let mut q = delta;
-                let mut k = BASE;
-                loop {
-                    let t = if k <= bias {
-                        1
-                    } else if k >= bias + 26 {
-                        26
-                    } else {
-                        k - bias
-                    };
-                    if q < t {
-                        break;
-                    }
-                    output.push(digit(t + (q - t) % (BASE - t)));
-                    q = (q - t) / (BASE - t);
-                    k += BASE;
-                }
-                output.push(digit(q));
-                bias = adapt(delta, handled + 1, handled == basic);
-                delta = 0;
-                handled += 1;
-            }
-        }
-        delta += 1;
-        n += 1;
-    }
-    Some(output)
 }
 
 #[cfg(test)]
@@ -718,6 +652,11 @@ mod tests {
         let port_only = parse_url("localhost:8080").unwrap();
         assert_eq!(port_only.host.as_deref(), Some("localhost"));
         assert_eq!(port_only.port, Some(8080));
+        assert_eq!(parse_url("/path:8080"), None);
+        assert_eq!(
+            parse_url("/path?x:80").unwrap().path.as_deref(),
+            Some("/path")
+        );
     }
 
     #[test]
@@ -751,6 +690,18 @@ mod tests {
         assert!(filter_validate_url("https://www.typo3.org/"));
         assert!(!filter_validate_url("https://www.ty po3.org/"));
         assert!(!filter_validate_url("/relative"));
-        assert_eq!(punycode("bücher").as_deref(), Some("bcher-kva"));
+    }
+
+    #[test]
+    fn international_hosts_are_converted_like_php() {
+        for (host, expected) in [
+            ("bücher", Some("xn--bcher-kva")),
+            ("BÜCHER.de", Some("xn--bcher-kva.de")),
+            ("faß.de", Some("xn--fa-hia.de")),
+            ("a_b.ü", Some("a_b.xn--tda")),
+            ("ü\u{202e}x.de", None),
+        ] {
+            assert_eq!(idn_to_ascii(host).as_deref(), expected, "{host}");
+        }
     }
 }
