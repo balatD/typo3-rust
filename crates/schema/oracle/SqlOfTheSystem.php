@@ -15,7 +15,7 @@ final class SqlOfTheSystem
         $driver = getenv('typo3DatabaseDriver') ?: 'pdo_sqlite';
         if ($driver === 'pdo_pgsql') {
             // PostgreSQL folds a name without quotes to lower case
-            return preg_replace('/(?<!["\w])(TSconfig|groupMods|userMods|SYS_LASTCHANGED|CType)(?!["\w])/', '"$1"', $sql);
+            return preg_replace('/(?<!["\w])(TSconfig|groupMods|groupName|userMods|SYS_LASTCHANGED|CType)(?!["\w])/', '"$1"', $sql);
         }
         if ($driver !== 'pdo_sqlite') {
             // MariaDB and MySQL read "||" as "or"

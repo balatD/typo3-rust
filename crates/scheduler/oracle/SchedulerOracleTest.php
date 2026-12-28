@@ -26,7 +26,7 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
         require_once __DIR__ . '/Extensions/rust_oracle_tasks/Classes/' . $class . '.php';
     }
 
-    final class SchedulerOracleTest extends BackendModulesOracleTest
+    class SchedulerOracleTest extends BackendModulesOracleTest
     {
         protected const FIXTURE = '../../../scheduler/tests/fixtures/scheduler.json';
 
@@ -35,7 +35,7 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
         protected array $testExtensionsToLoad = ['crates/scheduler/oracle/Extensions/rust_oracle_tasks'];
 
         /** Half an hour after the clocks changed in Berlin; in the past the cookies have expired. */
-        private const NOW = 2058399000;
+        protected const NOW = 2058399000;
 
         protected function setUp(): void
         {

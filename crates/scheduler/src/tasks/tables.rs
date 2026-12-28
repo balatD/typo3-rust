@@ -4,8 +4,8 @@ use std::net::IpAddr;
 
 use typo3_backend_utility::TcaSchema;
 use typo3_database::{ColumnType, Order, Platform, QueryBuilder, Value as DbValue};
-use typo3_extbase::Result;
 use typo3_extbase::command::CommandContext;
+use typo3_extbase::{Extbase, Result};
 use typo3_fluid_typo3::php::{get, to_int};
 use typo3_php::datetime::{DateTime, default_timezone};
 use typo3_php::standard::array_replace_recursive;
@@ -32,13 +32,13 @@ fn labelled(tasks: &Tasks, label: &str, arguments: &[&str]) -> String {
 }
 
 /// `getTableConfiguration()`: `taskOptions/tables` of the type, and the deprecated options in `SC_OPTIONS`.
-fn tables(context: &CommandContext, class: &str) -> Array {
+pub(crate) fn tables(extbase: &Extbase, class: &str) -> Array {
     let class = format!("{NAMESPACE}{class}");
     let at = |value: Option<Value>, name: &str| match value {
         Some(Value::Array(array)) => get(&array, name).cloned(),
         _ => None,
     };
-    let schema = TcaSchema::get(&context.extbase.services().tca(), TABLE);
+    let schema = TcaSchema::get(&extbase.services().tca(), TABLE);
     let schema = schema.and_then(|schema| schema.sub_schema(&class));
     let configured = schema.and_then(|schema| schema.ctrl("taskOptions").cloned());
     let configured = match at(configured, "tables") {
@@ -46,7 +46,7 @@ fn tables(context: &CommandContext, class: &str) -> Array {
         _ => Array::new(),
     };
     let path = ["tasks", &class, "options", "tables"];
-    match path.into_iter().fold(options(context.extbase), at) {
+    match path.into_iter().fold(options(extbase), at) {
         Some(Value::Array(own)) => array_replace_recursive(&configured, &own),
         _ => configured,
     }
@@ -64,7 +64,7 @@ pub(super) struct TableGarbageCollection {
     pub batch: u64,
 }
 
-const GARBAGE: &str = "TableGarbageCollectionTask";
+pub(crate) const GARBAGE: &str = "TableGarbageCollectionTask";
 
 /// Which rows are expired.
 struct Expiration {
@@ -125,7 +125,7 @@ impl TaskClass for TableGarbageCollection {
         let selected = text(get(parameters, "selected_tables"));
         let days = int(parameters, "", "number_of_days", 0);
         let mut is_handled = false;
-        for (name, configuration) in tables(context, GARBAGE).iter() {
+        for (name, configuration) in tables(context.extbase, GARBAGE).iter() {
             let name = text(Some(&name.to_value()));
             if !is_all && name != selected {
                 continue;
@@ -239,7 +239,7 @@ impl TableGarbageCollection {
 
 pub(super) struct IpAnonymization;
 
-const ANONYMIZATION: &str = "IpAnonymizationTask";
+pub(crate) const ANONYMIZATION: &str = "IpAnonymizationTask";
 
 impl TaskClass for IpAnonymization {
     fn parameters(&self, _: &Array, given: &Array) -> Array {
@@ -261,7 +261,7 @@ impl TaskClass for IpAnonymization {
 
     fn execute(&self, task: &Task, context: &CommandContext) -> Result<bool> {
         let table = text(get(&task.parameters, "selected_tables"));
-        let tables = tables(context, ANONYMIZATION);
+        let tables = tables(context.extbase, ANONYMIZATION);
         let configuration = match get(&tables, &table) {
             Some(Value::Array(configuration)) if !configuration.is_empty() => configuration,
             _ => {

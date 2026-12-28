@@ -11,7 +11,7 @@ use crate::task::{Runner, Task, Tasks, list, set, text};
 
 pub(crate) const CLASS: &str = "TYPO3\\CMS\\Scheduler\\Task\\ExecuteSchedulableCommandTask";
 
-const LABELS: &str = "LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:";
+pub(crate) const LABELS: &str = "LLL:EXT:scheduler/Resources/Private/Language/locallang.xlf:";
 
 /// `sprintf()` with one argument.
 fn labelled(tasks: &Tasks, label: &str, argument: &str) -> String {
@@ -20,7 +20,7 @@ fn labelled(tasks: &Tasks, label: &str, argument: &str) -> String {
         .replacen("%s", argument, 1)
 }
 
-fn array<'a>(parameters: &'a Array, name: &str) -> Option<&'a Array> {
+pub(crate) fn array<'a>(parameters: &'a Array, name: &str) -> Option<&'a Array> {
     match get(parameters, name) {
         Some(Value::Array(array)) => Some(array),
         _ => None,
@@ -84,7 +84,7 @@ pub(crate) fn set_parameters(task: &mut Task, given: &Array, tasks: &Tasks) {
 }
 
 /// `getParameters()`: the input of the command.
-fn input(task: &Task, for_display: bool) -> Array {
+pub(crate) fn input(task: &Task, for_display: bool) -> Array {
     let mut input = array(&task.parameters, "arguments")
         .cloned()
         .unwrap_or_default();

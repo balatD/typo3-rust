@@ -17,7 +17,10 @@ use typo3_extbase::{Error, Extension, Result};
 use typo3_fluid_typo3::php::{get, to_int, value_to_string};
 use typo3_frontend::Instance;
 use typo3_php::{Array, Value};
-use typo3_scheduler::{FrozenClock, Task, TaskClass, TaskDefinition, Tasks};
+use typo3_scheduler::{
+    CliScript, FrozenClock, ModifyNewSchedulerTaskWizardItemsEvent, Task, TaskClass,
+    TaskDefinition, Tasks, WizardItem,
+};
 
 /// `AbstractTask::setTaskParameters()` for the properties of a class: what it does not have is lost.
 fn properties(defaults: &[(&str, Value)], current: &Array, given: &Array) -> Array {
@@ -171,7 +174,11 @@ fn fixture_extension() -> Extension {
         .provide(noting("ProgressTask", Some(33.33333)))
         .provide(TaskDefinition::new(&class("FailingTask"), FailingTask))
         // The recording ends the watch at the second table
-        .provide(FrozenClock { naps: Cell::new(1) });
+        .provide(FrozenClock { naps: Cell::new(1) })
+        .provide(CliScript {
+            path: "/instance/typo3/sysext/core/bin/typo3".into(),
+            is_executable: false,
+        });
     commands().into_iter().fold(extension, Extension::command)
 }
 
@@ -353,4 +360,117 @@ fn tasks_are_saved_and_run_like_in_typo3() {
     // SAFETY: no other test of this process reads or writes the environment by itself
     unsafe { std::env::set_var("COLUMNS", "80") };
     module_requests::replay("scheduler.json", &prepare);
+}
+
+#[test]
+fn the_module_and_the_forms_are_those_of_typo3() {
+    module_requests::replay("module.json", &prepare);
+}
+
+/// The recording with only the login and one request of a scenario.
+fn request_of(scenario: &str, number: usize) -> serde_json::Value {
+    let mut fixture = module_requests::fixture("module.json");
+    let steps = fixture["scenarios"][scenario]["steps"].as_array_mut();
+    let steps = steps.unwrap();
+    let step = steps.swap_remove(number + 3);
+    steps.truncate(3);
+    steps.push(step);
+    fixture
+}
+
+fn set_statement(fixture: &mut serde_json::Value, scenario: &str, statement: &str) {
+    let request = &mut fixture["scenarios"][scenario]["steps"][3]["request"];
+    request["sql"] = serde_json::json!([statement]);
+}
+
+/// TYPO3 prints the values of a command into the page as they are.
+#[test]
+fn the_command_line_in_the_form_is_escaped() {
+    let scenario = "forms of commands";
+    let mut fixture = request_of(scenario, 0);
+    let parameters = r#"{"arguments":{"name":"<img src=x onerror=alert(1)>&"}}"#;
+    let statement =
+        format!("UPDATE tx_scheduler_task SET parameters = '{parameters}' WHERE uid = 5");
+    set_statement(&mut fixture, scenario, &statement);
+    let (response, _) = module_requests::last_answer(&fixture, scenario, &prepare);
+    let body = response.unwrap().body;
+    assert!(!body.contains("<img src=x"), "{body}");
+    let escaped = "oracle:note '&lt;img src=x onerror=alert(1)&gt;&amp;'</code>";
+    assert!(body.contains(escaped), "{body}");
+}
+
+/// `AdditionalFieldProviderInterface` is not ported: neither the form nor the DataHandler may go on without it.
+#[test]
+fn a_class_with_additional_fields_is_named() {
+    for (scenario, number) in [("new forms", 2), ("saving", 2)] {
+        let mut fixture = request_of(scenario, number);
+        let tasks =
+            &mut fixture["environment"]["taskConfiguration"]["SC_OPTIONS"]["scheduler"]["tasks"];
+        let task = &mut tasks["TYPO3Tests\\RustOracleTasks\\Task\\LegacyTask"];
+        assert!(task.is_object());
+        task["additionalFields"] = "Vendor\\Fields".into();
+        let (_, differences) = module_requests::last_answer(&fixture, scenario, &prepare);
+        let differences = differences.join("\n");
+        let message = "the additional fields of Vendor\\Fields";
+        assert!(differences.contains(message), "{scenario}: {differences}");
+    }
+}
+
+#[test]
+fn the_setup_check_names_this_server() {
+    let fixture = request_of("list in Berlin", 1);
+    let (response, _) =
+        module_requests::last_answer(&fixture, "list in Berlin", &prepare_without_code);
+    let body = response.unwrap().body;
+    let server = std::env::current_exe().unwrap();
+    let command = format!("\"{} command scheduler:run\"", server.display());
+    assert!(body.contains(&command), "{body}");
+    assert!(body.contains("allowed execute this script"), "{body}");
+}
+
+#[test]
+fn the_module_shows_tasks_without_rust_code_and_does_not_run_them() {
+    let fixture = request_of("run", 0);
+    let (response, _) = module_requests::last_answer(&fixture, "run", &prepare_without_code);
+    let body = response.unwrap().body;
+    let missing =
+        "The class TYPO3Tests\\RustOracleTasks\\Task\\NotingTask has no Rust implementation";
+    assert!(
+        body.contains(&missing.replace("The class", "not run: the class")),
+        "{body}"
+    );
+    assert!(body.contains("it stays as it is"), "{body}");
+    assert!(!body.contains("has been executed"), "{body}");
+}
+
+#[test]
+fn listeners_change_the_wizard() {
+    let fixture = request_of("wizard", 1);
+    let prepare = |environment: &serde_json::Value, instance: &mut Instance| {
+        let listener = Extension::new("listener").listen(
+            |event: &mut ModifyNewSchedulerTaskWizardItemsEvent, _| {
+                event
+                    .wizard_items
+                    .retain(|name, _| name.starts_with("oracle"));
+                let added = WizardItem::Task {
+                    title: "Added".into(),
+                    description: String::new(),
+                    icon: String::new(),
+                    icon_overlay: String::new(),
+                    task_type: "added:task".into(),
+                };
+                event.wizard_items.insert("added".into(), added);
+                Ok(())
+            },
+        );
+        let extensions = [typo3_scheduler::extension(), fixture_extension(), listener];
+        instance.set_extbase(typo3_backend::snapshot::extbase(environment, extensions));
+    };
+    let (response, _) = module_requests::last_answer(&fixture, "wizard", &prepare);
+    let body = response.unwrap().body;
+    assert!(
+        body.contains("added:task") && body.contains("oracle:note"),
+        "{body}"
+    );
+    assert!(!body.contains("NotingTask"), "{body}");
 }
