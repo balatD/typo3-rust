@@ -62,7 +62,7 @@ Without options it only reads:
 | Tool | Answer |
 |---|---|
 | `projects` | the projects of this server, their extensions, and whether they run |
-| `log`, `requests` | the end of the log; the last requests with status, duration and the reason of an error |
+| `log`, `requests` | the end of the log; the last requests with status, duration and the reason of an error, also of one inside of a page ("Oops, an error occurred!") |
 | `snapshots` | the saved states of the project |
 | `check` | errors in the configuration files and sites, a database that is out of date |
 | `sites`, `page_tree`, `page_content`, `records` | sites, pages, content and other records, also hidden ones |

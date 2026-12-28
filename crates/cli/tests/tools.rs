@@ -894,6 +894,15 @@ fn demo_instances() {
                 .unwrap()
                 .to_string(),
         );
+        let mbox = settings.split("transport_mbox_file: /instance/").nth(1);
+        assert_eq!(mbox.is_some(), name == "demo", "{settings}");
+        // The transport does not create the directory
+        let takes_mails = |instance: &str| {
+            let mbox = mbox.and_then(|rest| rest.lines().next());
+            let file = mbox.map(|mbox| project.path(instance).join(mbox));
+            file.is_none_or(|file| file.parent().unwrap().is_dir())
+        };
+        assert!(takes_mails(name), "{settings}");
         let (_runtime, port) = start(Config {
             instance: project.path(name),
             repository: repository(),
@@ -924,6 +933,7 @@ fn demo_instances() {
         let (status, _, page) = get(port, "/");
         assert_eq!(status, 200, "{page}");
         assert!(page.contains(text), "{page}");
+        assert!(takes_mails(&format!("{out}/instance")), "{settings}");
         assert!(
             !project
                 .path(&format!("{out}/instance/typo3conf/ext"))

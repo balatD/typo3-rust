@@ -80,8 +80,8 @@ pub fn tools(allow_write: bool, has_user: bool, has_several_projects: bool) -> V
         tool("log", "Log", "The end of the log of the server: starts, errors of the compiler and of the configuration, requests.", Run::Project(running::log))
             .with([text("search", "Only lines that contain this text"), integer("lines", "At most so many lines, up to 500 (default: 100)", 1)])
             .content(),
-        tool("requests", "Last requests", "The last requests of the running server with status and duration, the newest first. For status 501 the missing feature, for 500 the error.", Run::Project(running::requests))
-            .with([Parameter::choice("only", "problems: only requests with a status from 400", &["problems"])])
+        tool("requests", "Last requests", "The last requests of the running server with status and duration, the newest first. For status 501 the missing feature, for 500 the error, for 200 what the page shows only as \"Oops, an error occurred!\".", Run::Project(running::requests))
+            .with([Parameter::choice("only", "problems: only requests with a status from 400 or an error inside of the page", &["problems"])])
             .with(paging())
             .content(),
         tool("snapshots", "Snapshots", "The saved states of the project, the newest first. The user restores one with `typo3-rust snapshot restore <name>`.", Run::Project(reading::snapshots)),

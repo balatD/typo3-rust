@@ -56,7 +56,7 @@ final class DemoInstanceTest extends FunctionalTestCase
         // Mails are only written to a file, nothing is sent.
         'MAIL' => [
             'transport' => 'mbox',
-            'transport_mbox_file' => '/instance/typo3temp/var/log/mails.mbox',
+            'transport_mbox_file' => '/instance/mails.mbox',
             'defaultMailFromAddress' => 'demo@example.com',
             'defaultMailFromName' => 'TYPO3 Rust Demo',
         ],

@@ -267,6 +267,57 @@ fn a_running_project_shows_changes_at_once() {
     client.end();
 }
 
+/// The page has the status 200 then and says only that something went wrong.
+#[test]
+fn an_error_inside_of_a_page_can_be_found() {
+    let home = Home::new();
+    let port = support::free_port().to_string();
+    home.succeed("", &["new", "shop", "--port", &port, "--no-start"]);
+    let typoscript = "shop/instance/typo3conf/sites/main/setup.typoscript";
+    let broken = "config.contentObjectExceptionHandler = 1
+page.20 = FLUIDTEMPLATE
+page.20.templateName.data = GP:utm_source
+page.20.templateRootPaths.10 = EXT:core/Resources/Private/Templates/
+page.30 = TEXT
+page.30.value = still here
+";
+    std::fs::write(home.path(typoscript), home.read(typoscript) + broken).unwrap();
+    home.succeed("shop", &["start"]);
+
+    let mut client = Client::start(&home, "", &["shop"]);
+    client.initialize();
+    let page = client.call("render_page", json!({"path": "/?utm_source=Topsecret"}));
+    let body = page["content"]["body"].as_str().unwrap();
+    assert_eq!(page["content"]["status"], 200, "{page}");
+    assert!(body.contains("still here"), "{body}");
+    let shown = body.split("Oops, an error occurred! Request: ").nth(1);
+    let id = &shown.unwrap_or_else(|| panic!("{body}"))[..13];
+
+    let mut requests = Json::Null;
+    for _ in 0..100 {
+        requests = client.call("requests", json!({"only": "problems"}));
+        if requests["content"]["total"] != 0 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let request = &requests["content"]["items"][0];
+    assert_eq!(request["status"], 200, "{requests}");
+    let problem = request["problem"].as_str().unwrap();
+    let log = client.call("log", json!({"search": id})).to_string();
+    for text in [problem, &log] {
+        for part in [
+            id,
+            "Exception 1772572794: ",
+            "Failed to resolve a template file",
+        ] {
+            assert!(text.contains(part), "{part}: {text}");
+        }
+        assert!(!text.contains("opsecret"), "{text}");
+    }
+    client.end();
+}
+
 #[test]
 fn install_asks_and_overwrites_nothing() {
     let home = Home::new();

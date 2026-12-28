@@ -115,6 +115,7 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
     match &mut response {
         Ok(response) => {
             response.delay = services.delay.get();
+            response.problems = services.problems.take();
         }
         Err(Error::Propagate) => {
             let propagated = crate::extbase::propagated_response(scope, &request, &services)?;

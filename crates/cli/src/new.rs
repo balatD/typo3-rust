@@ -559,6 +559,7 @@ const IGNORED: &str = "\
 /package.tar.gz
 /snapshots/
 /instance/database.sqlite*
+/instance/mails.mbox
 /instance/typo3conf/system/settings.yaml
 /instance/typo3temp/
 /instance/fileadmin/_processed_/
