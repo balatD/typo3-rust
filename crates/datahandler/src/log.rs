@@ -6,6 +6,7 @@ use typo3_php::{Array, Value};
 
 use crate::Error;
 use crate::context::Ctx;
+use crate::correlation_id::CorrelationId;
 use crate::php;
 
 /// `SysLog\Type`.
@@ -178,7 +179,7 @@ pub fn write_history(
     table: &str,
     uid: i64,
     payload: Option<Array>,
-    correlation_scope: &str,
+    correlation_id: &CorrelationId,
 ) -> Result<i64, Error> {
     let workspace = ctx.user.workspace;
     let mut data = Array::new();
@@ -204,7 +205,10 @@ pub fn write_history(
     let subject = php::md5(format!("{table}:{uid}").as_bytes());
     data.insert(
         "correlation_id",
-        format!("0400${correlation_scope}:{subject}"),
+        match correlation_id.subject() {
+            Some(_) => correlation_id.to_string(),
+            None => correlation_id.with_subject(&subject).to_string(),
+        },
     );
     let connection = ctx.db.connection;
     connection.insert_typed("sys_history", &php::array_to_row(&data))?;

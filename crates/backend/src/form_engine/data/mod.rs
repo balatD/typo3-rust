@@ -99,14 +99,19 @@ impl FormEngine<'_, '_, '_> {
                 continue;
             }
             let class = crate::php::key_string(&class);
-            let Some(provider) = class.strip_prefix(PROVIDER_NAMESPACE) else {
-                return Err(Error::unsupported(format!(
-                    "the form data provider {class}"
-                )));
-            };
-            self.run_provider(provider, result)?;
+            match class.strip_prefix(PROVIDER_NAMESPACE) {
+                Some(provider) => self.run_provider(provider, result)?,
+                None => self.run_provider_of_extension(&class, result)?,
+            }
         }
         Ok(())
+    }
+
+    fn run_provider_of_extension(&self, class: &str, r: &mut FormData) -> Result<(), Error> {
+        let registry = &self.shell.scope.instance.extbase().registry;
+        let provider = registry.form_data_provider(class);
+        let provider = provider.map_err(crate::extbase::from_extbase_error)?;
+        crate::extbase::with_extbase(self.shell, |extbase| provider(extbase, &mut r.data))
     }
 
     fn run_provider(&self, provider: &str, r: &mut FormData) -> Result<(), Error> {

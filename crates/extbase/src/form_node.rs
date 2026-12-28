@@ -12,6 +12,26 @@ use crate::{Extbase, Result};
 /// `render()` of a node.
 pub type FormNode = Rc<dyn Fn(&FormNodeContext) -> Result<NodeResult>>;
 
+/// `render()` of a field control, `None` for an empty array: the field has no such button.
+pub type FieldControlNode = Rc<dyn Fn(&FormNodeContext) -> Result<Option<FieldControl>>>;
+
+/// `addData()` of a form data provider, which changes the result array.
+pub type FormDataProvider = Rc<dyn Fn(&Rc<Extbase>, &mut Array) -> Result<()>>;
+
+/// The function of a display condition ("USER:"): whether the field is shown, for the record and the
+/// arguments behind the function.
+pub type DisplayCondition = Rc<dyn Fn(&Rc<Extbase>, &Array, &[String]) -> Result<bool>>;
+
+/// A button next to a field.
+#[derive(Debug, Clone, Default)]
+pub struct FieldControl {
+    pub icon_identifier: String,
+    /// A label or its key.
+    pub title: String,
+    pub link_attributes: Vec<(String, String)>,
+    pub java_script_modules: Vec<JavaScriptModuleInstruction>,
+}
+
 /// The result array of a node (`initializeResultArray()`); the default is also the empty array some
 /// nodes return.
 #[derive(Debug, Clone, Default)]

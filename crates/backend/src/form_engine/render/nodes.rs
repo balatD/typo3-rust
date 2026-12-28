@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 
 use typo3_extbase::form_node::{FormHost, FormNodeContext, NodeResult};
+use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Key, Value};
 
+use super::{Attributes, ControlResult};
 use crate::Error;
 use crate::extbase::{from_extbase_error, to_extbase_error};
 use crate::form_engine::{FormData, FormEngine, unique_id};
@@ -94,6 +96,57 @@ impl FormEngine<'_, '_, '_> {
                 form: &form,
             })
         })
+    }
+}
+
+impl FormEngine<'_, '_, '_> {
+    pub(super) fn control_of_extension(
+        &self,
+        data: &FormData,
+        class: &str,
+    ) -> Result<Option<ControlResult>, Error> {
+        let registry = &self.shell.scope.instance.extbase().registry;
+        let render = registry.field_control(class).map_err(from_extbase_error)?;
+        let form = Host { engine: self, data };
+        let control = crate::extbase::with_module_host(self.shell, |extbase, host| {
+            render(&FormNodeContext {
+                data: &data.data,
+                extbase,
+                host,
+                form: &form,
+            })
+        })?;
+        Ok(control.map(|control| {
+            let mut link_attributes = Attributes::default();
+            for (name, value) in control.link_attributes {
+                link_attributes.set(&name, value);
+            }
+            ControlResult {
+                icon_identifier: control.icon_identifier,
+                title: control.title,
+                link_attributes,
+                result: NodeResult {
+                    java_script_modules: control.java_script_modules,
+                    ..NodeResult::default()
+                },
+            }
+        }))
+    }
+
+    /// `resolveJavaScriptEvaluation()` for those of a list that extensions have registered.
+    pub(super) fn evaluation_scripts(&self, evaluations: &[String], result: &mut NodeResult) {
+        let extensions = self.shell.scope.instance.extbase();
+        let registered = &extensions.data_handler_hooks.evaluations;
+        for class in evaluations {
+            if registered.iter().any(|(known, _)| known == class)
+                && let Some((module, export)) = extensions.registry.evaluation_script(class)
+            {
+                let mut module = JavaScriptModuleInstruction::create(module, Some(export));
+                let class = Value::from(class.as_str());
+                module.invoke(Some("registerCustomEvaluation"), vec![class]);
+                result.module(module);
+            }
+        }
     }
 }
 

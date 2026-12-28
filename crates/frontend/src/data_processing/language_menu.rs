@@ -19,7 +19,7 @@ const ALLOWED_KEYS: [&str; 7] = [
 ];
 
 /// `CanonicalizationUtility::getParamsToExcludeForCanonicalizedUrl()`.
-fn params_to_exclude(
+pub(crate) fn params_to_exclude(
     renderer: &ContentObjectRenderer<'_>,
     services: &crate::Services,
 ) -> Result<Vec<String>, Error> {

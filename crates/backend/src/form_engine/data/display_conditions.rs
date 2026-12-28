@@ -153,9 +153,18 @@ impl FormEngine<'_, '_, '_> {
                         is_current == (parameter.is_empty() || parameter.to_lowercase() == "true")
                     }
                     function => {
-                        return Err(Error::unsupported(format!(
-                            "the display condition user function {function}"
-                        )));
+                        let registry = &self.shell.scope.instance.extbase().registry;
+                        let is_shown = registry.display_condition(function);
+                        let is_shown = is_shown.map_err(crate::extbase::from_extbase_error)?;
+                        let array = |name: &str| match condition.get(&Key::from(name)) {
+                            Some(Value::Array(array)) => array.clone(),
+                            _ => Array::new(),
+                        };
+                        let arguments = array("parameters");
+                        let arguments: Vec<String> = arguments.values().map(to_string).collect();
+                        crate::extbase::with_extbase(self.shell, |extbase| {
+                            is_shown(extbase, &array("record"), &arguments)
+                        })?
                     }
                 }
             }

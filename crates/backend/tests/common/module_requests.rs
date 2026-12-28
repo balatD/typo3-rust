@@ -461,9 +461,27 @@ fn resolve_mfa(template: &str, bodies: &[String], now: i64) -> String {
     template.into_owned()
 }
 
+/// `{correlation:<aspect>}` of `SlugsOracleTest`: the latest id with the aspect in a page, "page" for
+/// the one without any.
+fn resolve_correlation(template: &str, bodies: &[String]) -> String {
+    let placeholder = Regex::new(r"\{correlation:(\w+)\}").unwrap();
+    let id = Regex::new(r"0400\$[A-Za-z0-9_-]+:[0-9a-f]{32}(?:/5d8e6e70/(\w+))?").unwrap();
+    let resolved = placeholder.replace_all(template, |found: &regex::Captures| {
+        let latest = bodies.iter().rev().find_map(|body| {
+            let body = body.replace("\\/", "/");
+            let ids = id.captures_iter(&body);
+            let ids =
+                ids.filter(|id| id.get(1).map_or("page", |aspect| aspect.as_str()) == &found[1]);
+            ids.last().map(|id| id[0].to_string())
+        });
+        latest.unwrap_or_default()
+    });
+    resolved.into_owned()
+}
+
 /// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
 fn resolve(template: &str, bodies: &[String], now: i64) -> String {
-    let template = &resolve_mfa(template, bodies, now);
+    let template = &resolve_correlation(&resolve_mfa(template, bodies, now), bodies);
     let placeholder = Regex::new(
         r"\{(requestToken|formToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+|(?:context|wrongContext|tamperedContext):[^}]+)\}",
     )
@@ -1002,6 +1020,18 @@ fn run_scenario(
         }
         let is_error_page = response.get("exception").is_some();
         let compare = compare && selected;
+        let storage_order = databases.and_then(|databases| {
+            let server = databases.server().name();
+            let mut requests = ROWS_IN_STORAGE_ORDER.iter();
+            let request = requests.find(|(prefix, scenario, step, _)| {
+                server.starts_with(prefix) && *scenario == name && *step == index
+            });
+            let mut lists = REDIRECTS_OF_THE_SAME_HOST.iter();
+            let is_list =
+                lists.any(|(scenario, steps)| *scenario == name && steps.contains(&index));
+            let rows = is_list.then_some(&Unordered::Rows);
+            request.map(|request| &request.3).or(rows)
+        });
         if compare {
             let expected = normalize_headers(&expected_headers, &mut expected_normalizer);
             let actual_text = normalize_headers(&actual_header_list, &mut actual_normalizer);
@@ -1011,19 +1041,13 @@ fn run_scenario(
                     incoming.url
                 ));
             }
-            let storage_order = databases.and_then(|databases| {
-                let server = databases.server().name();
-                let mut requests = ROWS_IN_STORAGE_ORDER.iter();
-                let request = requests.find(|(prefix, scenario, step, _)| {
-                    server.starts_with(prefix) && *scenario == name && *step == index
-                });
-                request.map(|request| &request.3)
-            });
             let comparable = |body: &str| match incoming.url.contains("/system/reports/status") {
                 true => kept_checks(body),
                 false => match storage_order {
                     Some(Unordered::Lines) => without_order_of_lines(body),
                     Some(Unordered::Sessions) => without_order_of_sessions(body),
+                    Some(Unordered::Messages) => without_order_of_messages(body),
+                    Some(Unordered::Rows) => without_order_of_rows(body),
                     None => body.to_string(),
                 },
             };
@@ -1053,7 +1077,12 @@ fn run_scenario(
             sort_rows(&mut expected_tables);
             sort_rows(&mut actual_tables);
         }
-        let expected_tables = expected_normalizer.normalize(&expected_tables.to_string());
+        let comparable = |tables: String| match storage_order {
+            Some(Unordered::Messages) => without_order_of_messages(&tables),
+            _ => tables,
+        };
+        let expected_tables = comparable(expected_tables.to_string());
+        let expected_tables = expected_normalizer.normalize(&expected_tables);
         if step["database"]["siteFiles"].is_object() {
             actual_tables["siteFiles"] = site_files(&directory.path().join(SITES));
         }
@@ -1061,7 +1090,7 @@ fn run_scenario(
             let delayed = i64::from((200..=3000).contains(&actual.delay));
             actual_tables["delay"] = serde_json::json!([{ "delayed": delayed }]);
         }
-        let actual_tables = actual_normalizer.normalize(&actual_tables.to_string());
+        let actual_tables = actual_normalizer.normalize(&comparable(actual_tables.to_string()));
         if expected_tables != actual_tables {
             let start = expected_tables
                 .chars()
@@ -1268,7 +1297,19 @@ fn databases_difference(
 /// - The sessions are read without an order and sorted by a timestamp that several have
 ///   (`BackendUserSessionRepository::findAllActive()`); sessions of a user that follow each
 ///   other share his cells, so the grouping follows the order, too.
-const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize, Unordered); 6] = [
+/// - `printLogErrorMessages()` reads the errors of a second without an order. Which one comes first
+///   changes between two recordings of the same server.
+const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize, Unordered); 16] = [
+    ("", "redirects", 4, Unordered::Messages),
+    ("", "redirects", 5, Unordered::Messages),
+    ("", "reader", 4, Unordered::Messages),
+    ("", "reader", 5, Unordered::Messages),
+    ("", "language", 4, Unordered::Messages),
+    ("", "language", 5, Unordered::Messages),
+    ("", "pages", 4, Unordered::Messages),
+    ("", "pages", 5, Unordered::Messages),
+    ("", "undo editor", 4, Unordered::Messages),
+    ("", "undo editor", 5, Unordered::Messages),
     (
         "postgres-10",
         "editor without translations",
@@ -1282,11 +1323,68 @@ const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize, Unordered); 6] = [
     ("postgres", "admin sessions", 13, Unordered::Sessions),
 ];
 
+/// The requests whose list has several redirects of the same host, by scenario and steps of
+/// `modules.json`: `RedirectRepository` sorts by the host only, so a server returns these as its plan for
+/// the query wants it. All other lists of redirects are compared with their order.
+const REDIRECTS_OF_THE_SAME_HOST: [(&str, &[usize]); 9] = [
+    ("user admin", &[4]),
+    ("user redirects", &[4]),
+    ("user reader", &[4]),
+    ("user below", &[4]),
+    ("user language", &[4]),
+    (
+        "filter admin",
+        &[
+            4, 6, 11, 12, 16, 17, 18, 19, 20, 22, 23, 26, 27, 28, 30, 31, 33, 34, 36, 37, 38, 42,
+        ],
+    ),
+    (
+        "filter redirects",
+        &[
+            4, 6, 11, 16, 17, 18, 19, 20, 22, 23, 26, 27, 28, 30, 34, 36, 37, 38,
+        ],
+    ),
+    ("without counting", &[4]),
+    ("type of the module", &[7]),
+];
+
 enum Unordered {
     /// Rows whose lines are the same wherever the row stands.
     Lines,
     /// The sessions of the backend users, grouped by user.
     Sessions,
+    /// The errors of the DataHandler as flash messages.
+    Messages,
+    /// The rows of a table.
+    Rows,
+}
+
+/// The rows of tables sorted, each as a whole, in the places where rows are.
+#[allow(dead_code)]
+pub fn without_order_of_rows(body: &str) -> String {
+    let row = Regex::new(r"(?s)<tr\b.*?</tr>").unwrap();
+    let mut rows: Vec<&str> = row.find_iter(body).map(|found| found.as_str()).collect();
+    rows.sort_unstable();
+    let mut rows = rows.into_iter();
+    let sorted = row.replace_all(body, |_: &regex::Captures| rows.next().unwrap().to_string());
+    sorted.into_owned()
+}
+
+/// The texts of the error messages sorted, in the places where messages are; the length of a stored
+/// message goes with its text.
+fn without_order_of_messages(text: &str) -> String {
+    let message = Regex::new(r#"Technical details: .*?(?:</p>|\\+",)"#).unwrap();
+    let mut messages: Vec<&str> = message
+        .find_iter(text)
+        .map(|found| found.as_str())
+        .collect();
+    messages.sort_unstable();
+    let mut messages = messages.into_iter();
+    let text = message.replace_all(text, |_: &regex::Captures| {
+        messages.next().unwrap().to_string()
+    });
+    let length = Regex::new(r#"s:\d+:(\\+"\{\\+"severity)"#).unwrap();
+    length.replace_all(&text, "s:<length>:$1").into_owned()
 }
 
 /// The list of sessions with every session beside its user, in an order that does not

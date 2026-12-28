@@ -1,0 +1,21 @@
+{
+	"name": "typo3tests/rust-oracle-seo",
+	"type": "typo3-cms-extension",
+	"description": "Listeners, title and sitemap providers for the Rust port oracle of EXT:seo.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13",
+		"typo3/cms-seo": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_oracle_seo"
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3\\CMS\\RustOracleSeo\\": "Classes/"
+		}
+	}
+}

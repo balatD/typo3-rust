@@ -7,14 +7,19 @@ use std::rc::Rc;
 use typo3_core::Tca;
 use typo3_core::event::{CoreEvent, CoreListener, Events};
 use typo3_database::Connection;
-use typo3_datahandler::{DataHandlerHook, Evaluation};
+use typo3_datahandler::{DataHandlerHook, Evaluation, HookContext};
 use typo3_fluid::{ViewHelper, ViewHelperRegistry};
+use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Value};
 
 use crate::command::Command;
 use crate::domain_object::BackedEnum;
 use crate::event::Event;
-use crate::form_node::{FormNode, FormNodeContext, NodeResult};
+use crate::form_node::{
+    DisplayCondition, FieldControl, FieldControlNode, FormDataProvider, FormNode, FormNodeContext,
+    NodeResult,
+};
+use crate::middleware::{FrontendMiddleware, MiddlewareHost};
 use crate::mvc::{
     ActionArguments, ActionContext, Controller, Response, RouteContext, RouteHandler,
 };
@@ -40,6 +45,16 @@ pub struct CoreServices {
 
 type CoreEventListener = Rc<dyn Fn(&mut dyn Any, &CoreServices) -> Result<()>>;
 
+/// The services of the request for a hook of the DataHandler.
+pub fn hook_services(
+    context: &HookContext,
+) -> std::result::Result<Rc<Extbase>, typo3_datahandler::Error> {
+    let services = context.host()?.services()?;
+    services
+        .downcast()
+        .map_err(|_| typo3_datahandler::Error::unsupported("the services of another host"))
+}
+
 /// The method of a service class that decides about an action with `#[Authorize]`.
 pub type AuthorizationCallback = Rc<dyn Fn(&ActionContext, &ActionArguments) -> Result<bool>>;
 /// Creates the object of a core type from the value of a field.
@@ -53,6 +68,9 @@ pub type HiddenMenuItems = Rc<dyn Fn(&str, &str) -> &'static [&'static str]>;
 
 /// The preview of a content element for its row and the label of its type.
 pub type PreviewRenderer = Rc<dyn Fn(&Rc<Extbase>, &Array, &str) -> Result<ContentPreview>>;
+
+/// The script that tells the browser about an update signal, for the parameter of the signal.
+pub type UpdateSignal = Rc<dyn Fn(&Value) -> JavaScriptModuleInstruction>;
 
 #[derive(Default)]
 pub struct ContentPreview {
@@ -87,12 +105,18 @@ pub struct Extension {
     core_event_listeners: Vec<(String, CoreEventListener)>,
     authorizations: Vec<(String, AuthorizationCallback)>,
     backend_routes: Vec<(String, RouteHandler)>,
+    frontend_middlewares: Vec<(String, FrontendMiddleware)>,
     data_handler_hooks: Vec<(String, Rc<dyn DataHandlerHook>)>,
     evaluations: Vec<(String, Evaluation)>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     preview_renderers: Vec<(String, PreviewRenderer)>,
+    update_signals: Vec<(String, UpdateSignal)>,
     form_nodes: Vec<(String, FormNode)>,
     items_processors: Vec<(String, ItemsProcessor)>,
+    field_controls: Vec<(String, FieldControlNode)>,
+    form_data_providers: Vec<(String, FormDataProvider)>,
+    display_conditions: Vec<(String, DisplayCondition)>,
+    evaluation_scripts: Vec<(String, (String, String))>,
     commands: Vec<Command>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
@@ -264,6 +288,26 @@ impl Extension {
         self
     }
 
+    /// The `target` of a middleware of the stack `frontend`. As in PHP,
+    /// `Configuration/RequestMiddlewares.yaml` registers the class with its place among the others;
+    /// without that the server does not start.
+    pub fn frontend_middleware(
+        mut self,
+        class: &str,
+        process: impl Fn(&dyn MiddlewareHost) -> Result<Option<Response>> + 'static,
+    ) -> Self {
+        let class = class.trim_start_matches('\\').to_owned();
+        self.frontend_middlewares.push((class, Rc::new(process)));
+        self
+    }
+
+    /// The class names of the frontend middlewares.
+    pub fn frontend_middleware_classes(&self) -> impl Iterator<Item = &str> {
+        self.frontend_middlewares
+            .iter()
+            .map(|(class, _)| class.as_str())
+    }
+
     /// A class of the hooks `processDatamapClass`, `processCmdmapClass` or `checkModifyAccessList`.
     /// As in PHP, `ext_localconf.yaml` registers the class for one or more of them in
     /// `SC_OPTIONS`; without that the server does not start.
@@ -309,6 +353,17 @@ impl Extension {
         self
     }
 
+    /// A function in `SC_OPTIONS/t3lib/class.t3lib_befunc.php/updateSignalHook`, for a signal that
+    /// `BackendUtility::setUpdateSignal()` has set: the next module answers with the script.
+    pub fn update_signal(
+        mut self,
+        name: &str,
+        script: impl Fn(&Value) -> JavaScriptModuleInstruction + 'static,
+    ) -> Self {
+        self.update_signals.push((name.to_owned(), Rc::new(script)));
+        self
+    }
+
     /// `render()` of a FormEngine node: an element, a field information or a field wizard. As in PHP,
     /// `ext_localconf.yaml` registers the class in `SYS/formEngine/nodeRegistry`.
     pub fn form_node(
@@ -321,9 +376,59 @@ impl Extension {
         self
     }
 
-    /// The class names of the FormEngine nodes.
+    /// The class names of the FormEngine nodes and field controls.
     pub fn form_node_classes(&self) -> impl Iterator<Item = &str> {
-        self.form_nodes.iter().map(|(class, _)| class.as_str())
+        let controls = self.field_controls.iter().map(|(class, _)| class.as_str());
+        let nodes = self.form_nodes.iter().map(|(class, _)| class.as_str());
+        nodes.chain(controls)
+    }
+
+    /// `render()` of a field control, registered like [`Extension::form_node`].
+    pub fn field_control(
+        mut self,
+        class: &str,
+        render: impl Fn(&FormNodeContext) -> Result<Option<FieldControl>> + 'static,
+    ) -> Self {
+        self.field_controls
+            .push((class.to_owned(), Rc::new(render)));
+        self
+    }
+
+    /// `addData()` of a form data provider. As in PHP, `ext_localconf.yaml` registers the class in
+    /// `SYS/formEngine/formDataGroup` with its place among the others.
+    pub fn form_data_provider(
+        mut self,
+        class: &str,
+        add_data: impl Fn(&Rc<Extbase>, &mut Array) -> Result<()> + 'static,
+    ) -> Self {
+        self.form_data_providers
+            .push((class.to_owned(), Rc::new(add_data)));
+        self
+    }
+
+    /// The class names of the form data providers.
+    pub fn form_data_provider_classes(&self) -> impl Iterator<Item = &str> {
+        self.form_data_providers
+            .iter()
+            .map(|(class, _)| class.as_str())
+    }
+
+    /// The function "Vendor\\Class->method" of a `displayCond` with "USER:".
+    pub fn display_condition(
+        mut self,
+        function: &str,
+        is_shown: impl Fn(&Rc<Extbase>, &Array, &[String]) -> Result<bool> + 'static,
+    ) -> Self {
+        self.display_conditions
+            .push((function.to_owned(), Rc::new(is_shown)));
+        self
+    }
+
+    /// `returnFieldJS()` of an evaluation: the JavaScript module and its export.
+    pub fn evaluation_script(mut self, class: &str, module: &str, export: &str) -> Self {
+        let script = (module.to_owned(), export.to_owned());
+        self.evaluation_scripts.push((class.to_owned(), script));
+        self
     }
 
     /// The function "Vendor\\Class->method" of an `itemsProcFunc` that needs the services of the request.
@@ -421,10 +526,16 @@ pub struct Registry {
     core_event_listeners: Vec<(String, CoreEventListener)>,
     authorizations: Table<AuthorizationCallback>,
     backend_routes: Table<RouteHandler>,
+    frontend_middlewares: Table<FrontendMiddleware>,
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
     preview_renderers: Table<PreviewRenderer>,
+    update_signals: HashMap<String, UpdateSignal>,
     form_nodes: Table<FormNode>,
     items_processors: Table<ItemsProcessor>,
+    field_controls: Table<FieldControlNode>,
+    form_data_providers: Table<FormDataProvider>,
+    display_conditions: Table<DisplayCondition>,
+    evaluation_scripts: HashMap<String, (String, String)>,
     commands: BTreeMap<String, Command>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     evaluations: Vec<(String, Evaluation)>,
@@ -448,10 +559,16 @@ impl Registry {
             core_event_listeners: Vec::new(),
             authorizations: Table::new("authorization callback"),
             backend_routes: Table::new("backend route target"),
+            frontend_middlewares: Table::new("frontend middleware"),
             data_handler_hooks: Table::new("DataHandler hook"),
             preview_renderers: Table::new("preview renderer"),
+            update_signals: HashMap::new(),
             form_nodes: Table::new("FormEngine node"),
             items_processors: Table::new("itemsProcFunc"),
+            field_controls: Table::new("field control"),
+            form_data_providers: Table::new("form data provider"),
+            display_conditions: Table::new("display condition user function"),
+            evaluation_scripts: HashMap::new(),
             commands: BTreeMap::new(),
             hidden_menu_items: Vec::new(),
             evaluations: Vec::new(),
@@ -508,18 +625,32 @@ impl Registry {
         for (target, handler) in extension.backend_routes {
             self.backend_routes.insert(&target, handler);
         }
+        for (class, middleware) in extension.frontend_middlewares {
+            self.frontend_middlewares.insert(&class, middleware);
+        }
         for (class, hook) in extension.data_handler_hooks {
             self.data_handler_hooks.insert(&class, hook);
         }
         for (class, renderer) in extension.preview_renderers {
             self.preview_renderers.insert(&class, renderer);
         }
+        self.update_signals.extend(extension.update_signals);
         for (class, node) in extension.form_nodes {
             self.form_nodes.insert(&class, node);
         }
         for (function, processor) in extension.items_processors {
             self.items_processors.insert(&function, processor);
         }
+        for (class, control) in extension.field_controls {
+            self.field_controls.insert(&class, control);
+        }
+        for (class, provider) in extension.form_data_providers {
+            self.form_data_providers.insert(&class, provider);
+        }
+        for (function, condition) in extension.display_conditions {
+            self.display_conditions.insert(&function, condition);
+        }
+        self.evaluation_scripts.extend(extension.evaluation_scripts);
         for command in extension.commands {
             self.commands.insert(command.name.clone(), command);
         }
@@ -608,6 +739,11 @@ impl Registry {
         self.backend_routes.find(target)
     }
 
+    /// The frontend middleware of a class name, if an extension brings one.
+    pub fn frontend_middleware(&self, class: &str) -> Option<FrontendMiddleware> {
+        self.frontend_middlewares.find(class)
+    }
+
     /// The hook of a class name, if an extension brings one.
     pub fn data_handler_hook(&self, class: &str) -> Option<Rc<dyn DataHandlerHook>> {
         self.data_handler_hooks.find(class)
@@ -622,6 +758,10 @@ impl Registry {
         self.preview_renderers.find(class)
     }
 
+    pub fn update_signal(&self, name: &str) -> Option<UpdateSignal> {
+        self.update_signals.get(name).cloned()
+    }
+
     /// The FormEngine node of a class; `Unsupported` if no extension brings it.
     pub fn form_node(&self, class: &str) -> Result<FormNode> {
         self.form_nodes.get(class)
@@ -630,6 +770,26 @@ impl Registry {
     /// The `itemsProcFunc` of a function, if an extension brings one.
     pub fn items_processor(&self, function: &str) -> Option<ItemsProcessor> {
         self.items_processors.find(function)
+    }
+
+    /// The field control of a class; `Unsupported` if no extension brings it.
+    pub fn field_control(&self, class: &str) -> Result<FieldControlNode> {
+        self.field_controls.get(class)
+    }
+
+    /// The form data provider of a class; `Unsupported` if no extension brings it.
+    pub fn form_data_provider(&self, class: &str) -> Result<FormDataProvider> {
+        self.form_data_providers.get(class)
+    }
+
+    /// The display condition of a function; `Unsupported` if no extension brings it.
+    pub fn display_condition(&self, function: &str) -> Result<DisplayCondition> {
+        self.display_conditions.get(function)
+    }
+
+    /// The JavaScript module of an evaluation and its export.
+    pub fn evaluation_script(&self, class: &str) -> Option<&(String, String)> {
+        self.evaluation_scripts.get(class)
     }
 
     /// The console commands of all extensions by name.

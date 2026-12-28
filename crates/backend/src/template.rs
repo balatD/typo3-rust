@@ -891,9 +891,9 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             disabled: uri.is_empty(),
             ..Default::default()
         };
-        Ok(Button::Generic(button.with_icon(
-            self.icon("actions-qrcode", IconSize::Small)?,
-        )))
+        Ok(Button::Generic(
+            button.with_icon(self.icon("actions-qrcode", IconSize::Small)?),
+        ))
     }
 
     /// `makeDocHeaderModuleMenu()`: the modules next to this one, or below it.
@@ -924,7 +924,9 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             entries.push((menu.identifier.clone(), label("overview")?));
         }
         for module in &menu.sub_modules {
-            let definition = registry.module(&module.identifier).expect("registered module");
+            let definition = registry
+                .module(&module.identifier)
+                .expect("registered module");
             entries.push((module.identifier.clone(), shell.sl(&definition.title)?));
         }
         for (identifier, title) in entries {

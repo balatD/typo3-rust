@@ -558,6 +558,7 @@ fn run_data_handler(instance: &Instance, step: &Json) {
         page_caches: Some(&instance.page_cache),
         security: None,
         hooks: None,
+        hook_host: None,
         events: Default::default(),
     };
     let map = |name: &str| match common::php_value(&step[name]) {
@@ -753,7 +754,8 @@ pub fn run_scenario(
     let mut environment = environment.clone();
     replace_recursive(&mut environment["confVars"], &scenario["configuration"]);
     let directory = TempDir::new().unwrap();
-    let boot = json!({
+    let mut boot = json!({
+        "executions": scenario["executions"],
         "database": environment["database"],
         "sites": environment["sites"],
         "execTime": 0,
@@ -763,6 +765,9 @@ pub fn run_scenario(
             "fileadmin/archive/index.html": {"content": "", "mtime": 1733400000},
         },
     });
+    if let Some(files) = scenario["files"].as_object() {
+        boot["files"].as_object_mut().unwrap().extend(files.clone());
+    }
     let mut instance = common::instance(&environment, &boot, directory.path());
     prepare(&mut instance);
     let execute = |statements: &Json| {

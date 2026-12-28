@@ -1,0 +1,92 @@
+"pages"
+,"uid","pid","title","slug","doktype","sorting","is_siteroot","twitter_card","description","og_title","seo_title","subtitle","og_description","twitter_title","twitter_description","canonical_link","no_index","no_follow","nav_title","og_image","fe_group","hidden","sys_language_uid","l10n_parent","l10n_source","twitter_image"
+,800,0,"Page with SEO fields","/",1,800,1,"summary","Description from page record","OG title from page record","","","","","","",0,0,"",0,"",0,0,0,0,0
+,801,800,"Page without SEO fields","/without",1,801,0,"","","","","","","","","",0,0,"",0,"",0,0,0,0,0
+,802,800,"A & B <b>""x""</b> 'y' ü","/markup",1,802,0,"summary""><x","D A & B <b>""x""</b> 'y' ü
+second line","OT A & B <b>""x""</b> 'y' ü","SEO A & B <b>""x""</b> 'y' ü","Sub A & B <b>""x""</b> 'y' ü","OD A & B <b>""x""</b> 'y' ü","TT A & B <b>""x""</b> 'y' ü","TD A & B <b>""x""</b> 'y' ü","https://example.org/?q=""><x",0,0,"",0,"",0,0,0,0,0
+,803,800,"No index","/no-index",1,803,0,"","","","","","","","","",1,0,"",0,"",0,0,0,0,0
+,804,800,"No follow","/no-follow",1,804,0,"","","","","","","","","",0,1,"",0,"",0,0,0,0,0
+,805,800,"Neither","/neither",1,805,0,"","","","","","","","","",1,1,"",0,"",0,0,0,0,0
+,806,800,"Open Graph description","/og-description",1,806,0,"","","","","","Only this","","","",0,0,"",0,"",0,0,0,0,0
+,807,800,"Card only","/card",1,807,0,"summary_large_image","","","","","","","","",0,0,"",0,"",0,0,0,0,0
+,808,800,"Zeros","/zeros",1,808,0,"","0","0","0","0","0","0","0","",0,0,"",0,"",0,0,0,0,0
+,809,800,"X only","/x",1,809,0,"","","","","","","X title","X description","",0,0,"",0,"",0,0,0,0,0
+,810,800,"SEO title","/seo-title",1,810,0,"","","","Title for search engines","","","","","",0,0,"Navigation",0,"",0,0,0,0,0
+,811,800,"Subtitle","/subtitle",1,811,0,"","","","","Subtitle","","","","",0,0,"",0,"",0,0,0,0,0
+,812,800,"Both titles","/both-titles",1,812,0,"","","","SEO first","Subtitle","","","","",0,0,"",1,"",0,0,0,0,0
+,813,800,"Restricted","/restricted",1,813,0,"","Secret description","Secret title","","","","","","",0,0,"",0,"1",0,0,0,0,0
+,814,800,"Hidden","/hidden",1,814,0,"","Hidden description","","","","","","","",0,0,"",0,"",1,0,0,0,0
+,850,800,"Beides","/beides",1,850,0,"","Beschreibung","OG deutsch","SEO deutsch","","","","","",0,0,"",1,"",0,1,812,812,0
+,851,800,"Ohne","/ohne",1,851,0,"","","","","","","","","",0,0,"",0,"",0,1,810,810,0
+,852,800,"Bilder","/bilder",1,852,0,"","","","","","","","","",0,0,"",1,"",0,1,840,840,0
+,820,800,"Image 0","/image-0-crop",1,820,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,821,800,"Image 1","/image-0",1,821,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,822,800,"Image 2","/image-1-crop",1,822,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,823,800,"Image 3","/image-1",1,823,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,824,800,"Image 4","/image-2-crop",1,824,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,825,800,"Image 5","/image-2",1,825,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,826,800,"Image 6","/image-3-crop",1,826,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,827,800,"Image 7","/image-3",1,827,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,828,800,"Image 8","/image-4-crop",1,828,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,829,800,"Image 9","/image-4",1,829,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,830,800,"Image 10","/image-5-crop",1,830,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,831,800,"Image 11","/image-5",1,831,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,832,800,"Image 12","/image-6-crop",1,832,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,833,800,"Image 13","/image-6",1,833,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,840,800,"Images","/images",1,840,0,"","","With images","","","","","","",0,0,"",3,"",0,0,0,0,2
+,841,800,"Image that is missing","/image-missing",1,841,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,842,800,"Counter without images","/image-none",1,842,0,"","","","","","","","","",0,0,"",2,"",0,0,0,0,1
+,843,800,"Text as image","/image-text",1,843,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+,844,800,"X image","/image-x",1,844,0,"","","","","","","","","",0,0,"",0,"",0,0,0,0,1
+,845,800,"Other crop variant","/image-default-crop",1,845,0,"","","","","","","","","",0,0,"",1,"",0,0,0,0,0
+"sys_file"
+,"uid","pid","storage","type","missing","identifier","identifier_hash","folder_hash","extension","mime_type","name","sha1","size","creation_date","modification_date"
+,10,0,1,2,0,"/test_600x600.png","28fe0eee13b8765b0c1f69494e2df0896e046c4e","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","test_600x600.png","c9c1dd83cc6897aada7f002db9fda1d0b11a11dc",240,1733400000,1733400000
+,11,0,1,2,0,"/test_600x315.png","e91859fbe39cc276e6d54bc0c365627e7660eb1d","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","test_600x315.png","5a2e6bccb60bab7222c8e2954f539c1a0e85f668",167,1733400000,1733400000
+,12,0,1,2,0,"/test_1200x630.png","7e2c8cc4bd39cdf19ddf0bef3567596bcd1eec9a","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","test_1200x630.png","df4efad2484bab4e2a8ed18cedda0478c35ebbbe",453,1733400000,1733400000
+,13,0,1,2,0,"/test_2400x1260.png","79fd288eb02358bbf672e5a4df3437697b12bc4e","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","test_2400x1260.png","5e138cd996a71e40b0f9a832854f19f58ab0bb0c",1737,1733400000,1733400000
+,14,0,1,2,0,"/test_3000x3000.png","a93904d2a462b3a0dcd6fdb8455ad3112d21be87","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","test_3000x3000.png","e05b04f47316c93d84bbb8373adffdcc81e2f301",3822,1733400000,1733400000
+,15,0,1,2,0,"/test_600x3000.png","aaa2bfd3b1b29ceeb4f8627f7cef81da51a06f33","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","test_600x3000.png","16e99153d28b452baa54d9f2536d32cc0d7091f7",859,1733400000,1733400000
+,16,0,1,2,0,"/test_3000x600.png","2cfbab9f32854516e6e2ebc22f4a30682c41bf4e","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","test_3000x600.png","1b1277945632d1b0d907d23d861427ef0489be7d",831,1733400000,1733400000
+,20,0,1,2,1,"/missing.png","24d6ee25616135405bbf7349acce8af3df3f24eb","42099b4af021e53fd8fd4e056c2568d7c2e3ffa8","png","image/png","missing.png","e5a8496d10eb0193a81d6889eef9b1dfe87acfb9",71,1733400000,1733400000
+"sys_file_metadata"
+,"uid","pid","file","width","height","title","alternative"
+,10,0,10,600,600,"",""
+,11,0,11,600,315,"","Default ""alt"" & <b>"
+,12,0,12,1200,630,"",""
+,13,0,13,2400,1260,"",""
+,14,0,14,3000,3000,"",""
+,15,0,15,600,3000,"",""
+,16,0,16,3000,600,"",""
+,20,0,20,9,9,"",""
+"sys_file_reference"
+,"uid","pid","uid_local","uid_foreign","tablenames","fieldname","sorting_foreign","crop","hidden","deleted","sys_language_uid","l10n_parent","alternative","title"
+,100,820,10,820,"pages","og_image",100,"{""social"":{""cropArea"":{""x"":0.0,""y"":0.2375,""width"":1.0,""height"":0.525},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"",""
+,101,821,10,821,"pages","og_image",101,"",0,0,0,0,"",""
+,102,822,11,822,"pages","og_image",102,"{""social"":{""cropArea"":{""x"":0.0,""y"":0.0,""width"":1.0,""height"":1.0},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"",""
+,103,823,11,823,"pages","og_image",103,"",0,0,0,0,"",""
+,104,824,12,824,"pages","og_image",104,"{""social"":{""cropArea"":{""x"":0.0,""y"":0.0,""width"":1.0,""height"":1.0},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"",""
+,105,825,12,825,"pages","og_image",105,"",0,0,0,0,"",""
+,106,826,13,826,"pages","og_image",106,"{""social"":{""cropArea"":{""x"":0.0,""y"":0.0,""width"":1.0,""height"":1.0},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"",""
+,107,827,13,827,"pages","og_image",107,"",0,0,0,0,"",""
+,108,828,14,828,"pages","og_image",108,"{""social"":{""cropArea"":{""x"":0.0,""y"":0.2375,""width"":1.0,""height"":0.525},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"",""
+,109,829,14,829,"pages","og_image",109,"",0,0,0,0,"",""
+,110,830,15,830,"pages","og_image",110,"{""social"":{""cropArea"":{""x"":0.0,""y"":0.4475,""width"":1.0,""height"":0.105},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"",""
+,111,831,15,831,"pages","og_image",111,"",0,0,0,0,"",""
+,112,832,16,832,"pages","og_image",112,"{""social"":{""cropArea"":{""x"":0.30952380952380953,""y"":0.0,""width"":0.380952380952381,""height"":1.0},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"",""
+,113,833,16,833,"pages","og_image",113,"",0,0,0,0,"",""
+,130,840,10,840,"pages","og_image",130,"",0,0,0,0,"First ""image"" & <b>","T"
+,131,840,11,840,"pages","og_image",131,"",0,0,0,0,"\NULL",""
+,132,840,12,840,"pages","og_image",132,"",1,0,0,0,"Hidden",""
+,133,840,13,840,"pages","twitter_image",133,"",0,0,0,0,"X & ""alt""",""
+,134,840,11,840,"pages","twitter_image",134,"",0,0,0,0,"",""
+,135,841,20,841,"pages","og_image",135,"",0,0,0,0,"",""
+,136,843,1,843,"pages","og_image",136,"",0,0,0,0,"",""
+,137,844,14,844,"pages","twitter_image",137,"{""social"":{""cropArea"":{""x"":0.0,""y"":0.2375,""width"":1.0,""height"":0.525},""selectedRatio"":""1.91:1"",""focusArea"":null}}",0,0,0,0,"X",""
+,138,845,10,845,"pages","og_image",138,"{""default"": {""cropArea"": {""x"": 0.1, ""y"": 0.1, ""width"": 0.5, ""height"": 0.5}, ""selectedRatio"": ""NaN"", ""focusArea"": null}}",0,0,0,0,"",""
+,139,812,11,812,"pages","og_image",139,"",0,0,0,0,"English",""
+,140,850,12,850,"pages","og_image",140,"",0,0,1,139,"Deutsch",""
+,141,852,16,852,"pages","og_image",141,"",0,0,1,130,"Bild",""
+"sys_template"
+,"uid","pid","root","clear","title","constants","config"
+,800,800,1,3,"Oracle","","@import 'EXT:rust_oracle_seo/Configuration/page.typoscript'"

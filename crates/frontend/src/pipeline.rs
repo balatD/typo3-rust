@@ -93,6 +93,12 @@ pub(crate) struct Scope<'a> {
     pub preview: Cell<bool>,
     /// `csp.policyBag` of a request whose response gets a Content Security Policy.
     pub policy_bag: RefCell<Option<crate::middleware::csp::PolicyBag>>,
+    /// What middlewares of extensions report to the administrator.
+    pub reports: RefCell<Vec<String>>,
+    /// An error page takes the place of a page that would be cached as a whole.
+    pub replaces_cacheable_page: Cell<bool>,
+    /// The mutations of the `PolicyRegistry`.
+    pub policy_mutations: Rc<RefCell<Vec<typo3_csp::Mutation>>>,
 }
 
 impl<'a> Scope<'a> {

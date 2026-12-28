@@ -325,7 +325,7 @@ pub(crate) fn view_services(
             user_groups: groups,
         }),
         backend_uri_builder: Some(Rc::new(shell.uri.clone())),
-        link_factory: None,
+        link_factory: shell.content_links.borrow().clone(),
         content_object_renderer: None,
         connection: Some(instance.connection.clone()),
     })

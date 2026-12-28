@@ -208,7 +208,10 @@ impl FormEngine<'_, '_, '_> {
             "listModule" => self.list_module_control(data),
             "resetSelection" => self.reset_selection_control(data),
             "passwordGenerator" => self.password_generator_control(data),
-            other => Err(Error::unsupported(format!("the field control {other}"))),
+            other => match self.registered_node(other)? {
+                Some(class) => self.control_of_extension(data, &class),
+                None => Err(Error::unsupported(format!("the field control {other}"))),
+            },
         }
     }
 

@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use typo3_extbase::middleware::FrontendMiddleware;
 use typo3_page::{Context, DateTimeAspect, UserAspect};
 use typo3_page_renderer::{MetaTagManagerRegistry, PageRenderer};
 
@@ -62,6 +63,12 @@ pub(crate) struct Middleware {
         for<'a, 'n> fn(&Scope<'a>, FrontendRequest<'a>, Next<'n, 'a>) -> Result<Response, Error>,
 }
 
+/// A middleware of the core, or one of an extension with its identifier.
+enum Step {
+    Core(&'static Middleware),
+    Extension(String, FrontendMiddleware),
+}
+
 /// The handler a middleware passes the request on to.
 pub(crate) type Next<'n, 'a> = &'n dyn Fn(FrontendRequest<'a>) -> Result<Response, Error>;
 
@@ -76,17 +83,38 @@ impl<'i> Application<'i> {
     }
 
     /// The identifiers of the middleware stack from the outermost to the innermost.
-    pub fn middlewares(&self) -> Vec<&'static str> {
-        self.stack().map(|m| m.identifier).collect()
+    pub fn middlewares(&self) -> Vec<String> {
+        let identifier = |step: Step| match step {
+            Step::Core(middleware) => middleware.identifier.to_string(),
+            Step::Extension(identifier, _) => identifier,
+        };
+        self.stack().into_iter().map(identifier).collect()
     }
 
-    /// The middlewares of the active packages.
-    fn stack(&self) -> impl Iterator<Item = &'static Middleware> + '_ {
-        middleware::STACK.iter().filter(|middleware| {
+    /// The middlewares of the active packages. Those of extensions come right before the one of the
+    /// core that follows them; nothing an extension registers moves or disables those of the core.
+    fn stack(&self) -> Vec<Step> {
+        let core = middleware::STACK.iter().filter(|middleware| {
             middleware
                 .package
                 .is_none_or(|package| self.instance.packages.is_active(package))
-        })
+        });
+        let mut stack: Vec<Step> = core.map(Step::Core).collect();
+        let settings = self.instance.extbase();
+        let mut after = 0;
+        for (identifier, class) in &settings.middlewares {
+            let is_core = |step: &Step| match step {
+                Step::Core(middleware) => middleware.identifier == identifier,
+                Step::Extension(..) => false,
+            };
+            if let Some(position) = stack.iter().position(is_core) {
+                after = after.max(position + 1);
+            } else if let Some(process) = settings.registry.frontend_middleware(class) {
+                stack.insert(after, Step::Extension(identifier.clone(), process));
+                after += 1;
+            }
+        }
+        stack
     }
 
     /// `handle()`: initializes the context (`initializeContext()`) and runs the request
@@ -128,9 +156,14 @@ impl<'i> Application<'i> {
             form_protection_token: RefCell::new(None),
             preview: Cell::new(false),
             policy_bag: RefCell::new(None),
+            reports: RefCell::default(),
+            replaces_cacheable_page: Cell::new(false),
+            policy_mutations: Default::default(),
         };
-        let stack: Vec<&Middleware> = self.stack().collect();
-        let response = dispatch(&scope, &stack, FrontendRequest::new(request));
+        let mut response = dispatch(&scope, &self.stack(), FrontendRequest::new(request));
+        if let Ok(response) = &mut response {
+            response.problems.extend(scope.reports.take());
+        }
         // A listener failed where its error could not be returned
         match self.instance.events.take_failure() {
             Some(error) => Err(listener_error(error)),
@@ -141,13 +174,19 @@ impl<'i> Application<'i> {
 
 fn dispatch<'a>(
     scope: &Scope<'a>,
-    stack: &[&Middleware],
+    stack: &[Step],
     request: FrontendRequest<'a>,
 ) -> Result<Response, Error> {
     match stack.split_first() {
-        Some((middleware, inner)) => {
+        Some((Step::Core(middleware), inner)) => {
             let next = |request: FrontendRequest<'a>| dispatch(scope, inner, request);
             (middleware.process)(scope, request, &next)
+        }
+        Some((Step::Extension(_, process), inner)) => {
+            match middleware::extension::process(scope, &request, process)? {
+                Some(response) => Ok(response),
+                None => dispatch(scope, inner, request),
+            }
         }
         None => request_handler::handle(scope, request),
     }

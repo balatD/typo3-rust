@@ -88,6 +88,7 @@ Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
 | Forms: rows of submitted values | `typo3-form`, `frontend` |
 | Forms in the backend: manager, editor, storages, permissions, content elements, lists | `typo3-form`, `data_handler`, `content_element`, `file_list`, `manager`, `editor` |
 | Scheduler: module, forms, permissions | `typo3-scheduler`, `scheduler` |
+| Redirects: hooks, visitors, changed addresses with undo, modules, forms, commands | `typo3-redirects`, `requests` |
 | Schema and connection | `typo3-schema`, `typo3-database` |
 
 The other recordings are compared on SQLite only. `Build/Scripts/rustTest.sh -d` lists them at its
@@ -119,6 +120,15 @@ only, where rows without an order come as the storage holds them after earlier u
 content of a page with records of the same `sorting` (PostgreSQL 10), the users to compare, and the
 list of sessions in four requests. A missing, additional or changed row still fails there; of a
 session the written time and the id are compared through the table `be_sessions` instead.
+
+Ten requests of the redirects are compared without the order of the error messages, on every server. The
+DataHandler reads the errors of a second without an order, and the same server puts them the one or the other way
+round. The number and the text of the messages are still compared.
+
+47 lists of redirects are compared without the order of their rows on the servers
+(`REDIRECTS_OF_THE_SAME_HOST` in the same file): they are sorted by the host only, and several of their redirects have
+the same one. Each row is compared as a whole. SQLite compares their order, too, and all other lists of redirects keep
+it on the servers.
 
 The times of a server recording are moved to the clock of the SQLite recording. In the frontend logins
 that put 4 ends of cache entries one second off; they are set to the time of the recorded request plus

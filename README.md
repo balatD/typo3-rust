@@ -52,7 +52,7 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 | **Backend** | `██████████` 99% | login with second factor, password reset by mail, page tree, page wizard, Layout, Records and Media modules, users, groups, permissions, user settings, log, page info, preview, sites, TypoScript and Page TSconfig, edit forms with nested records and flex forms, link browser, clipboard, bookmarks, record download, live search, status report, Content Security Policies | details, see [Status](docs/Status.md#backend) |
 | **Extbase and plugins** | `███████░░░` 72% | plugins, modules and backend pages written in Rust: controllers, models, database access, forms, validation, uploads, mails by SMTP, listeners that decide about access; the login plugin with password recovery | middlewares, scheduler tasks and form functions of extensions |
 | **Setup and configuration** | `█████████░` 90% | new sites, updates of the database and the configuration of all system extensions, without PHP and Docker; converting the configuration of other extensions | Composer installations, an installer in the browser |
-| **System extensions** | `███░░░░░░░` 30% | form with its editor, reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate | install, workspaces, scheduler, redirects, search and more |
+| **System extensions** | `███░░░░░░░` 30% | form with its editor, reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate, redirects | install, workspaces, scheduler, search and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
 [porting log](PORTING.md) has the recorded cases per subsystem.

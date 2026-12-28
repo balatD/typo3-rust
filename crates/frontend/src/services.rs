@@ -56,6 +56,12 @@ pub struct Services {
     pub(crate) delay: Cell<u32>,
     /// `Response::problems`.
     pub(crate) problems: RefCell<Vec<String>>,
+    /// The mutations of the `PolicyRegistry`.
+    pub(crate) policy_mutations: Rc<RefCell<Vec<typo3_csp::Mutation>>>,
+    /// Links do not keep the mount point of the current page.
+    pub(crate) ignores_mount_point: Cell<bool>,
+    /// The request as events have it; `None` outside of the request pipeline.
+    pub server_request: Option<crate::ServerRequest>,
     pub resources: Rc<SystemResources>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     pub page_titles: Rc<RefCell<PageTitleProviderManager>>,
@@ -129,6 +135,9 @@ impl Services {
             propagated: RefCell::new(None),
             delay: Cell::default(),
             problems: RefCell::default(),
+            policy_mutations: Rc::default(),
+            ignores_mount_point: Cell::default(),
+            server_request: None,
             resources: instance.resources.clone(),
             page_renderer: request.page_renderer,
             page_titles: request.page_titles,

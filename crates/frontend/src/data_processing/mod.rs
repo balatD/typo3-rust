@@ -6,6 +6,8 @@ mod gallery;
 mod language_menu;
 mod menu;
 
+pub(crate) use language_menu::{params_to_exclude, process as language_menu};
+
 use typo3_php::{Array as PhpArray, Key, Value as PhpValue};
 use typo3_typoscript::TypoScriptArray;
 

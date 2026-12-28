@@ -453,7 +453,8 @@ fn frontend_configuration(frontend: &typo3_php::Array) -> FrontendConfiguration 
     }
 }
 
-pub(crate) fn key_string(key: &typo3_php::Key) -> String {
+/// A key of an array as string.
+pub fn key_string(key: &typo3_php::Key) -> String {
     match key {
         typo3_php::Key::Int(i) => i.to_string(),
         typo3_php::Key::String(s) => String::from_utf8_lossy(s).into_owned(),

@@ -593,7 +593,10 @@ impl ContentObjectRenderer<'_> {
         page_id: i64,
     ) -> Result<String, Error> {
         let mount_point = &services.page.mount_point;
-        if !services.globals.enable_mount_pids || mount_point.is_empty() {
+        if !services.globals.enable_mount_pids
+            || mount_point.is_empty()
+            || services.ignores_mount_point.get()
+        {
             return Ok(String::new());
         }
         if self.request.page.id == page_id {

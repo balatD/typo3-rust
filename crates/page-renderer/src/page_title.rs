@@ -109,6 +109,17 @@ impl PageTitleProviderManager {
 
     /// `getTitle()` with the TypoScript config array and the page record of the request.
     pub fn title(&mut self, typoscript_config: &Array, page_record: &Array) -> Result<String> {
+        self.title_with(typoscript_config, page_record, |_| Ok(None))
+    }
+
+    /// `title()` with the titles of the classes the manager does not know: `None` skips a class,
+    /// as PHP skips one that is no provider.
+    pub fn title_with<E: From<Error>>(
+        &mut self,
+        typoscript_config: &Array,
+        page_record: &Array,
+        mut provided: impl FnMut(&str) -> std::result::Result<Option<String>, E>,
+    ) -> std::result::Result<String, E> {
         let config = convert_typoscript_array_to_plain_array(typoscript_config);
         let providers = match config.get(&Key::from("pageTitleProviders")) {
             Some(Value::Array(providers)) => providers.clone(),
@@ -124,18 +135,22 @@ impl PageTitleProviderManager {
                 continue;
             };
             let class = String::from_utf8_lossy(class).into_owned();
-            let Some(known) = self.known_class(&class) else {
-                continue;
+            page_title = match self.known_class(&class) {
+                Some(known) if known == class => self.provider_title(&class, page_record),
+                Some(_) => {
+                    // `is_subclass_of()` ignores case, the container does not.
+                    return Err(Error::new(
+                        "ServiceNotFoundException",
+                        0,
+                        format!("You have requested a non-existent service \"{class}\"."),
+                    )
+                    .into());
+                }
+                None => match provided(&class)? {
+                    Some(title) => title,
+                    None => continue,
+                },
             };
-            if known != class {
-                // `is_subclass_of()` ignores case, the container does not.
-                return Err(Error::new(
-                    "ServiceNotFoundException",
-                    0,
-                    format!("You have requested a non-existent service \"{class}\"."),
-                ));
-            }
-            page_title = self.provider_title(&class, page_record);
             if crate::util::truthy(&page_title) {
                 self.page_title_cache.insert(class, page_title.clone());
                 break;

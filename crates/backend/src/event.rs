@@ -407,6 +407,15 @@ events! {
         uris: BackendUris,
         labels: BackendLabels,
     }
+    /// Dispatched before changes are rolled back with the history.
+    BeforeHistoryRollbackStartEvent("History\\Event") {
+        /// "ALL", "table:uid" or "table:uid:field".
+        rollback_fields: String,
+    }
+    /// Dispatched when a rollback has ended, also after an error.
+    AfterHistoryRollbackFinishedEvent("History\\Event") {
+        rollback_fields: String,
+    }
     /// Dispatched when the server starts, for each module.
     BeforeModuleCreationEvent("Module") {
         identifier: String,
@@ -482,4 +491,10 @@ pub struct SystemMessage {
     /// The module the message links to, with its parameters.
     pub module: String,
     pub parameters: String,
+}
+
+/// Its listeners get the user and the sites with `Extension::listen()`, after those of
+/// `Extension::listen_to_core()`.
+impl typo3_extbase::event::Event for ModifyEditFormUserAccessEvent {
+    const CLASS: &'static str = <Self as CoreEvent>::CLASS;
 }

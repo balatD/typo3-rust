@@ -353,6 +353,15 @@ impl FormEngine<'_, '_, '_> {
             database_row: r.array(&["databaseRow"]),
             user_has_access: exception.is_none(),
         })?;
+        let has_access = event.as_ref().map(|event| event.user_has_access);
+        let event = crate::extbase::dispatch(self.shell, || ModifyEditFormUserAccessEvent {
+            access_denied_exception: exception.clone(),
+            table_name: table.clone(),
+            command: r.command(),
+            database_row: r.array(&["databaseRow"]),
+            user_has_access: has_access.unwrap_or(exception.is_none()),
+        })?
+        .or(event);
         match (event.map(|event| event.user_has_access), exception) {
             (None | Some(false), Some(exception)) => return Err(exception),
             (Some(false), None) => {
@@ -1022,11 +1031,17 @@ impl FormEngine<'_, '_, '_> {
                     .unwrap_or(Value::Null);
                 if foreign_uid.to_bool() {
                     let foreign_table = if relation_type == "group" {
-                        r.string(&["processedTca", "columns", pointer_field, "config", "allowed"])
-                            .split(',')
-                            .next()
-                            .unwrap_or_default()
-                            .to_string()
+                        r.string(&[
+                            "processedTca",
+                            "columns",
+                            pointer_field,
+                            "config",
+                            "allowed",
+                        ])
+                        .split(',')
+                        .next()
+                        .unwrap_or_default()
+                        .to_string()
                     } else {
                         r.string(&[
                             "processedTca",

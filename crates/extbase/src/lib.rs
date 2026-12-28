@@ -8,6 +8,7 @@
 //! A host (frontend or backend) implements [`HostServices`] and creates one [`Extbase`] for each
 //! request; it stands for the DI container and holds the singletons.
 
+mod backend_access;
 pub mod command;
 pub mod configuration;
 mod container;
@@ -19,6 +20,7 @@ mod exception;
 mod extension;
 pub mod form_node;
 mod mail;
+pub mod middleware;
 pub mod mvc;
 pub mod pagination;
 pub mod persistence;
@@ -29,11 +31,12 @@ mod translation;
 pub mod validation;
 pub mod view_helpers;
 
+pub use backend_access::link_service;
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result, is_php_error};
 pub use extension::{
     AuthorizationCallback, ContentPreview, CoreServices, CoreTypeConstructor, EventListener,
-    Extension, PreviewRenderer, Registry, ValueClass, ViewHelperFactory,
+    Extension, PreviewRenderer, Registry, ValueClass, ViewHelperFactory, hook_services,
 };
 pub use service::{
     ConditionResolver, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation,

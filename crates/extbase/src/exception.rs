@@ -175,6 +175,62 @@ impl From<Error> for typo3_fluid::Exception {
     }
 }
 
+impl From<typo3_html::Error> for Error {
+    fn from(error: typo3_html::Error) -> Self {
+        match error {
+            typo3_html::Error::Exception {
+                class,
+                code,
+                message,
+            } => Error::new(class, code, message),
+            typo3_html::Error::Unsupported(what) => Error::Unsupported(what),
+        }
+    }
+}
+
+impl From<typo3_page::Error> for Error {
+    fn from(error: typo3_page::Error) -> Self {
+        Error::new("RuntimeException", error.code as i64, error.message)
+    }
+}
+
+impl From<typo3_routing::Error> for Error {
+    fn from(error: typo3_routing::Error) -> Self {
+        Error::new(error.class, error.code, error.message)
+    }
+}
+
+impl From<typo3_site::Error> for Error {
+    fn from(error: typo3_site::Error) -> Self {
+        Error::new(error.class, error.code, error.message)
+    }
+}
+
+impl From<typo3_datahandler::Error> for Error {
+    fn from(error: typo3_datahandler::Error) -> Self {
+        match error {
+            typo3_datahandler::Error::Exception {
+                class,
+                code,
+                message,
+            } => Error::new(class, code, message),
+            typo3_datahandler::Error::Database(message) => {
+                Error::new("Doctrine\\DBAL\\Exception", 0, message)
+            }
+            typo3_datahandler::Error::Unsupported(what) => Error::Unsupported(what),
+        }
+    }
+}
+
+impl From<Error> for typo3_datahandler::Error {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Exception(e) => Self::exception(&e.class, e.code, e.message),
+            Error::Unsupported(what) => Self::Unsupported(what),
+        }
+    }
+}
+
 impl From<typo3_console::Error> for Error {
     fn from(error: typo3_console::Error) -> Self {
         Self::new(error.class(), 0, error.message)

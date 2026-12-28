@@ -1,5 +1,7 @@
 //! The `be:` ViewHelpers (`TYPO3\CMS\Backend\ViewHelpers`).
 
+use std::rc::Rc;
+
 use typo3_fluid::view_helper::{ArgumentDefinitions, render_condition};
 use typo3_fluid::view_helpers::register_condition_arguments;
 use typo3_fluid::{Exception, Invocation, TagBased, ViewHelper};
@@ -11,7 +13,7 @@ use crate::Result;
 use crate::context::Services;
 use crate::icon::IconSize;
 use crate::php::{hsc, to_int};
-use crate::resource::{files_of, fluid_error};
+use crate::resource::{FalProvider, files_of, fluid_error};
 
 /// `be:avatar`.
 #[derive(Default)]
@@ -99,8 +101,9 @@ impl ViewHelper for Avatar {
         };
         let size = to_int(&this.argument("size"));
         let show_icon = this.argument("showIcon").to_bool();
+        let context = this.rendering_context();
         Ok(Value::from(render_avatar(
-            &this.rendering_context(),
+            || files_of(&context),
             &services,
             request(this).as_deref(),
             &user,
@@ -193,8 +196,8 @@ fn default_avatar(
 }
 
 /// `Avatar::render()`.
-fn render_avatar(
-    context: &typo3_fluid::RenderingContext,
+pub fn render_avatar(
+    files: impl FnOnce() -> Result<Rc<dyn FalProvider>>,
     services: &Services,
     request: Option<&crate::context::Request>,
     user: &Array,
@@ -204,7 +207,7 @@ fn render_avatar(
     let uid = user.get(&Key::from("uid")).map_or(0, to_int);
     let image = match &services.connection {
         Some(connection) if avatar_file_uid(connection, uid)? != 0 => {
-            let files = files_of(context)?;
+            let files = files()?;
             avatar_image(connection, &files.fal(), uid, size)?
         }
         _ => None,

@@ -1,0 +1,56 @@
+"pages"
+,"uid","pid","title","tstamp","is_siteroot","slug","deleted","SYS_LASTCHANGED","doktype","sitemap_changefreq","sitemap_priority","canonical_link","l18n_cfg","no_index","sys_language_uid","l10n_parent"
+,2001,0,"Root 1",0,1,"/",0,0,1,"","0.5","",0,0,0,0
+,2002,2001,"Dummy 1-2",1491811200,0,"/dummy-1-2",0,0,1,"","0.5","",0,0,0,0
+,2003,2001,"Dummy 1-3",0,0,"/dummy-1-3",0,1535657401,1,"","0.5","",0,0,0,0
+,2004,2001,"Dummy 1-4",0,0,"/dummy-1-4",0,0,1,"","0.5","",0,0,0,0
+,2005,2002,"Dummy 1-2-5",0,0,"/dummy-1-2-5",0,0,1,"","0.5","",0,0,0,0
+,2006,2002,"Dummy 1-2-6",0,0,"/dummy-1-2-6",0,0,1,"","0.5","",0,0,0,0
+,2007,2002,"Dummy 1-2-7",0,0,"/dummy-1-2-7",0,0,1,"","0.5","",0,0,0,0
+,2008,2003,"Dummy 1-3-8",0,0,"/dummy-1-3-8",0,0,1,"","0.5","",0,0,0,0
+,2009,2003,"Dummy 1-3-9",0,0,"/dummy-1-3-9",0,0,1,"","0.5","",0,0,0,0
+,2010,2004,"Dummy 1-3-10",0,0,"/dummy-1-4-10",0,0,1,"","0.5","",0,0,0,0
+,2011,2001,"SysFolder",0,0,"/folder",0,0,254,"","0.5","",0,0,0,0
+,2012,2001,"Complete Entry",1491811200,0,"/complete-entry",0,0,1,"daily","0.7","",0,0,0,0
+,2013,2001,"Only changefreq",1491811200,0,"/only-changefreq",0,0,1,"weekly","0.5","",0,0,0,0
+,2014,2001,"Clean",1491811200,0,"/clean",0,0,1,"","0.5","",0,0,0,0
+,2015,2001,"Canonicalized page",1566474847,0,"/canonicalized-page",0,0,1,"","0.5","https://www.typo3.org",0,0,0,0
+,2016,2001,"Hidden in Default",0,0,"/hidden-in-default",0,0,1,"","0.5","",1,0,0,0
+,2017,2001,"No Index",0,0,"/no-index",0,0,1,"","0.5","",0,1,0,0
+,2018,2001,"Sitemap priority 1.0",1491811200,0,"/sitemap-priority-1",0,0,1,"","1.0","",0,0,0,0
+,2100,0,"Root FR",0,1,"/",0,0,1,"","0.5","",0,0,1,2001
+,2102,2001,"Dummy 1-2 fr",0,1,"/dummy-1-2-fr",0,0,1,"","0.5","",0,0,1,2002
+,2103,2001,"Dummy 1-3 fr",0,1,"/dummy-1-3-fr",0,0,1,"","0.5","",0,0,1,2003
+,2104,2001,"Dummy 1-2-5 fr",0,1,"/dummy-1-2-5-fr",0,0,1,"","0.5","",2,0,1,2005
+,2200,0,"Root DE",0,1,"/",0,0,1,"","0.5","",0,0,2,2001
+,2204,2001,"Dummy 1-4 de",1491811200,1,"/dummy-1-4-de",0,0,1,"","0.5","",0,0,2,2004
+"sys_category"
+,"uid","pid","tstamp","crdate","sorting","title","sys_language_uid","t3ver_wsid","t3ver_state"
+,1,2011,1537545656,1537545656,256,"Examples",0,0,0
+,2,2011,1537545656,1537545656,128,"News",0,0,0
+,3,2011,1556568228,1556568228,64,"Alternative language",1,0,0
+,4,2011,1610245386,1610245386,64,"Category in workspace",1,1,1
+"sys_news"
+,"uid","pid","tstamp","crdate","title"
+,1,2011,1610246150,1610246150,"News item 1"
+,2,2011,1610246150,1610246150,"News item 2"
+"tt_content"
+,"uid","pid","tstamp","crdate","sorting","header","rowDescription","bodytext"
+,2001,2022,1553439588,1553439588,256,"Content example","hourly","0.7"
+"sys_template"
+,"uid","pid","root","clear","title","constants","config"
+,2001,2001,1,3,"Oracle","@import 'EXT:seo/Configuration/TypoScript/XmlSitemap/constants.typoscript'","@import 'EXT:seo/Configuration/TypoScript/XmlSitemap/setup.typoscript'
+@import 'EXT:seo/Tests/Functional/Fixtures/records.typoscript'
+@import 'EXT:seo/Tests/Functional/Fixtures/content.typoscript'
+plugin.tx_seo.config.xmlSitemap.sitemaps {
+  records.config.pid = 2011
+  records.config.url.pageId = 2001
+  records_with_additional_where.config.pid = 2011
+  records_with_additional_where.config.url.pageId = 2001
+  records_with_additional_where_starting_with_logical_operator.config.pid = 2011
+  records_with_additional_where_starting_with_logical_operator.config.url.pageId = 2001
+  records_without_workspace_settings.config.pid = 2011
+  records_without_workspace_settings.config.url.pageId = 2001
+  content.config.pid = 2022
+  content.config.url.pageId = 2001
+}"

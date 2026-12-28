@@ -139,18 +139,7 @@ impl FormEngine<'_, '_, '_> {
             }
             params.insert("evalList", eval_list.join(","));
         } else {
-            if let Some(Value::Array(formevals)) =
-                self.shell
-                    .scope
-                    .instance
-                    .system
-                    .at(&["SC_OPTIONS", "tce", "formevals"])
-                && eval_list
-                    .iter()
-                    .any(|eval| formevals.contains_key(&Key::from(eval.as_str())))
-            {
-                return Err(Error::unsupported("custom form evaluations"));
-            }
+            self.evaluation_scripts(&eval_list, &mut result);
             if config
                 .get(&Key::from("nullable"))
                 .is_some_and(Value::to_bool)
@@ -356,19 +345,6 @@ impl FormEngine<'_, '_, '_> {
             ]
             .join("\n");
             return Ok(result);
-        }
-        let eval_list = trim_explode(",", &config_string(&config, &["eval"]), true);
-        if let Some(Value::Array(formevals)) =
-            self.shell
-                .scope
-                .instance
-                .system
-                .at(&["SC_OPTIONS", "tce", "formevals"])
-            && eval_list
-                .iter()
-                .any(|eval| formevals.contains_key(&Key::from(eval.as_str())))
-        {
-            return Err(Error::unsupported("custom form evaluations"));
         }
         let changes = field_change_func(data);
         let mut attributes = Attributes::default();

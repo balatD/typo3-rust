@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use typo3_fluid_typo3::messaging::FlashMessage;
+use typo3_authentication::GroupData;
 use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Value};
 
@@ -28,6 +29,9 @@ pub struct ModuleView {
     pub shows_module_menu: bool,
     /// `addFlashMessage()`.
     pub flash_messages: Vec<FlashMessage>,
+    /// The template has links to pages, records and files of the frontend (`f:link.typolink` and
+    /// `f:uri.typolink`).
+    pub has_content_links: bool,
     /// `PageRenderer::loadJavaScriptModule()`.
     pub java_script_modules: Vec<String>,
     /// `JavaScriptRenderer::addJavaScriptModuleInstruction()`, after the modules.
@@ -158,6 +162,10 @@ pub trait ModuleHost {
         enable_logging: bool,
     ) -> Result<RecordChanges>;
 
+    /// `RecordHistoryRollback::performRollback('ALL')` of what happened to a record since an entry of
+    /// `sys_history`, with other permissions than the user has. Whose entry it is, is up to the caller.
+    fn roll_back_history(&self, entry: i64, permissions: &GroupData) -> Result<()>;
+
     /// `IconFactory::getIconForRecord()` in the small size, rendered.
     fn record_icon(&self, table: &str, record: &Array) -> Result<String>;
 
@@ -204,6 +212,7 @@ impl ModuleView {
             normal_layout: false,
             shows_module_menu: false,
             flash_messages: Vec::new(),
+            has_content_links: false,
             java_script_modules: Vec::new(),
             java_script_instructions: Vec::new(),
             module_class: String::new(),

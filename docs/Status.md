@@ -48,7 +48,7 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Console commands
 `typo3-rust command` runs `scheduler:run`, `scheduler:execute`, `scheduler:list`, `backend:resetpassword`,
-`form:cleanup:uploads` and those that extensions bring in Rust. These of the core are missing:
+`form:cleanup:uploads`, `redirects:checkintegrity`, `redirects:cleanup` and those that extensions bring in Rust. These of the core are missing:
 
 - **core:** `asset:publish`, `cache:flush`, `cache:flushtags`, `cache:warmup`, `extension:list`, `extension:setup`,
   `dumpautoload` (`extension:dumpclassloadinginformation`), `language:domain:list`, `language:domain:search`, `language:update`,
@@ -61,7 +61,7 @@ status 501 ("Not supported by the Rust port yet").
   `debug:backend:routes`, `syslog:list`
 - **others:** `cleanup:previewlinks`, `cleanup:versions`, `workspace:autopublish`, `fluid:analyse`, `fluid:cache:warmup`,
   `fluid:namespaces`, `fluid:schema:generate`, `form:definition:transfer`, `impexp:export`,
-  `impexp:import`, `redirects:checkintegrity`, `redirects:cleanup`, `styleguide:generate`, `styleguide:example:var-dump`
+  `impexp:import`, `styleguide:generate`, `styleguide:example:var-dump`
 
 `typo3-rust` has its own ways for some, such as `update` for `extension:setup` and `user create` for `backend:user:create`.
 
@@ -75,14 +75,21 @@ status 501 ("Not supported by the Rust port yet").
   status 501 and the name of the class
 - The migration of tasks from before TYPO3 14
 
+### Redirects (EXT:redirects)
+- `RedirectWasHitMessage`, which EXT:webhooks sends
+- `redirects:cleanup --days` takes whole numbers only, PHP also understands "1 month 2"
+
+### SEO (EXT:seo)
+- The dashboard widget "Pages without meta description", because EXT:dashboard is not ported
+
 ### Whole areas
-- **System extensions:** install, workspaces, redirects, indexed_search, impexp,
+- **System extensions:** install, workspaces, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
-  styleguide, seo and others
+  styleguide and others
 
 ## What extensions can do
 
-[Backend pages, listeners of 112 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 125 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
 - 2 of the 69 events that decide about access: those of indexed_search and lowlevel

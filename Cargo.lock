@@ -3194,6 +3194,7 @@ dependencies = [
  "tempfile",
  "typo3-authentication",
  "typo3-backend-utility",
+ "typo3-condition",
  "typo3-configuration",
  "typo3-console",
  "typo3-core",
@@ -3455,6 +3456,7 @@ dependencies = [
  "typo3-page-renderer",
  "typo3-php",
  "typo3-resource",
+ "typo3-routing",
  "typo3-site",
 ]
 
@@ -3734,6 +3736,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-redirects"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "indexmap",
+ "regex",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "typo3-authentication",
+ "typo3-backend",
+ "typo3-backend-utility",
+ "typo3-console",
+ "typo3-core",
+ "typo3-database",
+ "typo3-datahandler",
+ "typo3-extbase",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
+ "typo3-frontend",
+ "typo3-html",
+ "typo3-page-renderer",
+ "typo3-php",
+ "typo3-resource",
+ "typo3-routing",
+ "typo3-site",
+]
+
+[[package]]
 name = "typo3-resource"
 version = "0.1.0"
 dependencies = [
@@ -3815,6 +3846,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-seo"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "regex",
+ "serde_json",
+ "sha1",
+ "tempfile",
+ "typo3-authentication",
+ "typo3-backend",
+ "typo3-core",
+ "typo3-csp",
+ "typo3-database",
+ "typo3-datahandler",
+ "typo3-extbase",
+ "typo3-fluid-typo3",
+ "typo3-frontend",
+ "typo3-localization",
+ "typo3-page",
+ "typo3-page-renderer",
+ "typo3-php",
+ "typo3-resource",
+ "typo3-routing",
+ "typo3-site",
+ "typo3-typoscript",
+]
+
+[[package]]
 name = "typo3-server"
 version = "0.1.0"
 dependencies = [
@@ -3843,9 +3902,11 @@ dependencies = [
  "typo3-mail",
  "typo3-page",
  "typo3-php",
+ "typo3-redirects",
  "typo3-resource",
  "typo3-routing",
  "typo3-scheduler",
+ "typo3-seo",
  "typo3-site",
  "ureq",
 ]
@@ -3854,6 +3915,7 @@ dependencies = [
 name = "typo3-site"
 version = "0.1.0"
 dependencies = [
+ "idna",
  "indexmap",
  "regex",
  "saphyr-parser",

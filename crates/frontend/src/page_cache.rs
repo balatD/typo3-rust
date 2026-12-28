@@ -103,6 +103,7 @@ pub(crate) struct CachedPage {
     pub nonce: Option<String>,
     /// The hashes of its scripts and styles for the Content Security Policy.
     pub hashes: typo3_page_renderer::DirectiveHashCollection,
+    pub policy_mutations: Vec<typo3_csp::Mutation>,
     pub content: String,
     pub content_type: String,
     /// `INTincScript`.
@@ -123,8 +124,12 @@ struct Entry {
 #[derive(Default, Clone)]
 pub struct PageCache {
     entries: Rc<RefCell<IndexMap<String, Entry>>>,
+    data: Rc<RefCell<HashMap<String, Array>>>,
     was_flushed: Rc<Cell<bool>>,
 }
+
+/// How many entries of extensions are kept: a visitor can ask for any number of hosts.
+const MAX_DATA: usize = 1000;
 
 /// An entry of the page cache without its content.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +185,20 @@ impl PageCache {
         );
     }
 
+    /// `get()` for data of an extension.
+    pub fn data(&self, identifier: &str) -> Option<Array> {
+        self.data.borrow().get(identifier).cloned()
+    }
+
+    /// `set()` for data of an extension, without tags.
+    pub fn set_data(&self, identifier: &str, data: Array) {
+        let mut entries = self.data.borrow_mut();
+        if entries.len() >= MAX_DATA && !entries.contains_key(identifier) {
+            entries.clear();
+        }
+        entries.insert(identifier.to_string(), data);
+    }
+
     /// The entries, for diagnosis and tests.
     pub fn entries(&self) -> Vec<PageCacheEntry> {
         self.entries
@@ -196,6 +215,7 @@ impl PageCache {
 
 impl typo3_core::PageCaches for PageCache {
     fn flush(&self) {
+        self.data.borrow_mut().clear();
         self.was_flushed.set(true);
         self.entries.borrow_mut().clear();
     }

@@ -243,7 +243,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         }
         if self.outermost {
             crate::refindex::update(self.ctx)?;
-            self.ctx.process_clear_cache_queue()?;
+            self.process_clear_cache_queue()?;
             self.ctx.runtime.borrow_mut().nested_element_calls.clear();
         }
         Ok(())
@@ -1735,7 +1735,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             table,
             source_uid,
             Some(payload),
-            &self.s.correlation_scope,
+            &self.s.correlation_id,
         )?;
         if moving_to_different_pid {
             self.log(
@@ -3380,7 +3380,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             table,
             uid,
             None,
-            &self.s.correlation_scope,
+            &self.s.correlation_id,
         )?;
         self.update_ref_index(table, uid, None);
         self.register_references_to_item(table, uid, workspace);
@@ -3585,7 +3585,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             "pages",
             uid,
             None,
-            &self.s.correlation_scope,
+            &self.s.correlation_id,
         )?;
         self.update_ref_index("pages", uid, None);
         self.register_references_to_item("pages", uid, workspace);
@@ -4020,7 +4020,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             table,
             uid,
             None,
-            &self.s.correlation_scope,
+            &self.s.correlation_id,
         )?;
         self.update_ref_index(table, uid, None);
         self.register_references_to_item(table, uid, 0);

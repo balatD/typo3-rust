@@ -20,7 +20,6 @@ mod run;
 pub mod session;
 pub mod testing;
 
-
 pub use run::{Options, run};
 
 use std::collections::HashMap;
@@ -161,7 +160,7 @@ impl Booted {
 fn registration(config: &Config, environment: &Json) -> Registration {
     let mut registration = Registration {
         extensions: system_extensions(environment),
-        user_functions: UserFunctions::default(),
+        user_functions: user_functions(environment),
         items_processors: HashMap::new(),
     };
     (config.register)(&mut registration);
@@ -172,6 +171,20 @@ fn registration(config: &Config, environment: &Json) -> Registration {
 /// as it would never run.
 fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Registered>, Error> {
     let same = |a: &str, b: &str| a.trim_start_matches('\\').eq_ignore_ascii_case(b);
+    let middlewares: Vec<&str> = registration
+        .extensions
+        .iter()
+        .flat_map(Extension::frontend_middleware_classes)
+        .collect();
+    for middleware in &middlewares {
+        let stack = environment["middlewares"]["frontend"].as_object();
+        let mut classes = stack.into_iter().flatten();
+        if !classes.any(|(_, class)| same(class.as_str().unwrap_or(""), middleware)) {
+            return Err(Error(format!(
+                "the middleware {middleware} would never run: register it in Configuration/RequestMiddlewares.yaml"
+            )));
+        }
+    }
     let hooks: Vec<&str> = registration
         .extensions
         .iter()
@@ -198,11 +211,16 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Regis
     let extensions = registration.extensions.iter();
     let tasks = extensions.flat_map(Extension::provided::<TaskDefinition>);
     let tasks: Vec<&str> = tasks.map(|task| task.class.as_str()).collect();
+    let extensions = registration.extensions.iter();
+    let providers = extensions.flat_map(Extension::form_data_provider_classes);
+    let providers: Vec<&str> = providers.collect();
     uncalled.retain(|entry| {
         let classes = match entry {
             entry if entry.is_data_handler_hook() => &hooks,
+            entry if entry.is_frontend_middleware() => &middlewares,
             entry if entry.is_form_node() => &nodes,
             entry if entry.is_scheduler_task() => &tasks,
+            entry if entry.is_form_data_provider() => &providers,
             _ => return true,
         };
         !classes.iter().any(|class| same(&entry.class, class))
@@ -285,10 +303,23 @@ fn read_snapshot(config: &Config) -> Result<Json, Error> {
     Ok(environment)
 }
 
+fn is_active(environment: &Json, key: &str) -> bool {
+    let packages = environment["packages"].as_array();
+    packages.is_some_and(|all| all.iter().any(|package| package["key"] == key))
+}
+
+/// The functions of the active system extensions for TypoScript and hooks.
+fn user_functions(environment: &Json) -> UserFunctions {
+    let mut functions = UserFunctions::default();
+    if is_active(environment, "seo") {
+        typo3_seo::register_user_functions(&mut functions);
+    }
+    functions
+}
+
 /// The Rust code of the active system extensions.
 fn system_extensions(environment: &Json) -> Vec<Extension> {
-    let packages = environment["packages"].as_array();
-    let is_active = |key: &str| packages.is_some_and(|all| all.iter().any(|p| p["key"] == key));
+    let is_active = |key: &str| is_active(environment, key);
     let mut extensions = Vec::new();
     if is_active("backend") {
         extensions.push(typo3_backend::extension());
@@ -299,6 +330,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     if is_active("form") {
         extensions.push(typo3_form::extension());
     }
+    if is_active("redirects") {
+        extensions.push(typo3_redirects::extension());
+    }
     if is_active("belog") {
         extensions.push(typo3_belog::extension());
     }
@@ -307,6 +341,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     }
     if is_active("scheduler") {
         extensions.push(typo3_scheduler::extension());
+    }
+    if is_active("seo") {
+        extensions.push(typo3_seo::extension());
     }
     extensions
 }

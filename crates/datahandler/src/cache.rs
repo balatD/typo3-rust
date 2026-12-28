@@ -4,7 +4,7 @@ use typo3_authentication::BackendUser;
 use typo3_core::PageCaches;
 
 use crate::context::{ClearCacheQueue, Ctx};
-use crate::handler::log_data;
+use crate::handler::{Instance, log_data};
 use crate::log::{self, error as log_error, log_type};
 use crate::php;
 use crate::records::Fields;
@@ -43,6 +43,59 @@ impl DataHandler<'_> {
     }
 }
 
+impl Instance<'_, '_> {
+    /// `processClearCacheQueue()`.
+    pub(crate) fn process_clear_cache_queue(&mut self) -> Result<(), Error> {
+        let ctx = self.ctx;
+        let queue: ClearCacheQueue = std::mem::take(&mut *ctx.clear_cache.borrow_mut());
+        let mut tags: Vec<String> = Vec::new();
+        let mut commands: Vec<String> = Vec::new();
+        for (table, uids) in &queue.records {
+            for uid in php::unique(uids.iter().map(i64::to_string).collect()) {
+                let uid: i64 = uid.parse().unwrap_or(0);
+                if uid <= 0 || !ctx.db.schema.has(table) {
+                    continue;
+                }
+                let pids = match queue
+                    .pids_of_deleted_records
+                    .iter()
+                    .find(|(t, u, _)| t == table && *u == uid)
+                {
+                    Some((_, _, pids)) => pids.clone(),
+                    None => vec![
+                        ctx.db
+                            .real_page_id(table, &Value::Int(uid), &Value::Null)?
+                            .unwrap_or(0),
+                    ],
+                };
+                for pid in pids {
+                    let ts_config = ctx.tcemain(pid)?;
+                    tags.extend(ctx.tags_to_clear(table, uid, &ts_config)?);
+                    if let Some(command) = ts_config
+                        .get(&Key::from("clearCacheCmd"))
+                        .map(php::string)
+                        .filter(|c| !c.is_empty())
+                    {
+                        commands.extend(php::unique(php::trim_explode(",", &command, true)));
+                    }
+                    for hook in ctx.env.hooks.iter().flat_map(|hooks| &hooks.clear_cache) {
+                        self.run_hook(|context| {
+                            hook.clear_cache_post_process(table, uid, context)
+                        })?;
+                    }
+                }
+            }
+        }
+        if let Some(caches) = ctx.env.page_caches {
+            caches.flush_by_tags(&tags);
+        }
+        for command in php::unique(commands) {
+            ctx.clear_cache_cmd(&command)?;
+        }
+        Ok(())
+    }
+}
+
 impl Ctx<'_> {
     /// `clear_cacheCmd()`.
     fn clear_cache_cmd(&self, command: &str) -> Result<(), Error> {
@@ -61,51 +114,6 @@ impl Ctx<'_> {
         )?;
         if let Some(caches) = self.env.page_caches {
             flush_by_command(self.user, command, caches);
-        }
-        Ok(())
-    }
-
-    /// `processClearCacheQueue()`.
-    pub(crate) fn process_clear_cache_queue(&self) -> Result<(), Error> {
-        let queue: ClearCacheQueue = std::mem::take(&mut *self.clear_cache.borrow_mut());
-        let mut tags: Vec<String> = Vec::new();
-        let mut commands: Vec<String> = Vec::new();
-        for (table, uids) in &queue.records {
-            for uid in php::unique(uids.iter().map(i64::to_string).collect()) {
-                let uid: i64 = uid.parse().unwrap_or(0);
-                if uid <= 0 || !self.db.schema.has(table) {
-                    continue;
-                }
-                let pids = match queue
-                    .pids_of_deleted_records
-                    .iter()
-                    .find(|(t, u, _)| t == table && *u == uid)
-                {
-                    Some((_, _, pids)) => pids.clone(),
-                    None => vec![
-                        self.db
-                            .real_page_id(table, &Value::Int(uid), &Value::Null)?
-                            .unwrap_or(0),
-                    ],
-                };
-                for pid in pids {
-                    let ts_config = self.tcemain(pid)?;
-                    tags.extend(self.tags_to_clear(table, uid, &ts_config)?);
-                    if let Some(command) = ts_config
-                        .get(&Key::from("clearCacheCmd"))
-                        .map(php::string)
-                        .filter(|c| !c.is_empty())
-                    {
-                        commands.extend(php::unique(php::trim_explode(",", &command, true)));
-                    }
-                }
-            }
-        }
-        if let Some(caches) = self.env.page_caches {
-            caches.flush_by_tags(&tags);
-        }
-        for command in php::unique(commands) {
-            self.clear_cache_cmd(&command)?;
         }
         Ok(())
     }

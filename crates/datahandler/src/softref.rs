@@ -1489,7 +1489,7 @@ fn parse_url(url: &str) -> Option<UrlParts> {
                 .iter()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'));
             if !valid_scheme {
-                if e + 1 < length && find(0, length, b'?').is_some_and(|question| e < question) {
+                if e + 1 < length && !bytes[..e].iter().any(|b| matches!(b, b'?' | b'#')) {
                     Next::Port(e)
                 } else if relative_scheme(s) {
                     s += 2;
@@ -2089,6 +2089,7 @@ mod tests {
             page_caches: None,
             security: None,
             hooks: None,
+            hook_host: None,
             events: Default::default(),
         };
         let user = typo3_authentication::BackendUser::from_state(

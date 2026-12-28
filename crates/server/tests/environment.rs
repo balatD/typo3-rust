@@ -101,8 +101,11 @@ fn expected(snapshot: &str, instance: &Path, actual: &Json) -> Json {
     }
     let recorded = expected["middlewares"].take();
     for (stack, middlewares) in actual["middlewares"].as_object().unwrap() {
-        let recorded = recorded.get(stack).unwrap_or(middlewares);
-        expected["middlewares"][stack] = recorded.clone();
+        let identifiers = json!(middlewares.as_object().unwrap().keys().collect::<Vec<_>>());
+        let recorded = recorded.get(stack).unwrap_or(&identifiers);
+        assert_eq!(identifiers, *recorded, "{stack}");
+        // New: the classes, by which those of extensions are found
+        expected["middlewares"][stack] = middlewares.clone();
     }
     assert!(actual["maxRequestSize"].is_number());
     expected["maxRequestSize"] = actual["maxRequestSize"].clone();
@@ -112,6 +115,7 @@ fn expected(snapshot: &str, instance: &Path, actual: &Json) -> Json {
     let hooks = actual["dataHandlerHooks"].as_object().unwrap();
     assert!(!hooks["processDatamapClass"].as_array().unwrap().is_empty());
     expected["dataHandlerHooks"] = hooks.clone().into();
+    expected["metaTagHooks"] = json!([]);
     // New: the classes `eval` of a field can name, of which these extensions have none
     expected["evaluations"] = json!({});
     // The testing framework has these, not the instance

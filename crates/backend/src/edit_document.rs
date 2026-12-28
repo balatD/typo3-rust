@@ -1121,7 +1121,7 @@ impl Controller<'_, '_, '_> {
             data_handler
                 .start(Array::new(), command_map)
                 .map_err(crate::data_handler::data_handler_error)?;
-            data_handler.set_correlation_scope(&state.correlation_scope);
+            data_handler.set_correlation_id(state.correlation_id.clone());
             data_handler
                 .process_cmdmap()
                 .map_err(crate::data_handler::data_handler_error)?;

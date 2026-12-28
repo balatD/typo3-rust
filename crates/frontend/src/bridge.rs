@@ -85,7 +85,7 @@ pub(crate) fn php_array(array: &Array) -> typo3_php::Array {
     result
 }
 
-pub(crate) fn typoscript_to_php(array: &TypoScriptArray) -> typo3_php::Array {
+pub fn typoscript_to_php(array: &TypoScriptArray) -> typo3_php::Array {
     let mut result = typo3_php::Array::new();
     for (key, value) in array {
         match value {
@@ -97,19 +97,19 @@ pub(crate) fn typoscript_to_php(array: &TypoScriptArray) -> typo3_php::Array {
 }
 
 /// `(int)$value` of a `typo3_php` value.
-pub(crate) fn php_int(value: &typo3_php::Value) -> i64 {
+pub fn php_int(value: &typo3_php::Value) -> i64 {
     let mut warnings = Vec::new();
     typo3_php::operators::to_int(value, &mut typo3_php::Warnings(&mut warnings))
 }
 
 /// `(float)$value` of a `typo3_php` value.
-pub(crate) fn php_float(value: &typo3_php::Value) -> f64 {
+pub fn php_float(value: &typo3_php::Value) -> f64 {
     let mut warnings = Vec::new();
     typo3_php::operators::to_float(value, &mut typo3_php::Warnings(&mut warnings))
 }
 
 /// `(string)$value` of a `typo3_php` value; arrays and objects give an empty string.
-pub(crate) fn php_string(value: &typo3_php::Value) -> String {
+pub fn php_string(value: &typo3_php::Value) -> String {
     match value {
         typo3_php::Value::Null | typo3_php::Value::Bool(false) => String::new(),
         typo3_php::Value::Bool(true) => "1".to_string(),
