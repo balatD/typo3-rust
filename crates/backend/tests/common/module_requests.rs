@@ -1461,22 +1461,30 @@ pub fn instance_of(
 /// The last response of a scenario a test has changed.
 #[allow(dead_code)]
 pub fn last_response(fixture: &Json, name: &str) -> Response {
-    let mut last = None;
-    let scenario = &fixture["scenarios"][name];
-    let observe = &mut |response: &Response| last = Some(response.clone());
-    run_scenario(
-        &fixture["environment"],
-        name,
-        scenario,
-        usize::MAX,
-        &|_, _| {},
-        None,
-        observe,
-    );
-    last.expect("a response")
+    let (last, _) = last_answer(fixture, name, &|_, _| {});
+    last.expect("the scenario has a request")
 }
 
-/// Replays the scenarios of a recording a test may have changed.
+/// The last response of a scenario, whatever the recording says, and the differences found.
+#[allow(dead_code)]
+pub fn last_answer(
+    fixture: &Json,
+    name: &str,
+    prepare: Prepare<'_>,
+) -> (Option<Response>, Vec<String>) {
+    let mut last = None;
+    let differences = run_scenario(
+        &fixture["environment"],
+        name,
+        &fixture["scenarios"][name],
+        usize::MAX,
+        prepare,
+        None,
+        &mut |response: &Response| last = Some(response.clone()),
+    );
+    (last, differences)
+}
+
 pub fn replay_recording(fixture: &Json, prepare: Prepare<'_>) {
     if let Some(failure) = differences(None, fixture, prepare) {
         panic!("{failure}");

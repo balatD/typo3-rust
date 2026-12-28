@@ -662,6 +662,11 @@ impl ModuleHost for Module<'_, '_, '_> {
         self.shell.uri(route, parameters).map_err(to_extbase_error)
     }
 
+    fn local_url(&self, url: &str) -> String {
+        let environment = &self.shell.scope.instance.environment;
+        crate::simple_data_handler::sanitize_local_url(url, self.shell.request, environment)
+    }
+
     fn change_records_with(
         &self,
         data_map: Array,
@@ -765,6 +770,9 @@ impl ModuleHost for Module<'_, '_, '_> {
 
 /// The document header of the view of a controller.
 fn doc_header(template: &mut ModuleTemplate<'_, '_, '_>, view: &ModuleView) -> Result<(), Error> {
+    if view.shows_module_menu {
+        template.add_module_menu(&Array::new())?;
+    }
     for button in &view.buttons {
         let link = LinkButton {
             href: button.href.clone(),
@@ -784,7 +792,22 @@ fn doc_header(template: &mut ModuleTemplate<'_, '_, '_>, view: &ModuleView) -> R
         }
         let icon = Some(template.icon(&command.icon, IconSize::Small)?);
         let (classes, show_label_text) = (command.classes.clone(), command.shows_label);
+        let mut position = "left";
         let button = match &command.kind {
+            ModuleCommandKind::Element { tag, is_right } => {
+                if *is_right {
+                    position = "right";
+                }
+                Button::Generic(GenericButton {
+                    tag: tag.clone(),
+                    label: command.label.clone(),
+                    icon,
+                    classes,
+                    attributes,
+                    show_label_text,
+                    ..Default::default()
+                })
+            }
             ModuleCommandKind::Button => Button::Generic(GenericButton {
                 label: command.label.clone(),
                 icon,
@@ -815,7 +838,7 @@ fn doc_header(template: &mut ModuleTemplate<'_, '_, '_>, view: &ModuleView) -> R
         };
         template
             .doc_header
-            .add_button(button, "left", command.group);
+            .add_button(button, position, command.group);
     }
     template.doc_header.menu = view.menu.as_ref().map(|menu| Menu {
         label: menu.label.clone(),
@@ -881,6 +904,11 @@ fn render_module(
             .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
     }
     doc_header(&mut template, view).map_err(to_extbase_error)?;
+    for message in &view.flash_messages {
+        shell
+            .flash_messages
+            .enqueue(crate::data_handler::FLASH_MESSAGES, message.clone());
+    }
     if let Some(request) = view.request().filter(|_| view.shows_flash_messages) {
         let queue = flash_message_queue(extbase, request)?;
         let fluid = extbase.services().fluid();

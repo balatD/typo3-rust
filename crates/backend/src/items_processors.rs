@@ -225,7 +225,21 @@ pub(crate) fn process(
                 push(&mut items, provider.label("title"), provider.identifier());
             }
         }
-        _ => return Ok(None),
+        _ => return of_extension(shell, &function, &configuration, items),
     }
     Ok(Some(items))
+}
+
+/// The items by the function of an extension; `None` without its Rust code.
+pub(crate) fn of_extension(
+    shell: &Shell<'_, '_>,
+    function: &str,
+    configuration: &Array,
+    items: Array,
+) -> Result<Option<Array>, Error> {
+    let registry = &shell.scope.instance.extbase().registry;
+    let Some(process) = registry.items_processor(function) else {
+        return Ok(None);
+    };
+    crate::extbase::with_extbase(shell, |extbase| process(extbase, configuration, items)).map(Some)
 }

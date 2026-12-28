@@ -11,6 +11,7 @@ use typo3_page_renderer::{JavaScriptModuleInstruction, PageRenderer};
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
+use crate::event::{InformationStatus, SystemInformationToolbarCollectorEvent};
 use crate::application::{BackendRequest, Scope, backend_path_from_request};
 use crate::module::{MenuModule, ModuleProvider, ModuleUser};
 use crate::page::{
@@ -985,7 +986,7 @@ fn system_information_drop_down(shell: &Shell<'_, '_>) -> Result<Rendered, Error
     ));
     let mut messages = Array::new();
     let mut total = 0;
-    let mut highest = -1; // InformationStatus::INFO
+    let mut highest = InformationStatus::Info;
     if shell.scope.instance.packages.is_active("belog") {
         let count = latest_errors(shell)?;
         if count > 0 {
@@ -1009,7 +1010,7 @@ fn system_information_drop_down(shell: &Shell<'_, '_>) -> Result<Rendered, Error
                 .map_err(crate::controller::localization_error)?
                 .unwrap_or_default();
             total += count;
-            highest = 2;
+            highest = InformationStatus::Error;
             let message: Array = [
                 ("module", Value::from("system_log")),
                 ("params", Value::from("constraint%5Bchannel%5D=php")),
@@ -1022,11 +1023,28 @@ fn system_information_drop_down(shell: &Shell<'_, '_>) -> Result<Rendered, Error
             messages.push(Value::Array(message));
         }
     }
-    let badge = match highest {
-        -1 => "badge-info",
-        2 => "badge-danger",
-        _ => "",
-    };
+    let event = crate::extbase::dispatch(shell, SystemInformationToolbarCollectorEvent::default)?;
+    if let Some(event) = event {
+        for one in event.information {
+            let status = vec![("status", one.status.value().into())];
+            entries.push(entry(one.title, one.value, &one.icon, status));
+        }
+        for one in event.messages {
+            total += one.count;
+            highest = highest.max(one.status);
+            let message: Array = [
+                ("module", Value::from(one.module)),
+                ("params", Value::from(one.parameters)),
+                ("count", Value::Int(one.count)),
+                ("status", Value::from(one.status.value())),
+                ("text", Value::from(one.text)),
+            ]
+            .into_iter()
+            .collect();
+            messages.push(Value::Array(message));
+        }
+    }
+    let badge = format!("badge-{}", highest.value());
     let count = if total > 99 {
         Value::from("99+")
     } else {

@@ -143,4 +143,9 @@ impl FormHost for Host<'_, '_, '_, '_> {
     fn unique_id(&self, prefix: &str) -> String {
         unique_id(prefix)
     }
+
+    fn date(&self, timestamp: i64) -> typo3_extbase::Result<Value> {
+        let date = super::datetime::from_timestamp(timestamp, &self.engine.timezone());
+        date.map_err(to_extbase_error)
+    }
 }

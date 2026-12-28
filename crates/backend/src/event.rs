@@ -3,6 +3,7 @@
 //! Upstream gives listeners the `QueryBuilder` of a list. Here they get `conditions`, SQL that each
 //! record has to meet in addition; quote values with `Connection::quote()`.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -48,6 +49,25 @@ impl BackendUris {
     }
 }
 
+/// `$GLOBALS['LANG']`.
+#[derive(Clone)]
+pub struct BackendLabels {
+    pub(crate) localization: Rc<typo3_localization::Localization>,
+    pub(crate) locale: typo3_localization::Locale,
+}
+
+impl BackendLabels {
+    /// `sL()`.
+    pub fn sl(&self, label: &str) -> typo3_extbase::Result<String> {
+        let locale = typo3_localization::LocaleArgument::Locale(&self.locale);
+        let language = self.localization.create_language_service(locale);
+        language
+            .sl(label)
+            .map_err(crate::controller::localization_error)
+            .map_err(crate::extbase::to_extbase_error)
+    }
+}
+
 /// An action of a record in a list.
 #[derive(Clone)]
 pub enum RecordAction {
@@ -63,6 +83,29 @@ pub enum RecordAction {
 
 /// The actions by identifier, in their order.
 pub type RecordActions = IndexMap<String, RecordAction>;
+
+/// A button of the document header.
+#[derive(Clone)]
+pub enum HeaderButton {
+    /// One of the core or a module with its CSS classes.
+    Core { classes: String },
+    /// `createLinkButton()` with the identifier of an icon and a text or label, which is shown.
+    Link {
+        icon: String,
+        title: String,
+        href: String,
+    },
+    /// `createGenericButton()` with the tag of a custom element.
+    Element {
+        tag: String,
+        icon: String,
+        label: String,
+        attributes: Vec<(String, String)>,
+    },
+}
+
+/// The buttons by position ("left", "right") and group.
+pub type HeaderButtons = IndexMap<String, BTreeMap<i64, Vec<HeaderButton>>>;
 
 /// An item of the page tree.
 #[derive(Clone)]
@@ -348,6 +391,22 @@ events! {
         /// `allowFileSelection()`, `denyFileSelection()`: false hides the file.
         is_file_selectable: bool,
     }
+    /// Dispatched with the buttons in the document header of a module.
+    ModifyButtonBarEvent("Template\\Components") {
+        /// `setButtons()`: a button that is left as it is stays the same; those of the core cannot be
+        /// moved to another place.
+        buttons: HeaderButtons,
+        /// `PageRenderer::loadJavaScriptModule()`.
+        java_script_modules: Vec<String>,
+        /// The identifier of the route.
+        route: String,
+        /// The query parameters of the request.
+        query: Array,
+        /// The parameter `returnUrl` if it stays on this installation, or else the address of the request.
+        return_url: String,
+        uris: BackendUris,
+        labels: BackendLabels,
+    }
     /// Dispatched when the server starts, for each module.
     BeforeModuleCreationEvent("Module") {
         identifier: String,
@@ -369,4 +428,59 @@ events! {
         /// `setVerified()`: true replaces the check of the password.
         verified: bool,
     }
+}
+
+/// Dispatched with the information about the system in the toolbar. Its listeners get Extbase
+/// (`Extension::listen()`).
+#[derive(Default)]
+pub struct SystemInformationToolbarCollectorEvent {
+    /// `addSystemInformation()`.
+    pub information: Vec<SystemInformationEntry>,
+    /// `addSystemMessage()`.
+    pub messages: Vec<SystemMessage>,
+}
+
+impl typo3_extbase::event::Event for SystemInformationToolbarCollectorEvent {
+    const CLASS: &'static str =
+        "TYPO3\\CMS\\Backend\\Backend\\Event\\SystemInformationToolbarCollectorEvent";
+}
+
+/// The values of `InformationStatus`, from the least to the most important.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum InformationStatus {
+    Notice,
+    Info,
+    Ok,
+    Warning,
+    Error,
+}
+
+impl InformationStatus {
+    pub(crate) fn value(self) -> &'static str {
+        match self {
+            Self::Notice => "",
+            Self::Info => "info",
+            Self::Ok => "success",
+            Self::Warning => "warning",
+            Self::Error => "danger",
+        }
+    }
+}
+
+pub struct SystemInformationEntry {
+    /// A label.
+    pub title: String,
+    pub value: String,
+    pub icon: String,
+    pub status: InformationStatus,
+}
+
+pub struct SystemMessage {
+    /// HTML.
+    pub text: String,
+    pub status: InformationStatus,
+    pub count: i64,
+    /// The module the message links to, with its parameters.
+    pub module: String,
+    pub parameters: String,
 }

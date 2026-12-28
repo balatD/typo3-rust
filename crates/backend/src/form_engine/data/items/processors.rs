@@ -138,7 +138,12 @@ impl FormEngine<'_, '_, '_> {
         {
             processor(self, &context, items.clone())
         } else {
-            return Err(Error::unsupported(format!("the itemsProcFunc {function}")));
+            let result =
+                crate::items_processors::of_extension(self.shell, &function, &config, items.clone());
+            result.and_then(|processed| {
+                processed
+                    .ok_or_else(|| Error::unsupported(format!("the itemsProcFunc {function}")))
+            })
         };
         match processed {
             Ok(items) => Ok(crate::items_processor::normalize_items(
