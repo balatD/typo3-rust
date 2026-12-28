@@ -30,8 +30,8 @@ pub mod view_helpers;
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result, is_php_error};
 pub use extension::{
-    AuthorizationCallback, CoreServices, CoreTypeConstructor, EventListener, Extension, Registry,
-    ValueClass, ViewHelperFactory,
+    AuthorizationCallback, ContentPreview, CoreServices, CoreTypeConstructor, EventListener,
+    Extension, PreviewRenderer, Registry, ValueClass, ViewHelperFactory,
 };
 pub use service::{
     ConditionResolver, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation,

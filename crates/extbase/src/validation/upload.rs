@@ -204,7 +204,7 @@ fn bytes_from_size(measurement: &str) -> i64 {
 }
 
 /// `GeneralUtility::formatSize()` in the C locale.
-fn format_size(size: i64, labels: &str) -> String {
+pub fn format_size(size: i64, labels: &str) -> String {
     let (base, labels) = match labels {
         "" | "iec" => (1024f64, " | Ki| Mi| Gi| Ti| Pi| Ei| Zi| Yi".to_owned()),
         "si" => (1000f64, " | k| M| G| T| P| E| Z| Y".to_owned()),

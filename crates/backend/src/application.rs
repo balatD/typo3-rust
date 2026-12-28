@@ -81,6 +81,7 @@ impl RequestId {
 }
 
 /// A server request with the attributes the backend middlewares add.
+#[derive(Clone)]
 pub struct BackendRequest {
     pub server: ServerRequest,
     pub normalized_params: NormalizedParams,

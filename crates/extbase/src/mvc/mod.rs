@@ -28,7 +28,8 @@ pub use dispatcher::Dispatcher;
 pub(crate) use hash::{HashScope, append_hmac};
 pub use json_view::JsonView;
 pub use module_view::{
-    ModuleButton, ModuleCommand, ModuleHost, ModuleMenu, ModuleShortcut, ModuleView, RecordChanges,
+    ModuleButton, ModuleCommand, ModuleCommandKind, ModuleHost, ModuleMenu, ModuleShortcut,
+    ModuleView, RecordChanges, RichTextTarget,
 };
 pub use request::Request;
 pub use response::{Forward, Response};

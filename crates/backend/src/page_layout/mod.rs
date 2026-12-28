@@ -30,7 +30,7 @@ use crate::template::{
     Menu, ModuleTemplate,
 };
 
-pub(crate) use layout::PageLayoutContext;
+pub(crate) use layout::{PageLayoutContext, content_element_preview};
 
 /// `PageViewMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1019,9 +1019,7 @@ impl Controller<'_, '_, '_> {
             }
             text
         } else {
-            htmlspecialchars(
-                &shell.sl(&format!("{layout}pageIsMisconfiguredInternalLinkMessage"))?,
-            )
+            htmlspecialchars(&shell.sl(&format!("{layout}pageIsMisconfiguredInternalLinkMessage"))?)
         };
         let entry: Array = [
             ("message", Value::from(message)),

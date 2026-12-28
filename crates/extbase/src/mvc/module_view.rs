@@ -29,6 +29,12 @@ pub struct ModuleView {
     pub java_script_instructions: Vec<JavaScriptModuleInstruction>,
     /// `setModuleClass()`.
     pub module_class: String,
+    /// `PageRenderer::addCssFile()`.
+    pub css_files: Vec<String>,
+    /// `PageRenderer::addInlineSettingArray()` without a namespace.
+    pub inline_settings: Array,
+    /// `DocHeaderComponent::addBreadcrumbSuffixNode()`: identifier, label and icon.
+    pub breadcrumb_suffix: Option<[String; 3]>,
     pub buttons: Vec<ModuleButton>,
     /// Buttons for the JavaScript of the module, after the links.
     pub commands: Vec<ModuleCommand>,
@@ -48,13 +54,33 @@ pub struct ModuleButton {
     pub group: i64,
 }
 
-/// A `GenericButton` with the tag "button" on the left of the button bar.
+/// A button on the left of the button bar that JavaScript handles.
 #[derive(Debug, Clone)]
 pub struct ModuleCommand {
+    pub kind: ModuleCommandKind,
     pub icon: String,
     pub label: String,
+    pub classes: String,
     pub attributes: Vec<(String, String)>,
+    pub shows_label: bool,
     pub group: i64,
+}
+
+#[derive(Debug, Clone)]
+pub enum ModuleCommandKind {
+    /// A `GenericButton` with the tag "button".
+    Button,
+    /// An `InputButton`.
+    Input { name: String, value: String },
+    /// A `LinkButton`.
+    Link { href: String },
+}
+
+/// The direction of `RteHtmlParser`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RichTextTarget {
+    Persistence,
+    Editor,
 }
 
 /// What `DataHandler` did.
@@ -112,6 +138,24 @@ pub trait ModuleHost {
     /// `IconFactory::getIconForRecord()` in the small size, rendered.
     fn record_icon(&self, table: &str, record: &Array) -> Result<String>;
 
+    /// `Richtext::getConfiguration()` of a preset, for a field no table has.
+    fn rich_text_configuration(&self, preset: &str) -> Result<Array>;
+
+    /// The options of CKEditor for a preset, empty without EXT:rte_ckeditor.
+    fn rich_text_editor_options(&self, preset: &str) -> Result<Array>;
+
+    /// The preview of a content element in the page module. Its links return to the URI, by default that of
+    /// the request.
+    fn content_element_preview(&self, uid: i64, request_uri: Option<String>) -> Result<String>;
+
+    /// `RteHtmlParser` with the processing options of a preset.
+    fn transform_rich_text(
+        &self,
+        html: &str,
+        processing: &Array,
+        target: RichTextTarget,
+    ) -> Result<String>;
+
     /// `BackendUtility::setUpdateSignal()` without parameters.
     fn set_update_signal(&self, signal: &str) -> Result<()>;
 
@@ -138,6 +182,9 @@ impl ModuleView {
             java_script_modules: Vec::new(),
             java_script_instructions: Vec::new(),
             module_class: String::new(),
+            css_files: Vec::new(),
+            inline_settings: Array::new(),
+            breadcrumb_suffix: None,
             buttons: Vec::new(),
             commands: Vec::new(),
             menu: None,

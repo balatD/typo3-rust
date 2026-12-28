@@ -4,7 +4,7 @@ use typo3_backend_utility::record::{get_record, get_record_title};
 use typo3_core::path::get_file_abs_file_name;
 use typo3_extbase::mvc::{
     ActionArguments, ActionContext, ActionTarget, Controller, JsonView, ModuleCommand,
-    ModuleShortcut, Response,
+    ModuleCommandKind, ModuleShortcut, Response,
 };
 use typo3_extbase::pagination::{Pagination, Paginator};
 use typo3_extbase::reflection::{ClassSchema, Method, Parameter, Type};
@@ -34,16 +34,16 @@ const CONTROLLER: &str = class!("Controller\\FormManagerController");
 
 pub(crate) struct FormManagerController;
 
-fn text(arguments: &ActionArguments, name: &str) -> Result<String> {
+pub(crate) fn text(arguments: &ActionArguments, name: &str) -> Result<String> {
     Ok(value_to_string(&arguments.value(name))?)
 }
 
-fn uri(context: &ActionContext, route: &str, parameters: Array) -> Result<String> {
+pub(crate) fn uri(context: &ActionContext, route: &str, parameters: Array) -> Result<String> {
     context.module_host()?.uri(route, &parameters)
 }
 
 /// `$this->uriBuilder->uriFor($action, [], $controller)`.
-fn action_uri(
+pub(crate) fn action_uri(
     context: &mut ActionContext,
     action: &str,
     controller: Option<&str>,
@@ -55,7 +55,7 @@ fn action_uri(
     })
 }
 
-fn json(context: &ActionContext, variables: Array) -> Result<Response> {
+pub(crate) fn json(context: &ActionContext, variables: Array) -> Result<Response> {
     let mut view = JsonView::default();
     view.variables_to_render = variables.keys().map(key_string).collect();
     for (name, value) in variables.iter() {
@@ -65,7 +65,7 @@ fn json(context: &ActionContext, variables: Array) -> Result<Response> {
     Ok(Response::new("application/json; charset=utf-8", body))
 }
 
-fn response(context: &ActionContext, response: Array) -> Result<Response> {
+pub(crate) fn response(context: &ActionContext, response: Array) -> Result<Response> {
     json(context, [("response", response)].into_iter().collect())
 }
 
@@ -188,12 +188,15 @@ impl FormManagerController {
 
         let mut view = context.module_view("Backend/FormManager/Index");
         view.commands.push(ModuleCommand {
+            kind: ModuleCommandKind::Button,
             icon: "actions-plus".into(),
             label: label(context, "formManager.create_new_form")?,
+            classes: String::new(),
             attributes: vec![
                 ("type".into(), "button".into()),
                 ("data-identifier".into(), "newForm".into()),
             ],
+            shows_label: true,
             group: 1,
         });
         view.shortcut = Some(ModuleShortcut {
@@ -368,7 +371,7 @@ impl FormManagerController {
     }
 }
 
-fn label(context: &ActionContext, name: &str) -> Result<String> {
+pub(crate) fn label(context: &ActionContext, name: &str) -> Result<String> {
     let utility = context.module_host()?.utility();
     Ok(utility.sl(&format!("{LABELS}{name}"))?)
 }

@@ -5,6 +5,7 @@
 use std::rc::Rc;
 
 use typo3_backend_utility::php::get_int;
+use typo3_backend_utility::record::get_record;
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_php::{Array, Key, Value};
 
@@ -16,6 +17,8 @@ use super::grid::{Column, Evaluated, Grid, Item, LanguageColumn, Row};
 use super::record::Record;
 use super::{Controller, PageViewMode};
 use crate::Error;
+use crate::page_context::create_from_request;
+use crate::shell::Shell;
 use crate::view::{fluid_error, value_string};
 
 pub(crate) use super::context::PageLayoutContext;
@@ -64,6 +67,46 @@ pub(crate) fn create_page_layout_context(
             .clone(),
         runtime,
     })
+}
+
+/// `RenderContentElementPreviewViewHelper` of EXT:form: the preview of a content element outside of the page
+/// module. Its links to the edit form return to the URI of the request.
+pub(crate) fn content_element_preview(shell: &Shell<'_, '_>, uid: i64) -> Result<String, Error> {
+    let utility = shell.utility();
+    let row = get_record(&utility, "tt_content", &uid.into(), "*", "", true)?;
+    let Some(row) = row.filter(|row| !row.is_empty()) else {
+        return Ok(String::new());
+    };
+    let context = create_from_request(shell, get_int(&row, "pid"), None);
+    let context = match context {
+        Err(error @ Error::Unsupported(_)) => return Err(error),
+        Err(_) => return Ok(String::new()),
+        Ok(context) => context,
+    };
+    let controller = Controller {
+        shell,
+        page_context: &context,
+        module_data: Array::new(),
+        fal: std::cell::OnceCell::new(),
+        content: std::cell::OnceCell::new(),
+    };
+    let context = create_page_layout_context(&controller)?;
+    let column = Column {
+        context: context.clone(),
+        definition: Array::new(),
+        items: Vec::new(),
+    };
+    let schema = utility.schema("tt_content").expect("tt_content schema");
+    let record = Record::resolve(&schema, &context.runtime, "tt_content", &row)?;
+    let item = Item {
+        id: Ids::default().next(),
+        context,
+        column: column.info(),
+        record,
+        table: "tt_content".into(),
+        translations: Default::default(),
+    };
+    super::preview::preview(&controller, &item)
 }
 
 /// A view of the backend templates that keeps the icon instances of the request; the context

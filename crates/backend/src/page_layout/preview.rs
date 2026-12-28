@@ -7,7 +7,9 @@ use typo3_backend_utility::php::{
     fixed_lgd_cs, get, get_int, get_string, htmlspecialchars_keep_entities, int_explode, sprintf,
     trim_explode,
 };
+use typo3_extbase::PreviewRenderer;
 use typo3_fluid_typo3::icon::IconSize;
+use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
 use typo3_php::{Array, Key, Value};
 
 use super::Controller;
@@ -22,8 +24,12 @@ fn php_trim(text: &str) -> &str {
     text.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
 }
 
-/// `StandardPreviewRendererResolver::resolveRendererFor()`: only the standard renderer is ported.
-fn check_renderer(controller: &Controller<'_, '_, '_>, record: &Record) -> Result<(), Error> {
+/// `StandardPreviewRendererResolver::resolveRendererFor()`: the renderer of an extension, `None` for the
+/// standard one.
+fn renderer_of_extension(
+    controller: &Controller<'_, '_, '_>,
+    record: &Record,
+) -> Result<Option<PreviewRenderer>, Error> {
     let utility = controller.shell.utility();
     let schema = utility
         .schema(&record.table)
@@ -46,21 +52,49 @@ fn check_renderer(controller: &Controller<'_, '_, '_>, record: &Record) -> Resul
             format!("No Preview renderer registered for table {}", record.table),
         ));
     }
-    if renderer != "TYPO3\\CMS\\Backend\\Preview\\StandardContentPreviewRenderer" {
-        return Err(Error::unsupported(format!(
-            "the preview renderer {renderer}"
-        )));
+    if renderer == "TYPO3\\CMS\\Backend\\Preview\\StandardContentPreviewRenderer" {
+        return Ok(None);
     }
-    Ok(())
+    let registry = &controller.shell.scope.instance.extbase().registry;
+    match registry.preview_renderer(&renderer) {
+        Some(renderer) => Ok(Some(renderer)),
+        None => Err(Error::unsupported(format!(
+            "the preview renderer {renderer}"
+        ))),
+    }
+}
+
+fn content_of_extension(
+    controller: &Controller<'_, '_, '_>,
+    item: &Item,
+    renderer: &PreviewRenderer,
+) -> Result<String, Error> {
+    let (shell, record) = (controller.shell, &item.record);
+    let label = item.content_type_label(controller)?;
+    let preview =
+        crate::extbase::with_extbase(shell, |extbase| renderer(extbase, &record.row, &label))?;
+    if let Some((title, message)) = preview.error {
+        shell.flash_messages.enqueue(
+            "core.template.flashMessages",
+            FlashMessage {
+                message,
+                title,
+                severity: Severity::Error,
+                store_in_session: true,
+            },
+        );
+    }
+    link_to_edit_form(controller, &preview.html, record)
 }
 
 /// `GridColumnItem::getPreview()`.
 pub(crate) fn preview(controller: &Controller<'_, '_, '_>, item: &Item) -> Result<String, Error> {
-    check_renderer(controller, &item.record)?;
+    let renderer = renderer_of_extension(controller, &item.record)?;
     let header = preview_header(controller, item)?;
-    let content = match fluid_preview(controller, item)? {
-        Some(content) => content,
-        None => preview_content(controller, item)?,
+    let content = match (fluid_preview(controller, item)?, renderer) {
+        (Some(content), _) => content,
+        (None, Some(renderer)) => content_of_extension(controller, item, &renderer)?,
+        (None, None) => preview_content(controller, item)?,
     };
     if !super::backend_layout::is_ctype_allowed_in_col_pos_by_page(
         controller.shell,
@@ -514,7 +548,7 @@ fn menu_list(
 
 /// `renderPageModulePreviewFooter()`.
 pub(crate) fn footer(controller: &Controller<'_, '_, '_>, item: &Item) -> Result<String, Error> {
-    check_renderer(controller, &item.record)?;
+    renderer_of_extension(controller, &item.record)?;
     let record = &item.record;
     let utility = controller.shell.utility();
     let schema = utility
