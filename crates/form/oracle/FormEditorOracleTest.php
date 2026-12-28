@@ -142,7 +142,7 @@ class FormEditorOracleTest extends FormManagerOracleTest
     protected function setUp(): void
     {
         $this->testExtensionsToLoad[] = 'crates/form/oracle/Extensions/form_editing';
-        $this->configurationToUseInTestInstance['EXTCONF']['lang']['availableLanguages'] = ['de'];
+        $this->configurationToUseInTestInstance['LANG']['availableLocales'] = ['de'];
         parent::setUp();
     }
 

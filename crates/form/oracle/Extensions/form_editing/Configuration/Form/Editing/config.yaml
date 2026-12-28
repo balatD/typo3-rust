@@ -4,6 +4,9 @@ priority: 210
 
 prototypes:
   standard:
+    formEditor:
+      translationFiles:
+        990: 'EXT:form_editing/Resources/Private/Language/locallang.xlf'
     formElementsDefinition:
       # Without a group nobody can create it, but it offers a validator
       LockedElement:
@@ -48,7 +51,7 @@ prototypes:
           iconIdentifier: form-text
           predefinedDefaults:
             properties:
-              note: 'LLL:EXT:form_editing/Resources/Private/Language/locallang.xlf:default'
+              note: form_editing.default
           editors:
             100:
               identifier: label
@@ -62,7 +65,7 @@ prototypes:
               propertyPath: properties.choice
               selectOptions:
                 10: { value: a, label: A }
-                20: { value: 'LLL:EXT:form_editing/Resources/Private/Language/locallang.xlf:option', label: B }
+                20: { value: form_editing.option, label: B }
             900:
               identifier: validators
               templateName: Inspector-ValidatorsEditor

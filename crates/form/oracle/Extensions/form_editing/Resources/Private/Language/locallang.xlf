@@ -3,8 +3,8 @@
     <file source-language="en" datatype="plaintext" original="locallang.xlf" date="2026-01-01T00:00:00Z">
         <header/>
         <body>
-            <trans-unit id="default"><source>Default text</source></trans-unit>
-            <trans-unit id="option"><source>Option text</source></trans-unit>
+            <trans-unit id="form_editing.default"><source>Default text</source></trans-unit>
+            <trans-unit id="form_editing.option"><source>Option text</source></trans-unit>
         </body>
     </file>
 </xliff>
