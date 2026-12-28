@@ -57,11 +57,31 @@ fn replays_commands() {
     replay("commands.json");
 }
 
+/// Their task types are part of the TCA, which `crates/configuration` compares.
+#[test]
+fn both_commands_can_be_tasks() {
+    let registry = typo3_extbase::Registry::new([typo3_redirects::extension()]);
+    let commands = registry.commands().iter();
+    let schedulable: Vec<&str> = commands
+        .filter(|(_, command)| command.is_schedulable)
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(
+        schedulable,
+        ["redirects:checkintegrity", "redirects:cleanup"]
+    );
+}
+
 #[test]
 fn rows_without_an_order_are_still_compared() {
     let table = |rows: &[&str]| {
-        let rows = rows.iter().map(|row| format!("<tr class=\"\">\n<td>{row}</td>\n</tr>\n"));
-        module_requests::without_order_of_rows(&format!("<table>{}</table>", rows.collect::<String>()))
+        let rows = rows
+            .iter()
+            .map(|row| format!("<tr class=\"\">\n<td>{row}</td>\n</tr>\n"));
+        module_requests::without_order_of_rows(&format!(
+            "<table>{}</table>",
+            rows.collect::<String>()
+        ))
     };
     let expected = table(&["1 a", "2 b", "2 c"]);
     assert_eq!(table(&["2 c", "1 a", "2 b"]), expected);
