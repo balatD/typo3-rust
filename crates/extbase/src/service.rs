@@ -157,6 +157,13 @@ pub trait HostServices {
         unsupported("stdWrap")
     }
 
+    /// `ContentObjectRenderer::cObjGetSingle()` on the page record; `key` is the name in the
+    /// TypoScript.
+    fn page_content_object(&self, name: &str, configuration: &Array, key: &str) -> Result<String> {
+        let _ = (name, configuration, key);
+        unsupported("content objects")
+    }
+
     /// `BackendUserAuthentication::getPagePermsClause(Permission::PAGE_SHOW)`.
     fn page_show_clause(&self) -> Result<String> {
         unsupported("page permissions")

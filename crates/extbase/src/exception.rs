@@ -43,7 +43,7 @@ impl Error {
 }
 
 /// Whether a class extends PHP's `Error`: `catch (\Exception)` does not catch it.
-pub(crate) fn is_php_error(class: &str) -> bool {
+pub fn is_php_error(class: &str) -> bool {
     matches!(
         class,
         typo3_php::Error::ERROR

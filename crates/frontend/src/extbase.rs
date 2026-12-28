@@ -230,6 +230,23 @@ impl HostServices for Host {
             .map_err(to_extbase_error)
     }
 
+    fn page_content_object(
+        &self,
+        name: &str,
+        configuration: &PhpArray,
+        _key: &str,
+    ) -> typo3_extbase::Result<String> {
+        let configuration = crate::fluid::typoscript_from_php(configuration);
+        self.fluid
+            .with_current_request(|request| {
+                let page = request.page.page_record.clone();
+                let mut renderer = ContentObjectRenderer::new(request);
+                renderer.start(page, "pages");
+                renderer.cobj_get_single(name, &configuration)
+            })
+            .map_err(to_extbase_error)
+    }
+
     fn consume_rate_limit(
         &self,
         id: &str,
