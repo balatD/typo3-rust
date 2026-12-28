@@ -41,6 +41,20 @@ pub struct FormSet {
 pub(crate) struct Cache {
     sets: OnceCell<Vec<FormSet>>,
     configurations: RefCell<HashMap<Vec<String>, Array>>,
+    /// The build of the HTML sanitizer by preset of the rich text editor.
+    sanitizer_builds: RefCell<HashMap<String, Option<String>>>,
+}
+
+/// What a preset of the rich text editor wants the HTML sanitizer to do.
+pub(crate) fn sanitizer_build(extbase: &Extbase, preset: &str) -> Result<Option<String>> {
+    let cache = cache(extbase)?;
+    if let Some(build) = cache.sanitizer_builds.borrow().get(preset) {
+        return Ok(build.clone());
+    }
+    let build = crate::conversion::sanitizer_build(extbase, preset)?;
+    let mut builds = cache.sanitizer_builds.borrow_mut();
+    builds.insert(preset.to_owned(), build.clone());
+    Ok(build)
 }
 
 /// `FormYamlCollectorConfigurator`: the sets in `Configuration/Form/` of the active packages, in
@@ -135,7 +149,10 @@ pub(crate) fn load_yaml(extbase: &Extbase, sources: &[Source<'_>]) -> Result<Arr
     let mut configuration = Array::new();
     for source in sources {
         let loaded = match source {
-            Source::Path(path) => without_vendor_namespace(load_path(extbase, path)?)?,
+            Source::Path(path) => {
+                let loaded = load_path(extbase, path, PROCESS_PLACEHOLDERS | PROCESS_IMPORTS)?;
+                without_vendor_namespace(loaded)?
+            }
             Source::File(identifier, content) => {
                 match typo3_site::yaml::parse(content, false)
                     .map_err(|error| parse_error(1574422322, identifier, &error.message))?
@@ -170,7 +187,7 @@ fn type_name(value: &typo3_site::Value) -> &'static str {
     }
 }
 
-fn load_path(extbase: &Extbase, path: &str) -> Result<Array> {
+pub(crate) fn load_path(extbase: &Extbase, path: &str, flags: u32) -> Result<Array> {
     let fluid = extbase.services().fluid();
     let services = fluid.services();
     let context = typo3_site::Context {
@@ -182,7 +199,7 @@ fn load_path(extbase: &Extbase, path: &str) -> Result<Array> {
             .collect(),
     };
     let loader = YamlFileLoader { context: &context };
-    match loader.load(path, PROCESS_PLACEHOLDERS | PROCESS_IMPORTS) {
+    match loader.load(path, flags) {
         Ok(loaded) => Ok(site_array_to_php(&loaded)),
         Err(error) if error.class == typo3_php::Error::TYPE_ERROR => {
             Err(Error::new(error.class, error.code, error.message))

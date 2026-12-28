@@ -8,6 +8,7 @@ version.workspace = true
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
 typo3-authentication = { path = "../authentication" }
+typo3-condition = { path = "../condition" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-datahandler = { path = "../datahandler" }
