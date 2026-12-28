@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TYPO3Tests\RustOracleTasks\Task;
 
+use TYPO3\CMS\Core\Database\ConnectionPool;
+use TYPO3\CMS\Core\Utility\GeneralUtility;
 use TYPO3\CMS\Scheduler\Task\AbstractTask;
 
 class FailingTask extends AbstractTask
@@ -17,7 +19,18 @@ class FailingTask extends AbstractTask
             'unexpected' => throw new \UnexpectedValueException('Unexpected', 1748500001),
             'silent' => throw new \RuntimeException('', 1748500002),
             'error' => throw new \TypeError('Wrong type'),
+            'stopped' => $this->stop(),
             default => false,
         };
+    }
+
+    /**
+     * Somebody stops the task while it runs.
+     */
+    private function stop(): bool
+    {
+        GeneralUtility::makeInstance(ConnectionPool::class)->getConnectionForTable('tx_scheduler_task')
+            ->executeStatement("UPDATE tx_scheduler_task SET serialized_executions = '' WHERE uid = " . $this->taskUid);
+        return false;
     }
 }

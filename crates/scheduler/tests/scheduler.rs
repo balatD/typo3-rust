@@ -93,7 +93,7 @@ impl TaskClass for FailingTask {
         properties(&[("way", "false".into())], current, given)
     }
 
-    fn execute(&self, task: &Task, _: &CommandContext) -> Result<bool> {
+    fn execute(&self, task: &Task, context: &CommandContext) -> Result<bool> {
         let way = value_to_string(get(&task.parameters, "way").unwrap_or(&Value::Null))?;
         let (class, code, message) = match way.as_str() {
             "exception" => (
@@ -104,6 +104,12 @@ impl TaskClass for FailingTask {
             "unexpected" => ("UnexpectedValueException", 1748500001, "Unexpected"),
             "silent" => ("RuntimeException", 1748500002, ""),
             "error" => ("TypeError", 0, "Wrong type"),
+            "stopped" => {
+                let connection = context.extbase.services().connection();
+                let stop = "UPDATE tx_scheduler_task SET serialized_executions = '' WHERE uid = ";
+                connection.execute_batch(&format!("{stop}{}", task.uid))?;
+                return Ok(false);
+            }
             _ => return Ok(false),
         };
         Err(Error::new(class, code, message))

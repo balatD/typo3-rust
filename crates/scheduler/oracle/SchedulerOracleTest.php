@@ -104,7 +104,7 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
                 12 => [NotingTask::class, $hourly, ['disable' => 1, 'oracle_note' => 'disabled']],
                 13 => [NotingTask::class, $hourly, ['task_group' => 3]],
                 14 => [NotingTask::class, $hourly, ['deleted' => 1]],
-                15 => [NotingTask::class, $hourly, ['nextexecution' => 0]],
+                15 => [NotingTask::class, $hourly, ['nextexecution' => 0, 'oracle_note' => 'column', 'parameters' => ['oracle_note' => 'JSON']]],
                 // Running
                 21 => [ProgressTask::class, $hourly, ['serialized_executions' => $run(self::NOW - 60), 'priority' => 10]],
                 22 => [NotingTask::class, ['multiple' => true] + $hourly, ['serialized_executions' => $run(self::NOW - 60), 'oracle_note' => 'parallel']],
@@ -215,6 +215,7 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
                 $save($note + ['execution_details' => ['start' => '2035-01-01 02:30'] + $hourly]),
                 $save($note + ['execution_details' => ['start' => (string)(self::NOW - 90)] + $hourly]),
                 $save($console + ['parameters' => ['arguments' => ['name' => 'A', 'more' => 'b, c', 'unknown' => 'x'], 'options' => ['flag' => '1', 'tag' => '1', 'unknown' => '1'], 'optionValues' => ['tag' => 'd,e', 'level' => 'x']]]),
+                $save($console + ['parameters' => ['arguments' => ['name' => 'A'], 'options' => ['level' => '0'], 'optionValues' => ['level' => '']]]),
                 $command('scheduler:list'),
                 $command('scheduler:list', '--group=0', '-g', '2', '--ansi'),
             ];
@@ -269,6 +270,7 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
             ], [], ['SYS' => ['phpTimeZone' => 'Europe/Berlin']]];
             yield 'a short maximal life' => [[$command('scheduler:run', '--task=25', '-vv')], [], ['EXTENSIONS' => ['scheduler' => ['maxLifetime' => '1']]]];
             yield 'named tasks' => [[
+                $command('scheduler:run', '--task=12', '-vv'),
                 $command('scheduler:run', '--task=1', '-i', '2', '-vv'),
                 $command('scheduler:run', '--task=11', '--task=1', '-vv'),
                 $command('scheduler:run', '--task=11', '-f', '--task=12', '-vv'),
@@ -276,6 +278,8 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
                 $command('scheduler:run', '--task=999', '-f'),
                 $command('scheduler:run', '--task=51', '-f'),
                 $command('scheduler:run', '--task=51'),
+                $command('scheduler:run', '--task=14', '-vv'),
+                $command('scheduler:run', '--task=13', '-vv'),
                 $command('scheduler:run', '--task=22', '--task=25', '--stop', '-vv'),
                 $command('scheduler:run', '--task=21', '-vvv'),
                 $command('scheduler:run', '--unknown'),
@@ -286,6 +290,7 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
                 $command('scheduler:list', '--group=1'),
                 ['COMMAND', 'an error of PHP', ['tokens' => ['scheduler:run', '-f', '--task=3', '--task=1'], 'sql' => ["UPDATE tx_scheduler_task SET parameters = '{\"way\":\"error\"}' WHERE uid = 3"]] + $at],
                 $command('scheduler:execute', '--task=3'),
+                ['COMMAND', 'stopped by somebody else', ['tokens' => ['scheduler:run', '-f', '--task=4'], 'sql' => ["UPDATE tx_scheduler_task SET parameters = '{\"way\":\"stopped\"}' WHERE uid = 4"]] + $at],
             ]];
             yield 'broken tasks' => [[
                 ['COMMAND', 'the first is not readable', ['tokens' => ['scheduler:run', '-vv'], 'sql' => ["UPDATE tx_scheduler_task SET nextexecution = 5, priority = 200 WHERE uid IN (51, 52)"]] + $at],
