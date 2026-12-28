@@ -704,7 +704,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
      * `modification_date` of files written by a request the time of the request) are replaced
      * by markers.
      */
-    private function observedTables(): array
+    protected function observedTables(): array
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];
@@ -743,6 +743,10 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
                 \RecursiveIteratorIterator::SELF_FIRST
             );
             foreach ($iterator as $path) {
+                if (!file_exists($path->getPathname())) {
+                    // A symbolic link to a deleted file
+                    continue;
+                }
                 $relative = $root . '/' . substr($path->getPathname(), strlen($directory) + 1);
                 if ($path->isDir()) {
                     $entries[$relative] = ['type' => 'dir', 'mtime' => $path->getMTime()];

@@ -149,7 +149,13 @@ fn file_system(directory: &Path) -> IndexMap<String, Json> {
             let name = entry.file_name().to_string_lossy().into_owned();
             let relative = format!("{prefix}/{name}");
             let path = entry.path();
-            if path.is_dir() {
+            if !path.exists() {
+                // a symbolic link to a deleted file
+                continue;
+            }
+            if path.is_dir() && path.is_symlink() {
+                entries.push((relative, serde_json::json!({"type": "dir"})));
+            } else if path.is_dir() {
                 entries.push((relative.clone(), serde_json::json!({"type": "dir"})));
                 walk(&path, &relative, entries);
             } else {
@@ -212,6 +218,12 @@ fn boot(
     }
     std::fs::create_dir_all(directory.join("typo3temp/var/transient")).unwrap();
     write_files(directory, &scenario["files"]);
+    // Symbolic links by their path, after the files they lead to
+    for (path, target) in environment["links"].as_object().into_iter().flatten() {
+        let path = directory.join(path);
+        let _ = std::fs::remove_dir(&path).or_else(|_| std::fs::remove_file(&path));
+        std::os::unix::fs::symlink(target.as_str().unwrap(), path).unwrap();
+    }
     let environment = environment.clone();
     let (connection, own) = database(&environment, scenario, databases);
     let (instance, mut backend) =
@@ -528,6 +540,15 @@ fn table_rows(connection: &Connection, table: &str, columns: &str, order: &str) 
             )
         })
         .collect()
+}
+
+/// The pages in the page cache.
+fn cached_pages(instance: &Instance) -> Json {
+    let entries = instance.page_cache.entries();
+    let tags = entries.iter().flat_map(|entry| &entry.tags);
+    let pages = tags.filter(|tag| tag.starts_with("pageId_"));
+    let pages: std::collections::BTreeSet<&String> = pages.collect();
+    serde_json::json!(pages)
 }
 
 /// The columns and the order the oracle reads a table with.
@@ -866,6 +887,16 @@ fn run_scenario(
             continue;
         }
         for (table, expected_rows) in &database {
+            if table == "cachedPages" {
+                let actual = cached_pages(&instance);
+                if *expected_rows != actual {
+                    failures.push(format!(
+                        "{name} #{index} {}: cached pages {actual} instead of {expected_rows}",
+                        incoming.url
+                    ));
+                }
+                continue;
+            }
             let (columns, order) = observation(table);
             let mut expected_rows = expected_rows.as_array().unwrap().clone();
             let mut actual_rows = table_rows(&instance.connection, table, columns, order);
