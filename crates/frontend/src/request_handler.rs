@@ -114,6 +114,8 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
             response.problems = services.problems.take();
         }
         Err(Error::Propagate) => {
+            let is_cacheable = handler.render.page_parts.not_cached.is_empty();
+            scope.replaces_cacheable_page.set(is_cacheable);
             let propagated = crate::extbase::propagated_response(scope, &request, &services)?;
             *scope.propagated.borrow_mut() = Some(propagated);
         }

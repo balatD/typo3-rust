@@ -127,6 +127,7 @@ impl<'i> Application<'i> {
             form_protection_token: RefCell::new(None),
             preview: Cell::new(false),
             policy_bag: RefCell::new(None),
+            replaces_cacheable_page: Cell::new(false),
             policy_mutations: Default::default(),
         };
         let stack: Vec<&Middleware> = self.stack().collect();

@@ -212,7 +212,8 @@ pub(crate) fn apply_to_response(
     let mut nonce = ConsumableNonce::new(&*scope.globals.request_id.nonce);
     nonce.consume();
     let styles = [Mutation::extend("style-src-elem", vec![NONCE_PROXY])];
-    apply(scope, request, response, &nonce, &styles, false)
+    let is_page = scope.replaces_cacheable_page.get();
+    apply(scope, request, response, &nonce, &styles, is_page)
 }
 
 /// `None` when the site has no active disposition.
