@@ -730,6 +730,12 @@ fn run_scenario(
             database.insert(table.clone(), rows.clone());
         }
         let template = &request["template"];
+        for statement in request["sql"].as_array().into_iter().flatten() {
+            instance
+                .connection
+                .execute_batch(statement.as_str().unwrap())
+                .expect("statement of the step");
+        }
         // random values are numbered per request: steps the port does not support yet would
         // shift the numbers of all later requests
         let mut expected_normalizer = Normalizer::default();

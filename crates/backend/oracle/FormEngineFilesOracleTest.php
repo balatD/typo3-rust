@@ -413,6 +413,9 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
                 'url' => $url,
                 'body' => $options['body'] ?? null,
             ];
+            foreach ($options['sql'] ?? [] as $statement) {
+                $connection->executeStatement($statement);
+            }
             $body = $this->resolvePlaceholders($options['body'] ?? null, $bodies, $locations);
             $url = $this->resolvePlaceholders($url, $bodies, $locations);
             $request = [
@@ -425,7 +428,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
                 'files' => $this->uploadedFiles($options['files'] ?? [], $index),
                 'template' => $template,
                 'compare' => $options['compare'] ?? true,
-            ];
+            ] + array_intersect_key($options, ['sql' => 0]);
             $response = $this->executeRequest($request);
             $jar = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
             $location = implode("\n", $response['headers']['location'] ?? []);
