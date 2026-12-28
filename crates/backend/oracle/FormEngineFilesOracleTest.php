@@ -85,6 +85,9 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
      */
     protected const MTIME = 1767225600;
 
+    /** The folders whose files are recorded. */
+    protected const FILE_ROOTS = ['fileadmin', 'typo3temp/assets/_processed_'];
+
     private const IMAGES = 'typo3/sysext/core/Tests/Functional/Imaging/Fixtures/';
 
     /**
@@ -732,7 +735,7 @@ class FormEngineFilesOracleTest extends FunctionalTestCase
     {
         clearstatcache();
         $entries = [];
-        foreach (['fileadmin', 'typo3temp/assets/_processed_'] as $root) {
+        foreach (static::FILE_ROOTS as $root) {
             $directory = $this->instancePath . '/' . $root;
             if (!is_dir($directory)) {
                 continue;

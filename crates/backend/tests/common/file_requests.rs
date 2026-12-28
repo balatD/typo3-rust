@@ -138,6 +138,13 @@ fn restore_mtimes(directory: &Path, files: &Json) {
     }
 }
 
+/// The folders the oracles record; the last one is an extension an instance has a copy of.
+const ROOTS: [&str; 3] = [
+    "fileadmin",
+    "typo3temp/assets/_processed_",
+    "typo3conf/ext/form_writable",
+];
+
 /// The files and folders of `fileadmin/` and of the processing folder of the fallback storage
 /// as the oracle records them, without modification times.
 fn file_system(directory: &Path) -> IndexMap<String, Json> {
@@ -172,7 +179,7 @@ fn file_system(directory: &Path) -> IndexMap<String, Json> {
         }
     }
     let mut entries = Vec::new();
-    for root in ["fileadmin", "typo3temp/assets/_processed_"] {
+    for root in ROOTS {
         let path = directory.join(root);
         if path.is_dir() {
             entries.push((root.to_string(), serde_json::json!({"type": "dir"})));
