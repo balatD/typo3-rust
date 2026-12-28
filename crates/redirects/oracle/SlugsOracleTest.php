@@ -182,6 +182,8 @@ final class SlugsOracleTest extends RedirectsRecording
             self::command('12', 'undelete'), self::visit('/created'), self::command('13', 'move', '100'), self::visit('/created'),
             self::commit(['cmd' => ['sys_redirect' => ['12' => ['delete' => '1'], '13' => ['delete' => '1']]]]), self::visit('/created'),
             ['GET', 'https://second.example/public-file', ['sql' => ["UPDATE sys_redirect SET source_path = '/moved' WHERE uid = 7"]]], self::visit('/moved'), $flush, self::visit('/public-file'), self::visit('/moved'),
+            // A redirect that moves to another host applies there and no longer on the old one
+            self::save('4', ['source_host' => 'third.example']), self::visit('/to-internal'), self::visit('https://third.example/to-internal'),
         ])];
     }
 
@@ -195,6 +197,8 @@ final class SlugsOracleTest extends RedirectsRecording
         self::achieved($slugs('undo of another user')[101] === '/new' && $redirects('undo of another user') > 0, 'another user cannot undo');
         self::achieved($redirects('settings no redirects') === 0 && $slugs('settings no redirects')[102] === '/new/team', 'only slugs');
         self::achieved($redirects('settings no slugs') === 1 && $slugs('settings no slugs')[102] === '/about/team', 'only the redirect of the page');
+        $moved = array_map(static fn(\stdClass $step): int => $step->response->status, array_slice($scenarios->{'cache'}->steps, -2));
+        self::achieved($moved === [404, 303], 'a redirect moves to another host: ' . implode(', ', $moved));
         self::achieved($redirects('settings nothing') === 0 && $slugs('settings nothing')[102] === '/about/team', 'nothing');
     }
 }

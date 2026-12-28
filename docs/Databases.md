@@ -124,6 +124,11 @@ Ten requests of the redirects are compared without the order of the error messag
 DataHandler reads the errors of a second without an order, and the same server puts them the one or the other way
 round. The number and the text of the messages are still compared.
 
+47 lists of redirects are compared without the order of their rows on the servers
+(`REDIRECTS_OF_THE_SAME_HOST` in the same file): they are sorted by the host only, and several of their redirects have
+the same one. Each row is compared as a whole. SQLite compares their order, too, and all other lists of redirects keep
+it on the servers.
+
 The times of a server recording are moved to the clock of the SQLite recording. In the frontend logins
 that put 4 ends of cache entries one second off; they are set to the time of the recorded request plus
 the lifetime of 100 seconds.

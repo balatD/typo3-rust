@@ -24,6 +24,11 @@ final class ModulesOracleTest extends RedirectsRecording
     {
         $this->testExtensionsToLoad[] = 'crates/redirects/oracle/Extensions/rust_oracle_redirects';
         parent::setUp();
+        if ($this->dataName() === 'user modules only') {
+            // The access to the modules without the right to see redirects
+            $groups = $this->get(ConnectionPool::class)->getConnectionForTable('be_groups');
+            $groups->update('be_groups', ['tables_select' => 'pages,tt_content', 'tables_modify' => 'pages,tt_content'], ['uid' => 20]);
+        }
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_redirect');
         $count = match ($this->dataName()) {
             'pages of the list', 'pages of an editor' => 120,
@@ -53,6 +58,7 @@ final class ModulesOracleTest extends RedirectsRecording
         foreach (['admin', 'redirects', 'reader', 'below', 'language', 'pages'] as $user) {
             yield 'user ' . $user => [self::timed(self::login($user), $all)];
         }
+        yield 'user modules only' => [self::timed(self::login('redirects'), $all)];
         $filter = static fn(array $demand, string $module = 'redirects'): array => self::module(http_build_query(['demand' => $demand]), $module);
         foreach (['admin', 'redirects'] as $user) {
             yield 'filter ' . $user => [self::timed(self::login($user), [
@@ -109,6 +115,7 @@ final class ModulesOracleTest extends RedirectsRecording
     {
         $body = static fn(string $scenario, int $step): string => $scenarios->{$scenario}->steps[$step + 4]->response->body;
         self::achieved(str_contains($body('user admin', 0), '/foreign-host') && !str_contains($body('user redirects', 0), '/foreign-host'), 'redirects of other hosts are only for administrators');
+        self::achieved(!str_contains($body('user modules only', 0), '/old') && str_contains($body('user modules only', 0), 'Access denied'), 'the module without the right to see redirects');
         self::achieved(str_contains($body('user redirects', 0), '/old') && !str_contains($body('user redirects', 0), '/to-internal') && !str_contains($body('user redirects', 0), '/secret-file'), 'targets without access are left out');
         self::achieved(str_contains($body('user redirects', 2), '/AbCdEfGh') && str_contains($body('user redirects', 1), '/_redirect/'), 'short URLs and QR codes');
         self::achieved(str_contains($body('pages of an editor', 2), '/n/0') && str_contains($body('pages of the list', 4), '/n/1'), 'pages');

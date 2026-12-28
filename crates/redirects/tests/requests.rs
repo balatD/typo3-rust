@@ -56,3 +56,22 @@ fn replays_forms() {
 fn replays_commands() {
     replay("commands.json");
 }
+
+#[test]
+fn rows_without_an_order_are_still_compared() {
+    let table = |rows: &[&str]| {
+        let rows = rows.iter().map(|row| format!("<tr class=\"\">\n<td>{row}</td>\n</tr>\n"));
+        module_requests::without_order_of_rows(&format!("<table>{}</table>", rows.collect::<String>()))
+    };
+    let expected = table(&["1 a", "2 b", "2 c"]);
+    assert_eq!(table(&["2 c", "1 a", "2 b"]), expected);
+    for (what, rows) in [
+        ("missing", &["1 a", "2 b"][..]),
+        ("additional", &["1 a", "2 b", "2 c", "2 c"]),
+        ("changed", &["1 a", "2 b", "2 d"]),
+        ("mixed up", &["1 a", "2 c", "2 c"]),
+        ("exchanged values", &["1 b", "2 a", "2 c"]),
+    ] {
+        assert_ne!(table(rows), expected, "{what}");
+    }
+}
