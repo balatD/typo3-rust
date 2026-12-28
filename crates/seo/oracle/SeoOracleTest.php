@@ -180,6 +180,15 @@ final class SeoOracleTest extends FrontendLoginOracleTest
         foreach (['GFX', 'EXTCONF', 'EXTENSIONS'] as $section) {
             $environment['confVars'][$section] = $GLOBALS['TYPO3_CONF_VARS'][$section];
         }
+        // Their addresses have the time of the file
+        $root = rtrim(ORIGINAL_ROOT, '/');
+        foreach ([
+            'typo3/sysext/seo/Resources/Public/CSS/Sitemap.xsl',
+            'crates/seo/oracle/Extensions/rust_oracle_seo/Resources/Public/Sitemap.xsl',
+            'crates/seo/oracle/Extensions/rust_oracle_seo/Resources/Public/Plain.xsl',
+        ] as $file) {
+            $environment['mtimes'][$root . '/' . $file] = filemtime($root . '/' . $file);
+        }
         $environment['metaTagHooks'] = array_values($GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['TYPO3\CMS\Frontend\Page\PageGenerator']['generateMetaTags']);
         return $environment;
     }
