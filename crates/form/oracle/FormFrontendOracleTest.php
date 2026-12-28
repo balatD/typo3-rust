@@ -22,15 +22,15 @@ require_once __DIR__ . '/Extensions/rust_oracle_formfrontend/Classes/EventListen
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/form/oracle/FormFrontendOracleTest.php
  */
-final class FormFrontendOracleTest extends FrontendLoginOracleTest
+class FormFrontendOracleTest extends FrontendLoginOracleTest
 {
     use ExtbaseRecording;
 
     protected const FIXTURE = '../../../form/tests/fixtures/frontend.json';
 
-    private const KEY = '1234123412341234123412341234123412341234123412341234123412341234';
-    private const NAMESPACE = 'tx_form_formframework';
-    private const FORMS = 'EXT:rust_oracle_formfrontend/Resources/Private/Forms/';
+    protected const KEY = '1234123412341234123412341234123412341234123412341234123412341234';
+    protected const NAMESPACE = 'tx_form_formframework';
+    protected const FORMS = 'EXT:rust_oracle_formfrontend/Resources/Private/Forms/';
 
     protected array $coreExtensionsToLoad = ['fluid_styled_content', 'form'];
 
@@ -111,7 +111,7 @@ final class FormFrontendOracleTest extends FrontendLoginOracleTest
         yield from self::eventScenarios();
     }
 
-    private static function flexForm(string $form, array $sheets = []): string
+    protected static function flexForm(string $form, array $sheets = []): string
     {
         $xml = '<?xml version="1.0" encoding="utf-8" standalone="yes" ?><T3FlexForms><data>';
         foreach (['sDEF' => ['settings.persistenceIdentifier' => $form]] + $sheets as $sheet => $fields) {
@@ -127,13 +127,13 @@ final class FormFrontendOracleTest extends FrontendLoginOracleTest
     /**
      * The statement that puts a form into a content element.
      */
-    private static function place(string $form, string $where = 'uid IN (10, 11)', array $sheets = []): string
+    protected static function place(string $form, string $where = 'uid IN (10, 11)', array $sheets = []): string
     {
         $form = preg_match('#:|^/|^\d+$#', $form) ? $form : self::FORMS . $form . '.form.yaml';
         return "UPDATE tt_content SET pi_flexform = '" . str_replace("'", "''", self::flexForm($form, $sheets)) . "' WHERE " . $where;
     }
 
-    private static function show(string $path = '/form', array $options = []): array
+    protected static function show(string $path = '/form', array $options = []): array
     {
         return self::get_($path, $options);
     }
@@ -141,7 +141,7 @@ final class FormFrontendOracleTest extends FrontendLoginOracleTest
     /**
      * What the browser sends for the form it shows, with the values of the visitor.
      */
-    private static function send(string $form, array $values = [], int|string|array|null $page = null, array $options = [], int $uid = 10): array
+    protected static function send(string $form, array $values = [], int|string|array|null $page = null, array $options = [], int $uid = 10): array
     {
         $name = $form . '-' . $uid;
         $field = static fn(string $path): string => '{shownField:' . self::NAMESPACE . '[' . $name . ']' . $path . '}';
@@ -273,7 +273,7 @@ final class FormFrontendOracleTest extends FrontendLoginOracleTest
             'integer' => ['-3', '+3', '0x1', '1e3', '012', ' 1'], 'float' => ['1e3', '1,5', '.5', '-1', 'NAN'], 'numberfield' => ['1.5', '1e3', ' 1', '0x1'],
             'range' => ['1', '10', '0', '1.5', 'x', '11.0'], 'regex' => ['a-1', "a-1\n", 'a-'],
             'datetime' => ['2024-01-02', '2024-01-02T03:04:05+00:00', '0'], 'count' => [['a', 'b', 'c'], ['a', 'a'], 'a', ['a' => ['b'], 'c' => 'd']],
-            'date' => ['2023-12-31', '2024-01-01', '2024-12-31', '2024-02-30', '01.02.2024', ['date' => '2024-01-01', 'dateFormat' => 'Y-m-d'], "2024-05-05\n"],
+            'date' => ['2023-12-31', '2024-01-01', '2024-12-31', '2024-02-30', '2024-01-99', '2024-13-01', '01.02.2024', ['date' => '2024-01-01', 'dateFormat' => 'Y-m-d'], "2024-05-05\n"],
             'password' => [['password' => 'abc', 'confirmation' => 'abc'], ['password' => 'abcd'], ['confirmation' => 'abcd'], ['password' => '', 'confirmation' => ''], ['password' => ['a'], 'confirmation' => ['a']], []],
             'message' => ['a b', "\t"],
         ];
@@ -488,12 +488,13 @@ final class FormFrontendOracleTest extends FrontendLoginOracleTest
         foreach (['record', 'modify', 'jump'] as $mode) {
             yield 'events: ' . $mode => [$steps, ['EXTCONF' => ['rust_oracle_formfrontend' => $mode]], [], [self::place('honeypot')]];
         }
+        yield 'events: markup' => [[self::show()], ['EXTCONF' => ['rust_oracle_formfrontend' => 'record']], [], [self::place('markup')]];
     }
 
     /**
      * A state as the form signs it.
      */
-    private static function signed(int $page, array $values, array $honeypots, ?string $key = null, string $scope = 'TYPO3\\CMS\\Form\\Security\\HashScope::__state'): string
+    protected static function signed(int $page, array $values, array $honeypots, ?string $key = null, string $scope = 'TYPO3\\CMS\\Form\\Security\\HashScope::__state'): string
     {
         $class = \TYPO3\CMS\Form\Domain\Runtime\FormState::class;
         $body = '';
@@ -562,6 +563,12 @@ final class FormFrontendOracleTest extends FrontendLoginOracleTest
         ];
         yield 'submitted to the cached action' => [
             [self::show(), self::send('pages', ['one' => 'x'], 1, ['url' => 'http://website.local/form'])],
+            [],
+            [],
+            $place,
+        ];
+        yield 'submitted to the cached action before anything is in the cache' => [
+            [self::post([self::NAMESPACE => ['pages-10' => ['one' => 'x', '__currentPage' => '1', '__state' => self::signed(0, [], [])]]], [], '/form')],
             [],
             [],
             $place,

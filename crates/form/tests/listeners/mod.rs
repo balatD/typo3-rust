@@ -118,7 +118,8 @@ fn rendered(event: &mut BeforeRenderableIsRenderedEvent, extbase: &Extbase) -> R
         Target::Renderable(renderable) => identifier(renderable),
     };
     let page = runtime.current_page();
-    let detail = [identifier.into(), of(page.as_deref())];
+    let count = runtime.form().elements().len() as i64;
+    let detail = [identifier.into(), of(page.as_deref()), count.into()];
     let mode = record::<BeforeRenderableIsRenderedEvent>(extbase, detail)?;
     if mode == "modify"
         && identifier == "two"

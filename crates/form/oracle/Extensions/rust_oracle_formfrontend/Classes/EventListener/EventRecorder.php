@@ -94,7 +94,7 @@ final readonly class EventRecorder
     {
         $renderable = $event->renderable;
         $identifier = $renderable->getType() === 'Honeypot' ? '' : $renderable->getIdentifier();
-        if ($this->record($event, $identifier, $event->formRuntime->getCurrentPage()?->getIdentifier()) === 'modify'
+        if ($this->record($event, $identifier, $event->formRuntime->getCurrentPage()?->getIdentifier(), count($event->formRuntime->getFormDefinition()->getElements())) === 'modify'
             && $renderable instanceof FormElementInterface
             && $identifier === 'two'
         ) {
