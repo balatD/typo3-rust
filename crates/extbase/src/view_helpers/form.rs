@@ -26,15 +26,37 @@ use crate::property::trusted_properties;
 
 const CHECKBOX: &str = "TYPO3\\CMS\\Fluid\\ViewHelpers\\Form\\CheckboxViewHelper";
 
+/// A ViewHelper that extends `FormViewHelper`.
+pub trait FormExtension {
+    fn class_name(&self) -> &'static str;
+
+    /// `getFormObjectName()`.
+    fn object_name(&self, this: &Invocation) -> Result<Value>;
+
+    /// `renderHiddenReferrerFields()`.
+    fn hidden_fields(&self, this: &Invocation) -> Result<String>;
+}
+
 /// `f:form`.
 pub struct Form {
     tag: TagBased,
+    extension: Option<Rc<dyn FormExtension>>,
 }
 
 impl Default for Form {
     fn default() -> Self {
         Self {
             tag: TagBased::new("form"),
+            extension: None,
+        }
+    }
+}
+
+impl Form {
+    pub fn extended(extension: Rc<dyn FormExtension>) -> Self {
+        Self {
+            extension: Some(extension),
+            ..Self::default()
         }
     }
 }
@@ -210,7 +232,10 @@ impl Form {
 }
 
 impl ViewHelper for Form {
-    tag_based!("TYPO3\\CMS\\Fluid\\ViewHelpers\\FormViewHelper");
+    tag_based!(|this: &Self| match &this.extension {
+        Some(extension) => extension.class_name(),
+        None => FORM,
+    });
 
     fn initialize_arguments(&self, arguments: &mut ArgumentDefinitions) -> Result<()> {
         TagBased::register_arguments(arguments)?;
@@ -275,9 +300,10 @@ impl ViewHelper for Form {
                 tag.add_attribute("novalidate", &"novalidate".into(), true)?;
             }
         }
-        let object_name = match this.argument("objectName") {
-            Value::Null => form_name,
-            name => name,
+        let object_name = match (&self.extension, this.argument("objectName")) {
+            (Some(extension), _) => extension.object_name(this)?,
+            (None, Value::Null) => form_name,
+            (None, name) => name,
         };
         let object = this.argument("object");
         let prefix = self.field_name_prefix(this, &view)?;
@@ -304,7 +330,10 @@ impl ViewHelper for Form {
                 content += &string(identity)?;
             }
         }
-        content += &self.referrer_fields(this, &view)?;
+        content += &match &self.extension {
+            Some(extension) => extension.hidden_fields(this)?,
+            None => self.referrer_fields(this, &view)?,
+        };
         content += &self.request_token_field(this, &view, &hsc(&action))?;
         // Every field has been rendered now.
         let names = strings(&container.get(FORM, "formFieldNames"))?;

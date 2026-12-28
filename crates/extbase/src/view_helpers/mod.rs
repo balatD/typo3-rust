@@ -1,7 +1,10 @@
 //! The ViewHelpers of `sysext/fluid` that need Extbase: forms and links to actions. They replace
 //! the ones of `typo3-fluid-typo3`, which know no Extbase request.
+//!
+//! [`Field`] and [`FormExtension`] are for the form ViewHelpers of other extensions.
 
 mod action;
+mod country;
 mod field;
 mod form;
 mod select;
@@ -15,16 +18,19 @@ use typo3_php::Value;
 use crate::Extbase;
 use crate::mvc::Request;
 
+pub use field::{Field, field_with_errors, prefix_field_name, register_field_name};
+pub use form::{Form, FormExtension};
+
 type Result<T> = typo3_fluid::Result<T>;
 
 /// Attribute of the rendering contexts of Extbase views.
-pub(crate) struct ExtbaseView {
+pub struct ExtbaseView {
     pub extbase: Rc<Extbase>,
     pub request: Rc<Request>,
 }
 
 impl ExtbaseView {
-    fn of(this: &Invocation) -> Option<Rc<Self>> {
+    pub fn of(this: &Invocation) -> Option<Rc<Self>> {
         this.rendering_context().attribute::<Self>()
     }
 
@@ -76,10 +82,15 @@ fn argument_required(arguments: &mut ArgumentDefinitions, name: &str, type_: &st
 }
 
 /// What `AbstractTagBasedViewHelper` does for a ViewHelper with a `tag: TagBased` field.
+#[macro_export]
 macro_rules! tag_based {
     ($class:literal) => {
+        $crate::tag_based!(|_: &Self| $class);
+    };
+    ($class:expr) => {
         fn class_name(&self) -> &str {
-            $class
+            let class: fn(&Self) -> &str = $class;
+            class(self)
         }
 
         fn as_any(&self) -> &dyn std::any::Any {
@@ -90,20 +101,20 @@ macro_rules! tag_based {
             &self,
             _node: &typo3_fluid::node::ViewHelperNode,
             _arguments: &[typo3_php::Key],
-        ) -> Result<()> {
+        ) -> typo3_fluid::Result<()> {
             Ok(())
         }
 
         fn handle_additional_arguments(
             &self,
-            _this: &Invocation,
+            _this: &typo3_fluid::Invocation,
             arguments: typo3_php::Array,
-        ) -> Result<()> {
+        ) -> typo3_fluid::Result<()> {
             self.tag.handle_additional_arguments(arguments);
             Ok(())
         }
 
-        fn initialize(&self, this: &Invocation) -> Result<()> {
+        fn initialize(&self, this: &typo3_fluid::Invocation) -> typo3_fluid::Result<()> {
             self.tag.initialize(this)
         }
 
@@ -112,7 +123,7 @@ macro_rules! tag_based {
         }
     };
 }
-use tag_based;
+pub use crate::tag_based;
 
 /// Registers the ViewHelpers.
 pub(crate) fn register(registry: &ViewHelperRegistry) {
@@ -135,5 +146,6 @@ pub(crate) fn register(registry: &ViewHelperRegistry) {
     add(registry, field::Textfield::default);
     add(registry, field::Upload::default);
     add(registry, field::UploadDeleteCheckbox::default);
+    add(registry, country::CountrySelect::default);
     add(registry, select::Select::default);
 }
