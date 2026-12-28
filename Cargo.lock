@@ -3502,7 +3502,17 @@ dependencies = [
 name = "typo3-form"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
+ "typo3-authentication",
+ "typo3-core",
+ "typo3-database",
  "typo3-extbase",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
+ "typo3-page-renderer",
+ "typo3-php",
+ "typo3-resource",
+ "typo3-site",
 ]
 
 [[package]]

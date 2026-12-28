@@ -1,9 +1,118 @@
 //! `typo3/cms-form`: forms that are described by YAML. Templates, labels, TypoScript and the
 //! configuration of the form elements come from the files of the extension.
+//!
+//! [`Forms`] is the entrance: the configuration and the form definitions of all storages for the
+//! user of the request.
 
-use typo3_extbase::Extension;
+mod array;
+pub mod configuration;
+pub mod data;
+pub mod event;
+mod inheritance;
+pub mod persistence;
+pub mod storage;
+
+use std::cell::OnceCell;
+use std::rc::Rc;
+
+use typo3_authentication::BackendUser;
+use typo3_extbase::configuration::ConfigurationType;
+use typo3_extbase::{Error, Extbase, Extension, Result};
+use typo3_php::array::ArrayPath;
+use typo3_php::{Array, Value};
+
+/// Prefixes a class with the namespace of the extension.
+macro_rules! class {
+    ($name:literal) => {
+        concat!("TYPO3\\CMS\\Form\\", $name)
+    };
+}
+use class;
 
 /// The classes of the extension.
 pub fn extension() -> Extension {
-    Extension::new("form")
+    Extension::new("form").provide(configuration::Cache::default())
+}
+
+/// The forms as a user sees them. A frontend request has no user: no permission of a backend user
+/// is given then, and reading a form does not ask for one.
+pub struct Forms {
+    extbase: Rc<Extbase>,
+    user: Option<BackendUser>,
+    settings: OnceCell<Array>,
+}
+
+impl Forms {
+    /// `user` is `$GLOBALS['BE_USER']`. The access to files is that of the user of the request.
+    pub fn new(extbase: &Rc<Extbase>, user: Option<BackendUser>) -> Self {
+        Self {
+            extbase: extbase.clone(),
+            user,
+            settings: OnceCell::new(),
+        }
+    }
+
+    pub fn extbase(&self) -> &Rc<Extbase> {
+        &self.extbase
+    }
+
+    pub fn user(&self) -> Option<&BackendUser> {
+        self.user.as_ref()
+    }
+
+    /// `getFormSettings()`: the configuration for the current request.
+    pub fn settings(&self) -> Result<Array> {
+        if let Some(settings) = self.settings.get() {
+            return Ok(settings.clone());
+        }
+        let request = self.extbase.services().request();
+        let settings = configuration::yaml_configuration(
+            &self.extbase,
+            &self.typoscript_settings()?,
+            request.is_frontend(),
+            Some(&request).filter(|request| request.is_frontend()),
+        )?;
+        Ok(self.settings.get_or_init(|| settings).clone())
+    }
+
+    /// The TypoScript settings of "tx_form".
+    pub fn typoscript_settings(&self) -> Result<Array> {
+        self.extbase.configuration_manager().get_configuration(
+            ConfigurationType::Settings,
+            Some("form"),
+            None,
+        )
+    }
+
+    /// `ConfigurationService::getPrototypeConfiguration()`.
+    pub fn prototype(&self, name: &str) -> Result<Array> {
+        match self.settings()?.at(&["prototypes", name]) {
+            Some(Value::Array(prototype)) => Ok(prototype.clone()),
+            None | Some(Value::Null) => Err(Error::new(
+                class!("Domain\\Configuration\\Exception\\PrototypeNotFoundException"),
+                1475924277,
+                format!("The Prototype \"{name}\" was not found."),
+            )),
+            Some(_) => Err(Error::unsupported(format!(
+                "the prototype \"{name}\" that is no mapping"
+            ))),
+        }
+    }
+
+    pub fn persistence(&self) -> persistence::FormPersistenceManager<'_> {
+        persistence::FormPersistenceManager { forms: self }
+    }
+
+    /// An array in the settings of the "persistenceManager".
+    fn persistence_setting(&self, name: &str) -> Result<Array> {
+        let settings = self.settings()?;
+        let setting = settings.array_at(&["persistenceManager", name]);
+        Ok(setting.cloned().unwrap_or_default())
+    }
+
+    fn persistence_flag(&self, name: &str) -> Result<bool> {
+        let settings = self.settings()?;
+        let flag = settings.at(&["persistenceManager", name]);
+        Ok(flag.is_some_and(Value::to_bool))
+    }
 }
