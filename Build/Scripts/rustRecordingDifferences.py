@@ -374,7 +374,8 @@ class Comparison:
                 self.local_time = clocks[1][0]
                 self.local_shift = clocks[1][0] - clocks[0][0]
                 self.local_end_shift = clocks[1][1] - clocks[0][1]
-                self.clocks[clocks[1][1]] = clocks[0][1]
+                # not in place of the clock an earlier request had started with
+                self.clocks.setdefault(clocks[1][1], clocks[0][1])
                 self.clocks[clocks[1][0]] = clocks[0][0]
             # a key may hold a random value, as the name of a cookie does
             free = [key for key in a if key not in b]
