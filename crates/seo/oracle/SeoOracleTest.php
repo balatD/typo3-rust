@@ -101,6 +101,15 @@ final class SeoOracleTest extends FrontendLoginOracleTest
             $english,
             $this->buildLanguageConfiguration('FR1', '/fr/'),
             $this->buildLanguageConfiguration('DE2', '/de/', ['FR1']),
+        ], [], [], [
+            // As in XmlSitemapContentSecurityPolicyTest
+            'enforce' => [
+                'inheritDefault' => true,
+                'mutations' => [
+                    ['mode' => 'extend', 'directive' => 'script-src', 'sources' => ["'strict-dynamic'"]],
+                    ['mode' => 'extend', 'directive' => 'script-src-elem', 'sources' => ["'strict-dynamic'", 'https://cdn.example.org']],
+                ],
+            ],
         ]);
         $this->writeSiteConfiguration('access', $this->buildSiteConfiguration(3001, 'http://access.local/'), [
             $english,
@@ -184,6 +193,11 @@ final class SeoOracleTest extends FrontendLoginOracleTest
             $what = $this->dataName() . ' #' . $index . ' ' . $step['url'];
             $response = $step['response'];
             self::assertSame($step['status'], $response['status'] ?? $response['exception']['code'], $what . "\n" . json_encode($response['exception'] ?? '') . substr($response['body'], 0, 3000));
+            if (str_contains($this->dataName(), 'Content Security Policy')) {
+                $policy = $response['headers']['Content-Security-Policy'][0];
+                self::assertStringContainsString("script-src-elem 'self' https://cdn.example.org", $policy, $what);
+                self::assertStringNotContainsString('strict-dynamic', $policy, $what);
+            }
             foreach ($step['expected'] as $text) {
                 if (str_starts_with($text, '!')) {
                     self::assertStringNotContainsString(substr($text, 1), $response['body'], $what);
@@ -727,12 +741,18 @@ final class SeoOracleTest extends FrontendLoginOracleTest
             $sitemap('&tx_seo[sitemap]=pages', ['<loc>http://sitemap.local/dummy-1-3-8</loc>', '!clean', '!/dummy-1-3-9']),
             $sitemap('&tx_seo[sitemap]=all', ['/no-index</loc>', '/canonicalized-page</loc>', '!hidden-in-default']),
             $sitemap('&tx_seo[sitemap]=foreign', '<loc>https://acme.com/hello</loc>'),
+            $sitemap('&tx_seo[sitemap]=hidden', ['/hidden/below</loc>', '!/hidden</loc>']),
+            $sitemap('&tx_seo[sitemap]=restricted', '/members/below</loc>'),
         ], [], [
             $name . 'pages.config.rootPage = 2003',
             $name . 'pages.config.excludePagesRecursive = 2009, ,abc',
             $name . 'all.provider = TYPO3\CMS\Seo\XmlSitemap\PagesXmlSitemapDataProvider',
             $name . 'foreign < plugin.tx_seo.config.xmlSitemap.sitemaps.all',
             $name . 'foreign.config.rootPage = 1000',
+            $name . 'hidden < plugin.tx_seo.config.xmlSitemap.sitemaps.all',
+            $name . 'hidden.config.rootPage = 3003',
+            $name . 'restricted < plugin.tx_seo.config.xmlSitemap.sitemaps.all',
+            $name . 'restricted.config.rootPage = 3007',
             $name . 'foreign.config.additionalWhere = OR {#uid} = 1100',
         ]];
         yield 'sitemap: options of records' => [[

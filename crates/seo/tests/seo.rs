@@ -44,18 +44,24 @@ fn prepare(environment: &Json, scenario: &Json, instance: &mut Instance) {
     instance.set_extbase(settings);
 }
 
-/// The recording without the records for other user groups, which the original lists for everybody.
+/// The recording without the records and root pages for other user groups, which the original lists
+/// for everybody.
 fn without_restricted_records(name: &str, scenario: &Json) -> Json {
     let mut scenario = scenario.clone();
     let hidden: &[(usize, &str)] = match name {
         "access: records" => &[(1, "3306|3307"), (3, "3308")],
         "sitemap: options of records" => &[(0, "3307"), (1, "3306|3307")],
+        "sitemap: options of pages" => &[(4, "")],
         _ => return scenario,
     };
     for (step, records) in hidden {
         let response = &mut scenario["steps"][step]["response"];
+        let address = match *records {
+            "" => "http://access\\.local/members</loc>".to_string(),
+            records => format!("[^<]*(?:r|%5Bid%5D)=(?:{records})&amp;"),
+        };
         let entry = format!(
-            r"(?s)        \n            <url>\n                <loc>[^<]*(?:r|%5Bid%5D)=(?:{records})&amp;.*?</url>\n        \n    \n"
+            r"(?s)        \n            <url>\n                <loc>{address}.*?</url>\n        \n    \n"
         );
         let entry = Regex::new(&entry).unwrap();
         let body = common::string(&response["body"]);
@@ -64,6 +70,16 @@ fn without_restricted_records(name: &str, scenario: &Json) -> Json {
         let body = entry.replace_all(&body, "").into_owned();
         response["headers"]["Content-Length"] = vec![body.len().to_string()].into();
         response["body"] = body.into();
+        if records.is_empty() {
+            // No link, no cache tag
+            for entry in scenario["steps"][step]["database"]["cache"]
+                .as_array_mut()
+                .unwrap()
+            {
+                let tags = entry["tags"].as_array_mut().unwrap();
+                tags.retain(|tag| tag != "pages_3007");
+            }
+        }
     }
     scenario
 }
@@ -120,4 +136,16 @@ fn classes_without_rust_code_are_named() {
             "{name}: {differences:?}"
         );
     }
+    // The last request of the second scenario is to a sitemap without provider
+    let mut scenario = fixture["scenarios"][WITHOUT_RUST[1].0].clone();
+    let step = scenario["steps"].as_array_mut().unwrap().pop().unwrap();
+    assert_eq!(step["response"]["exception"]["code"], 1535578522);
+    scenario["steps"] = vec![step].into();
+    let differences = run_scenario(environment, "without provider", &scenario, &|instance| {
+        prepare(environment, &scenario, instance)
+    });
+    assert!(
+        differences.iter().all(|text| !text.contains("instead of")),
+        "{differences:?}"
+    );
 }

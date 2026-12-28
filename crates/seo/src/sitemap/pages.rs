@@ -1,7 +1,7 @@
 //! `PagesXmlSitemapDataProvider`.
 
 use indexmap::IndexMap;
-use typo3_database::{Order, QueryBuilder, Restrictions};
+use typo3_database::{Order, QueryBuilder, Restriction, Restrictions};
 use typo3_frontend::extension::{
     php_float, php_int, php_string, quote_database_identifiers, record_from_php, record_to_php,
     strip_logical_operator_prefix,
@@ -99,7 +99,11 @@ fn pages(services: &Services, config: &Array) -> Result<Vec<Record>, Error> {
     let ids = std::iter::once(root).chain(below);
 
     let connection = &services.connection;
-    let restrictions = Restrictions::default_container(services.globals.sim_access_time);
+    let mut restrictions = Restrictions::default_container(services.globals.sim_access_time);
+    // The original does not check the group of the root page
+    restrictions.add(Restriction::FrontendGroup {
+        group_ids: services.context.frontend_user.group_ids.clone(),
+    });
     let mut query = QueryBuilder::new(connection, &services.tca, restrictions);
     let ids = query.create_named_parameter_array(ids);
     let is_listed = query.expr().in_list("uid", &ids);
