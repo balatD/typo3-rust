@@ -92,7 +92,7 @@ impl fmt::Display for Registration {
 /// Classes the core and the system extensions register and whose behaviour is Rust code.
 ///
 /// `SvgHookHandler` cleans uploaded SVG files; the Rust code refuses them.
-pub const IMPLEMENTED: [&str; 24] = [
+pub const IMPLEMENTED: [&str; 37] = [
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerAuthenticationContext",
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerContentElementRestrictionHook",
     "TYPO3\\CMS\\Backend\\LoginProvider\\UsernamePasswordLoginProvider",
@@ -117,21 +117,31 @@ pub const IMPLEMENTED: [&str; 24] = [
     "TYPO3\\CMS\\Form\\Mvc\\Property\\PropertyMappingConfiguration",
     "TYPO3\\CMS\\Redirects\\Evaluation\\SourceHost",
     "TYPO3\\CMS\\Redirects\\Hooks\\DispatchNotificationHook",
-];
-
-/// Hooks of the system extensions that could refuse a change, but only add values or react to it.
-const WITHOUT_CHECK: [&str; 7] = [
-    "TYPO3\\CMS\\Dashboard\\Persistence\\DashboardCreationEnricher",
-    "TYPO3\\CMS\\Opendocs\\EventListener\\TrackOpenDocumentsEventListener",
+    "TYPO3\\CMS\\Redirects\\Form\\Element\\QrCodeElement",
+    "TYPO3\\CMS\\Redirects\\Form\\Element\\RenderCreationInformation",
+    "TYPO3\\CMS\\Redirects\\Form\\Element\\ShortUrlElement",
+    "TYPO3\\CMS\\Redirects\\Form\\FieldControl\\ShortUrlGenerator",
+    "TYPO3\\CMS\\Redirects\\FormDataProvider\\QrCodeSourceHostDataProvider",
+    "TYPO3\\CMS\\Redirects\\FormDataProvider\\ShortUrlDataProvider",
+    "TYPO3\\CMS\\Redirects\\FormDataProvider\\ValuePickerItemDataProvider",
+    "TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerCacheFlushingHook",
+    "TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerPermissionGuardHook",
     "TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerShadowedRedirectHook",
     "TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerSlugUpdateHook",
     "TYPO3\\CMS\\Redirects\\Hooks\\HandleNewQrCodeRecord",
+    "TYPO3\\CMS\\Redirects\\Hooks\\HandleNewShortUrlRecord",
+];
+
+/// Hooks of the system extensions that could refuse a change, but only add values or react to it.
+const WITHOUT_CHECK: [&str; 4] = [
+    "TYPO3\\CMS\\Dashboard\\Persistence\\DashboardCreationEnricher",
+    "TYPO3\\CMS\\Opendocs\\EventListener\\TrackOpenDocumentsEventListener",
     "TYPO3\\CMS\\SysNote\\Persistence\\NoteCreationEnricher",
     "TYPO3\\CMS\\Webhooks\\Listener\\PageModificationListener",
 ];
 
 /// The extensions whose middlewares are Rust code.
-const IMPLEMENTED_MIDDLEWARES: [&str; 3] = ["core", "backend", "frontend"];
+const IMPLEMENTED_MIDDLEWARES: [&str; 4] = ["core", "backend", "frontend", "redirects"];
 
 /// Hooks in `SC_OPTIONS` that decide about access or may refuse a change.
 const CHECKS: [(&str, &str); 9] = [

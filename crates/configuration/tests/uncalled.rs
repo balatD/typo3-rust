@@ -52,16 +52,6 @@ fn system_extensions_report_what_is_missing() {
             datamap,
             "Scheduler\\Hooks\\SchedulerTaskPersistenceValidator",
         ),
-        (
-            "redirects",
-            datamap,
-            "Redirects\\Hooks\\HandleNewShortUrlRecord",
-        ),
-        (
-            "redirects",
-            datamap,
-            "Redirects\\Hooks\\DataHandlerPermissionGuardHook",
-        ),
         ("workspaces", datamap, "Workspaces\\Hook\\DataHandlerHook"),
         (
             "workspaces",
@@ -83,13 +73,10 @@ fn system_extensions_report_what_is_missing() {
             .iter()
             .all(|line| !line.contains("this check"))
     );
-    assert_eq!(found.len(), 57, "{}", found.join("\n"));
+    assert_eq!(found.len(), 42, "{}", found.join("\n"));
     for line in [
-        "redirects: hook processDatamapClass (t3lib/class.t3lib_tcemain.php): TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerSlugUpdateHook",
         "seo: hook generateMetaTags (TYPO3\\CMS\\Frontend\\Page\\PageGenerator): TYPO3\\CMS\\Seo\\Canonical\\CanonicalGenerator",
         "reactions: FormEngine node: TYPO3\\CMS\\Reactions\\Form\\Element\\FieldMapElement",
-        "redirects: form data provider: TYPO3\\CMS\\Redirects\\FormDataProvider\\ShortUrlDataProvider",
-        "redirects: middleware (frontend): TYPO3\\CMS\\Redirects\\Http\\Middleware\\RedirectHandler",
         "adminpanel: log writer: TYPO3\\CMS\\Adminpanel\\Log\\InMemoryLogWriter",
         "adminpanel: database middleware: TYPO3\\CMS\\Adminpanel\\Log\\DoctrineSqlLoggingMiddleware",
         "recycler: scheduler task: TYPO3\\CMS\\Recycler\\Task\\CleanerTask",
