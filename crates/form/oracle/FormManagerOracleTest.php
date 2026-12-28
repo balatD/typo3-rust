@@ -128,6 +128,13 @@ class FormManagerOracleTest extends FormContentElementOracleTest
         ];
     }
 
+    /** The user loses the modules of the forms after the login, so that the tokens stay valid. */
+    protected static function withoutModule(array $step): array
+    {
+        $step[2]['sql'] = ["UPDATE be_groups SET groupMods = 'web_layout,records' WHERE uid = 10"];
+        return $step;
+    }
+
     public static function scenarios(): \Generator
     {
         $manager = self::manager(...);
@@ -228,6 +235,18 @@ class FormManagerOracleTest extends FormContentElementOracleTest
             $manager('controller=FormManager&action=delete&formPersistenceIdentifier=' . rawurlencode($fileForm('plain'))),
             $manager(),
         ];
+        yield 'forms revoked' => [[
+            ...self::open('forms'),
+            $create('Allowed', 'filemount', self::FORMS),
+            self::withoutModule($manager()),
+            $create('Refused', 'filemount', self::FORMS),
+            $create('Refused', 'database', '0'),
+            $duplicate($fileForm('plain'), 'Refused', 'filemount', self::FORMS),
+            $delete($fileForm('plain')),
+            $delete('2'),
+            $references(self::CONTACT),
+            $manager('searchTerm=contact'),
+        ]];
         // Without records there are no duplicates, and forms of the same rank have the order of the file system
         $duplicates = $manager('orderField=duplicateIdentifier&orderDirection=desc');
         foreach (['admin', 'forms', 'reader', 'nomount', 'team', 'nomodule'] as $user) {
