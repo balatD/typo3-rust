@@ -725,105 +725,12 @@ pub(crate) fn sanitize_local_url(
     request: &BackendRequest,
     url: &str,
 ) -> Result<String, Error> {
-    if url.is_empty() || url == "0" {
-        return Ok(String::new());
-    }
-    let valid = |c: char| c.is_ascii_alphanumeric() || "%:/?#[]@!$&'()*+,;=-._~".contains(c);
-    if !url.chars().all(valid) {
-        return Ok(String::new());
-    }
-    let decoded =
-        String::from_utf8_lossy(&typo3_routing::php::rawurldecode(url.as_bytes())).into_owned();
-    if decoded != decoded.trim_start_matches([' ', '\t', '\x0b']) {
-        return Ok(String::new());
-    }
-    let params = &request.normalized_params;
-    if is_local_url(scope, &decoded, &params.site_path, &params.script_name)?
-        && is_local_url(scope, url, &params.site_path, &params.script_name)?
-    {
-        return Ok(url.to_string());
-    }
-    Ok(String::new())
-}
-
-/// `GeneralUtility::isLocalUrl()`.
-fn is_local_url(
-    scope: &Scope<'_>,
-    url: &str,
-    site_path: &str,
-    script_name: &str,
-) -> Result<bool, Error> {
-    let Some(parsed) = typo3_site::uri::parse_url(url) else {
-        return Ok(false);
-    };
-    if parsed.scheme.is_some() {
-        return Err(Error::unsupported(
-            "return URLs with a scheme (GeneralUtility::isValidUrl)",
-        ));
-    }
-    let browser_url: String = url
-        .trim_start_matches(|c: char| c <= ' ')
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-        .collect();
-    if browser_url
-        .chars()
-        .take_while(|c| *c == '/' || *c == '\\')
-        .count()
-        > 1
-    {
-        return Ok(false);
-    }
-    if url.starts_with('/') {
-        let project_path = &scope.instance.environment.project_path;
-        let path = format!("{}/", url.trim_end_matches('/'));
-        let valid_path = !path.contains("//")
-            && !path.contains('\\')
-            && !path.starts_with("..")
-            && !path.contains("/../")
-            && !path.chars().any(|c| c.is_control());
-        if valid_path && path.starts_with(&format!("{project_path}/")) {
-            return Ok(true);
-        }
-        if scope
-            .backend
-            .be(&["lockRootPath"])
-            .is_some_and(Value::to_bool)
-        {
-            return Err(Error::unsupported("BE.lockRootPath of local URLs"));
-        }
-        return Ok(resolve_back_path(url).starts_with(site_path));
-    }
-    let directory = match script_name.rsplit_once('/') {
-        Some((directory, _)) => directory,
-        None => "",
-    };
-    Ok(!url.contains(['*', ':', '|', '"', '<', '>'])
-        && !url.contains("\\\\")
-        && resolve_back_path(&format!("{directory}/{url}")).starts_with(site_path))
-}
-
-/// `GeneralUtility::resolveBackPath()`.
-fn resolve_back_path(path: &str) -> String {
-    if !path.contains("..") {
-        return path.to_string();
-    }
-    let mut output: Vec<&str> = Vec::new();
-    let mut count = 0;
-    for part in path.split('/') {
-        if part == ".." {
-            if count > 0 {
-                output.pop();
-                count -= 1;
-            } else {
-                output.push(part);
-            }
-        } else {
-            count += 1;
-            output.push(part);
-        }
-    }
-    output.join("/")
+    let environment = &scope.instance.environment;
+    Ok(crate::simple_data_handler::sanitize_local_url(
+        url,
+        request,
+        environment,
+    ))
 }
 
 /// `(int)$value` of a value of the processed database row: arrays (of select fields) cast to 0
@@ -1011,7 +918,12 @@ impl Controller<'_, '_, '_> {
                 .keys()
                 .map(|key| to_int(&key.to_value()).abs())
                 .collect(),
-            _ => Vec::new(),
+            // Without access to any of the records
+            _ => {
+                return Err(Error::engine(
+                    "array_keys(): Argument #1 ($array) must be of type array, null given",
+                ));
+            }
         };
         for uid in uids {
             if erroneous.contains(&format!("{table}.{uid}")) {

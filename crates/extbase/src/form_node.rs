@@ -64,6 +64,9 @@ pub trait FormHost {
 
     /// `StringUtility::getUniqueId()`.
     fn unique_id(&self, prefix: &str) -> String;
+
+    /// `DateTimeFactory::createFromTimestamp()`: the value of a date element.
+    fn date(&self, timestamp: i64) -> Result<Value>;
 }
 
 /// What a node gets.

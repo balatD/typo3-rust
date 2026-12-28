@@ -54,6 +54,12 @@ pub(crate) fn as_datetime(value: &Value) -> Option<DateTimeValue> {
     }
 }
 
+/// `DateTimeFactory::createFromTimestamp()`.
+pub(super) fn from_timestamp(timestamp: i64, timezone: &str) -> Result<Value, Error> {
+    let date = DateTime::new(timestamp, server_zone(timezone)?);
+    Ok(Value::object(StoredDateTime(date)))
+}
+
 /// `date_default_timezone_get()` by its name.
 pub(crate) fn server_zone(timezone: &str) -> Result<TimeZone, Error> {
     TimeZone::parse(timezone).ok_or_else(|| Error::unsupported(format!("the time zone {timezone}")))

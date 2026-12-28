@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use typo3_fluid_typo3::messaging::FlashMessage;
 use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Value};
 
@@ -23,6 +24,10 @@ pub struct ModuleView {
     pub shows_flash_messages: bool,
     /// `setLayout(ModuleLayout::NORMAL)` instead of the wide layout.
     pub normal_layout: bool,
+    /// `makeDocHeaderModuleMenu()`: the modules next to this one.
+    pub shows_module_menu: bool,
+    /// `addFlashMessage()`.
+    pub flash_messages: Vec<FlashMessage>,
     /// `PageRenderer::loadJavaScriptModule()`.
     pub java_script_modules: Vec<String>,
     /// `JavaScriptRenderer::addJavaScriptModuleInstruction()`, after the modules.
@@ -54,7 +59,7 @@ pub struct ModuleButton {
     pub group: i64,
 }
 
-/// A button on the left of the button bar that JavaScript handles.
+/// A button that JavaScript handles, on the left of the button bar.
 #[derive(Debug, Clone)]
 pub struct ModuleCommand {
     pub kind: ModuleCommandKind,
@@ -74,6 +79,8 @@ pub enum ModuleCommandKind {
     Input { name: String, value: String },
     /// A `LinkButton`.
     Link { href: String },
+    /// A `GenericButton` with the tag of a custom element, on the left or right.
+    Element { tag: String, is_right: bool },
 }
 
 /// The direction of `RteHtmlParser`.
@@ -134,6 +141,9 @@ pub trait ModuleHost {
     /// `UriBuilder::buildUriFromRoute()`.
     fn uri(&self, route: &str, parameters: &Array) -> Result<String>;
 
+    /// `GeneralUtility::sanitizeLocalUrl()`: the URL if it stays on this installation, else an empty one.
+    fn local_url(&self, url: &str) -> String;
+
     /// `DataHandler::process_datamap()` or `process_cmdmap()`, whichever map has entries.
     fn change_records(&self, data_map: Array, command_map: Array) -> Result<RecordChanges> {
         self.change_records_with(data_map, command_map, true)
@@ -192,6 +202,8 @@ impl ModuleView {
             title_context: String::new(),
             shows_flash_messages: false,
             normal_layout: false,
+            shows_module_menu: false,
+            flash_messages: Vec::new(),
             java_script_modules: Vec::new(),
             java_script_instructions: Vec::new(),
             module_class: String::new(),

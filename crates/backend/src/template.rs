@@ -18,8 +18,9 @@ use typo3_page_renderer::PageRenderer;
 use typo3_php::{Array, Object, Value};
 
 use crate::Error;
+use crate::event::{BackendLabels, BackendUris, HeaderButton, ModifyButtonBarEvent};
 use crate::page_context::{LanguageStatus, PageContext};
-use crate::php::{htmlspecialchars, to_string};
+use crate::php::{htmlspecialchars, path, to_string};
 use crate::routing::ReferenceType;
 use crate::shell::Shell;
 use crate::view::{fluid_error, value_string};
@@ -613,6 +614,15 @@ pub(crate) enum Button {
 }
 
 impl Button {
+    fn classes(&self) -> &str {
+        match self {
+            Button::Generic(button) => &button.classes,
+            Button::Link(button) => &button.classes,
+            Button::Input(button) => &button.classes,
+            Button::DropDown(_) | Button::Shortcut(_) => "",
+        }
+    }
+
     pub fn render(&self, environment: &ButtonEnvironment) -> Result<String, Error> {
         match self {
             Button::Generic(button) => button.render(),
@@ -942,6 +952,100 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             .map_err(fluid_error)
     }
 
+    /// `ModifyButtonBarEvent`.
+    fn dispatch_buttons(&mut self) -> Result<(), Error> {
+        let shell = self.shell;
+        let core = |button: &Button| HeaderButton::Core {
+            classes: button.classes().to_string(),
+        };
+        let groups = |groups: &BTreeMap<i64, Vec<Button>>| {
+            let groups = groups.iter();
+            groups
+                .map(|(group, list)| (*group, list.iter().map(core).collect()))
+                .collect()
+        };
+        let buttons = self.doc_header.buttons.iter();
+        let buttons = buttons.map(|(position, list)| (position.clone(), groups(list)));
+        let (instance, request) = (shell.scope.instance, shell.request);
+        let return_url = || {
+            let url = path(&request.query, &["returnUrl"]).map(to_string);
+            let url = crate::simple_data_handler::sanitize_local_url(
+                &url.unwrap_or_default(),
+                request,
+                &instance.environment,
+            );
+            match url.as_str() {
+                "" | "0" => request.normalized_params.request_uri.clone(),
+                _ => url,
+            }
+        };
+        let route = request.route.as_ref();
+        let event = instance.events.dispatch(|| ModifyButtonBarEvent {
+            buttons: buttons.collect(),
+            java_script_modules: Vec::new(),
+            route: route.map_or(String::new(), |result| result.route.identifier.clone()),
+            query: request.query.clone(),
+            return_url: return_url(),
+            uris: BackendUris(shell.uri.clone()),
+            labels: BackendLabels {
+                localization: shell.scope.backend.localization.clone(),
+                locale: shell.locale.clone(),
+            },
+        })?;
+        let Some(event) = event else {
+            return Ok(());
+        };
+        for module in &event.java_script_modules {
+            let mut renderer = shell.renderer.borrow_mut();
+            renderer
+                .load_java_script_module(module)
+                .map_err(crate::page::page_renderer_error)?;
+        }
+        for (position, groups) in event.buttons {
+            for (group, list) in groups {
+                let groups = self.doc_header.buttons.entry(position.clone()).or_default();
+                let old = groups.remove(&group).unwrap_or_default();
+                let mut new = Vec::new();
+                for (index, button) in list.into_iter().enumerate() {
+                    match button {
+                        HeaderButton::Core { .. } => new.extend(old.get(index).cloned()),
+                        HeaderButton::Link { icon, title, href } => {
+                            new.push(Button::Link(LinkButton {
+                                href,
+                                title: shell.sl(&title)?,
+                                icon: Some(self.icon(&icon, IconSize::Small)?),
+                                show_label_text: true,
+                                ..Default::default()
+                            }));
+                        }
+                        HeaderButton::Element {
+                            tag,
+                            icon,
+                            label,
+                            attributes: values,
+                        } => {
+                            let mut attributes = Attributes::new();
+                            for (name, value) in values {
+                                attributes.set(&name, value);
+                            }
+                            new.push(Button::Generic(GenericButton {
+                                tag,
+                                icon: Some(self.icon(&icon, IconSize::Small)?),
+                                label,
+                                attributes,
+                                show_label_text: true,
+                                ..Default::default()
+                            }));
+                        }
+                    }
+                }
+                let groups = self.doc_header.buttons.entry(position.clone()).or_default();
+                groups.insert(group, new);
+            }
+        }
+        Ok(())
+    }
+
     /// `ModuleTemplate::renderResponse()` of a template file (below the template root paths)
     /// or of Fluid source.
     pub fn render_response(
@@ -1006,6 +1110,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             self.doc_header
                 .add_button(Button::Shortcut(shortcut), "right", 91);
         }
+        self.dispatch_buttons()?;
         let errors: Rc<RefCell<Vec<Rc<RenderedButton>>>> = Rc::new(RefCell::new(Vec::new()));
         let object = |button: Button| {
             let rendered = Rc::new(RenderedButton {

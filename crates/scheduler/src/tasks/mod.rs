@@ -2,7 +2,7 @@
 
 mod caches;
 mod files;
-mod tables;
+pub(crate) mod tables;
 
 use typo3_core::Tca;
 use typo3_database::{Connection, QueryBuilder, Restrictions};
@@ -14,7 +14,7 @@ use typo3_php::{Array, Value};
 use crate::scheduler::{message, with_tasks};
 use crate::task::{TaskDefinition, set, text};
 
-const NAMESPACE: &str = "TYPO3\\CMS\\Scheduler\\Task\\";
+pub(crate) const NAMESPACE: &str = "TYPO3\\CMS\\Scheduler\\Task\\";
 
 pub(crate) fn provide(extension: Extension) -> Extension {
     let class = |name: &str| format!("{NAMESPACE}{name}");

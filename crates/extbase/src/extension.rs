@@ -45,6 +45,9 @@ pub type AuthorizationCallback = Rc<dyn Fn(&ActionContext, &ActionArguments) -> 
 /// Creates the object of a core type from the value of a field.
 pub type CoreTypeConstructor = Rc<dyn Fn(&Value) -> Result<Value>>;
 
+/// An `itemsProcFunc`: the items of a field from its `config` and the items so far.
+pub type ItemsProcessor = Rc<dyn Fn(&Rc<Extbase>, &Array, Array) -> Result<Array>>;
+
 /// The names of the items of the context menu that the record of a table does not have.
 pub type HiddenMenuItems = Rc<dyn Fn(&str, &str) -> &'static [&'static str]>;
 
@@ -89,6 +92,7 @@ pub struct Extension {
     hidden_menu_items: Vec<HiddenMenuItems>,
     preview_renderers: Vec<(String, PreviewRenderer)>,
     form_nodes: Vec<(String, FormNode)>,
+    items_processors: Vec<(String, ItemsProcessor)>,
     commands: Vec<Command>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
@@ -322,6 +326,17 @@ impl Extension {
         self.form_nodes.iter().map(|(class, _)| class.as_str())
     }
 
+    /// The function "Vendor\\Class->method" of an `itemsProcFunc` that needs the services of the request.
+    pub fn items_processor(
+        mut self,
+        function: &str,
+        process: impl Fn(&Rc<Extbase>, &Array, Array) -> Result<Array> + 'static,
+    ) -> Self {
+        self.items_processors
+            .push((function.to_owned(), Rc::new(process)));
+        self
+    }
+
     /// A console command, which `typo3-rust command <name>` runs.
     pub fn command(mut self, command: Command) -> Self {
         self.commands.push(command);
@@ -409,6 +424,7 @@ pub struct Registry {
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
     preview_renderers: Table<PreviewRenderer>,
     form_nodes: Table<FormNode>,
+    items_processors: Table<ItemsProcessor>,
     commands: BTreeMap<String, Command>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     evaluations: Vec<(String, Evaluation)>,
@@ -435,6 +451,7 @@ impl Registry {
             data_handler_hooks: Table::new("DataHandler hook"),
             preview_renderers: Table::new("preview renderer"),
             form_nodes: Table::new("FormEngine node"),
+            items_processors: Table::new("itemsProcFunc"),
             commands: BTreeMap::new(),
             hidden_menu_items: Vec::new(),
             evaluations: Vec::new(),
@@ -499,6 +516,9 @@ impl Registry {
         }
         for (class, node) in extension.form_nodes {
             self.form_nodes.insert(&class, node);
+        }
+        for (function, processor) in extension.items_processors {
+            self.items_processors.insert(&function, processor);
         }
         for command in extension.commands {
             self.commands.insert(command.name.clone(), command);
@@ -605,6 +625,11 @@ impl Registry {
     /// The FormEngine node of a class; `Unsupported` if no extension brings it.
     pub fn form_node(&self, class: &str) -> Result<FormNode> {
         self.form_nodes.get(class)
+    }
+
+    /// The `itemsProcFunc` of a function, if an extension brings one.
+    pub fn items_processor(&self, function: &str) -> Option<ItemsProcessor> {
+        self.items_processors.find(function)
     }
 
     /// The console commands of all extensions by name.
