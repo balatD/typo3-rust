@@ -18,7 +18,7 @@ const ALL_LANGUAGES: i64 = -1;
 pub(crate) struct Records;
 
 impl SitemapProvider for Records {
-    /// `generateItems()`. Records for other user groups are left out, which the original does not do.
+    /// `generateItems()`.
     fn items(
         &self,
         sitemap: &Sitemap<'_>,
@@ -43,9 +43,6 @@ impl SitemapProvider for Records {
         restrictions.add(Restriction::Workspace {
             workspace_id: context.workspace.id,
             include_all_versioned_records: false,
-        });
-        restrictions.add(Restriction::FrontendGroup {
-            group_ids: context.frontend_user.group_ids.clone(),
         });
         let mut query = QueryBuilder::new(connection, tca, restrictions);
         query.select(&["*"]).from(&table, None);

@@ -11,7 +11,6 @@ mod sequence;
 #[path = "../../extbase/tests/uploads/mod.rs"]
 mod uploads;
 
-use regex::Regex;
 use sequence::{run_scenario, user_functions};
 use serde_json::Value as Json;
 use typo3_frontend::{ExtbaseSettings, Instance};
@@ -44,46 +43,6 @@ fn prepare(environment: &Json, scenario: &Json, instance: &mut Instance) {
     instance.set_extbase(settings);
 }
 
-/// The recording without the records and root pages for other user groups, which the original lists
-/// for everybody.
-fn without_restricted_records(name: &str, scenario: &Json) -> Json {
-    let mut scenario = scenario.clone();
-    let hidden: &[(usize, &str)] = match name {
-        "access: records" => &[(1, "3306|3307"), (3, "3308")],
-        "sitemap: options of records" => &[(0, "3307"), (1, "3306|3307")],
-        "sitemap: options of pages" => &[(4, "")],
-        _ => return scenario,
-    };
-    for (step, records) in hidden {
-        let response = &mut scenario["steps"][step]["response"];
-        let address = match *records {
-            "" => "http://access\\.local/members</loc>".to_string(),
-            records => format!("[^<]*(?:r|%5Bid%5D)=(?:{records})&amp;"),
-        };
-        let entry = format!(
-            r"(?s)        \n            <url>\n                <loc>{address}.*?</url>\n        \n    \n"
-        );
-        let entry = Regex::new(&entry).unwrap();
-        let body = common::string(&response["body"]);
-        let expected = records.split('|').count();
-        assert_eq!(entry.find_iter(&body).count(), expected, "{name} #{step}");
-        let body = entry.replace_all(&body, "").into_owned();
-        response["headers"]["Content-Length"] = vec![body.len().to_string()].into();
-        response["body"] = body.into();
-        if records.is_empty() {
-            // No link, no cache tag
-            for entry in scenario["steps"][step]["database"]["cache"]
-                .as_array_mut()
-                .unwrap()
-            {
-                let tags = entry["tags"].as_array_mut().unwrap();
-                tags.retain(|tag| tag != "pages_3007");
-            }
-        }
-    }
-    scenario
-}
-
 fn differences(fixture: &Json) -> Option<String> {
     let filter = std::env::var("SCENARIO").unwrap_or_default();
     let environment = &fixture["environment"];
@@ -93,9 +52,8 @@ fn differences(fixture: &Json) -> Option<String> {
         .filter(|(name, _)| name.contains(&filter) && !without_rust(name))
         .collect();
     let replay = |(name, scenario): &(&String, &Json)| {
-        let scenario = without_restricted_records(name, scenario);
-        run_scenario(environment, name, &scenario, &|instance| {
-            prepare(environment, &scenario, instance)
+        run_scenario(environment, name, scenario, &|instance| {
+            prepare(environment, scenario, instance)
         })
     };
     let differences: Vec<Vec<String>> = std::thread::scope(|scope| {

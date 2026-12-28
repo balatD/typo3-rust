@@ -421,8 +421,8 @@ Extension::new("book_list")
   provider.
 - `BookSitemap` implements the trait `SitemapProvider`: `items()` returns all entries, `define_url()`
   adds `loc` to those that are shown. **`items()` has to leave out what the visitor may not see.** For
-  records of one table `TYPO3\CMS\Seo\XmlSitemap\RecordsXmlSitemapDataProvider` does all this with
-  TypoScript only.
+  records of one table `TYPO3\CMS\Seo\XmlSitemap\RecordsXmlSitemapDataProvider` needs only TypoScript; as in
+  TYPO3 it lists records with user groups (`fe_group`) for everybody.
 - `ModifyUrlForCanonicalTagEvent` and `ModifyHrefLangTagsEvent` change the links in the head of a page. Both are
   for `core_event_listener`.
 - `href_lang_generator` adds hreflang tags with a content object renderer, before these listeners.
