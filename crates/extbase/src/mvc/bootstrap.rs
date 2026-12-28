@@ -115,6 +115,7 @@ impl Bootstrap {
         content: &PluginContent,
     ) -> Result<PluginOutcome> {
         initialize(extbase, configuration, Some(&content.data))?;
+        extbase.configuration_manager().set_plugin_content(content);
         let request = build(extbase, None)?;
         if content.cached && !is_cacheable(extbase, &request)? {
             return Ok(PluginOutcome {
@@ -131,6 +132,50 @@ impl Bootstrap {
             convert_to_user_int: content.cached && response.status >= 300,
             response: Some(response),
         })
+    }
+
+    /// `FluidTemplateContentObject::buildExtbaseRequestIfNeeded()`: the request of a plugin for a
+    /// template that no controller renders.
+    pub fn template_request(
+        extbase: &Extbase,
+        [plugin, extension, controller, action]: [&str; 4],
+        content: &PluginContent,
+    ) -> Result<Rc<Request>> {
+        let variables = extbase.services().configuration_variables();
+        let plugins = ["EXTCONF", "extbase", "extensions", extension, "plugins"];
+        let controllers = variables
+            .array_at(&plugins)
+            .and_then(|plugins| plugins.array_at(&[plugin, "controllers"]))
+            .ok_or_else(|| {
+                Error::unsupported(format!(
+                    "a template with the plugin {plugin} of {extension}, which is not registered"
+                ))
+            })?;
+        let configuration = [("extensionName", extension), ("pluginName", plugin)];
+        let configuration = configuration.into_iter().collect();
+        let manager = extbase.configuration_manager();
+        manager.set_configuration(&configuration, Some(&content.data))?;
+        manager.set_plugin_content(content);
+        let mut request = build(extbase, None)?;
+        let is_configured = |controllers: &Array| {
+            controllers.values().any(|configured| {
+                let Value::Array(configured) = configured else {
+                    return false;
+                };
+                let has_alias = text(configured.at(&["alias"])) == controller;
+                let actions = array_at(configured, &["actions"]);
+                has_alias && actions.values().any(|known| known.as_str() == Some(action))
+            })
+        };
+        // The configured action, unless the address names one.
+        if request.argument("controller").is_none()
+            && request.argument("action").is_none()
+            && is_configured(controllers)
+        {
+            request.set_controller_name(controller);
+            action.clone_into(&mut request.action_name);
+        }
+        Ok(Rc::new(request))
     }
 
     /// `handleBackendRequest()` for a backend module.

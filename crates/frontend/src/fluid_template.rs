@@ -101,14 +101,13 @@ impl ContentObjectRenderer<'_> {
             "controllerName",
             "controllerActionName",
         ] {
-            extbase_values.push(
-                self.std_wrap_value(key, &extbase, Value::from(""))?
-                    .truthy(),
-            );
+            extbase_values.push(self.std_wrap_value(key, &extbase, Value::from(""))?);
         }
-        if extbase_values.iter().all(|set| *set) {
-            return Err(Error::unsupported("FLUIDTEMPLATE with an Extbase request"));
-        }
+        let extbase = extbase_values
+            .iter()
+            .all(Value::truthy)
+            .then(|| extbase_values.iter().map(Value::to_php_string));
+        let extbase: Option<Vec<String>> = extbase.map(Iterator::collect);
         let services = self.services()?;
         let fluid = services.fluid(self.request)?;
         let mut paths = TemplatePathsArray::default();
@@ -167,6 +166,9 @@ impl ContentObjectRenderer<'_> {
         }
         let context = fluid.factory.create(&paths, Some(fluid.view_request()));
         self.attach_files(&fluid, &context)?;
+        if let Some([plugin, extension, controller, action]) = extbase.as_deref() {
+            self.attach_extbase(&context, [plugin, extension, controller, action])?;
+        }
         if let Some(file) = template_file.filter(|file| !file.is_empty()) {
             let file = if services.environment.is_file(&file) {
                 let real = services.environment.real_path(&file);

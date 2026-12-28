@@ -230,6 +230,19 @@ impl HostServices for Host {
             .map_err(to_extbase_error)
     }
 
+    fn condition_resolver(
+        &self,
+        context: &str,
+        variables: PhpArray,
+    ) -> typo3_extbase::Result<typo3_extbase::ConditionResolver> {
+        let services = self.services();
+        let of_request = &services.condition_variables;
+        let conditions = &services.conditions;
+        Ok(crate::conditions::resolver(
+            context, variables, of_request, conditions,
+        ))
+    }
+
     fn page_content_object(
         &self,
         name: &str,
@@ -305,6 +318,12 @@ impl HostServices for Host {
 
     fn page_ts_config(&self, page: i64) -> typo3_extbase::Result<PhpArray> {
         let services = self.services();
+        if page == 0 {
+            return services
+                .page_ts_config_of(&[])
+                .map(|configuration| typoscript_to_php(&configuration))
+                .map_err(to_extbase_error);
+        }
         let root_line: Vec<Record> = RootlineUtility::new(
             page,
             "",
@@ -422,6 +441,24 @@ impl ContentObjectRenderer<'_> {
             Some(response) => self.apply_plugin_response(response),
             None => Ok(String::new()),
         }
+    }
+
+    /// Gives a template that no controller renders the Extbase request of a plugin.
+    pub(crate) fn attach_extbase(
+        &mut self,
+        context: &typo3_fluid::RenderingContext,
+        plugin: [&str; 4],
+    ) -> Result<(), Error> {
+        let services = self.services()?;
+        let extbase = services.extbase(self.request)?;
+        let content = PluginContent {
+            data: php_array(&self.data),
+            table: self.table.clone(),
+            cached: self.user_object_type == Some(UserObjectType::User),
+        };
+        Bootstrap::template_request(&extbase, plugin, &content)
+            .and_then(|request| typo3_extbase::mvc::attach_request(&extbase, &request, context))
+            .map_err(from_extbase_error)
     }
 
     /// Hands content type, status and headers over to the response of the page.

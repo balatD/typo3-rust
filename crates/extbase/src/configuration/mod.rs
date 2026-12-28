@@ -13,6 +13,7 @@ use typo3_php::{Array, Key, Value};
 
 pub use backend::current_page_id;
 
+use crate::mvc::PluginContent;
 use crate::{Error, Extbase, Result};
 
 /// `ConfigurationManagerInterface::CONFIGURATION_TYPE_*`.
@@ -29,6 +30,7 @@ pub enum ConfigurationType {
 pub struct ConfigurationManager {
     extbase: Weak<Extbase>,
     current: RefCell<Current>,
+    content: RefCell<Option<Rc<PluginContent>>>,
     cache: RefCell<IndexMap<String, Array>>,
 }
 
@@ -43,6 +45,7 @@ impl ConfigurationManager {
         Self {
             extbase,
             current: RefCell::default(),
+            content: RefCell::default(),
             cache: RefCell::default(),
         }
     }
@@ -106,6 +109,16 @@ impl ConfigurationManager {
         };
         self.cache.borrow_mut().insert(key, configuration.clone());
         Ok(configuration)
+    }
+
+    /// The `currentContentObject` attribute: the content object the current plugin runs in, `None`
+    /// in modules.
+    pub fn plugin_content(&self) -> Option<Rc<PluginContent>> {
+        self.content.borrow().clone()
+    }
+
+    pub(crate) fn set_plugin_content(&self, content: &PluginContent) {
+        *self.content.borrow_mut() = Some(Rc::new(content.clone()));
     }
 
     /// `setConfiguration()`: the TypoScript of the plugin's content object and the record it

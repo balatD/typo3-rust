@@ -278,6 +278,10 @@ fn typo3_condition_functions() -> Vec<ExpressionFunction> {
     ]
 }
 
+/// `ObjectAccess::getPropertyPath()`, which Extbase has and this crate does not know: the
+/// definitions of forms answer it as a method.
+pub const FORM_PROPERTY: &str = "ObjectAccess::getPropertyPath";
+
 fn form_condition_functions() -> Vec<ExpressionFunction> {
     vec![
         ExpressionFunction::new("getFormValue", |variables, arguments| {
@@ -298,15 +302,15 @@ fn form_condition_functions() -> Vec<ExpressionFunction> {
         }),
         ExpressionFunction::new("getRootFormProperty", |variables, arguments| {
             expect(FORM_CLOSURE, &arguments, 1, false)?;
-            call(
+            let form = call(
                 &variable(variables, "formRuntime"),
                 "getFormDefinition",
                 Vec::new(),
             )?;
-            Err(Error::new(
-                "TYPO3\\CMS\\Rust\\NotPortedException",
-                "ObjectAccess::getPropertyPath() on form definitions is not ported",
-            ))
+            match &form {
+                Value::Object(form) => form.call_method(FORM_PROPERTY, vec![arguments[0].clone()]),
+                _ => Ok(Value::Null),
+            }
         }),
     ]
 }

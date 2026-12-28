@@ -1505,10 +1505,16 @@ fn services(
     titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
 ) -> crate::services::Services {
     let context = scope.context.borrow().clone();
+    let frontend_user = scope.frontend_user.borrow().clone();
+    let frontend_user = frontend_user.as_ref().map(|user| user.borrow());
     crate::services::Services::new(
         scope.instance,
         crate::services::RequestServices {
             conditions: scope.condition_environment(),
+            condition_variables: crate::conditions::request_variables(
+                request,
+                frontend_user.as_deref(),
+            ),
             context,
             globals: scope.page_globals(),
             page_renderer: scope.page_renderer.clone(),

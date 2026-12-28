@@ -19,7 +19,7 @@ use typo3_fluid_typo3::RenderingContextFactory;
 use typo3_fluid_typo3::icon::IconSize;
 use typo3_fluid_typo3::messaging::{FlashMessageService, FlashMessageSession};
 use typo3_fluid_typo3::resource::FalProvider;
-use typo3_frontend::{PageCache, Response};
+use typo3_frontend::{BackendConditions, PageCache, Response};
 use typo3_page::{Context, DateTimeAspect, Globals, VisibilityAspect, WorkspaceAspect};
 use typo3_php::datetime::TimeZone;
 use typo3_php::{Array, Value};
@@ -112,6 +112,7 @@ struct Host {
     propagated: Rc<RefCell<Option<Propagation>>>,
     sites: Rc<Sites>,
     user: Option<BackendUser>,
+    conditions: BackendConditions,
 }
 
 fn to_extbase_error(error: Error) -> typo3_extbase::Error {
@@ -213,6 +214,14 @@ impl HostServices for Host {
 
     fn timezone(&self) -> TimeZone {
         TimeZone::Utc
+    }
+
+    fn condition_resolver(
+        &self,
+        context: &str,
+        variables: Array,
+    ) -> typo3_extbase::Result<typo3_extbase::ConditionResolver> {
+        Ok(self.conditions.resolver(context, variables))
     }
 
     fn http(&self) -> typo3_extbase::Result<HttpRequest> {
@@ -421,7 +430,16 @@ fn create(
             .map(|user| user.page_perms_clause(typo3_authentication::Permission::PAGE_SHOW));
         (typoscript, clause.unwrap_or_else(|| "1=0".into()))
     };
+    let conditions = BackendConditions::new(
+        instance,
+        &request.server,
+        &request.normalized_params,
+        view_request.site.as_deref(),
+        &context,
+        scope.user.borrow().as_ref(),
+    );
     let host = Host {
+        conditions,
         connection: instance.connection.clone(),
         tca: scope.backend.tca.clone(),
         context,
