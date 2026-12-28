@@ -213,9 +213,16 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         'options of the content element: 0' => [1 => 'Label of the finisher', 'mails' => 'Subject: Subject of the form'],
     ];
 
+    /** Only SQLite takes any text for a number, and PostgreSQL not even an empty one. */
+    private const EXPECTED_ON_SERVERS = ['row of a text for a number' => [1 => self::FAILED, 'submissions' => 0]];
+    private const EXPECTED_ON_POSTGRESQL = ['row of empty values' => [1 => self::FAILED, 'submissions' => 0]];
+
     protected function assertRecorded(array $steps): void
     {
-        foreach (self::EXPECTED as $pattern => $expected) {
+        $platform = $this->connection()->getDatabasePlatform();
+        $ofSystem = $platform instanceof \Doctrine\DBAL\Platforms\SQLitePlatform ? [] : self::EXPECTED_ON_SERVERS;
+        $ofSystem += $platform instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform ? self::EXPECTED_ON_POSTGRESQL : [];
+        foreach ($ofSystem + self::EXPECTED as $pattern => $expected) {
             if (fnmatch($pattern, (string)$this->dataName())) {
                 foreach ($expected as $where => $what) {
                     $this->assertExpected($steps, $where, $what);
@@ -290,7 +297,7 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
                     ['type' => 'Text', 'identifier' => 'email', 'label' => 'Email <b>address</b>'],
                     ['type' => 'Textarea', 'identifier' => 'message', 'label' => 'Message'],
                     ['type' => 'SingleSelect', 'identifier' => 'kind', 'label' => 'Kind', 'properties' => ['options' => ['p' => 'Person & more', 'c' => 'Company']]],
-                    ['type' => 'MultiCheckbox', 'identifier' => 'colors', 'label' => 'Colors', 'properties' => ['options' => ['r' => 'Red', 'g' => 'Green "light"', 'b' => 'Blue']]],
+                    ['type' => 'MultiCheckbox', 'identifier' => 'colors', 'label' => 'Colors', 'properties' => ['options' => ['r' => 'Red', 'g' => 'Green & light', 'b' => 'Blue']]],
                     ['type' => 'Date', 'identifier' => 'day', 'label' => 'Day'],
                     ['type' => 'Checkbox', 'identifier' => 'accept', 'label' => 'Accept'],
                     ['type' => 'Fieldset', 'identifier' => 'group', 'label' => 'A <group>', 'renderables' => [
@@ -302,7 +309,7 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
             ],
         ], $options);
         return [
-            "INSERT INTO form_definition (uid, pid, label, identifier, configuration) VALUES (1, 0, 'Contact', 'contact', '" . str_replace("'", "''", json_encode($form)) . "')",
+            "INSERT INTO form_definition (uid, pid, label, identifier, configuration) VALUES (1, 0, 'Contact', 'contact', '" . str_replace("'", "''", json_encode($form, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . "')",
             self::place('1', 'uid IN (10, 11)', $sheets),
         ];
     }
@@ -577,8 +584,9 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         yield 'row of empty values' => self::submission($save(['elements' => $elements, 'databaseColumnMappings' => $mappings]), ['name' => '', 'message' => '', 'colors' => [''], 'day' => '', 'accept' => '', 'nested' => '', 'hidden' => '0']);
         yield 'row of hostile values' => self::submission(
             $save(['elements' => $elements, 'databaseColumnMappings' => $mappings + ['password' => ['value' => "{name}') --"]]]),
-            ['name' => "'; DROP TABLE tx_rustoracleformfrontend_submission; --", 'message' => '" OR 1=1 \\', 'colors' => ["x','y"], 'nested' => ':name ? {password}', 'hidden' => "1'"],
+            ['name' => "'; DROP TABLE tx_rustoracleformfrontend_submission; --", 'message' => '" OR 1=1 \\', 'colors' => ["x','y"], 'nested' => ':name ? {password}', 'hidden' => '1'],
         );
+        yield 'row of a text for a number' => self::submission($save(['elements' => $elements, 'databaseColumnMappings' => $mappings]), ['hidden' => "1' OR 1"]);
         yield 'row of lists for texts' => self::submission($save(['elements' => $elements]), ['name' => ['a', 'b'], 'nested' => ['x' => ['y' => 'z']]]);
         yield 'row with a format of the date' => self::submission($save(['elements' => ['day' => ['mapOnDatabaseColumn' => 'name', 'dateFormat' => 'D, d.m.Y']]]));
         yield 'row of the first part of a name' => self::submission(
@@ -588,7 +596,8 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         );
         yield 'row with a hashed password' => self::submission($save(['elements' => ['password' => ['mapOnDatabaseColumn' => 'password', 'hashed' => true], 'name' => ['mapOnDatabaseColumn' => 'name', 'hashed' => '1']]]));
         yield 'row with given times' => self::submission($save(['databaseColumnMappings' => ['crdate' => ['value' => 5], 'tstamp' => ['value' => '{__currentTimestamp}'], 'message' => ['value' => '', 'skipIfValueIsEmpty' => true], 'colors' => ['value' => ''], 'name' => ['value' => 'x']]]));
-        yield 'row of a table without TCA' => self::submission($save(['table' => 'tx_rustoracleformfrontend_plain', 'elements' => ['name' => ['mapOnDatabaseColumn' => 'name'], 'nested' => ['mapOnDatabaseColumn' => 'value']]]));
+        // On PostgreSQL the uid is one that anything else in the session got before.
+        yield 'row of a table without TCA' => self::submission([self::finisher('SaveToDatabase', ['table' => 'tx_rustoracleformfrontend_plain', 'elements' => ['name' => ['mapOnDatabaseColumn' => 'name'], 'nested' => ['mapOnDatabaseColumn' => 'value']]]), self::finisher('Confirmation', ['message' => 'Row saved'])]);
         yield 'several rows' => self::submission([
             self::finisher('SaveToDatabase', [
                 ['table' => $table, 'elements' => ['name' => ['mapOnDatabaseColumn' => 'name']]],
