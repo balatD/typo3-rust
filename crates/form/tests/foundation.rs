@@ -4,6 +4,10 @@
 #[path = "../../extbase/tests/host/mod.rs"]
 mod base;
 mod host;
+#[path = "../../database/tests/services/recordings.rs"]
+mod recordings;
+#[path = "../../database/tests/services/mod.rs"]
+mod services;
 
 use std::rc::Rc;
 
@@ -142,7 +146,7 @@ fn configuration(environment: &Json, case: &Array) -> typo3_extbase::Result<Arra
     );
     request.site = Some(Rc::new(site.ok().unwrap()));
     let typoscript = case.array_at(&["typoscript"]).cloned().unwrap_or_default();
-    let request = Some(&request).filter(|_| flag("frontend") && flag("request"));
+    let request = (flag("frontend") && flag("request")).then_some(&request);
     // the second answer comes from the cache of the instance
     let _ = yaml_configuration(&extbase, &typoscript, flag("frontend"), request);
     yaml_configuration(&extbase, &typoscript, flag("frontend"), request)
@@ -201,9 +205,24 @@ fn metadata(forms: Vec<FormMetadata>) -> Json {
     dump(&forms.into())
 }
 
+/// On SQLite and the servers `TYPO3_RUST_TEST_DATABASES` names.
 #[test]
 fn reads_the_forms_of_all_storages() {
-    let fixture = fixture("foundation");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/foundation.json"
+    );
+    let servers: Vec<String> = services::selected().iter().map(|s| s.name()).collect();
+    let failures = recordings::replayed(
+        path.as_ref(),
+        &fixture("foundation"),
+        servers.iter().map(String::as_str),
+        compare_storages,
+    );
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+fn compare_storages(fixture: &Json) -> Option<String> {
     let mut comparison = Comparison::new();
     for (name, recording) in cases(&fixture["storages"]) {
         let (user, context) = name.split_once(' ').unwrap();
@@ -216,7 +235,7 @@ fn reads_the_forms_of_all_storages() {
         let extbase = FormHost::extbase(&environment, user, context == "frontend");
         let forms = Forms::new(&extbase, backend_user(user));
         let manager = forms.persistence();
-        let request = Some(extbase.services().request()).filter(|_| context == "frontend");
+        let request = (context == "frontend").then(|| extbase.services().request());
         let overrides = array(&json!({"array": [["formDefinitionOverrides", {"array": [
             ["stored", {"array": [
                 ["label", "Changed"],
@@ -310,5 +329,15 @@ fn reads_the_forms_of_all_storages() {
             &adapters,
         );
     }
-    comparison.finish();
+    let server = fixture["environment"]["server"]
+        .as_str()
+        .unwrap_or("sqlite");
+    println!("{server}: {} compared", comparison.count);
+    let failures = &comparison.failures;
+    let summary = format!(
+        "{} of {} differ on {server}",
+        failures.len(),
+        comparison.count
+    );
+    (!failures.is_empty()).then(|| format!("{summary}:\n{}", failures.join("\n")))
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Form;
 
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\NullLogger;
@@ -39,10 +40,12 @@ use TYPO3\CMS\Form\Storage\JsonObjectKeyOrderPreserver;
 use TYPO3\CMS\Form\Storage\StorageAdapterFactory;
 use TYPO3\CMS\Form\Tests\Unit\Storage\FormDefinitionMetadataExtractorTest;
 use TYPO3\CMS\Frontend\Page\PageInformation;
+use TYPO3\CMS\RustOracle\Schema\StoredSchema;
 use TYPO3\TestingFramework\Core\Functional\FunctionalTestCase;
 use TYPO3Rust\ExtbaseOracle\OracleValues;
 
 require_once __DIR__ . '/../../extbase/oracle/OracleValues.php';
+require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
 
 /**
  * Records the YAML configuration of the form framework and the form definitions of all storages,
@@ -68,7 +71,11 @@ final class FoundationOracleTest extends FunctionalTestCase
     public function record(): void
     {
         $this->importCSVDataSet(__DIR__ . '/Fixtures/foundation.csv');
-        $this->get(ConnectionPool::class)->getConnectionForTable('form_definition')->executeStatement("UPDATE form_definition SET configuration = '{broken' WHERE uid = 7");
+        $connection = $this->get(ConnectionPool::class)->getConnectionForTable('form_definition');
+        if ($connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            // The other systems check what a JSON column gets.
+            $connection->executeStatement("UPDATE form_definition SET configuration = '{broken' WHERE uid = 7");
+        }
         $this->prepareFiles();
         $fixture = [
             'environment' => $this->environment(),
@@ -144,10 +151,9 @@ final class FoundationOracleTest extends FunctionalTestCase
             ];
         }
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file');
-        $rows = $schema = [];
+        $rows = [];
         foreach (self::TABLES as $table) {
-            $rows[$table] = $connection->executeQuery('SELECT * FROM ' . $table)->fetchAllAssociative();
-            $schema[] = $connection->executeQuery('SELECT sql FROM sqlite_master WHERE type = "table" AND name = "' . $table . '"')->fetchOne();
+            $rows[$table] = $connection->executeQuery('SELECT * FROM ' . $table . ' ORDER BY ' . ($table === 'sys_refindex' ? 'hash' : 'uid'))->fetchAllAssociative();
         }
         $files = [];
         foreach (['fileadmin', 'hidden'] as $directory) {
@@ -158,7 +164,7 @@ final class FoundationOracleTest extends FunctionalTestCase
         ksort($files);
         return [
             'packages' => $packages,
-            'schema' => $schema,
+            'schema' => StoredSchema::statements($connection),
             'rows' => $rows,
             'files' => $files,
             'tca' => array_intersect_key($GLOBALS['TCA'], array_flip(self::TABLES)),

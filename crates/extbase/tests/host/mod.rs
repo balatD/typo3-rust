@@ -86,6 +86,10 @@ thread_local! {
 
 impl Host {
     pub fn new(environment: &Json) -> Rc<Self> {
+        Self::with_connection(environment, database(environment))
+    }
+
+    pub fn with_connection(environment: &Json, connection: Connection) -> Rc<Self> {
         let number = INSTANCES.replace(INSTANCES.get() + 1);
         let directory = std::env::temp_dir().join(format!(
             "typo3-extbase-{}-{:?}-{number}",
@@ -116,7 +120,7 @@ impl Host {
             mounts,
             mtimes: Default::default(),
         };
-        let connection = Rc::new(database(environment));
+        let connection = Rc::new(connection);
         let tca = Rc::new(Tca::new(
             environment["tca"].as_object().cloned().unwrap_or_default(),
         ));
@@ -172,13 +176,8 @@ pub fn file_configuration(variables: &Json) -> typo3_resource::Configuration {
     }
 }
 
-fn database(environment: &Json) -> Connection {
-    let connection = Connection::open_in_memory().unwrap();
-    for statement in environment["schema"].as_array().into_iter().flatten() {
-        connection
-            .execute_batch(statement.as_str().unwrap())
-            .unwrap();
-    }
+/// The rows of the recording.
+pub fn insert_rows(connection: &Connection, environment: &Json) {
     for (table, rows) in environment["rows"].as_object().into_iter().flatten() {
         for row in rows.as_array().unwrap() {
             let row: Row = row
@@ -198,6 +197,16 @@ fn database(environment: &Json) -> Connection {
             connection.insert(table, &row).unwrap();
         }
     }
+}
+
+fn database(environment: &Json) -> Connection {
+    let connection = Connection::open_in_memory().unwrap();
+    for statement in environment["schema"].as_array().into_iter().flatten() {
+        connection
+            .execute_batch(statement.as_str().unwrap())
+            .unwrap();
+    }
+    insert_rows(&connection, environment);
     connection
 }
 

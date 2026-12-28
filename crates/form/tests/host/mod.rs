@@ -19,7 +19,7 @@ use typo3_php::{Array, Value};
 use typo3_resource::user::BackendUserData;
 use typo3_resource::{Fal, User};
 
-use crate::base;
+use crate::{base, services};
 
 pub struct FormHost {
     base: Rc<base::Host>,
@@ -99,7 +99,11 @@ pub fn backend_user(json: &Json) -> Option<BackendUser> {
 impl FormHost {
     /// The Extbase of a request by the recorded user; `extension` are its Rust classes.
     pub fn extbase(environment: &Json, user: &Json, is_frontend: bool) -> Rc<Extbase> {
-        let base = base::Host::new(environment);
+        let statements = environment["schema"].as_array().unwrap().iter();
+        let statements: Vec<&str> = statements.map(|sql| sql.as_str().unwrap()).collect();
+        let connection = services::connection(environment["server"].as_str(), &statements);
+        base::insert_rows(&connection, environment);
+        let base = base::Host::with_connection(environment, connection);
         for (path, content) in environment["files"].as_object().unwrap() {
             let path = base.directory.join(path);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
