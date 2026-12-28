@@ -114,7 +114,7 @@ fn process(
     let mut has_new_type = true;
     let mut task_type = text(given_type.as_ref());
     let mut task = if is_new {
-        let task = match tasks.create(&task_type) {
+        match tasks.create(&task_type) {
             Ok(task) if task.is_implemented() => task,
             result => {
                 let text = match result {
@@ -131,8 +131,7 @@ fn process(
                 });
                 return Ok(false);
             }
-        };
-        task
+        }
     } else {
         // `updateExecution()`
         let is_execution = ["nextexecution", "disable", "execution_details"]

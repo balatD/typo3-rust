@@ -1415,7 +1415,10 @@ impl BackendUser {
             return Ok(());
         };
         // `CommandLineUserAuthentication::writeUC()`
-        let settings = self.user.as_ref().and_then(|user| field(user, "user_settings"));
+        let settings = self
+            .user
+            .as_ref()
+            .and_then(|user| field(user, "user_settings"));
         if self.is_on_command_line && settings.is_none_or(Value::is_null) {
             return Ok(());
         }

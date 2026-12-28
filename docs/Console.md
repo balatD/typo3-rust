@@ -144,7 +144,31 @@ typo3-rust --project ~/sites/shop command booklist:export books.csv
 - It works beside a running server and with every database.
 - **In a [package](Development.md#final-package)** the server runs them itself, without this tool:
   `<package>/<server> command <name>`.
-- **No command of TYPO3 itself is ported yet**, see the [status](Status.md).
+- Of TYPO3 itself only the three commands of the [scheduler](#scheduler) are ported, see the [status](Status.md#console-commands).
+
+### Scheduler
+
+With `typo3/cms-scheduler` in the project, cron starts the tasks that are due, for example every five minutes:
+
+```
+*/5 * * * * cd /path/to/project && /home/me/.local/bin/typo3-rust command scheduler:run
+```
+
+In a [package](Development.md#final-package) the server does it: `/path/to/<package>/<server> command scheduler:run`.
+Nothing installs this line for you.
+
+| Command | What it does |
+|---|---|
+| `scheduler:list` | tasks with their state; `-g <group>` only those of a group, `--watch=<seconds>` again and again |
+| `scheduler:run` | tasks that are due; `--task=<uid>` only this one if it is due, `-f` also if it is not, `--stop` forgets that it runs |
+| `scheduler:execute` | `--task=<uid>` or `--task=g:<group>` runs tasks at once; without them it asks |
+
+- The exit code of `scheduler:run` is 1 when a task failed. `-vv` also names those that ran.
+- Two processes do not run a task at once unless the task allows it. A process that was killed blocks its task for
+  1440 minutes (`EXTENSIONS.scheduler.maxLifetime`), or until `--stop`.
+- **A task whose class or command has no Rust code is shown as "not run" and never runs.** Each `scheduler:run` reports it
+  as an error as long as it is due; its record does not change.
+- A command that is not for the scheduler does not run, also when the parameters of a task name it. TYPO3 runs it.
 
 ## Snapshots
 

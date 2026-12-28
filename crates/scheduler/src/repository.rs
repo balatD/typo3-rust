@@ -231,11 +231,7 @@ impl Tasks<'_> {
             expr.or(vec![expr.eq("g.hidden", &zero), expr.is_null("g.hidden")]),
             expr.eq("t.deleted", &zero),
         ];
-        conditions.extend(
-            without
-                .iter()
-                .map(|uid| expr.neq("t.uid", &uid.to_string())),
-        );
+        conditions.extend(without.iter().map(|uid| expr.neq("t.uid", uid)));
         for condition in conditions {
             query.and_where(condition);
         }

@@ -47,13 +47,32 @@ status 501 ("Not supported by the Rust port yet").
 - The hook `buildFormDefinitionValidationConfiguration`: with it the form editor answers with status 501
 
 ### Console commands
-- All commands of the core. `typo3-rust command` runs those that extensions bring in Rust, and only them.
-  `typo3-rust` has its own ways for some, such as `update` for `extension:setup` and `user create` for
-  `backend:user:create`
+`typo3-rust command` runs `scheduler:run`, `scheduler:execute`, `scheduler:list` and those that extensions bring in
+Rust. These of the core are missing:
+
+- **core:** `asset:publish`, `cache:flush`, `cache:flushtags`, `cache:warmup`, `extension:list`, `extension:setup`,
+  `dumpautoload` (`extension:dumpclassloadinginformation`), `language:domain:list`, `language:domain:search`, `language:update`,
+  `lint:yaml`, `mailer:spool:send` (`swiftmailer:spool:send`), `messenger:consume`, `referenceindex:update`, `site:list`,
+  `site:show`, `site:sets:list`, `site:validate`, `upgrade:run`, `upgrade:list`, `upgrade:mark:undone`
+- **backend, install, extensionmanager:** `backend:lock`, `backend:unlock`, `backend:resetpassword`,
+  `backend:user:create`, `setup`, `setup:begroups:default`, `install:password:set`, `extension:activate`,
+  `extension:deactivate`
+- **lowlevel:** `cleanup:deletedrecords`, `cleanup:flexforms`, `cleanup:localprocessedfiles`, `cleanup:missingrelations`,
+  `cleanup:orphanrecords`, `configuration:show`, `configuration:set`, `configuration:remove`, `debug:backend:modules`,
+  `debug:backend:routes`, `syslog:list`
+- **others:** `cleanup:previewlinks`, `cleanup:versions`, `workspace:autopublish`, `fluid:analyse`, `fluid:cache:warmup`,
+  `fluid:namespaces`, `fluid:schema:generate`, `form:cleanup:uploads`, `form:definition:transfer`, `impexp:export`,
+  `impexp:import`, `redirects:checkintegrity`, `redirects:cleanup`, `styleguide:generate`, `styleguide:example:var-dump`
+
+`typo3-rust` has its own ways for some, such as `update` for `extension:setup` and `user create` for `backend:user:create`.
 
 ### Scheduler (EXT:scheduler)
-- Everything but the calculation of the next time of a task (cron expressions, intervals, clock changes).
-  **No task runs**, the module answers with status 501
+- The module, its form for tasks and the setup check: it answers with status 501. Until then tasks are created in the
+  database or by code
+- The tasks of the core: garbage collection of caches, tables and recyclers, indexing of files, anonymizing IP
+  addresses, optimizing tables. **Tasks without Rust code are shown and never run**, see [the console](Console.md#scheduler)
+- `AdditionalFieldProviderInterface`, which TYPO3 has deprecated: such a task cannot be saved
+- The migration of tasks from before TYPO3 14
 
 ### Whole areas
 - **System extensions:** install, workspaces, scheduler, redirects, indexed_search, impexp,

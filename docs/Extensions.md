@@ -457,6 +457,43 @@ Extension::new("book_list").command(
 - The command runs in a process of its own, also beside a running server. When it flushes the page cache, the
   server does so before its next request.
 - A `console.command` of the PHP extension without Rust code is not in the list and cannot run.
+- For the scheduler, `Configuration/SchedulableCommands.yaml` names the commands with their descriptions:
+  `booklist:export: Writes all books to a file`.
+
+### Scheduler tasks
+
+A task class implements `TaskClass`. As in PHP, the TCA of `tx_scheduler_task` registers its type
+(`addRecordType` in `Configuration/TCA/Overrides/tx_scheduler_task.yaml`, the `value` of the item is the class):
+
+```rust
+use typo3_extbase::command::CommandContext;
+use typo3_extbase::{Extension, Result};
+use typo3_php::Array;
+use typo3_scheduler::{Task, TaskClass, TaskDefinition};
+
+struct RemindTask;
+
+impl TaskClass for RemindTask {
+    fn parameters(&self, _: &Array, given: &Array) -> Array {
+        let days = given.get(&"number_of_days".into()).cloned();
+        [("number_of_days", days.unwrap_or(7.into()))].into_iter().collect()
+    }
+
+    fn execute(&self, task: &Task, context: &CommandContext) -> Result<bool> {
+        let connection = context.extbase.services().connection();
+        // …
+        Ok(true)
+    }
+}
+
+Extension::new("book_list")
+    .provide(TaskDefinition::new("Vendor\\BookList\\Task\\RemindTask", RemindTask))
+```
+
+- `parameters()` is `setTaskParameters()` and `getTaskParameters()` in one: what it returns is stored, in the columns of the
+  type or else as JSON. `additional_information()` is the text beside the title.
+- `Ok(false)` and an error are a failed task. The next run is noted before the task starts.
+- `AfterTaskExecution` is an [event](#events) after each task.
 
 ### System extensions
 
