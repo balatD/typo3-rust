@@ -29,6 +29,7 @@ pub const DATA_HANDLER_HOOKS: [&str; 4] = [
     "clearCachePostProc",
 ];
 const DATA_HANDLER: &str = "t3lib/class.t3lib_tcemain.php";
+const FORM_NODE: &str = "FormEngine node";
 
 impl Registration {
     /// Whether the class is a middleware of the frontend, which an extension can bring in Rust.
@@ -40,6 +41,11 @@ impl Registration {
     pub fn is_data_handler_hook(&self) -> bool {
         let mut hooks = DATA_HANDLER_HOOKS.iter();
         hooks.any(|hook| self.kind == hook_kind(DATA_HANDLER, hook))
+    }
+
+    /// Whether the class is a node of FormEngine, which an extension can bring in Rust.
+    pub fn is_form_node(&self) -> bool {
+        self.kind == FORM_NODE
     }
 }
 
@@ -163,7 +169,7 @@ const REGISTRIES: [(&[&str], Class, &str); 28] = [
     (
         &["SYS", "formEngine", "nodeRegistry", "*"],
         Class::At("class"),
-        "FormEngine node",
+        FORM_NODE,
     ),
     (
         &["SYS", "formEngine", "nodeResolver", "*"],

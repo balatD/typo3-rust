@@ -230,3 +230,9 @@ impl From<Error> for typo3_datahandler::Error {
         }
     }
 }
+
+impl From<typo3_console::Error> for Error {
+    fn from(error: typo3_console::Error) -> Self {
+        Self::new(error.class(), 0, error.message)
+    }
+}

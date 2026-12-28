@@ -147,7 +147,8 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
 | Own field evaluations (`formevals`) | `evaluation`, for `evaluateFieldValue()` |
 | Previews in the page module (`previewRenderer`) | `preview_renderer`, for the content below the header |
-| FormEngine nodes | no interface yet; a form that uses one answers with status 501 |
+| Console commands | `command`, see [below](#console-commands) |
+| FormEngine nodes: elements, field information, field wizards | `form_node`, see [below](#formengine-nodes); a form that uses one without Rust code answers with status 501 |
 | Other hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
 | Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
 
@@ -168,7 +169,7 @@ decide about access first. An event is "possible in Rust now" when the server di
 ```
 
 Read both lists before you put the site online: a check that is missing is a security problem. The server
-prints the first list when it starts, without the hooks that have Rust code. It does not know the listeners and says nothing about them. Listeners that PHP code registers, such as `Services.php` or
+prints the first list when it starts, without the hooks and FormEngine nodes that have Rust code. It does not know the listeners and says nothing about them. Listeners that PHP code registers, such as `Services.php` or
 a compiler pass, are not found.
 
 With a login service that an extension registers with `addService` the server does not start, because it
@@ -371,6 +372,89 @@ Extension::new("book_list").data_handler_hook("Vendor\\BookList\\Hooks\\Guard", 
   `check_modify_access_list` or the methods for commands.
 - An error ends the run. What was written before stays, as in PHP.
 - The server does not start if a hook has Rust code but no entry in one of the three lists.
+
+### FormEngine nodes
+
+A node renders a part of a form: an element, an information or a wizard at a field. `ext_localconf.yaml` registers
+the class for a `renderType` as in PHP; the highest priority wins, also over the elements of TYPO3:
+
+```yaml
+- set:
+    path: [SYS, formEngine, nodeRegistry, 1735000000]
+    value: {nodeName: bookListRating, priority: 40, class: Vendor\BookList\Form\RatingElement}
+```
+
+The Rust code has the same name. It gets what `render()` of PHP reads:
+
+```rust
+use typo3_extbase::form_node::{FormNodeContext, NodeResult};
+use typo3_extbase::{Extension, Result};
+use typo3_page_renderer::JavaScriptModuleInstruction;
+use typo3_php::Array;
+use typo3_php::array::ArrayPath;
+
+fn rating(context: &FormNodeContext) -> Result<NodeResult> {
+    let mut result = NodeResult::default();
+    if context.data.at(&["command"]).and_then(|command| command.as_str()) == Some("new") {
+        return Ok(result);
+    }
+    let information = context.field_information(Array::new(), &mut result)?;
+    let label = context.label("rating")?;
+    result.html = format!("{label}{information}<div id=\"rating\">…</div>");
+    result.module(JavaScriptModuleInstruction::create("@vendor/book-list/rating.js", None));
+    Ok(result)
+}
+
+Extension::new("book_list").form_node("Vendor\\BookList\\Form\\RatingElement", rating)
+```
+
+- `context.data` is `$this->data` after all data providers: `databaseRow`, `processedTca` of all fields,
+  `parameterArray`, `renderData`. Dates are objects, `FormNodeContext::timestamp()` reads them.
+- `context.extbase.services()` has the database, the request, the user, the icons and templates (`fluid()`),
+  `context.host` the labels and helpers of `BackendUtility` (`utility()`) and links to routes (`uri()`).
+- `field_information()`, `field_control()` and `field_wizard()` take the defaults of the element, add scripts to the
+  result and return the HTML. `label()` and `fieldset()` are those of `AbstractFormElement`,
+  `context.form.render()` renders another node, such as an element of TYPO3 with changed data.
+- **Escape every value yourself**, as in PHP: the HTML goes into the form as it is.
+- Field controls and node resolvers have no interface here.
+
+### Console commands
+
+A command does something without a browser. `typo3-rust command` lists the commands of the project, and
+`typo3-rust command <name> …` runs one:
+
+```rust
+use typo3_extbase::command::{Argument, Command, CommandContext, Input, Opt, Output, Style};
+use typo3_extbase::{Extension, Result};
+
+fn export(context: &CommandContext, input: &mut Input, output: &Output) -> Result<i64> {
+    let file = input.argument_text("file");
+    let connection = context.extbase.services().connection();
+    let books = connection.fetch_all("SELECT title FROM tx_booklist_domain_model_item", &[])?;
+    if input.has_flag("verbose") {
+        output.writeln(&format!("{} books", books.len()))?;
+    }
+    Style::new(output).success(&format!("Exported to {file}"))?;
+    Ok(0)
+}
+
+Extension::new("book_list").command(
+    Command::new("booklist:export", "Writes all books to a file", export)
+        .argument(Argument::required("file", "The new file"))
+        .option(Opt::required("format", Some("f"), "csv or json").default("csv")),
+)
+```
+
+- The number is the exit code, 0 for success. An error is written to the standard error and ends with its code or 1.
+- Arguments and options are those of Symfony Console: `Argument::required`, `optional`, `Opt::flag`, `required`, `optional`,
+  `negatable`, each with `.array()` and `.default()`. Every command has `--help`, `--quiet`, `-v` to `-vvv`,
+  `--no-interaction` and `--no-ansi`. A description may be a label (`LLL:EXT:…`).
+- `Style` writes messages, `Table` tables, `confirm()` asks; without a terminal or with `--no-interaction` the answer is no.
+- `.with_user()` runs the command with the rights of `_cli_`, an administrator that is created if it is missing.
+  Without it there is no backend user. `.not_schedulable()` keeps the command out of the scheduler.
+- The command runs in a process of its own, also beside a running server. When it flushes the page cache, the
+  server does so before its next request.
+- A `console.command` of the PHP extension without Rust code is not in the list and cannot run.
 
 ### System extensions
 

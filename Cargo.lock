@@ -3189,6 +3189,7 @@ dependencies = [
  "typo3-backend-utility",
  "typo3-condition",
  "typo3-configuration",
+ "typo3-console",
  "typo3-core",
  "typo3-csp",
  "typo3-database",
@@ -3337,6 +3338,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-console"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "serde_json",
+ "typo3-php",
+ "unicode-width",
+]
+
+[[package]]
 name = "typo3-core"
 version = "0.1.0"
 dependencies = [
@@ -3425,6 +3436,7 @@ dependencies = [
  "sha2 0.10.9",
  "typo3-authentication",
  "typo3-backend-utility",
+ "typo3-console",
  "typo3-core",
  "typo3-database",
  "typo3-datahandler",
@@ -3780,6 +3792,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-scheduler"
+version = "0.1.0"
+dependencies = [
+ "jiff 0.2.46",
+ "serde_json",
+ "typo3-extbase",
+ "typo3-fluid-typo3",
+ "typo3-php",
+]
+
+[[package]]
 name = "typo3-schema"
 version = "0.1.0"
 dependencies = [
@@ -3811,6 +3834,7 @@ dependencies = [
  "typo3-belog",
  "typo3-beuser",
  "typo3-configuration",
+ "typo3-console",
  "typo3-core",
  "typo3-csp",
  "typo3-database",

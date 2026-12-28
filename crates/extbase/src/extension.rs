@@ -1,7 +1,7 @@
 //! Extensions as values: the classes an extension brings, by their PHP names.
 
 use std::any::{Any, TypeId};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use typo3_core::Tca;
@@ -12,8 +12,10 @@ use typo3_fluid::{ViewHelper, ViewHelperRegistry};
 use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Value};
 
+use crate::command::Command;
 use crate::domain_object::BackedEnum;
 use crate::event::Event;
+use crate::form_node::{FormNode, FormNodeContext, NodeResult};
 use crate::middleware::{FrontendMiddleware, MiddlewareHost};
 use crate::mvc::{
     ActionArguments, ActionContext, Controller, Response, RouteContext, RouteHandler,
@@ -103,6 +105,8 @@ pub struct Extension {
     hidden_menu_items: Vec<HiddenMenuItems>,
     preview_renderers: Vec<(String, PreviewRenderer)>,
     update_signals: Vec<(String, UpdateSignal)>,
+    form_nodes: Vec<(String, FormNode)>,
+    commands: Vec<Command>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
@@ -349,6 +353,29 @@ impl Extension {
         self
     }
 
+    /// `render()` of a FormEngine node: an element, a field information or a field wizard. As in PHP,
+    /// `ext_localconf.yaml` registers the class in `SYS/formEngine/nodeRegistry`.
+    pub fn form_node(
+        mut self,
+        class: &str,
+        render: impl Fn(&FormNodeContext) -> Result<NodeResult> + 'static,
+    ) -> Self {
+        let class = class.trim_start_matches('\\').to_owned();
+        self.form_nodes.push((class, Rc::new(render)));
+        self
+    }
+
+    /// The class names of the FormEngine nodes.
+    pub fn form_node_classes(&self) -> impl Iterator<Item = &str> {
+        self.form_nodes.iter().map(|(class, _)| class.as_str())
+    }
+
+    /// A console command, which `typo3-rust command <name>` runs.
+    pub fn command(mut self, command: Command) -> Self {
+        self.commands.push(command);
+        self
+    }
+
     /// A value for other extensions, which get it by its type with [`Registry::provided`]. It lives
     /// until the instance boots again.
     pub fn provide<T: 'static>(mut self, value: T) -> Self {
@@ -425,6 +452,8 @@ pub struct Registry {
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
     preview_renderers: Table<PreviewRenderer>,
     update_signals: HashMap<String, UpdateSignal>,
+    form_nodes: Table<FormNode>,
+    commands: BTreeMap<String, Command>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     evaluations: Vec<(String, Evaluation)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
@@ -451,6 +480,8 @@ impl Registry {
             data_handler_hooks: Table::new("DataHandler hook"),
             preview_renderers: Table::new("preview renderer"),
             update_signals: HashMap::new(),
+            form_nodes: Table::new("FormEngine node"),
+            commands: BTreeMap::new(),
             hidden_menu_items: Vec::new(),
             evaluations: Vec::new(),
             provided: Vec::new(),
@@ -516,6 +547,12 @@ impl Registry {
             self.preview_renderers.insert(&class, renderer);
         }
         self.update_signals.extend(extension.update_signals);
+        for (class, node) in extension.form_nodes {
+            self.form_nodes.insert(&class, node);
+        }
+        for command in extension.commands {
+            self.commands.insert(command.name.clone(), command);
+        }
         self.hidden_menu_items.extend(extension.hidden_menu_items);
         self.evaluations.extend(extension.evaluations);
         self.provided.extend(extension.provided);
@@ -622,6 +659,16 @@ impl Registry {
 
     pub fn update_signal(&self, name: &str) -> Option<UpdateSignal> {
         self.update_signals.get(name).cloned()
+    }
+
+    /// The FormEngine node of a class; `Unsupported` if no extension brings it.
+    pub fn form_node(&self, class: &str) -> Result<FormNode> {
+        self.form_nodes.get(class)
+    }
+
+    /// The console commands of all extensions by name.
+    pub fn commands(&self) -> &BTreeMap<String, Command> {
+        &self.commands
     }
 
     /// The evaluations of all extensions by class name.

@@ -10,6 +10,7 @@
 //! The crates of the port use `Rc` and are not `Send`, so the instance lives on one worker
 //! thread that handles TYPO3 requests one after another; static files are served directly.
 
+pub mod command;
 pub mod database;
 pub mod environment;
 pub mod event;
@@ -204,11 +205,14 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Regis
         }
     }
     let mut uncalled = typo3_backend::snapshot::uncalled(environment).unwrap_or_default();
+    let extensions = registration.extensions.iter();
+    let nodes: Vec<&str> = extensions.flat_map(Extension::form_node_classes).collect();
     uncalled.retain(|entry| {
-        let classes = match entry.is_data_handler_hook() {
-            true => &hooks,
-            false if entry.is_frontend_middleware() => &middlewares,
-            false => return true,
+        let classes = match entry {
+            entry if entry.is_data_handler_hook() => &hooks,
+            entry if entry.is_frontend_middleware() => &middlewares,
+            entry if entry.is_form_node() => &nodes,
+            _ => return true,
         };
         !classes.iter().any(|class| same(&entry.class, class))
     });
@@ -429,8 +433,20 @@ fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathB
 }
 
 /// Runs TYPO3 requests on the current thread until the channel closes.
-fn work(instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
+fn work(config: &Config, instance: &Instance, backend: &Backend, jobs: mpsc::Receiver<Job>) {
+    let flushed = command::flushed_file(&config.instance);
+    let last_flush = || {
+        let file = std::fs::metadata(&flushed);
+        file.and_then(|file| file.modified()).ok()
+    };
+    let mut seen = last_flush();
     for job in jobs {
+        // A command in another process has changed something
+        let flush = last_flush();
+        if flush != seen {
+            seen = flush;
+            typo3_core::PageCaches::flush(&instance.page_cache);
+        }
         let files: Vec<String> = job.uploads.iter().map(|file| file.name.clone()).collect();
         let (response, problem) = handle(instance, backend, &job.request, job.uploads);
         let problem = problem.map(|text| Problem(without_values(&text, &job.request, &files)));
@@ -547,8 +563,7 @@ fn handle(
         Err(_) if !instance.connection.is_available() => failure(
             503,
             "The database is not available",
-            "The database server does not answer. The page works again as soon as it is back."
-                .into(),
+            "The database server does not answer. The page works again as soon as it is back.".into(),
         ),
         Err(error) => failure(500, "Oops, an error occurred!", error.to_string()),
     }
@@ -600,15 +615,15 @@ fn start_worker(
             let booted = crate::database::connect(&database, wait)
                 .and_then(|connection| boot(&config, &environment, connection));
             match booted {
-                Ok((instance, backend)) => {
-                    let _ = ready.send(Ok(()));
-                    work(&instance, &backend, receiver);
-                    // Whatever still refers to the instance, its connection ends with it.
-                    instance.connection.close();
-                }
-                Err(error) => {
-                    let _ = ready.send(Err(error));
-                }
+            Ok((instance, backend)) => {
+                let _ = ready.send(Ok(()));
+                work(&config, &instance, &backend, receiver);
+                // Whatever still refers to the instance, its connection ends with it.
+                instance.connection.close();
+            }
+            Err(error) => {
+                let _ = ready.send(Err(error));
+            }
             }
         })
         .map_err(|error| Error(error.to_string()))?;
@@ -1019,6 +1034,28 @@ mod tests {
     struct Guard;
 
     impl DataHandlerHook for Guard {}
+
+    #[test]
+    fn a_node_with_rust_code_is_no_longer_uncalled() {
+        let entry = |kind: &str, class: &str| json!({"extension": "my_ext", "kind": kind, "class": class, "isCheck": false});
+        let environment = json!({"uncalled": [
+            entry("FormEngine node", "\\My\\Element"),
+            entry("FormEngine node", "My\\Other"),
+            entry("FormEngine node resolver", "My\\Element"),
+        ]});
+        let extension = Extension::new("my_ext");
+        let extension = extension.form_node("My\\element", |_| Ok(Default::default()));
+        let registration = Registration {
+            extensions: vec![extension],
+            user_functions: UserFunctions::default(),
+            items_processors: HashMap::new(),
+        };
+        let left = uncalled(&environment, &registration).unwrap();
+        let left = left.iter().map(|entry| (&*entry.kind, &*entry.class));
+        let left: Vec<_> = left.collect();
+        let resolver = ("FormEngine node resolver", "My\\Element");
+        assert_eq!(left, [("FormEngine node", "My\\Other"), resolver]);
+    }
 
     #[test]
     fn a_hook_with_rust_code_is_no_longer_uncalled() {

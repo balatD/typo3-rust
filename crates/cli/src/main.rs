@@ -3,6 +3,7 @@
 mod ai;
 mod ask;
 mod command;
+mod console;
 mod convert;
 mod demo;
 mod dev;

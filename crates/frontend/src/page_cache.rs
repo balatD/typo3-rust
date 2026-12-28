@@ -124,6 +124,7 @@ struct Entry {
 pub struct PageCache {
     entries: Rc<RefCell<IndexMap<String, Entry>>>,
     data: Rc<RefCell<HashMap<String, Array>>>,
+    was_flushed: Rc<Cell<bool>>,
 }
 
 /// How many entries of extensions are kept: a visitor can ask for any number of hosts.
@@ -138,6 +139,12 @@ pub struct PageCacheEntry {
 }
 
 impl PageCache {
+    /// Whether something removed entries, or would have. Another process that has the same instance
+    /// also has a cache.
+    pub fn was_flushed(&self) -> bool {
+        self.was_flushed.get()
+    }
+
     /// The page, its tags and the seconds it is still valid.
     pub(crate) fn get(
         &self,
@@ -208,10 +215,12 @@ impl PageCache {
 impl typo3_core::PageCaches for PageCache {
     fn flush(&self) {
         self.data.borrow_mut().clear();
+        self.was_flushed.set(true);
         self.entries.borrow_mut().clear();
     }
 
     fn flush_by_tags(&self, tags: &[String]) {
+        self.was_flushed.set(true);
         self.entries
             .borrow_mut()
             .retain(|_, entry| !entry.tags.iter().any(|tag| tags.contains(tag)));

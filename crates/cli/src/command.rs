@@ -21,7 +21,8 @@ use crate::new::{self, New};
 use crate::screen::center::{self, End};
 use crate::ui::{self, Step};
 use crate::{
-    ask, convert, demo, dev, doctor, inspect, package, projects as projects_commands, snapshot,
+    ask, console, convert, demo, dev, doctor, inspect, package, projects as projects_commands,
+    snapshot,
     user::{self, User},
 };
 
@@ -176,6 +177,16 @@ enum Command {
         /// An instance without a project
         #[arg(long, value_hint = ValueHint::DirPath)]
         instance: Option<PathBuf>,
+    },
+    /// List the console commands of the extensions, or run one
+    #[command(name = "command", after_help = "\
+typo3-rust command                                  all commands
+typo3-rust command <name> --help                    the arguments of a command
+typo3-rust --project <directory> command <name>     for another project")]
+    Console {
+        /// The name of the command and its arguments
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<String>,
     },
     /// Show the active configuration, without secrets
     Config {
@@ -445,6 +456,9 @@ pub fn run(cli: Cli) -> Result<(), Error> {
         Command::Routes { filter, instance } => {
             let project = context.project(instance.as_deref())?;
             inspect::routes(&project, filter.as_deref())
+        }
+        Command::Console { command } => {
+            std::process::exit(console::run(&context, &command)?.into())
         }
         Command::Config {
             config: Config::Show { path, instance },

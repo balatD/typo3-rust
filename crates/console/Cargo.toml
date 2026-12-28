@@ -1,0 +1,14 @@
+[package]
+name = "typo3-console"
+description = "Arguments, options and output of console commands, ported from symfony/console"
+edition.workspace = true
+license = "MIT"
+version.workspace = true
+
+[dependencies]
+indexmap = "2"
+typo3-php = { path = "../php" }
+unicode-width = "0.2"
+
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }

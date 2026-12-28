@@ -9,6 +9,7 @@
 //! request; it stands for the DI container and holds the singletons.
 
 mod backend_access;
+pub mod command;
 pub mod configuration;
 mod container;
 pub mod domain;
@@ -17,6 +18,7 @@ pub mod error;
 pub mod event;
 mod exception;
 mod extension;
+pub mod form_node;
 mod mail;
 pub mod middleware;
 pub mod mvc;
