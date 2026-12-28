@@ -51,6 +51,7 @@ The [development server](docs/Development.md) rebuilds and restarts when you cha
 | Backend modules and forms | `backend`, `backend-utility` |
 | Controllers, models, validation for extensions | `extbase` |
 | Login plugin | `felogin` |
+| Canonical links, hreflang, meta tags, XML sitemaps | `seo` |
 | Mails | `mail` |
 | HTTP server | `server`, `dev-server` |
 | The [console](docs/Console.md): commands, projects, skeletons | `cli`, `project`, `make` |

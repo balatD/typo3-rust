@@ -46,14 +46,17 @@ status 501 ("Not supported by the Rust port yet").
   for imports with impexp and the forms in the Configuration module
 - The hook `buildFormDefinitionValidationConfiguration`: with it the form editor answers with status 501
 
+### SEO (EXT:seo)
+- The dashboard widget "Pages without meta description", because EXT:dashboard is not ported
+
 ### Whole areas
 - **System extensions:** install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
-  styleguide, seo and others
+  styleguide and others
 
 ## What extensions can do
 
-[Backend pages, listeners of 109 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 111 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
 - 2 of the 69 events that decide about access: those of indexed_search and lowlevel
