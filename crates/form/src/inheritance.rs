@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use typo3_extbase::{Error, Result};
+use typo3_php::php::type_name;
 use typo3_php::sort::ksort;
 use typo3_php::standard::array_replace_recursive;
 use typo3_php::{Array, Key, Value};
@@ -12,12 +13,14 @@ use crate::array::{isset, key_string, value_by_path};
 use crate::class;
 
 const OPERATOR: &str = "__inheritances";
+const MAXIMUM_DEPTH: usize = 50;
 
 struct Resolver<'a> {
     reference: &'a Array,
     /// The inherited paths by the path they are checked for.
     stack: HashMap<String, Vec<String>>,
     path_to_check: String,
+    depth: usize,
 }
 
 /// `getResolvedConfiguration()`.
@@ -26,6 +29,7 @@ pub(crate) fn resolve(configuration: &Array) -> Result<Array> {
         reference: configuration,
         stack: HashMap::new(),
         path_to_check: String::new(),
+        depth: 0,
     };
     let resolved = resolver.resolve(configuration, &mut Vec::new(), true)?;
     Ok(remove_operator(&resolved))
@@ -49,7 +53,11 @@ fn inheritance_path(value: &Value) -> Result<String> {
         Error::new(
             typo3_php::Error::TYPE_ERROR,
             0,
-            class!("Mvc\\Configuration\\InheritancesResolverService::removeVendorNamespaceFromInheritancePath(): Argument #1 ($inheritancePath) must be of type string"),
+            format!(
+                "{}: Argument #1 ($inheritancePath) must be of type string, {} given",
+                class!("Mvc\\Configuration\\InheritancesResolverService::removeVendorNamespaceFromInheritancePath()"),
+                type_name(value)
+            ),
         )
     })?;
     let path = path.strip_prefix("TYPO3.CMS.Form.").unwrap_or(path);
@@ -106,7 +114,21 @@ impl Resolver<'_> {
         Ok(result)
     }
 
+    /// The original never ends when a part inherits what contains it.
     fn resolve_inheritances(&mut self, inheritances: &Array) -> Result<Array> {
+        if self.depth == MAXIMUM_DEPTH {
+            return Err(Error::unsupported(format!(
+                "__inheritances of \"{}\" that contain themselves",
+                self.path_to_check
+            )));
+        }
+        self.depth += 1;
+        let configurations = self.merge_inheritances(inheritances);
+        self.depth -= 1;
+        configurations
+    }
+
+    fn merge_inheritances(&mut self, inheritances: &Array) -> Result<Array> {
         let mut configurations = Array::new();
         for path in ksort(inheritances).values() {
             let path = inheritance_path(path)?;
@@ -148,11 +170,14 @@ impl Resolver<'_> {
                         format!("{path} does not exist within the configuration"),
                     ));
                 }
-                Some(_) => {
+                Some(value) => {
                     return Err(Error::new(
                         typo3_php::Error::TYPE_ERROR,
                         0,
-                        "array_replace_recursive(): Argument #2 must be of type array",
+                        format!(
+                            "array_replace_recursive(): Argument #2 must be of type array, {} given",
+                            type_name(&value)
+                        ),
                     ));
                 }
             };
@@ -201,4 +226,62 @@ fn remove_operator(array: &Array) -> Array {
         (key.clone(), value)
     });
     entries.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value as Json, json};
+    use typo3_fluid_typo3::php::json_to_value;
+
+    use super::*;
+
+    /// A value as `OracleValues::dump()` writes it.
+    fn value(json: &Json) -> Value {
+        let Some(entries) = json.get("array").and_then(Json::as_array) else {
+            return json_to_value(json);
+        };
+        let entries = entries.iter().map(|entry| {
+            let key = match &entry[0] {
+                Json::Number(key) => Key::Int(key.as_i64().unwrap()),
+                key => Key::from(key.as_str().unwrap()),
+            };
+            (key, value(&entry[1]))
+        });
+        Value::Array(entries.collect())
+    }
+
+    fn array(json: &Json) -> Array {
+        match value(json) {
+            Value::Array(array) => array,
+            _ => panic!("no array: {json}"),
+        }
+    }
+
+    #[test]
+    fn inherits_like_the_original() {
+        let fixture = include_str!("../tests/fixtures/foundation.json");
+        let fixture: Json = serde_json::from_str(fixture).unwrap();
+        let cases = fixture["inheritances"].as_object().unwrap();
+        for (name, case) in cases {
+            let actual = match resolve(&array(&case["configuration"])) {
+                Ok(resolved) => format!("{resolved:?}"),
+                Err(Error::Exception(e)) => json!([e.class, e.code, e.message]).to_string(),
+                Err(error) => panic!("{name}: {error}"),
+            };
+            let expected = match case.get("exception") {
+                Some(exception) => exception.to_string(),
+                None => format!("{:?}", array(&case["result"])),
+            };
+            assert_eq!(actual, expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_part_that_inherits_its_parent_is_an_error() {
+        let configuration = array(&json!({"array": [["a", {"array": [["b", {"array": [
+            ["__inheritances", {"array": [[0, "a"]]}],
+        ]}]]}]]}));
+        let error = resolve(&configuration).unwrap_err();
+        assert!(matches!(error, Error::Unsupported(_)), "{error}");
+    }
 }

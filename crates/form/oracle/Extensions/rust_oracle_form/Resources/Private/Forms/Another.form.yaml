@@ -1,0 +1,5 @@
+identifier: another
+type: Form
+label: another
+imports:
+  - { resource: Contact.form.yaml }

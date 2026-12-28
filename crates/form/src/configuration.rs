@@ -247,6 +247,13 @@ pub fn yaml_configuration(
         && !overrides.is_empty()
     {
         if is_frontend {
+            if request.is_none() {
+                return Err(Error::new(
+                    "RuntimeException",
+                    1760451538,
+                    "Frontend rendering an ext:form requires the request being hand over",
+                ));
+            }
             let overrides = resolve_typoscript(extbase, overrides)?;
             merge_recursive_with_overrule(&mut settings, &overrides);
         } else {

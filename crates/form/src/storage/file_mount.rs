@@ -130,10 +130,8 @@ fn accessible_folder(
     path: &str,
 ) -> Result<Option<Folder>> {
     let mounts = storage.file_mounts();
-    let mounts = mounts.values().map(|mount| &mount.folder);
-    let mount = mounts
-        .filter(|folder| path.starts_with(folder.identifier()))
-        .next_back();
+    let mut mounts = mounts.values().map(|mount| &mount.folder);
+    let mount = mounts.rfind(|folder| path.starts_with(folder.identifier()));
     let folder = match storage.get_folder(fal, path, false) {
         Err(error) if error.is(fal_class::FOLDER_DOES_NOT_EXIST) => match mount {
             Some(mount) => {

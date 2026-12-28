@@ -1,0 +1,20 @@
+name: rust-oracle/inheritance
+priority: 50
+
+TYPO3:
+  CMS:
+    Form:
+      mixins:
+        size:
+          width: 1
+          height: ~
+        color:
+          __inheritances:
+            10: TYPO3.CMS.Form.mixins.size
+          red: true
+      prototypes:
+        inherited:
+          __inheritances:
+            20: mixins.color
+            10: prototypes.standard.finishersDefinition.Confirmation
+          red: 'false'
