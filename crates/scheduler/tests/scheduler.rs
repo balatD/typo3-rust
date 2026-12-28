@@ -1,0 +1,369 @@
+//! Replays the scheduler recorded by
+//! `Build/Scripts/rustFunctionalOracle.sh crates/scheduler/oracle/SchedulerOracleTest.php`, with the tasks
+//! and commands of its extension in Rust.
+
+#[path = "../../backend/tests/common/mod.rs"]
+mod common;
+#[path = "../../backend/tests/common/module_requests.rs"]
+mod module_requests;
+#[path = "../../extbase/tests/uploads/mod.rs"]
+mod uploads;
+
+use std::cell::Cell;
+
+use typo3_authentication::form_protection::{registry_get, registry_set};
+use typo3_extbase::command::{Argument, Command, CommandContext, Opt};
+use typo3_extbase::{Error, Extension, Result};
+use typo3_fluid_typo3::php::{get, to_int, value_to_string};
+use typo3_frontend::Instance;
+use typo3_php::{Array, Value};
+use typo3_scheduler::{FrozenClock, Task, TaskClass, TaskDefinition, Tasks};
+
+/// `AbstractTask::setTaskParameters()` for the properties of a class: what it does not have is lost.
+fn properties(defaults: &[(&str, Value)], current: &Array, given: &Array) -> Array {
+    let value = |name: &str, default: &Value| {
+        let value = get(given, name).or_else(|| get(current, name));
+        value.unwrap_or(default).clone()
+    };
+    let properties = defaults.iter();
+    properties
+        .map(|(name, default)| (*name, value(name, default)))
+        .collect()
+}
+
+fn list<const N: usize>(values: [Value; N]) -> Value {
+    let mut list = Array::new();
+    values.into_iter().for_each(|value| list.push(value));
+    list.into()
+}
+
+/// Adds an entry to a list in the registry.
+fn note(context: &CommandContext, name: &str, entry: Value) -> Result<()> {
+    let utility = context.host.utility();
+    let runs = registry_get(&utility.auth, "rust_oracle_tasks", name)?;
+    let mut runs = match runs {
+        Some(Value::Array(runs)) => runs,
+        _ => Array::new(),
+    };
+    runs.push(entry);
+    registry_set(&utility.auth, "rust_oracle_tasks", name, &runs.into())?;
+    Ok(())
+}
+
+struct NotingTask {
+    progress: Option<f64>,
+}
+
+impl TaskClass for NotingTask {
+    fn parameters(&self, current: &Array, given: &Array) -> Array {
+        let defaults = [("oracle_note", "default".into()), ("times", 1.into())];
+        properties(&defaults, current, given)
+    }
+
+    fn additional_information(&self, parameters: &Array, _: &Tasks) -> Result<String> {
+        let text = value_to_string(get(parameters, "oracle_note").unwrap_or(&Value::Null))?;
+        Ok(match text.is_empty() {
+            true => text,
+            false => format!("note: {text}"),
+        })
+    }
+
+    fn progress(&self, _: &Array, _: &Tasks) -> Result<Option<f64>> {
+        Ok(self.progress)
+    }
+
+    fn execute(&self, task: &Task, context: &CommandContext) -> Result<bool> {
+        let value = |name: &str| get(&task.parameters, name).unwrap_or(&Value::Null).clone();
+        let entry = list([
+            task.uid.into(),
+            value("oracle_note"),
+            value("times"),
+            task.is_disabled.into(),
+            task.execution_time.into(),
+        ]);
+        note(context, "runs", entry)?;
+        Ok(true)
+    }
+}
+
+struct FailingTask;
+
+impl TaskClass for FailingTask {
+    fn parameters(&self, current: &Array, given: &Array) -> Array {
+        properties(&[("way", "false".into())], current, given)
+    }
+
+    fn execute(&self, task: &Task, _: &CommandContext) -> Result<bool> {
+        let way = value_to_string(get(&task.parameters, "way").unwrap_or(&Value::Null))?;
+        let (class, code, message) = match way.as_str() {
+            "exception" => (
+                "RuntimeException",
+                1748500000,
+                "It <b>failed</b>: \"quoted\" & über",
+            ),
+            "unexpected" => ("UnexpectedValueException", 1748500001, "Unexpected"),
+            "silent" => ("RuntimeException", 1748500002, ""),
+            "error" => ("TypeError", 0, "Wrong type"),
+            _ => return Ok(false),
+        };
+        Err(Error::new(class, code, message))
+    }
+}
+
+fn commands() -> [Command; 2] {
+    let noting = Command::new(
+        "oracle:note",
+        "Notes its arguments",
+        |context, input, output| {
+            output.writeln("Never seen in a task")?;
+            let options = ["flag", "level", "tag", "maybe", "code"];
+            let options: Array = options
+                .map(|name| (name, input.option(name)))
+                .into_iter()
+                .collect();
+            let entry = list([
+                input.argument("name"),
+                input.argument("more"),
+                options.into(),
+                input.is_interactive.into(),
+            ]);
+            note(context, "commands", entry)?;
+            Ok(to_int(&input.option("code")))
+        },
+    );
+    let noting = noting
+        .argument(Argument::required("name", "A name"))
+        .argument(Argument::optional("more", "More names").array())
+        .option(Opt::flag("flag", Some("f"), "A flag"))
+        .option(Opt::required("level", Some("l"), "A level").default("low"))
+        .option(Opt::required("tag", Some("t"), "Tags").array())
+        .option(Opt::optional("maybe", None, "Maybe a value"))
+        .option(Opt::required("code", None, "The exit code").default(0));
+    let forbidden = Command::new("oracle:forbidden", "Not for the scheduler", |_, _, _| Ok(0));
+    [noting, forbidden.not_schedulable()]
+}
+
+fn fixture_extension() -> Extension {
+    let class = |name: &str| format!("TYPO3Tests\\RustOracleTasks\\Task\\{name}");
+    let noting = |name: &str, progress| TaskDefinition::new(&class(name), NotingTask { progress });
+    let extension = Extension::new("rust_oracle_tasks")
+        .provide(noting("NotingTask", None))
+        .provide(noting("LegacyTask", None))
+        .provide(noting("ProgressTask", Some(33.33333)))
+        .provide(TaskDefinition::new(&class("FailingTask"), FailingTask))
+        // The recording ends the watch at the second table
+        .provide(FrozenClock { naps: Cell::new(1) });
+    commands().into_iter().fold(extension, Extension::command)
+}
+
+fn prepare(environment: &serde_json::Value, instance: &mut Instance) {
+    let extensions = [typo3_scheduler::extension(), fixture_extension()];
+    instance.set_extbase(typo3_backend::snapshot::extbase(environment, extensions));
+}
+
+/// An instance with the extension of the recording, but without its Rust code.
+fn prepare_without_code(environment: &serde_json::Value, instance: &mut Instance) {
+    let clock = Extension::new("clock").provide(FrozenClock { naps: Cell::new(0) });
+    // Saves records given as JSON: the data map; the output are the errors
+    let save = Command::new("test:save", "", |context, input, output| {
+        let data = serde_json::from_str(&input.argument_text("data")).unwrap();
+        let Value::Array(data) = typo3_fluid_typo3::php::json_to_value(&data) else {
+            panic!("no data map");
+        };
+        let changes = context.host.change_records(data, Array::new())?;
+        output.write_raw(&changes.errors.join("\n"))?;
+        Ok(0)
+    });
+    let save = save.argument(Argument::required("data", "")).with_user();
+    let extensions = [typo3_scheduler::extension(), clock.command(save)];
+    instance.set_extbase(typo3_backend::snapshot::extbase(environment, extensions));
+}
+
+fn tasks(instance: &Instance) -> Vec<typo3_database::Row> {
+    let query = "SELECT * FROM tx_scheduler_task ORDER BY uid";
+    instance.connection.fetch_all(query, &[]).unwrap()
+}
+
+/// No recording: PHP has the code of every task.
+#[test]
+fn tasks_without_rust_code_stay_as_they_are() {
+    let fixture = module_requests::fixture("scheduler.json");
+    let directory = tempfile::TempDir::new().unwrap();
+    let (instance, backend) = module_requests::instance_of(
+        &fixture,
+        "due tasks",
+        directory.path(),
+        &prepare_without_code,
+    );
+    let globals = &fixture["scenarios"]["due tasks"]["steps"][0]["response"]["globals"];
+    let run = |tokens: &[&str]| module_requests::run_command(&instance, &backend, globals, tokens);
+    let before = {
+        // Forgets the dead executions once
+        run(&["scheduler:run", "--task=999"]).0.unwrap();
+        tasks(&instance)
+    };
+
+    let (code, output, errors) = run(&["scheduler:run", "-vv"]);
+    assert_eq!((code, output.as_str()), (Ok(1), ""));
+    let due = [1, 2, 3, 4, 5, 6, 7, 21, 22, 23, 41];
+    for uid in due {
+        let message = format!("Exception in scheduler task #{uid} ");
+        assert_eq!(errors.matches(&message).count(), 1, "{message}: {errors}");
+    }
+    assert_eq!(errors.matches("Exception in").count(), due.len());
+    assert!(errors.contains("has no Rust implementation"), "{errors}");
+    assert_eq!(tasks(&instance), before);
+
+    for tokens in [
+        ["scheduler:run", "--task=1"].as_slice(),
+        &["scheduler:run", "-f", "--task=12"],
+        &["scheduler:execute", "--task=2"],
+    ] {
+        let (_, output, errors) = run(tokens);
+        let all = format!("{output}{errors}").replace(['\n', ' '], "");
+        assert!(
+            all.contains("noRustimplementation"),
+            "{tokens:?}: {output}{errors}"
+        );
+        assert_eq!(tasks(&instance), before, "{tokens:?}");
+    }
+
+    let (_, list, _) = run(&["scheduler:list"]);
+    assert!(list.contains("Legacy task"), "{list}");
+    assert_eq!(list.matches("(not run:").count(), 19, "{list}");
+
+    // A new one is refused; a change of an old one keeps what only its class understands
+    let class = "TYPO3Tests\\\\RustOracleTasks\\\\Task\\\\LegacyTask";
+    let new = format!(
+        r#"{{"tx_scheduler_task":{{"NEW1":{{"pid":0,"tasktype":"{class}","execution_details":{{"start":"5","frequency":"60"}}}}}}}}"#
+    );
+    let (_, output, _) = run(&["test:save", &new]);
+    assert!(output.contains("has no Rust implementation"), "{output}");
+    assert_eq!(tasks(&instance), before);
+    let change = new
+        .replace("NEW1", "7")
+        .replace("\"pid\":0", "\"disable\":1");
+    let (_, output, _) = run(&["test:save", &change]);
+    assert_eq!(output, "");
+    let find = |rows: &[typo3_database::Row]| {
+        let row = rows.iter().find(|row| row["uid"].as_int() == 7).unwrap();
+        (row["parameters"].as_string(), row["disable"].as_int())
+    };
+    let parameters = find(&before).0;
+    assert!(parameters.contains("unknown"), "{parameters}");
+    assert_eq!(find(&tasks(&instance)), (parameters, 1));
+}
+
+/// `scheduler:run --stop` without a task, which never ends in TYPO3.
+#[test]
+fn stopping_all_due_tasks_ends() {
+    let fixture = module_requests::fixture("scheduler.json");
+    let directory = tempfile::TempDir::new().unwrap();
+    let (instance, backend) =
+        module_requests::instance_of(&fixture, "due tasks", directory.path(), &prepare);
+    let globals = &fixture["scenarios"]["due tasks"]["steps"][0]["response"]["globals"];
+    let tokens = ["scheduler:run", "--stop", "-vv"];
+    let (code, output, errors) =
+        module_requests::run_command(&instance, &backend, globals, &tokens);
+    assert_eq!((code, errors.as_str()), (Ok(0), ""));
+    assert_eq!(output.matches("was stopped").count(), 11, "{output}");
+    assert_eq!(output.lines().count(), 11, "{output}");
+}
+
+/// TYPO3 runs what the parameters name, also commands that are not for the scheduler.
+#[test]
+fn a_task_does_not_run_a_command_that_is_not_for_tasks() {
+    let fixture = module_requests::fixture("scheduler.json");
+    let directory = tempfile::TempDir::new().unwrap();
+    let (instance, backend) =
+        module_requests::instance_of(&fixture, "due tasks", directory.path(), &prepare);
+    let globals = &fixture["scenarios"]["due tasks"]["steps"][0]["response"]["globals"];
+    for command in ["oracle:forbidden", "scheduler:run"] {
+        let parameters = format!(r#"{{"commandIdentifier":"{command}"}}"#);
+        let change =
+            format!("UPDATE tx_scheduler_task SET parameters = '{parameters}' WHERE uid = 5");
+        instance.connection.execute_batch(&change).unwrap();
+        let before = tasks(&instance);
+        let tokens = ["scheduler:run", "--task=5"];
+        let (code, _, errors) = module_requests::run_command(&instance, &backend, globals, &tokens);
+        assert_eq!(code, Ok(1), "{command}");
+        assert!(
+            errors
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains("is not for tasks"),
+            "{command}: {errors}"
+        );
+        let row = |rows: &[typo3_database::Row]| {
+            rows.iter().find(|row| row["uid"].as_int() == 5).cloned()
+        };
+        assert_eq!(row(&tasks(&instance)), row(&before), "{command}");
+    }
+}
+
+/// Processes that start and end the same task at the same time.
+#[test]
+fn executions_of_several_processes_do_not_get_lost() {
+    const PROCESSES: i64 = 4;
+    const RUNS: i64 = 15;
+    let fixture = module_requests::fixture("scheduler.json");
+    let directory = tempfile::TempDir::new().unwrap();
+    let file = directory.path().join("database.sqlite");
+    let open = || typo3_database::Connection::open(&file.to_string_lossy()).unwrap();
+    let connection = open();
+    for statement in fixture["environment"]["schema"].as_array().unwrap() {
+        connection
+            .execute_batch(statement.as_str().unwrap())
+            .unwrap();
+    }
+    connection
+        .execute_batch("INSERT INTO tx_scheduler_task (uid) VALUES (1)")
+        .unwrap();
+    let tca = fixture["environment"]["tca"].to_string();
+    let process = |keeps: bool| {
+        let (connection, registry) = (open(), typo3_extbase::Registry::new([]));
+        let tca = typo3_core::Tca::from_json(&tca).unwrap();
+        let label = |label: &str| label.to_string();
+        let tasks = Tasks::new(&connection, &tca, &registry, None, 1000, &label);
+        let mut numbers = Vec::new();
+        for _ in 0..RUNS {
+            let number = tasks.add_execution(1, true).unwrap();
+            numbers.push(number);
+            if !keeps {
+                tasks.remove_execution(1, number, Some(b"")).unwrap();
+            }
+        }
+        numbers
+    };
+    let run = |keeps: bool| -> Vec<i64> {
+        std::thread::scope(|scope| {
+            let process = &process;
+            let threads: Vec<_> = (0..PROCESSES)
+                .map(|_| scope.spawn(move || process(keeps)))
+                .collect();
+            threads
+                .into_iter()
+                .flat_map(|thread| thread.join().unwrap())
+                .collect()
+        })
+    };
+    let mut numbers = run(true);
+    numbers.sort_unstable();
+    assert_eq!(numbers, (0..PROCESSES * RUNS).collect::<Vec<_>>());
+    connection
+        .execute_batch("UPDATE tx_scheduler_task SET serialized_executions = NULL")
+        .unwrap();
+    run(false);
+    let rest = "SELECT serialized_executions FROM tx_scheduler_task";
+    let rest = connection.fetch_all(rest, &[]).unwrap();
+    assert_eq!(rest[0]["serialized_executions"].as_string(), "");
+}
+
+#[test]
+fn tasks_are_saved_and_run_like_in_typo3() {
+    // The width of the recorded terminal
+    // SAFETY: no other test of this process reads or writes the environment by itself
+    unsafe { std::env::set_var("COLUMNS", "80") };
+    module_requests::replay("scheduler.json", &prepare);
+}

@@ -230,12 +230,13 @@ pub fn extbase(
             .filter_map(|class| registry.data_handler_hook(class))
             .collect()
     };
-    let options = settings.other_configuration.get(&"SC_OPTIONS".into());
+    let section = |name: &str| match settings.other_configuration.get(&name.into()) {
+        Some(typo3_php::Value::Array(section)) => section.clone(),
+        _ => typo3_php::Array::new(),
+    };
     let instance = typo3_datahandler::HookInstance {
-        options: match options {
-            Some(typo3_php::Value::Array(options)) => options.clone(),
-            _ => typo3_php::Array::new(),
-        },
+        options: section("SC_OPTIONS"),
+        extensions: section("EXTENSIONS"),
         registry: Some(registry.clone()),
     };
     settings.data_handler_hooks = typo3_extbase::DataHandlerHooks {

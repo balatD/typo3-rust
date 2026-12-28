@@ -102,6 +102,7 @@ pub struct BackendUser {
     pub session: UserSession,
     pub set_cookie: SetCookieBehavior,
     pub login_session_started: bool,
+    is_on_command_line: bool,
     failed_login: Option<Box<BackendUser>>,
     /// `-99` until the workspace is initialized.
     pub workspace: i64,
@@ -156,6 +157,7 @@ impl BackendUser {
             session: ctx.session_manager().create_anonymous_session(),
             set_cookie: SetCookieBehavior::None,
             login_session_started: false,
+            is_on_command_line: false,
             failed_login: None,
             workspace: -99,
             user_groups_uid: Vec::new(),
@@ -187,6 +189,7 @@ impl BackendUser {
             session: UserSession::non_fixated(String::new(), 0),
             set_cookie: SetCookieBehavior::None,
             login_session_started: false,
+            is_on_command_line: false,
             failed_login: None,
             workspace,
             user_groups_uid,
@@ -813,7 +816,9 @@ impl BackendUser {
                 "Login Error: TYPO3 is in maintenance mode at the moment. Only administrators are allowed access.",
             ));
         }
-        Ok(Self::new(ctx))
+        let mut user = Self::new(ctx);
+        user.is_on_command_line = true;
+        Ok(user)
     }
 
     /// `CommandLineUserAuthentication::authenticate()`: the administrator `_cli_`, which is created if
@@ -1409,6 +1414,11 @@ impl BackendUser {
         let Some(uid) = self.user_id().filter(|uid| *uid != 0) else {
             return Ok(());
         };
+        // `CommandLineUserAuthentication::writeUC()`
+        let settings = self.user.as_ref().and_then(|user| field(user, "user_settings"));
+        if self.is_on_command_line && settings.is_none_or(Value::is_null) {
+            return Ok(());
+        }
         let mut profile = Array::new();
         for (key, _) in user_settings_schema(ctx) {
             if let Some(value) = self.uc.get(&Key::from(key.as_str())) {

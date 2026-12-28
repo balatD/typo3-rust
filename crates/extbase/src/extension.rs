@@ -335,6 +335,12 @@ impl Extension {
         self
     }
 
+    /// The values of a type from [`Extension::provide`].
+    pub fn provided<T: 'static>(&self) -> impl Iterator<Item = &T> {
+        let values = self.provided.iter();
+        values.filter_map(|(_, value)| value.downcast_ref())
+    }
+
     /// The callback `[$class, $method]` of `#[Authorize]`.
     pub fn authorization(
         mut self,

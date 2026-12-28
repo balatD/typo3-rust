@@ -100,5 +100,6 @@ pub use application::{
     Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,
 };
 pub use command::run_command;
+pub use typo3_console as console;
 pub use instance::{Backend, BackendConfiguration, SystemInformation};
 pub use items_processor::{ItemsProcessor, ItemsProcessorContext};

@@ -779,6 +779,21 @@ fn run_scenario(
             .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
             .collect();
         let now = step["response"]["globals"]["execTime"].as_i64().unwrap();
+        if request["method"] == "COMMAND" {
+            if let Some(failure) = command_difference(&instance, &backend, step) {
+                failures.push(format!("{name} #{index} {}: {failure}", template["url"]));
+            }
+            if let Some(failure) = databases_difference(
+                &instance,
+                step,
+                databases.is_some(),
+                (&mut expected_normalizer, &mut actual_normalizer),
+            ) {
+                failures.push(format!("{name} #{index} {}: {failure}", template["url"]));
+            }
+            bodies.push(String::new());
+            continue;
+        }
         let incoming = IncomingRequest {
             method: request["method"].as_str().unwrap().to_string(),
             url: resolve(
@@ -1029,6 +1044,104 @@ fn run_scenario(
     failures
 }
 
+/// The globals of a recorded step.
+fn command_globals(globals: &Json) -> RequestGlobals {
+    let id = &globals["requestId"];
+    RequestGlobals {
+        exec_time: globals["execTime"].as_i64().unwrap(),
+        now: globals["timeAfter"].as_i64().unwrap(),
+        request_id: RequestId {
+            short: id["short"].as_str().unwrap().to_string(),
+            microtime: id["microtime"].as_i64().unwrap(),
+            nonce: id["nonce"].as_str().unwrap().to_string(),
+        },
+        collect_garbage: false,
+        uploaded_files: Default::default(),
+    }
+}
+
+/// Runs a console command of a step; how its outputs, exit code or exception differ.
+fn command_difference(
+    instance: &Instance,
+    backend: &typo3_backend::Backend,
+    step: &Json,
+) -> Option<String> {
+    let response = &step["response"];
+    let tokens = step["request"]["tokens"].as_array().unwrap().iter();
+    let tokens: Vec<String> = tokens.map(|token| token.as_str().unwrap().into()).collect();
+    let registry = instance.extbase().registry.clone();
+    let command = &registry.commands()[&tokens[0]];
+    let options = typo3_backend::console::Options::of(&tokens);
+    let is_decorated = options.is_decorated.unwrap_or(false);
+    let output = typo3_backend::console::Output::buffers(options.verbosity, is_decorated);
+    let definition = command.definition.for_application();
+    let input = typo3_backend::console::Input::from_tokens(&tokens, definition);
+    let result = match input {
+        Err(error) => Err((error.class().to_string(), 0, error.message)),
+        Ok(mut input) => {
+            input.is_interactive = options.is_interactive;
+            let globals = command_globals(&response["globals"]);
+            typo3_backend::run_command(instance, backend, globals, command, &mut input, &output)
+                .map_err(|error| match error {
+                    typo3_backend::Error::Exception {
+                        class,
+                        code,
+                        message,
+                    } => (class, code, message),
+                    error => (String::new(), 0, error.to_string()),
+                })
+        }
+    };
+    let expected = match &response["exception"] {
+        Json::Null => Ok(response["status"].as_i64().unwrap()),
+        exception => Err((
+            exception["class"].as_str().unwrap().to_string(),
+            exception["code"].as_i64().unwrap(),
+            exception["message"].as_str().unwrap().to_string(),
+        )),
+    };
+    let mut differences = Vec::new();
+    if result != expected {
+        differences.push(format!("{result:?} instead of {expected:?}"));
+    }
+    let outputs = [("body", output.fetch()), ("errors", output.error().fetch())];
+    for (name, actual) in outputs {
+        let expected = response[name].as_str().unwrap();
+        if expected != actual {
+            let difference = first_difference(expected, &actual);
+            differences.push(format!("{name} differs at {difference}"));
+        }
+    }
+    (!differences.is_empty()).then(|| differences.join("\n"))
+}
+
+/// How the observed tables differ after a console command.
+fn databases_difference(
+    instance: &Instance,
+    step: &Json,
+    is_server: bool,
+    (expected_normalizer, actual_normalizer): (&mut Normalizer, &mut Normalizer),
+) -> Option<String> {
+    let mut expected = step["database"].clone();
+    let mut actual = observed_tables(instance, &expected);
+    if is_server {
+        sort_rows(&mut expected);
+        sort_rows(&mut actual);
+    }
+    let expected = expected_normalizer.normalize(&expected.to_string());
+    let actual = actual_normalizer.normalize(&actual.to_string());
+    let same = expected.chars().zip(actual.chars());
+    let start = same.take_while(|(e, a)| e == a).count().saturating_sub(80);
+    let excerpt = |s: &str| s.chars().skip(start).take(300).collect::<String>();
+    (expected != actual).then(|| {
+        format!(
+            "database\n  expected: {}\n  actual:   {}",
+            excerpt(&expected),
+            excerpt(&actual)
+        )
+    })
+}
+
 /// Requests that list rows in the order of the storage, by server, scenario and step: the
 /// original has no order for them, and PostgreSQL returned them in the order its storage had
 /// after the updates of the recording, which the database of a replay has not seen. These
@@ -1262,6 +1375,42 @@ pub fn replay_part(name: &str, part: usize, parts: usize, prepare: Prepare<'_>) 
     select(&mut selected);
     replay_recording(&selected, prepare);
     replay_on_servers(name, &fixture, &select, prepare);
+}
+
+/// Runs a console command in the instance of a recorded scenario: exit code or error, both outputs.
+#[allow(dead_code)]
+pub fn run_command(
+    instance: &Instance,
+    backend: &Backend,
+    globals: &Json,
+    tokens: &[&str],
+) -> (Result<i64, String>, String, String) {
+    let tokens: Vec<String> = tokens.iter().map(|token| token.to_string()).collect();
+    let registry = instance.extbase().registry.clone();
+    let command = &registry.commands()[&tokens[0]];
+    let options = typo3_backend::console::Options::of(&tokens);
+    let output = typo3_backend::console::Output::buffers(options.verbosity, false);
+    let definition = command.definition.for_application();
+    let mut input = typo3_backend::console::Input::from_tokens(&tokens, definition).unwrap();
+    let globals = command_globals(globals);
+    let result =
+        typo3_backend::run_command(instance, backend, globals, command, &mut input, &output);
+    let result = result.map_err(|error| error.to_string());
+    (result, output.fetch(), output.error().fetch())
+}
+
+/// The instance of a scenario before its first step, for tests of their own.
+#[allow(dead_code)]
+pub fn instance_of(
+    fixture: &Json,
+    name: &str,
+    directory: &Path,
+    prepare: Prepare<'_>,
+) -> (Instance, Backend) {
+    let scenario = &fixture["scenarios"][name];
+    let environment = &fixture["environment"];
+    let (_, instance, backend) = boot(environment, name, scenario, directory, prepare, None);
+    (instance, backend)
 }
 
 /// The last response of a scenario a test has changed.

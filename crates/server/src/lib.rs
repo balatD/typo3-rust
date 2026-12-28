@@ -49,6 +49,7 @@ use typo3_database::ConnectionParameters;
 use typo3_extbase::Extension;
 use typo3_frontend::{Instance, Response, UserFunctions};
 use typo3_php::{Array, Key, Value};
+use typo3_scheduler::TaskDefinition;
 
 /// The Rust code of the extensions of an instance.
 pub struct Registration {
@@ -194,10 +195,14 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Regis
     let mut uncalled = typo3_backend::snapshot::uncalled(environment).unwrap_or_default();
     let extensions = registration.extensions.iter();
     let nodes: Vec<&str> = extensions.flat_map(Extension::form_node_classes).collect();
+    let extensions = registration.extensions.iter();
+    let tasks = extensions.flat_map(Extension::provided::<TaskDefinition>);
+    let tasks: Vec<&str> = tasks.map(|task| task.class.as_str()).collect();
     uncalled.retain(|entry| {
         let classes = match entry {
             entry if entry.is_data_handler_hook() => &hooks,
             entry if entry.is_form_node() => &nodes,
+            entry if entry.is_scheduler_task() => &tasks,
             _ => return true,
         };
         !classes.iter().any(|class| same(&entry.class, class))
@@ -296,6 +301,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     }
     if is_active("beuser") {
         extensions.push(typo3_beuser::extension());
+    }
+    if is_active("scheduler") {
+        extensions.push(typo3_scheduler::extension());
     }
     extensions
 }

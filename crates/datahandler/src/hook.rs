@@ -256,6 +256,8 @@ pub struct Hooks {
 pub struct HookInstance {
     /// `$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']` as far as extensions get it.
     pub options: Array,
+    /// `$GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']`.
+    pub extensions: Array,
     /// The classes and commands of all extensions, `typo3_extbase::Registry`.
     pub registry: Option<Rc<dyn Any>>,
 }

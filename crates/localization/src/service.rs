@@ -65,6 +65,12 @@ impl Localization {
 }
 
 impl<'a> LanguageService<'a> {
+    /// `LanguageServiceFactory::create('en')`.
+    pub fn in_english(&self) -> LanguageService<'a> {
+        let english = LocaleArgument::Key("en");
+        self.localization.create_language_service(english)
+    }
+
     pub fn locale(&self) -> &Locale {
         &self.locale
     }

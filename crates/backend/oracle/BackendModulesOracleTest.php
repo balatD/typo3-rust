@@ -258,6 +258,8 @@ class BackendModulesOracleTest extends FunctionalTestCase
             $connection->update('be_users', ['TSconfig' => $typoScript], ['username' => $username]);
         }
 
+        // A scenario before may have set the zone of its configuration
+        date_default_timezone_set('UTC');
         $this->started = time();
         $database = $this->databaseContents();
         $jars = [];
@@ -294,8 +296,8 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 'template' => $template,
                 'uploadedFiles' => $options['uploadedFiles'] ?? [],
                 'compare' => $options['compare'] ?? true,
-            ] + array_intersect_key($options, ['session' => 0, 'links' => 0, 'sql' => 0, 'time' => 0, 'ported' => 0, 'rawBody' => 0]);
-            $response = $this->executeRequest($request);
+            ] + array_intersect_key($options, ['session' => 0, 'links' => 0, 'sql' => 0, 'time' => 0, 'ported' => 0, 'rawBody' => 0, 'tokens' => 0]);
+            $response = $method === 'COMMAND' ? $this->executeCommand($request) : $this->executeRequest($request);
             $jars[$session] = $this->updateJar($jar, $response['headers']['Set-Cookie'] ?? []);
             $bodies[$session][] = $response['body'] . "\n" . implode("\n", $response['headers']['location'] ?? [])
                 . "\n" . implode("\n", $response['headers']['Content-Security-Policy'] ?? $response['headers']['Content-Security-Policy-Report-Only'] ?? []);
@@ -425,6 +427,55 @@ class BackendModulesOracleTest extends FunctionalTestCase
             'body' => (string)$response->getBody(),
             'globals' => $globals,
         ];
+    }
+
+    /**
+     * Runs a console command like `bin/typo3` with a fresh container: `tokens` are its name, arguments and
+     * options. The body is the standard output, `errors` the other one, `status` the exit code.
+     */
+    private function executeCommand(array $request): array
+    {
+        FrameworkState::push();
+        FrameworkState::reset();
+        unset($GLOBALS['LANG'], $GLOBALS['BE_USER']);
+        try {
+            $container = Bootstrap::init(ClassLoadingInformation::getClassLoader());
+            $time = $this->requestTime;
+            $GLOBALS['EXEC_TIME'] = $GLOBALS['SIM_EXEC_TIME'] = $time;
+            $GLOBALS['ACCESS_TIME'] = $GLOBALS['SIM_ACCESS_TIME'] = $time - $time % 60;
+            $container->get(\TYPO3\CMS\Core\Context\Context::class)->setAspect('date', new \TYPO3\CMS\Core\Context\DateTimeAspect(\TYPO3\CMS\Core\Domain\DateTimeFactory::createFromTimestamp($time)));
+            $requestId = $container->get(RequestId::class);
+            $globals = ['execTime' => $time, 'timeAfter' => $time, 'requestId' => [
+                'long' => $requestId->long, 'short' => $requestId->short, 'microtime' => $requestId->microtime, 'nonce' => $requestId->nonce->value,
+            ]];
+            $application = new \Symfony\Component\Console\Application('TYPO3 CMS');
+            $application->setAutoExit(false);
+            $application->setCatchExceptions(false);
+            $application->setCommandLoader($container->get(\TYPO3\CMS\Core\Console\CommandRegistry::class));
+            Bootstrap::initializeBackendUser(\TYPO3\CMS\Core\Authentication\CommandLineUserAuthentication::class);
+            $GLOBALS['LANG'] = $container->get(\TYPO3\CMS\Core\Localization\LanguageServiceFactory::class)->createFromUserPreferences($GLOBALS['BE_USER']);
+            $output = new MemoryConsoleOutput();
+            $exception = null;
+            $status = 0;
+            putenv('COLUMNS=80');
+            try {
+                $status = $application->run(new \Symfony\Component\Console\Input\ArgvInput(['typo3', ...$request['tokens']]), $output);
+            } catch (\Throwable $throwable) {
+                $exception = ['class' => get_class($throwable), 'code' => $throwable->getCode(), 'message' => $throwable->getMessage()];
+            }
+            putenv('SHELL_VERBOSITY');
+            unset($_ENV['SHELL_VERBOSITY'], $_SERVER['SHELL_VERBOSITY']);
+        } finally {
+            while (ob_get_level() > 1) {
+                ob_end_clean();
+            }
+            FrameworkState::pop();
+        }
+        // The port has no PHP file and line to name
+        $color = '(?:\e\[[\d;]*m)*';
+        $errors = preg_replace('/\n' . $color . ' {80}' . $color . '\n' . $color . ' {9}File:.*?(?=\n' . $color . ' {80}|\n\n)/s', '', $output->fetchErrors());
+        return ['status' => $status, 'headers' => [], 'body' => $output->fetch(), 'errors' => $errors, 'globals' => $globals]
+            + ($exception !== null ? ['exception' => $exception] : []);
     }
 
     /**
@@ -730,5 +781,57 @@ class BackendModulesOracleTest extends FunctionalTestCase
                 'LANG' => $GLOBALS['TYPO3_CONF_VARS']['LANG'] ?? [],
             ],
         ];
+    }
+}
+
+/**
+ * `ConsoleOutput` that keeps what is written.
+ */
+final class MemoryConsoleOutput extends \Symfony\Component\Console\Output\StreamOutput implements \Symfony\Component\Console\Output\ConsoleOutputInterface
+{
+    private \Symfony\Component\Console\Output\OutputInterface $errors;
+    private array $sections = [];
+
+    public function __construct()
+    {
+        parent::__construct(fopen('php://memory', 'w+b'));
+        $this->errors = new \Symfony\Component\Console\Output\StreamOutput(fopen('php://memory', 'w+b'));
+    }
+
+    public function getErrorOutput(): \Symfony\Component\Console\Output\OutputInterface
+    {
+        return $this->errors;
+    }
+
+    public function setErrorOutput(\Symfony\Component\Console\Output\OutputInterface $error): void
+    {
+        $this->errors = $error;
+    }
+
+    public function section(): \Symfony\Component\Console\Output\ConsoleSectionOutput
+    {
+        return new \Symfony\Component\Console\Output\ConsoleSectionOutput($this->getStream(), $this->sections, $this->getVerbosity(), $this->isDecorated(), $this->getFormatter());
+    }
+
+    public function setDecorated(bool $decorated): void
+    {
+        parent::setDecorated($decorated);
+        $this->errors->setDecorated($decorated);
+    }
+
+    public function setVerbosity(int $level): void
+    {
+        parent::setVerbosity($level);
+        $this->errors->setVerbosity($level);
+    }
+
+    public function fetch(): string
+    {
+        return stream_get_contents($this->getStream(), -1, 0);
+    }
+
+    public function fetchErrors(): string
+    {
+        return stream_get_contents($this->errors->getStream(), -1, 0);
     }
 }

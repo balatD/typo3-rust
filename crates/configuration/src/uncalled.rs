@@ -37,6 +37,11 @@ impl Registration {
         hooks.any(|hook| self.kind == hook_kind(DATA_HANDLER, hook))
     }
 
+    /// Whether the entry is the class of a scheduler task.
+    pub fn is_scheduler_task(&self) -> bool {
+        self.kind == "scheduler task"
+    }
+
     /// Whether the class is a node of FormEngine, which an extension can bring in Rust.
     pub fn is_form_node(&self) -> bool {
         self.kind == FORM_NODE
@@ -78,7 +83,7 @@ impl fmt::Display for Registration {
 /// Classes the core and the system extensions register and whose behaviour is Rust code.
 ///
 /// `SvgHookHandler` cleans uploaded SVG files; the Rust code refuses them.
-pub const IMPLEMENTED: [&str; 22] = [
+pub const IMPLEMENTED: [&str; 23] = [
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerAuthenticationContext",
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerContentElementRestrictionHook",
     "TYPO3\\CMS\\Backend\\LoginProvider\\UsernamePasswordLoginProvider",
@@ -101,6 +106,7 @@ pub const IMPLEMENTED: [&str; 22] = [
     "TYPO3\\CMS\\Form\\Evaluation\\EmailOrFormElementIdentifier",
     "TYPO3\\CMS\\Form\\Hooks\\FormDefinitionDataHandlerHook",
     "TYPO3\\CMS\\Form\\Mvc\\Property\\PropertyMappingConfiguration",
+    "TYPO3\\CMS\\Scheduler\\Hooks\\SchedulerTaskPersistenceValidator",
 ];
 
 /// Hooks of the system extensions that could refuse a change, but only add values or react to it.
