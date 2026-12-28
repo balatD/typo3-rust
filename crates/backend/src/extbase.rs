@@ -9,8 +9,8 @@ use typo3_core::{PageCaches, Tca};
 use typo3_database::Connection;
 use typo3_extbase::configuration::current_page_id;
 use typo3_extbase::mvc::{
-    BackendModule, Bootstrap, ModuleHost, ModuleView, RouteContext, RouteHandler, attach_request,
-    flash_message_queue,
+    BackendModule, Bootstrap, ModuleHost, ModuleView, RecordChanges, RouteContext, RouteHandler,
+    attach_request, flash_message_queue,
 };
 use typo3_extbase::property::file_upload::uploaded_files;
 use typo3_extbase::reflection::RateLimit;
@@ -29,7 +29,7 @@ use crate::Error;
 use crate::application::{BackendRequest, Scope};
 use crate::php::{can_be_interpreted_as_integer, path, to_int, to_string};
 use crate::shell::Shell;
-use crate::template::{Button, LinkButton, Menu, ModuleTemplate};
+use crate::template::{Button, GenericButton, LinkButton, Menu, ModuleTemplate};
 
 fn module_of(scope: &Scope<'_>, request: &BackendRequest) -> Option<BackendModule> {
     let module = scope.backend.modules.module(request.module.as_deref()?)?;
@@ -602,6 +602,43 @@ impl ModuleHost for Module<'_, '_, '_> {
         self.shell.uri(route, parameters).map_err(to_extbase_error)
     }
 
+    fn change_records(
+        &self,
+        data_map: Array,
+        command_map: Array,
+    ) -> typo3_extbase::Result<RecordChanges> {
+        let mut ids: Vec<String> = Vec::new();
+        for records in data_map.values() {
+            if let Value::Array(records) = records {
+                ids.extend(records.keys().map(|id| to_string(&id.to_value())));
+            }
+        }
+        crate::data_handler::with_data_handler(self.shell, |data_handler| {
+            let has_data = !data_map.is_empty();
+            let result = data_handler.start(data_map, command_map).and_then(|()| {
+                if has_data {
+                    data_handler.process_datamap()
+                } else {
+                    data_handler.process_cmdmap()
+                }
+            });
+            result.map_err(crate::data_handler::data_handler_error)?;
+            let new_id = |id: String| Some((data_handler.substituted_id(&id)?, id));
+            let new_ids = ids.into_iter().filter_map(new_id);
+            Ok(RecordChanges {
+                new_ids: new_ids.map(|(uid, id)| (id, uid)).collect(),
+                errors: data_handler.error_log().to_vec(),
+            })
+        })
+        .map_err(to_extbase_error)
+    }
+
+    fn record_icon(&self, table: &str, record: &Array) -> typo3_extbase::Result<String> {
+        let factory = &self.shell.scope.backend.icon_factory;
+        let icon = factory.get_icon_for_record(table, record, IconSize::Small);
+        Ok(icon.and_then(|icon| icon.render(None))?)
+    }
+
     fn module_data(&self) -> &RefCell<Array> {
         &self.data
     }
@@ -637,6 +674,20 @@ fn doc_header(template: &mut ModuleTemplate<'_, '_, '_>, view: &ModuleView) -> R
             .doc_header
             .add_button(Button::Link(link), "left", button.group);
     }
+    for command in &view.commands {
+        let mut button = GenericButton {
+            label: command.label.clone(),
+            icon: Some(template.icon(&command.icon, IconSize::Small)?),
+            show_label_text: true,
+            ..GenericButton::default()
+        };
+        for (name, value) in &command.attributes {
+            button.attributes.set(name, value.clone());
+        }
+        template
+            .doc_header
+            .add_button(Button::Generic(button), "left", command.group);
+    }
     template.doc_header.menu = view.menu.as_ref().map(|menu| Menu {
         label: menu.label.clone(),
         items: menu.items.clone(),
@@ -671,6 +722,13 @@ fn render_module(
         let mut renderer = shell.renderer.borrow_mut();
         renderer
             .load_java_script_module(name)
+            .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
+    }
+    template.module_class.clone_from(&view.module_class);
+    for instruction in &view.java_script_instructions {
+        let mut renderer = shell.renderer.borrow_mut();
+        renderer
+            .add_java_script_module_instruction(instruction.clone())
             .map_err(|error| to_extbase_error(crate::page::page_renderer_error(error)))?;
     }
     doc_header(&mut template, view).map_err(to_extbase_error)?;

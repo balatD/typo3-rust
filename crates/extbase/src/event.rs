@@ -19,6 +19,11 @@ use crate::{Extbase, Result};
 /// An event with its class name in PHP.
 pub trait Event: Any {
     const CLASS: &'static str;
+
+    /// `StoppableEventInterface`: the remaining listeners are not called.
+    fn is_propagation_stopped(&self) -> bool {
+        false
+    }
 }
 
 macro_rules! events {
@@ -158,6 +163,9 @@ impl Extbase {
         let mut event = event();
         for listener in listeners {
             listener(&mut event, self)?;
+            if event.is_propagation_stopped() {
+                break;
+            }
         }
         Ok(Some(event))
     }

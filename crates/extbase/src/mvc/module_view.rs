@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Value};
 
 use super::{ActionContext, Request, Response};
@@ -24,7 +25,13 @@ pub struct ModuleView {
     pub normal_layout: bool,
     /// `PageRenderer::loadJavaScriptModule()`.
     pub java_script_modules: Vec<String>,
+    /// `JavaScriptRenderer::addJavaScriptModuleInstruction()`, after the modules.
+    pub java_script_instructions: Vec<JavaScriptModuleInstruction>,
+    /// `setModuleClass()`.
+    pub module_class: String,
     pub buttons: Vec<ModuleButton>,
+    /// Buttons for the JavaScript of the module, after the links.
+    pub commands: Vec<ModuleCommand>,
     /// The menu of the document header.
     pub menu: Option<ModuleMenu>,
     pub shortcut: Option<ModuleShortcut>,
@@ -39,6 +46,24 @@ pub struct ModuleButton {
     pub title: String,
     pub href: String,
     pub group: i64,
+}
+
+/// A `GenericButton` with the tag "button" on the left of the button bar.
+#[derive(Debug, Clone)]
+pub struct ModuleCommand {
+    pub icon: String,
+    pub label: String,
+    pub attributes: Vec<(String, String)>,
+    pub group: i64,
+}
+
+/// What `DataHandler` did.
+#[derive(Debug, Clone, Default)]
+pub struct RecordChanges {
+    /// `$substNEWwithIDs`.
+    pub new_ids: Array,
+    /// `$errorLog`.
+    pub errors: Vec<String>,
 }
 
 /// A `Menu` of the `MenuRegistry`.
@@ -81,6 +106,12 @@ pub trait ModuleHost {
     /// `UriBuilder::buildUriFromRoute()`.
     fn uri(&self, route: &str, parameters: &Array) -> Result<String>;
 
+    /// `DataHandler::process_datamap()` or `process_cmdmap()`, whichever map has entries.
+    fn change_records(&self, data_map: Array, command_map: Array) -> Result<RecordChanges>;
+
+    /// `IconFactory::getIconForRecord()` in the small size, rendered.
+    fn record_icon(&self, table: &str, record: &Array) -> Result<String>;
+
     /// `BackendUtility::setUpdateSignal()` without parameters.
     fn set_update_signal(&self, signal: &str) -> Result<()>;
 
@@ -105,7 +136,10 @@ impl ModuleView {
             shows_flash_messages: false,
             normal_layout: false,
             java_script_modules: Vec::new(),
+            java_script_instructions: Vec::new(),
+            module_class: String::new(),
             buttons: Vec::new(),
+            commands: Vec::new(),
             menu: None,
             shortcut: None,
             request,
