@@ -1,0 +1,20 @@
+type: Form
+identifier: required-upload
+label: Required upload
+prototypeName: standard
+renderingOptions: { honeypot: { enable: false } }
+renderables:
+  - type: Page
+    identifier: files
+    label: Files
+    renderables:
+      - { type: FileUpload, identifier: document, label: Document, properties: { allowedMimeTypes: [text/plain] }, validators: [ { identifier: NotEmpty } ] }
+      - { type: FileUpload, identifier: optional, label: Optional, properties: { multiple: true, allowedMimeTypes: [text/plain] } }
+  - type: Page
+    identifier: second
+    label: Second
+    renderables:
+      - { type: Text, identifier: text, label: Text, validators: [ { identifier: NotEmpty } ] }
+  - type: SummaryPage
+    identifier: summary
+    label: Summary

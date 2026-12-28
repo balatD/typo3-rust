@@ -145,6 +145,11 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         'submitted files as text' => [1 => 0, 'files' => 1],
         'a deletion as list' => [1 => 0, 'files' => 1],
         'a deletion without signature' => [1 => self::SECOND, 'files' => 1, 'stored' => 'readme.txt '],
+        'a required file is gone on the next page' => [1 => self::SECOND, 2 => self::ALERT, 3 => self::SECOND, 4 => self::SUMMARY, 5 => '!<form'],
+        'a required file is gone at the end' => [2 => self::SUMMARY, 3 => self::ALERT],
+        'a required file is gone on the way back' => [2 => self::SUMMARY, 3 => self::ALERT, 4 => self::ALERT],
+        'a required file is gone and replaced' => [2 => 'text.txt', 3 => self::SECOND],
+        'an optional file is gone' => [1 => self::SECOND, 2 => 'third.txt', 3 => '!<form'],
         'a file that is gone before the end' => [1 => self::SECOND, 2 => self::SUMMARY],
         // Confirmation
         'confirmation without options' => [1 => self::SUBMITTED],
@@ -190,6 +195,7 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         'mail to several addresses of a value' => [1 => self::FAILED, 'mails' => ''],
         'mail to addresses of a list' => [1 => 0, 'mails' => ''],
         'mail with an invalid sender' => [1 => 0, 'mails' => ''],
+        'mail without an element' => [1 => 'Sent', 'mails' => '!Only for the page'],
         'mail without files' => [1 => 'Sent', 'mails' => '!Content-Disposition', 'files' => 1],
         'files are deleted at the end' => [1 => self::SECOND, 2 => self::SUMMARY, 3 => self::SUBMITTED, 'mails' => 'Content-Disposition: attachment', 'submissions' => 1, 'files' => 0, 'stored' => '!/form_'],
         'mail with files' => [1 => self::SECOND, 2 => self::SUMMARY, 3 => '!<form', 'mails' => 'Content-Disposition: attachment', 'submissions' => 1, 'files' => 4],
@@ -213,9 +219,16 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         'options of the content element: 0' => [1 => 'Label of the finisher', 'mails' => 'Subject: Subject of the form'],
     ];
 
+    /** Only SQLite takes any text for a number, and PostgreSQL not even an empty one. */
+    private const EXPECTED_ON_SERVERS = ['row of a text for a number' => [1 => self::FAILED, 'submissions' => 0]];
+    private const EXPECTED_ON_POSTGRESQL = ['row of empty values' => [1 => self::FAILED, 'submissions' => 0]];
+
     protected function assertRecorded(array $steps): void
     {
-        foreach (self::EXPECTED as $pattern => $expected) {
+        $platform = $this->connection()->getDatabasePlatform();
+        $ofSystem = $platform instanceof \Doctrine\DBAL\Platforms\SQLitePlatform ? [] : self::EXPECTED_ON_SERVERS;
+        $ofSystem += $platform instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform ? self::EXPECTED_ON_POSTGRESQL : [];
+        foreach ($ofSystem + self::EXPECTED as $pattern => $expected) {
             if (fnmatch($pattern, (string)$this->dataName())) {
                 foreach ($expected as $where => $what) {
                     $this->assertExpected($steps, $where, $what);
@@ -290,7 +303,7 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
                     ['type' => 'Text', 'identifier' => 'email', 'label' => 'Email <b>address</b>'],
                     ['type' => 'Textarea', 'identifier' => 'message', 'label' => 'Message'],
                     ['type' => 'SingleSelect', 'identifier' => 'kind', 'label' => 'Kind', 'properties' => ['options' => ['p' => 'Person & more', 'c' => 'Company']]],
-                    ['type' => 'MultiCheckbox', 'identifier' => 'colors', 'label' => 'Colors', 'properties' => ['options' => ['r' => 'Red', 'g' => 'Green "light"', 'b' => 'Blue']]],
+                    ['type' => 'MultiCheckbox', 'identifier' => 'colors', 'label' => 'Colors', 'properties' => ['options' => ['r' => 'Red', 'g' => 'Green & light', 'b' => 'Blue']]],
                     ['type' => 'Date', 'identifier' => 'day', 'label' => 'Day'],
                     ['type' => 'Checkbox', 'identifier' => 'accept', 'label' => 'Accept'],
                     ['type' => 'Fieldset', 'identifier' => 'group', 'label' => 'A <group>', 'renderables' => [
@@ -302,7 +315,7 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
             ],
         ], $options);
         return [
-            "INSERT INTO form_definition (uid, pid, label, identifier, configuration) VALUES (1, 0, 'Contact', 'contact', '" . str_replace("'", "''", json_encode($form)) . "')",
+            "INSERT INTO form_definition (uid, pid, label, identifier, configuration) VALUES (1, 0, 'Contact', 'contact', '" . str_replace("'", "''", json_encode($form, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . "')",
             self::place('1', 'uid IN (10, 11)', $sheets),
         ];
     }
@@ -499,6 +512,40 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
                 [...$place, "INSERT INTO sys_file (uid, pid, storage, type, identifier, identifier_hash, folder_hash, extension, mime_type, name, sha1, size) VALUES (1, 0, 1, 5, '/readme.txt', '" . sha1('/readme.txt') . "', '" . sha1('/') . "', 'txt', 'text/plain', 'readme.txt', '" . sha1('Read me') . "', 7)"],
             ];
         }
+        $lost = static fn(string $name, array $step): array => ['sql' => ["DELETE FROM sys_file WHERE name = '" . $name . "'"]] + $step;
+        $form = 'required-upload';
+        $files = self::upload(['document' => 'text.txt', 'optional#0' => 'other.txt', 'optional#1' => ['text.txt', 'third.txt']], [], 1, $form);
+        $end = self::send($form, [], 3);
+        yield 'a required file is gone on the next page' => [
+            [self::show(), $files, $lost('text.txt', self::send($form, ['text' => 'x'], 2)), self::upload(['document' => 'other.txt'], [], 1, $form), self::send($form, ['text' => 'x'], 2), $end],
+            [],
+            [],
+            [self::place($form)],
+        ];
+        yield 'a required file is gone at the end' => [
+            [self::show(), $files, self::send($form, ['text' => 'x'], 2), $lost('text.txt', $end)],
+            [],
+            [],
+            [self::place($form)],
+        ];
+        yield 'a required file is gone on the way back' => [
+            [self::show(), $files, self::send($form, ['text' => 'x'], 2), $lost('text.txt', self::send($form, [], 1)), self::send($form, ['text' => ''], 2)],
+            [],
+            [],
+            [self::place($form)],
+        ];
+        yield 'a required file is gone and replaced' => [
+            [self::show(), $files, self::send($form, [], 0), $lost('text.txt', self::upload(['document' => 'other.txt'], [], 1, $form))],
+            [],
+            [],
+            [self::place($form)],
+        ];
+        yield 'an optional file is gone' => [
+            [self::show(), $files, $lost('other.txt', self::send($form, ['text' => 'x'], 2)), $end],
+            [],
+            [],
+            [self::place($form)],
+        ];
         yield 'a file that is gone before the end' => [
             [self::show(), self::upload(['document' => 'text.txt', 'required' => 'other.txt']), ['sql' => ["DELETE FROM sys_file WHERE name IN ('text.txt', 'other.txt')"]] + $summary, self::send('uploads', [], 3)],
             [],
@@ -577,8 +624,9 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         yield 'row of empty values' => self::submission($save(['elements' => $elements, 'databaseColumnMappings' => $mappings]), ['name' => '', 'message' => '', 'colors' => [''], 'day' => '', 'accept' => '', 'nested' => '', 'hidden' => '0']);
         yield 'row of hostile values' => self::submission(
             $save(['elements' => $elements, 'databaseColumnMappings' => $mappings + ['password' => ['value' => "{name}') --"]]]),
-            ['name' => "'; DROP TABLE tx_rustoracleformfrontend_submission; --", 'message' => '" OR 1=1 \\', 'colors' => ["x','y"], 'nested' => ':name ? {password}', 'hidden' => "1'"],
+            ['name' => "'; DROP TABLE tx_rustoracleformfrontend_submission; --", 'message' => '" OR 1=1 \\', 'colors' => ["x','y"], 'nested' => ':name ? {password}', 'hidden' => '1'],
         );
+        yield 'row of a text for a number' => self::submission($save(['elements' => $elements, 'databaseColumnMappings' => $mappings]), ['hidden' => "1' OR 1"]);
         yield 'row of lists for texts' => self::submission($save(['elements' => $elements]), ['name' => ['a', 'b'], 'nested' => ['x' => ['y' => 'z']]]);
         yield 'row with a format of the date' => self::submission($save(['elements' => ['day' => ['mapOnDatabaseColumn' => 'name', 'dateFormat' => 'D, d.m.Y']]]));
         yield 'row of the first part of a name' => self::submission(
@@ -588,7 +636,8 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
         );
         yield 'row with a hashed password' => self::submission($save(['elements' => ['password' => ['mapOnDatabaseColumn' => 'password', 'hashed' => true], 'name' => ['mapOnDatabaseColumn' => 'name', 'hashed' => '1']]]));
         yield 'row with given times' => self::submission($save(['databaseColumnMappings' => ['crdate' => ['value' => 5], 'tstamp' => ['value' => '{__currentTimestamp}'], 'message' => ['value' => '', 'skipIfValueIsEmpty' => true], 'colors' => ['value' => ''], 'name' => ['value' => 'x']]]));
-        yield 'row of a table without TCA' => self::submission($save(['table' => 'tx_rustoracleformfrontend_plain', 'elements' => ['name' => ['mapOnDatabaseColumn' => 'name'], 'nested' => ['mapOnDatabaseColumn' => 'value']]]));
+        // On PostgreSQL the uid is one that anything else in the session got before.
+        yield 'row of a table without TCA' => self::submission([self::finisher('SaveToDatabase', ['table' => 'tx_rustoracleformfrontend_plain', 'elements' => ['name' => ['mapOnDatabaseColumn' => 'name'], 'nested' => ['mapOnDatabaseColumn' => 'value']]]), self::finisher('Confirmation', ['message' => 'Row saved'])]);
         yield 'several rows' => self::submission([
             self::finisher('SaveToDatabase', [
                 ['table' => $table, 'elements' => ['name' => ['mapOnDatabaseColumn' => 'name']]],
@@ -645,6 +694,8 @@ class FormSubmissionOracleTest extends FormFrontendOracleTest
             $scenario[1] = ['EXTCONF' => ['rust_oracle_formfrontend' => $mode]];
             yield 'mail with a listener: ' . $mode => $scenario;
         }
+        $variants = [2 => ['variants' => [['identifier' => 'not-in-mails', 'condition' => 'finisherIdentifier == "EmailToReceiver"', 'renderingOptions' => ['enabled' => false]]]]];
+        yield 'mail without an element' => $mail([], ['message' => 'Only for the page'], 'EmailToReceiver', ['renderables' => [0 => ['renderables' => $variants]]]);
         yield 'mail in German' => $mail(['translation' => ['language' => 'de']], [], 'EmailToReceiver', ['renderables' => [0 => ['renderables' => [0 => ['renderingOptions' => ['translation' => ['translationFiles' => ['EXT:rust_oracle_formfrontend/Resources/Private/Language/forms.xlf']]]]]]]]);
         yield 'mail with a long subject' => $mail(['subject' => str_repeat('Ein längerer Betreff mit Umlauten äöü ', 5)]);
         yield 'mail that cannot be sent' => self::submission(

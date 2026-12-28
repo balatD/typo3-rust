@@ -60,6 +60,7 @@ Found by recording the same requests of the original on all systems:
 | Rows without `ORDER BY` come in the order of the primary key, or of the storage after updates | all but SQLite |
 | The counter of a table follows rows inserted with their `uid` (MariaDB, MySQL) or does not (PostgreSQL); SQLite has no counter for most tables | all |
 | Column names with capitals, as `TSconfig`, need quotes in SQL | PostgreSQL |
+| A text that is no number is refused for a numeric column, on PostgreSQL an empty one, too; SQLite stores it | all but SQLite |
 | The system information names the server: `MySQL 8.4.13`, `PostgreSQL 18.7` | all |
 
 The answers to requests were otherwise the same on all systems in what was recorded: the frontend
@@ -84,6 +85,7 @@ Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
 | Backend users, groups, permissions | `typo3-beuser`, `beuser` |
 | DataHandler | `typo3-datahandler`, `datahandler_oracle`, with the SQLite recordings |
 | Form definitions of all storages | `typo3-form`, `foundation` |
+| Forms: rows of submitted values | `typo3-form`, `frontend` |
 | Schema and connection | `typo3-schema`, `typo3-database` |
 
 The other recordings are compared on SQLite only. `Build/Scripts/rustTest.sh -d` lists them at its
@@ -97,6 +99,7 @@ end as replays without a recording on a server. By the name of their oracle:
 | `extbase` | Mvc, Persistence, Property, Validation |
 | `felogin` | Felogin |
 | `fluid-typo3` | FluidTypo3 |
+| `form` | FormFrontend, FormSubmission |
 | `frontend` | Camino, ContentObjectRenderer, EidAndLinks, FrontendExtbase, FrontendLoginStorage, PageRendering |
 | `page` | Page |
 | `resource` | ImageProcessing, Resource |

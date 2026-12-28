@@ -83,7 +83,7 @@ fn system_extensions_report_what_is_missing() {
             .iter()
             .all(|line| !line.contains("this check"))
     );
-    assert_eq!(found.len(), 60, "{}", found.join("\n"));
+    assert_eq!(found.len(), 59, "{}", found.join("\n"));
     for line in [
         "redirects: hook processDatamapClass (t3lib/class.t3lib_tcemain.php): TYPO3\\CMS\\Redirects\\Hooks\\DataHandlerSlugUpdateHook",
         "seo: hook generateMetaTags (TYPO3\\CMS\\Frontend\\Page\\PageGenerator): TYPO3\\CMS\\Seo\\Canonical\\CanonicalGenerator",
