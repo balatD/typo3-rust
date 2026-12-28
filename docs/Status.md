@@ -46,6 +46,15 @@ status 501 ("Not supported by the Rust port yet").
   for imports with impexp and the forms in the Configuration module
 - The hook `buildFormDefinitionValidationConfiguration`: with it the form editor answers with status 501
 
+### Console commands
+- All commands of the core. `typo3-rust command` runs those that extensions bring in Rust, and only them.
+  `typo3-rust` has its own ways for some, such as `update` for `extension:setup` and `user create` for
+  `backend:user:create`
+
+### Scheduler (EXT:scheduler)
+- Everything but the calculation of the next time of a task (cron expressions, intervals, clock changes).
+  **No task runs**, the module answers with status 501
+
 ### Whole areas
 - **System extensions:** install, workspaces, scheduler, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
@@ -57,7 +66,7 @@ status 501 ("Not supported by the Rust port yet").
 Without an interface are:
 
 - 2 of the 69 events that decide about access: those of indexed_search and lowlevel
-- Other hooks, middlewares, scheduler tasks, FormEngine nodes and login services
+- Other hooks, middlewares, scheduler tasks, field controls of FormEngine and login services
 - `before` and `after` of listeners
 
 The server names hooks and middlewares it does not call when it starts, `typo3-rust convert` also listeners.

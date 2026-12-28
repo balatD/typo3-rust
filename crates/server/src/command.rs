@@ -170,6 +170,11 @@ fn execute(site: &LocalInstance, tokens: &[String], output: &Output) -> Result<i
         false => text.to_string(),
     };
     let Some(name) = tokens.first().filter(|name| !name.starts_with('-')) else {
+        if commands.is_empty() {
+            output
+                .error()
+                .writeln("No active extension has a command in Rust.")?;
+        }
         let columns = commands.keys().map(|name| width(name)).max().unwrap_or(0);
         for command in commands.values() {
             let space = " ".repeat(columns + 2 - width(&command.name));

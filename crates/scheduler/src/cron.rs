@@ -199,7 +199,7 @@ fn month_number(month: &str) -> Result<i64> {
     let begins = |known: &&str| name.starts_with(&known[..3]) && is_zone(&name[3..]);
     if number.is_some() && is_zone(rest)
         || digits == 3 && rest.is_empty()
-        || MONTHS.iter().any(|known| begins(known))
+        || MONTHS.iter().any(begins)
     {
         return Err(Error::unsupported(format!(
             "the month \"{month}\" in a cron expression"

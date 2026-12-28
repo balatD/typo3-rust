@@ -108,7 +108,7 @@ project of the current directory is meant, also from below it.
 | `test`, `convert`, `package` | see [Writing extensions](Extensions.md) and [Development](Development.md#final-package) |
 | `snapshot [<name>]`, `snapshot list`, `snapshot restore`, `snapshot delete` | see [below](#snapshots) |
 | `user list`, `user create`, `user password` | backend users |
-| `command [<name> <arguments>]` | lists the console commands of TYPO3 and the extensions, or runs one, see [below](#commands-of-typo3) |
+| `command [<name> <arguments>]` | lists the console commands of the extensions, or runs one, see [below](#commands-of-typo3) |
 | `routes [<text>]` | addresses of the sites and the backend |
 | `config show [<path>]` | the settings of the site, or a part of the configuration such as `SYS` |
 | `update` | brings the list of extensions and the database up to date; `start` and `dev` do it by themselves |
@@ -130,21 +130,21 @@ project of the current directory is meant, also from below it.
 
 ## Commands of TYPO3
 
-`typo3-rust command` is `bin/typo3` of the original: it lists the commands of the active extensions, and runs one with
-its arguments and its exit code. Extensions [bring their own](Extensions.md#console-commands).
+`typo3-rust command` is `bin/typo3` of the original: it lists the commands of the active extensions that have
+Rust code, and runs one with its arguments and its exit code. Extensions [bring their own](Extensions.md#console-commands).
 
 ```bash
 typo3-rust command                              # the list
-typo3-rust command scheduler:run --help
-typo3-rust --project ~/sites/shop command scheduler:run
+typo3-rust command booklist:export --help
+typo3-rust --project ~/sites/shop command booklist:export books.csv
 ```
 
 - Options for `typo3-rust` stand before `command`, everything after the name belongs to the command.
-- Names can be shortened as in the original, `sch:run` for `scheduler:run`.
+- Names can be shortened as in the original, `book:exp` for `booklist:export`.
 - It works beside a running server and with every database.
 - **In a [package](Development.md#final-package)** the server runs them itself, without this tool:
-  `<package>/<server> command scheduler:run`.
-- The commands of the core that are missing are in the [status](Status.md).
+  `<package>/<server> command <name>`.
+- **No command of TYPO3 itself is ported yet**, see the [status](Status.md).
 
 ## Snapshots
 

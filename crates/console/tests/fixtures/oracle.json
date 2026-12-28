@@ -1,4 +1,10 @@
 {
+    "synopses": {
+        "none": "",
+        "command": "[-i|--task [TASK]] [-f|--force] [-s|--stop] [-d|--days DAYS] [-w|--watch [WATCH]] [-v|vv|vvv|--verbose] [--ansi|--no-ansi] [--] <command> [<site>]",
+        "only command": "<command>",
+        "folders": "[-l|--list LIST] [--x] [--] <first> <folders>..."
+    },
     "inputs": [
         {
             "definition": "none",

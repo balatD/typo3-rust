@@ -181,7 +181,7 @@ enum Command {
     /// List the console commands of the extensions, or run one
     #[command(name = "command", after_help = "\
 typo3-rust command                                  all commands
-typo3-rust command scheduler:run --help             the arguments of a command
+typo3-rust command <name> --help                    the arguments of a command
 typo3-rust --project <directory> command <name>     for another project")]
     Console {
         /// The name of the command and its arguments
