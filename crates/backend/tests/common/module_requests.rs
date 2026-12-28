@@ -975,7 +975,11 @@ fn run_scenario(
             let request = requests.find(|(prefix, scenario, step, _)| {
                 server.starts_with(prefix) && *scenario == name && *step == index
             });
-            request.map(|request| &request.3)
+            let mut lists = REDIRECTS_OF_THE_SAME_HOST.iter();
+            let is_list =
+                lists.any(|(scenario, steps)| *scenario == name && steps.contains(&index));
+            let rows = is_list.then_some(&Unordered::Rows);
+            request.map(|request| &request.3).or(rows)
         });
         if compare {
             let expected = normalize_headers(&expected_headers, &mut expected_normalizer);
@@ -992,6 +996,7 @@ fn run_scenario(
                     Some(Unordered::Lines) => without_order_of_lines(body),
                     Some(Unordered::Sessions) => without_order_of_sessions(body),
                     Some(Unordered::Messages) => without_order_of_messages(body),
+                    Some(Unordered::Rows) => without_order_of_rows(body),
                     None => body.to_string(),
                 },
             };
@@ -1091,6 +1096,31 @@ const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize, Unordered); 16] = [
     ("postgres", "admin sessions", 13, Unordered::Sessions),
 ];
 
+/// The requests whose list has several redirects of the same host, by scenario and steps of
+/// `modules.json`: `RedirectRepository` sorts by the host only, so a server returns these as its plan for
+/// the query wants it. All other lists of redirects are compared with their order.
+const REDIRECTS_OF_THE_SAME_HOST: [(&str, &[usize]); 9] = [
+    ("user admin", &[4]),
+    ("user redirects", &[4]),
+    ("user reader", &[4]),
+    ("user below", &[4]),
+    ("user language", &[4]),
+    (
+        "filter admin",
+        &[
+            4, 6, 11, 12, 16, 17, 18, 19, 20, 22, 23, 26, 27, 28, 30, 31, 33, 34, 36, 37, 38, 42,
+        ],
+    ),
+    (
+        "filter redirects",
+        &[
+            4, 6, 11, 16, 17, 18, 19, 20, 22, 23, 26, 27, 28, 30, 34, 36, 37, 38,
+        ],
+    ),
+    ("without counting", &[4]),
+    ("type of the module", &[7]),
+];
+
 enum Unordered {
     /// Rows whose lines are the same wherever the row stands.
     Lines,
@@ -1098,6 +1128,19 @@ enum Unordered {
     Sessions,
     /// The errors of the DataHandler as flash messages.
     Messages,
+    /// The rows of a table.
+    Rows,
+}
+
+/// The rows of tables sorted, each as a whole, in the places where rows are.
+#[allow(dead_code)]
+pub fn without_order_of_rows(body: &str) -> String {
+    let row = Regex::new(r"(?s)<tr\b.*?</tr>").unwrap();
+    let mut rows: Vec<&str> = row.find_iter(body).map(|found| found.as_str()).collect();
+    rows.sort_unstable();
+    let mut rows = rows.into_iter();
+    let sorted = row.replace_all(body, |_: &regex::Captures| rows.next().unwrap().to_string());
+    sorted.into_owned()
 }
 
 /// The texts of the error messages sorted, in the places where messages are; the length of a stored
