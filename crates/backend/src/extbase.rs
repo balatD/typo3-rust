@@ -503,6 +503,7 @@ fn create(
         fluid: Rc::new(crate::view::view_factory(shell, services)),
         files: match scope.user.borrow().as_ref() {
             Some(user) if user.is_logged_in() => Some(crate::fal::view_files(shell)?),
+            _ if scope.is_command => Some(crate::fal::view_files_without_user(shell)),
             _ => None,
         },
         page_show_clause,
@@ -644,9 +645,18 @@ impl ModuleHost for Module<'_, '_, '_> {
             .map_err(to_extbase_error)
     }
 
-    fn initiate_password_reset(&self, email: &str) -> typo3_extbase::Result<()> {
-        crate::password_reset::initiate(self.shell.scope, self.shell.request, email)
-            .map_err(to_extbase_error)
+    fn initiate_password_reset(
+        &self,
+        email: &str,
+        backend_url: Option<&str>,
+    ) -> typo3_extbase::Result<()> {
+        let scope = self.shell.scope;
+        let result = match backend_url {
+            None => crate::password_reset::initiate(scope, self.shell.request, email),
+            Some(url) => crate::command::request_to(scope.instance, url)
+                .and_then(|request| crate::password_reset::initiate(scope, &request, email)),
+        };
+        result.map_err(to_extbase_error)
     }
 
     fn utility(&self) -> typo3_backend_utility::Context<'_> {

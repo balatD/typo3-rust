@@ -28,7 +28,7 @@ status 501 ("Not supported by the Rust port yet").
   no second step for them either
 
 ### Backend
-- MFA providers of extensions, and the command `backend:resetpassword`
+- MFA providers of extensions
 - Workspaces
 - Form functions of extensions
 - Classes of extensions for suggestions in relation fields (`receiverClass`, `renderFunc`) and for
@@ -42,26 +42,25 @@ status 501 ("Not supported by the Rust port yet").
 ### Forms (EXT:form)
 - Moving form definitions from files to the database: neither the command `form:definition:transfer`
   (`TransferFormDefinitionCommand`) nor the upgrade wizard `FileFormsToDatabaseUpgradeWizard`
-- The command `form:cleanup:uploads`, the wizard `FinisherTranslationLanguageUpgradeWizard`, the hook
+- The wizard `FinisherTranslationLanguageUpgradeWizard`, the hook
   for imports with impexp and the forms in the Configuration module
 - The hook `buildFormDefinitionValidationConfiguration`: with it the form editor answers with status 501
 
 ### Console commands
-`typo3-rust command` runs `scheduler:run`, `scheduler:execute`, `scheduler:list` and those that extensions bring in
-Rust. These of the core are missing:
+`typo3-rust command` runs `scheduler:run`, `scheduler:execute`, `scheduler:list`, `backend:resetpassword`,
+`form:cleanup:uploads` and those that extensions bring in Rust. These of the core are missing:
 
 - **core:** `asset:publish`, `cache:flush`, `cache:flushtags`, `cache:warmup`, `extension:list`, `extension:setup`,
   `dumpautoload` (`extension:dumpclassloadinginformation`), `language:domain:list`, `language:domain:search`, `language:update`,
   `lint:yaml`, `mailer:spool:send` (`swiftmailer:spool:send`), `messenger:consume`, `referenceindex:update`, `site:list`,
   `site:show`, `site:sets:list`, `site:validate`, `upgrade:run`, `upgrade:list`, `upgrade:mark:undone`
-- **backend, install, extensionmanager:** `backend:lock`, `backend:unlock`, `backend:resetpassword`,
-  `backend:user:create`, `setup`, `setup:begroups:default`, `install:password:set`, `extension:activate`,
+- **backend, install, extensionmanager:** `backend:lock`, `backend:unlock`, `backend:user:create`, `setup`, `setup:begroups:default`, `install:password:set`, `extension:activate`,
   `extension:deactivate`
 - **lowlevel:** `cleanup:deletedrecords`, `cleanup:flexforms`, `cleanup:localprocessedfiles`, `cleanup:missingrelations`,
   `cleanup:orphanrecords`, `configuration:show`, `configuration:set`, `configuration:remove`, `debug:backend:modules`,
   `debug:backend:routes`, `syslog:list`
 - **others:** `cleanup:previewlinks`, `cleanup:versions`, `workspace:autopublish`, `fluid:analyse`, `fluid:cache:warmup`,
-  `fluid:namespaces`, `fluid:schema:generate`, `form:cleanup:uploads`, `form:definition:transfer`, `impexp:export`,
+  `fluid:namespaces`, `fluid:schema:generate`, `form:definition:transfer`, `impexp:export`,
   `impexp:import`, `redirects:checkintegrity`, `redirects:cleanup`, `styleguide:generate`, `styleguide:example:var-dump`
 
 `typo3-rust` has its own ways for some, such as `update` for `extension:setup` and `user create` for `backend:user:create`.

@@ -585,7 +585,7 @@ impl BackendUserController {
             }
         };
         let email = value_to_string(&user.read("email")?)?;
-        context.module_host()?.initiate_password_reset(&email)?;
+        context.module_host()?.initiate_password_reset(&email, None)?;
         let text = context.translate(
             "LLL:EXT:beuser/Resources/Private/Language/locallang.xlf:flashMessage.resetPassword.success.text",
             "beuser",

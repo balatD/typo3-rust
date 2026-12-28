@@ -134,6 +134,12 @@ fn boot(
         let link = directory.join(link);
         std::os::unix::fs::symlink(target.as_str().unwrap(), link).unwrap();
     }
+    // Folders last: every file in them has changed their time
+    for (folder, time) in environment["folderTimes"].as_object().into_iter().flatten() {
+        let time = std::time::Duration::from_secs(time.as_u64().unwrap());
+        let folder = std::fs::File::open(directory.join(folder)).unwrap();
+        folder.set_modified(std::time::UNIX_EPOCH + time).unwrap();
+    }
     let mut environment = environment.clone();
     if scenario["configuration"].is_object() {
         typo3_backend::snapshot::replace_recursive(
@@ -790,6 +796,16 @@ fn run_scenario(
             if let Some(failure) = command_difference(&instance, &backend, step) {
                 failures.push(format!("{name} #{index} {}: {failure}", template["url"]));
             }
+            let mails = received_mails(environment, directory.path());
+            let expected = step["mails"].as_str().unwrap_or_default();
+            let texts = [
+                expected_normalizer.normalize(&comparable_mails(expected)),
+                actual_normalizer.normalize(&comparable_mails(&mails)),
+            ];
+            if texts[0] != texts[1] {
+                let difference = first_difference(&texts[0], &texts[1]);
+                failures.push(format!("{name} #{index}: mails differ at {difference}"));
+            }
             if let Some(failure) = databases_difference(
                 &instance,
                 directory.path(),
@@ -799,7 +815,7 @@ fn run_scenario(
             ) {
                 failures.push(format!("{name} #{index} {}: {failure}", template["url"]));
             }
-            bodies.push(String::new());
+            bodies.push(decode_mails(&mails));
             continue;
         }
         let incoming = IncomingRequest {

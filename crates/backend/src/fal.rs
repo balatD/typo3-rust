@@ -364,6 +364,7 @@ impl typo3_fluid_typo3::resource::FalProvider for TemplateFiles {
 
 fn files(shell: &Shell<'_, '_>, user: Option<typo3_resource::User>) -> TemplateFiles {
     let scope = shell.scope;
+    NOW.with(|now| now.set(scope.globals.now));
     let params = &shell.request.normalized_params;
     TemplateFiles {
         events: scope.instance.events.clone(),

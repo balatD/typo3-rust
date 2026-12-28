@@ -127,6 +127,8 @@ pub(crate) struct Scope<'a> {
     pub remote_address: String,
     /// `NormalizedParams::getRemoteAddress()` of the request.
     pub request_remote_address: String,
+    /// A console command runs, without a request.
+    pub is_command: bool,
 }
 
 impl<'a> Scope<'a> {
@@ -155,6 +157,7 @@ impl<'a> Scope<'a> {
             form_protection_token: RefCell::new(None),
             nonce: RefCell::new(ConsumableNonce::new(globals.request_id.nonce.clone())),
             error_page_policy: Cell::new(false),
+            is_command: false,
             frame_source: RefCell::new(None),
             sudo_mode_claim: RefCell::new(None),
             remote_address,

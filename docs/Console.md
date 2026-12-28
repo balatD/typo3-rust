@@ -144,7 +144,8 @@ typo3-rust --project ~/sites/shop command booklist:export books.csv
 - It works beside a running server and with every database.
 - **In a [package](Development.md#final-package)** the server runs them itself, without this tool:
   `<package>/<server> command <name>`.
-- Of TYPO3 itself only the three commands of the [scheduler](#scheduler) are ported, see the [status](Status.md#console-commands).
+- Of TYPO3 itself the three commands of the [scheduler](#scheduler), `backend:resetpassword` and `form:cleanup:uploads`
+  are ported, see the [status](Status.md#console-commands).
 
 ### Scheduler
 

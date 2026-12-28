@@ -99,7 +99,7 @@ pub use typo3_authentication::{Error, password_hashing, security, session};
 pub use application::{
     Application, CoreApplication, RequestGlobals, RequestId, backend_route_path,
 };
-pub use command::run_command;
+pub use command::{extension, run_command};
 pub use typo3_console as console;
 pub use instance::{Backend, BackendConfiguration, SystemInformation};
 pub use items_processor::{ItemsProcessor, ItemsProcessorContext};

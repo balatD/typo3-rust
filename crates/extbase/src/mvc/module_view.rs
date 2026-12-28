@@ -127,7 +127,9 @@ pub trait ModuleHost {
     fn module(&self, identifier: &str) -> Option<Value>;
 
     /// `PasswordReset::initiateReset()`.
-    fn initiate_password_reset(&self, email: &str) -> Result<()>;
+    ///
+    /// The link in the mail leads to the backend at this address, by default that of the request.
+    fn initiate_password_reset(&self, email: &str, backend_url: Option<&str>) -> Result<()>;
 
     /// `UriBuilder::buildUriFromRoute()`.
     fn uri(&self, route: &str, parameters: &Array) -> Result<String>;

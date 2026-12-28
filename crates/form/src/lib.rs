@@ -88,6 +88,7 @@ pub fn extension() -> Extension {
         .validator(validation::DATE_RANGE, validation::DateRange)
         .validator(validation::FILE_SIZE, validation::FileSize)
         .validator(validation::MIME_TYPE, validation::MimeType)
+        .command(cleanup::command())
 }
 
 /// The forms as a user sees them. A frontend request has no user: no permission of a backend user
