@@ -47,3 +47,4 @@ pub use typo3_mail::event::*;
 pub use typo3_page::event::*;
 pub use typo3_page::{Field, Record};
 pub use typo3_resource::event::*;
+pub use typo3_seo::event::*;

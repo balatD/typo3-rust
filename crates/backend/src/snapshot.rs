@@ -209,6 +209,11 @@ pub fn extbase(
             settings.other_configuration.insert(section, configuration);
         }
     }
+    let hooks = environment["metaTagHooks"].as_array().into_iter().flatten();
+    settings.meta_tag_hooks = hooks
+        .filter_map(Json::as_str)
+        .map(str::to_string)
+        .collect();
     let registry = settings.registry.clone();
     let hooks = |list: &str| {
         let classes = environment["dataHandlerHooks"][list].as_array();
