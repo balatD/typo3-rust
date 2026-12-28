@@ -61,8 +61,12 @@ final class ModuleOracleTest extends SchedulerOracleTest
         $connection = $pool->getConnectionForTable('be_groups');
         $connection->insert('be_groups', ['uid' => 5, 'pid' => 0, 'title' => 'Scheduler', 'groupMods' => 'web_layout,records,admin,scheduler,web_info'] + $rights);
         $connection->insert('be_groups', ['uid' => 6, 'pid' => 0, 'title' => 'One type', 'groupMods' => 'web_layout,records,scheduler', 'explicit_allowdeny' => 'tx_scheduler_task:tasktype:' . NotingTask::class] + $rights);
+        // Far from the times of the others, as recordings of two systems are matched by the values in their pages
+        $tasks = $pool->getConnectionForTable('tx_scheduler_task');
+        $tasks->executeStatement('UPDATE tx_scheduler_task SET nextexecution = ' . (self::NOW + 9000) . ' WHERE uid = 11');
+        $tasks->executeStatement('UPDATE tx_scheduler_task SET nextexecution = ' . (self::NOW + 18000) . ' WHERE uid IN (31, 32)');
         if (($kept = self::KEPT[$this->dataName()] ?? self::KEPT['']) !== []) {
-            $pool->getConnectionForTable('tx_scheduler_task')->executeStatement('DELETE FROM tx_scheduler_task WHERE uid < 100 AND uid NOT IN (' . implode(',', $kept) . ')');
+            $tasks->executeStatement('DELETE FROM tx_scheduler_task WHERE uid < 100 AND uid NOT IN (' . implode(',', $kept) . ')');
         }
         if ($this->dataName() === self::CORE_TASKS) {
             $connection = $pool->getConnectionForTable('tx_scheduler_task');

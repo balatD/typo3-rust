@@ -1019,8 +1019,14 @@ fn run_scenario(
                 });
                 request.map(|request| &request.3)
             });
+            let has_free_tasks = databases.is_some_and(|databases| {
+                let mut lists = TASKS_IN_STORAGE_ORDER.iter();
+                databases.server().name().starts_with("postgres")
+                    && lists.any(|(scenario, steps)| *scenario == name && steps.contains(&index))
+            });
             let comparable = |body: &str| match incoming.url.contains("/system/reports/status") {
                 true => kept_checks(body),
+                false if has_free_tasks => without_order_of_tasks(body),
                 false => match storage_order {
                     Some(Unordered::Lines) => without_order_of_lines(body),
                     Some(Unordered::Sessions) => without_order_of_sessions(body),
@@ -1282,6 +1288,16 @@ const ROWS_IN_STORAGE_ORDER: [(&str, &str, usize, Unordered); 6] = [
     ("postgres", "admin sessions", 13, Unordered::Sessions),
 ];
 
+/// The lists of the scheduler module on PostgreSQL, by scenario and step, whose tasks have another order: they are
+/// ordered by their group alone (`SchedulerTaskRepository::getGroupedTasks()`). They are compared with the
+/// tasks of each group sorted by uid.
+const TASKS_IN_STORAGE_ORDER: [(&str, &[usize]); 4] = [
+    ("list", &[3, 5, 6, 7, 8, 9]),
+    ("list in Berlin", &[3]),
+    ("run", &[5, 6, 7, 8, 9, 10, 12, 13, 14, 15, 16]),
+    ("run on the next cron", &[3, 4]),
+];
+
 enum Unordered {
     /// Rows whose lines are the same wherever the row stands.
     Lines,
@@ -1329,6 +1345,29 @@ fn without_order_of_sessions(body: &str) -> String {
     entries.sort_by_cached_key(|entry| random.replace_all(entry, "").into_owned());
     entries.dedup();
     format!("{}\n{}", groups.replace_all(body, ""), entries.join("\n"))
+}
+
+/// The page of the scheduler with the forms and rows of the tasks of each group sorted by uid.
+fn without_order_of_tasks(body: &str) -> String {
+    let form = r#"<form name="tx_scheduler_form_task_(?:stop|delete)_(\d+)".*?</form>"#;
+    let row = r#"<tr\s+data-task-id="(\d+)".*?</tr>"#;
+    let invalid = r#"<tr>\s*<td class="align-top">(\d+)</td>.*?</tr>"#;
+    let mut body = body.to_string();
+    for entry in [form, row, invalid] {
+        let list = Regex::new(&format!(r"(?s)(?:\s*{entry})+")).unwrap();
+        let entry = Regex::new(&format!("(?s){entry}")).unwrap();
+        let sorted = list.replace_all(&body, |found: &regex::Captures| {
+            let entries = entry.captures_iter(&found[0]);
+            let mut entries: Vec<(u32, String)> = entries
+                .map(|entry| (entry[1].parse().unwrap(), entry[0].to_string()))
+                .collect();
+            entries.sort();
+            let entries = entries.into_iter().map(|(_, entry)| format!("\n{entry}"));
+            entries.collect::<String>()
+        });
+        body = sorted.into_owned();
+    }
+    body
 }
 
 /// The lines of a body in an order that does not depend on the order of its rows or on
