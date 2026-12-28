@@ -1,0 +1,10 @@
+{"servers":{"mariadb-10.4":"bd6356a6ff501b9f","mariadb-11.8":"bb220f1377b31833","mysql-8.0":"13dd0a57c49836cf","mysql-8.4":"13dd0a57c49836cf","postgres-10":"df51f0f8e5dbfac9","postgres-18":"df51f0f8e5dbfac9"},
+"differences":[
+{"servers":["mariadb-10.4"],"changes":[{"at":["environment","systemInformation","databases","Default"],"value":"MySQL 10.4.34-MariaDB-1:10.4.34+maria~ubu2004"}]},
+{"servers":["mariadb-11.8"],"changes":[{"at":["environment","systemInformation","databases","Default"],"value":"MySQL 11.8.10-MariaDB-ubu2404"}]},
+{"servers":["mysql-8.0"],"changes":[{"at":["environment","systemInformation","databases","Default"],"value":"MySQL 8.0.46"}]},
+{"servers":["mysql-8.4"],"changes":[{"at":["environment","systemInformation","databases","Default"],"value":"MySQL 8.4.13"}]},
+{"servers":["postgres-10"],"changes":[{"at":["environment","systemInformation","databases","Default"],"value":"PostgreSQL 10.23"}]},
+{"servers":["postgres-10","postgres-18"],"changes":[{"at":["scenarios","old uploads","database","pages",10,"starttime"],"value":2147483647},{"at":["scenarios","old uploads","database","tt_content",28,"starttime"],"value":2147483647},{"at":["scenarios","old uploads","database","tt_content",31,"endtime"],"value":2147483647},{"at":["scenarios","old uploads of several folders","database","pages",10,"starttime"],"value":2147483647},{"at":["scenarios","old uploads of several folders","database","tt_content",28,"starttime"],"value":2147483647},{"at":["scenarios","old uploads of several folders","database","tt_content",31,"endtime"],"value":2147483647}]},
+{"servers":["postgres-18"],"changes":[{"at":["environment","systemInformation","databases","Default"],"value":"PostgreSQL 18.7"}]}
+]}

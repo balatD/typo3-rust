@@ -289,7 +289,10 @@ fn read_snapshot(config: &Config) -> Result<Json, Error> {
 fn system_extensions(environment: &Json) -> Vec<Extension> {
     let packages = environment["packages"].as_array();
     let is_active = |key: &str| packages.is_some_and(|all| all.iter().any(|p| p["key"] == key));
-    let mut extensions = vec![typo3_backend::extension()];
+    let mut extensions = Vec::new();
+    if is_active("backend") {
+        extensions.push(typo3_backend::extension());
+    }
     if is_active("felogin") {
         extensions.push(typo3_felogin::extension());
     }

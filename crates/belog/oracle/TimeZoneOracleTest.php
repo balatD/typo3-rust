@@ -56,6 +56,11 @@ final class TimeZoneOracleTest extends BackendModulesOracleTest
                 }
             }
         }
+        if ($connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform) {
+            foreach (['tx_rustoracle_dates', 'sys_log', 'sys_history'] as $table) {
+                $connection->executeStatement("SELECT setval(pg_get_serial_sequence('" . $table . "', 'uid'), (SELECT MAX(uid) FROM " . $table . '))');
+            }
+        }
     }
 
     protected function environment(): array

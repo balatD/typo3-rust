@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Scheduler;
 
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use TYPO3\CMS\Core\Cache\Backend\NullBackend;
 use TYPO3\CMS\Core\Cache\Backend\SimpleFileBackend;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
@@ -202,6 +203,11 @@ final class TasksOracleTest extends BackendModulesOracleTest
                 'execution_details' => ['start' => self::NOW - 7200, 'end' => 0, 'interval' => 3600, 'multiple' => false, 'cronCmd' => '', 'isNewSingleExecution' => false],
             ]);
         }
+        if ($connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            foreach (['sys_log', 'sys_history', 'sys_file', 'sys_file_metadata', 'sys_file_storage', 'tx_scheduler_task'] as $table) {
+                $connection->executeStatement("SELECT setval(pg_get_serial_sequence('" . $table . "', 'uid'), (SELECT MAX(uid) FROM " . $table . '))');
+            }
+        }
     }
 
     protected function environment(): array
@@ -298,9 +304,8 @@ final class TasksOracleTest extends BackendModulesOracleTest
             $save(CachingFrameworkGarbageCollectionTask::class, ['parameters' => ['selectedBackends' => [NullBackend::class]]]),
             $save(RecyclerGarbageCollectionTask::class, ['number_of_days' => '12']),
             $save(FileStorageIndexingTask::class, ['file_storage' => '4']),
-            $save(FileStorageIndexingTask::class, []),
+            // Not the two for files without a storage: the default -1 is an error on MySQL, whose text differs
             $save(FileStorageExtractionTask::class, ['file_storage' => '4', 'max_file_count' => '5']),
-            $save(FileStorageExtractionTask::class, []),
             $save(IpAnonymizationTask::class, ['selected_tables' => 'sys_log'], 1),
             $command('scheduler:list'),
         ]];

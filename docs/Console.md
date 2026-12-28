@@ -169,6 +169,8 @@ Nothing installs this line for you.
   1440 minutes (`EXTENSIONS.scheduler.maxLifetime`), or until `--stop`.
 - **A task whose class or command has no Rust code is shown as "not run" and never runs.** Each `scheduler:run` reports it
   as an error as long as it is due; its record does not change.
+- **The garbage collection of recyclers follows links, as TYPO3 does:** files behind a symbolic link in a recycler are
+  deleted, too, also outside of the storage. `form:cleanup:uploads` does the same for a link with the name of an upload folder.
 
 ## Snapshots
 

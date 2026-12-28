@@ -69,6 +69,12 @@ fn database(
         }
     };
     for (table, rows) in scenario["database"].as_object().expect("tables") {
+        // PostgreSQL reads a text with a backslash as another value
+        let info = connection.table_info(table).expect("table");
+        let is_postgres = connection.platform() == typo3_database::Platform::PostgreSql;
+        let is_binary = |column: &str| {
+            is_postgres && info.column_type(column) == Some(typo3_database::ColumnType::Blob)
+        };
         for row in rows.as_array().expect("rows") {
             let row: Row = row
                 .as_object()
@@ -79,6 +85,9 @@ fn database(
                         Json::Null => DatabaseValue::Null,
                         Json::Number(n) if n.is_i64() => DatabaseValue::Int(n.as_i64().unwrap()),
                         Json::Number(n) => DatabaseValue::Float(n.as_f64().unwrap()),
+                        Json::String(s) if is_binary(column) => {
+                            DatabaseValue::Blob(s.clone().into_bytes())
+                        }
                         Json::String(s) => DatabaseValue::Text(s.clone()),
                         other => panic!("unexpected column value {other}"),
                     };
@@ -793,7 +802,10 @@ fn run_scenario(
             .collect();
         let now = step["response"]["globals"]["execTime"].as_i64().unwrap();
         if request["method"] == "COMMAND" {
-            if let Some(failure) = command_difference(&instance, &backend, step) {
+            let mut lists = TASKS_OF_THE_SAME_GROUP.iter();
+            let has_free_order = databases.is_some()
+                && lists.any(|(scenario, steps)| *scenario == name && steps.contains(&index));
+            if let Some(failure) = command_difference(&instance, &backend, step, has_free_order) {
                 failures.push(format!("{name} #{index} {}: {failure}", template["url"]));
             }
             let mails = received_mails(environment, directory.path());
@@ -1103,6 +1115,38 @@ fn file_tree(directory: &Path, root: &str) -> Json {
     paths.into()
 }
 
+/// The calls of `scheduler:list` with several tasks in a group, by scenario and steps of `scheduler.json`:
+/// `getGroupedTasks()` sorts by the group only, so a server returns the tasks of a group as its plan for the
+/// query wants it.
+const TASKS_OF_THE_SAME_GROUP: [(&str, &[usize]); 2] =
+    [("due tasks", &[2]), ("due tasks in Berlin", &[1])];
+
+/// The table of `scheduler:list` with the tasks of each group sorted. A task stays one piece with the lines
+/// its cells are wrapped into, and in its group.
+fn with_sorted_rows(table: &str) -> String {
+    let is_uid = |cell: &str| cell.trim().parse::<i64>().is_ok();
+    let mut text = String::new();
+    let mut rows: Vec<String> = Vec::new();
+    for line in table.lines().chain([""]) {
+        let first = line
+            .strip_prefix('|')
+            .and_then(|line| line.split('|').next());
+        match first {
+            Some(cell) if is_uid(cell) => rows.push(format!("{line}\n")),
+            Some(cell) if cell.trim().is_empty() && !rows.is_empty() => {
+                let row = rows.last_mut().unwrap();
+                row.push_str(&format!("{line}\n"));
+            }
+            _ => {
+                rows.sort();
+                text.extend(rows.drain(..));
+                text.push_str(&format!("{line}\n"));
+            }
+        }
+    }
+    text
+}
+
 /// The globals of a recorded step.
 fn command_globals(globals: &Json) -> RequestGlobals {
     let id = &globals["requestId"];
@@ -1124,6 +1168,7 @@ fn command_difference(
     instance: &Instance,
     backend: &typo3_backend::Backend,
     step: &Json,
+    has_free_order: bool,
 ) -> Option<String> {
     let response = &step["response"];
     let tokens = step["request"]["tokens"].as_array().unwrap().iter();
@@ -1165,9 +1210,14 @@ fn command_difference(
     }
     let outputs = [("body", output.fetch()), ("errors", output.error().fetch())];
     for (name, actual) in outputs {
-        let expected = response[name].as_str().unwrap();
+        let mut expected = response[name].as_str().unwrap().to_string();
+        let mut actual = actual;
+        if has_free_order {
+            expected = with_sorted_rows(&expected);
+            actual = with_sorted_rows(&actual);
+        }
         if expected != actual {
-            let difference = first_difference(expected, &actual);
+            let difference = first_difference(&expected, &actual);
             differences.push(format!("{name} differs at {difference}"));
         }
     }

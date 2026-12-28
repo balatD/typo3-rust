@@ -374,7 +374,8 @@ class Comparison:
                 self.local_time = clocks[1][0]
                 self.local_shift = clocks[1][0] - clocks[0][0]
                 self.local_end_shift = clocks[1][1] - clocks[0][1]
-                self.clocks[clocks[1][1]] = clocks[0][1]
+                # not in place of the clock an earlier request had started with
+                self.clocks.setdefault(clocks[1][1], clocks[0][1])
                 self.clocks[clocks[1][0]] = clocks[0][0]
             # a key may hold a random value, as the name of a cookie does
             free = [key for key in a if key not in b]
@@ -440,6 +441,10 @@ class Comparison:
             if differs:
                 self.differences.append((path, "text", a, text))
             return text
+        if path[-1:] == ["timeAfter"] and path[-2:-1] == ["globals"]:
+            # the clock the replay is given, not something a request answers
+            self.noise["timestamp"] += 1
+            return a
         if path[2:3] == ["database"] and 1_000_000_000 < a < 10_000_000_000 and abs(b - a - self.shift) <= 900:
             # a time of the rows a scenario starts with was set before its first request:
             # a clock of its own

@@ -374,12 +374,15 @@ impl Tasks<'_> {
     /// `removeExecutionOfTask()`: `failure` is what `lastexecution_failure` gets, empty for a success.
     /// Without running executions, those of a task that was stopped, nothing changes.
     pub fn remove_execution(&self, uid: i64, number: i64, failure: Option<&[u8]>) -> Result<()> {
+        let mut last = None;
         while let Some(row) = self.row(uid)? {
             let previous = row.get("serialized_executions").cloned();
             let previous = previous.unwrap_or(DbValue::Null);
-            if previous.as_string().is_empty() {
+            // MySQL counts only rows that change: the same ones again have what they should have
+            if previous.as_string().is_empty() || last.as_ref() == Some(&previous) {
                 break;
             }
+            last = Some(previous.clone());
             let mut running = executions(&previous)?;
             running.remove(&Key::Int(number));
             let serialized = match running.is_empty() {

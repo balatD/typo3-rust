@@ -104,7 +104,7 @@ fn commands_run_with_their_exit_code() {
     let (code, output, _) = run(&config, &[]);
     assert_eq!(code, 0);
     assert!(
-        output.contains("demo:code    Ends with a code\n"),
+        output.contains("demo:code              Ends with a code\n"),
         "{output}"
     );
 

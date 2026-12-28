@@ -86,10 +86,11 @@ namespace TYPO3\CMS\RustOracle\Scheduler {
                 ];
                 $connection->insert('tx_scheduler_task', $row, ['serialized_executions' => Connection::PARAM_LOB, 'serialized_task_object' => Connection::PARAM_LOB]);
             }
+            $connection->insert('tx_scheduler_task', ['uid' => 100, 'pid' => 0, 'deleted' => 1]);
             if ($connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\PostgreSQLPlatform) {
-                $connection->executeStatement("SELECT setval(pg_get_serial_sequence('tx_scheduler_task', 'uid'), 100)");
-            } else {
-                $connection->insert('tx_scheduler_task', ['uid' => 100, 'pid' => 0, 'deleted' => 1]);
+                foreach (['tx_scheduler_task', 'tx_scheduler_task_group'] as $table) {
+                    $connection->executeStatement("SELECT setval(pg_get_serial_sequence('" . $table . "', 'uid'), (SELECT MAX(uid) FROM " . $table . '))');
+                }
             }
         }
 

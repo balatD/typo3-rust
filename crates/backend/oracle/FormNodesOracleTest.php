@@ -32,7 +32,12 @@ final class FormNodesOracleTest extends BackendModulesOracleTest
         $connection->insert('tx_rustoracle_nodes', ['uid' => 1, 'pid' => 1, 'title' => 'One <b>', 'day' => 1700006400, 'tint' => '#ff8700']);
         $connection->insert('tx_rustoracle_nodes', ['uid' => 2, 'pid' => 1, 'title' => 'Two']);
         $connection->insert('tx_rustoracle_nodes', ['uid' => 3, 'pid' => 1, 'title' => 'Three', 'kind' => '1']);
-        $connection->executeStatement("UPDATE be_groups SET tables_modify = tables_modify || ',tx_rustoracle_nodes', tables_select = tables_select || ',tx_rustoracle_nodes'");
+        foreach ($connection->select(['uid', 'tables_modify', 'tables_select'], 'be_groups')->fetchAllAssociative() as $group) {
+            $connection->update('be_groups', [
+                'tables_modify' => $group['tables_modify'] . ',tx_rustoracle_nodes',
+                'tables_select' => $group['tables_select'] . ',tx_rustoracle_nodes',
+            ], ['uid' => $group['uid']]);
+        }
     }
 
     protected function environment(): array
