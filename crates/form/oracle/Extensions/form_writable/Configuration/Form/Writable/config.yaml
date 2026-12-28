@@ -1,0 +1,9 @@
+name: typo3-rust/form-writable
+label: 'Forms in an extension that can be changed'
+priority: 300
+
+persistenceManager:
+  allowSaveToExtensionPaths: true
+  allowDeleteFromExtensionPaths: true
+  allowedExtensionPaths:
+    30: 'EXT:form_writable/Resources/Private/Forms/'

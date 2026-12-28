@@ -12,10 +12,11 @@ use super::{
 use crate::data::FormData;
 use crate::security::{FileCommand, FilePersistenceSlot};
 
-fn slot(storage: &FileMountStorage<'_>) -> Result<Rc<Rc<FilePersistenceSlot>>> {
+fn slot(storage: &FileMountStorage<'_>) -> Result<Rc<FilePersistenceSlot>> {
     let registry = storage.forms.extbase.registry();
     let slot = registry.provided::<Rc<FilePersistenceSlot>>().next();
-    slot.ok_or_else(|| Error::unsupported("forms without the extension \"form\""))
+    slot.map(|slot| (*slot).clone())
+        .ok_or_else(|| Error::unsupported("forms without the extension \"form\""))
 }
 
 /// `getOrCreateFile()`.

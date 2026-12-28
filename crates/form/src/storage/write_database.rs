@@ -48,7 +48,7 @@ fn fields(data: &FormData) -> Result<Array> {
     let fields: [(&str, Value); 3] = [
         ("label", data.name.as_str().into()),
         ("identifier", data.identifier.as_str().into()),
-        ("configuration", Value::String(json.into())),
+        ("configuration", Value::String(json)),
     ];
     Ok(fields.into_iter().collect())
 }

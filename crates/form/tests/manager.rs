@@ -1,15 +1,25 @@
 //! Replays the form manager for users with different rights, recorded by
-//! `Build/Scripts/rustFunctionalOracle.sh crates/form/oracle/FormManagerOracleTest.php`.
+//! `Build/Scripts/rustFunctionalOracle.sh crates/form/oracle/FormManagerOracleTest.php` and
+//! `FormExtensionStorageOracleTest.php`.
 
 #[path = "../../backend/tests/common/mod.rs"]
 mod common;
 #[path = "../../backend/tests/common/file_requests.rs"]
 mod file_requests;
 
-#[test]
-fn replays_recorded_requests() {
-    file_requests::replay_with("form-manager.json", &|environment, instance| {
+fn replay(name: &str) {
+    file_requests::replay_with(name, &|environment, instance| {
         let extensions = [typo3_form::extension()];
         instance.set_extbase(typo3_backend::snapshot::extbase(environment, extensions));
     });
+}
+
+#[test]
+fn replays_recorded_requests() {
+    replay("form-manager.json");
+}
+
+#[test]
+fn replays_changes_of_forms_in_extensions() {
+    replay("form-extension-storage.json");
 }

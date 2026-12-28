@@ -159,7 +159,7 @@ pub(crate) fn set_value_by_path(array: &mut Array, path: &str, value: Value) -> 
 /// `stripTagsFromValuesRecursive()`.
 pub(crate) fn strip_tags(array: &Array) -> Array {
     map(array, &|value| match value {
-        Value::String(text) => Value::String(typo3_php::string::strip_tags(text, None).into()),
+        Value::String(text) => Value::String(typo3_php::string::strip_tags(text, None)),
         value => value.clone(),
     })
 }

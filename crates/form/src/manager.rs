@@ -218,7 +218,7 @@ impl FormManagerController {
             ),
             (
                 "formManagerAppInitialData",
-                json.map_or(Value::Bool(false), |json| Value::String(json.into())),
+                json.map_or(Value::Bool(false), |json| Value::String(json)),
             ),
         ];
         for (name, value) in variables {

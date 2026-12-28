@@ -53,6 +53,12 @@ class FormManagerOracleTest extends FormContentElementOracleTest
                 ]);
             }
         }
+        // A form on a page only administrators see
+        $pool->getConnectionForTable('pages')->insert('pages', ['uid' => 30, 'pid' => 0, 'title' => 'Internal', 'slug' => '/', 'doktype' => 1, 'sorting' => 30]);
+        $pool->getConnectionForTable('form_definition')->insert('form_definition', [
+            'uid' => 6, 'pid' => 30, 'label' => 'Internal', 'identifier' => 'internal', 'tstamp' => 1700000000, 'crdate' => 1700000000,
+            'configuration' => ['type' => 'Form', 'identifier' => 'internal', 'label' => 'Internal', 'prototypeName' => 'standard'],
+        ]);
         $pool->getConnectionForTable('sys_template')->insert('sys_template', [
             'uid' => 1, 'pid' => 1, 'title' => 'Site', 'root' => 1, 'clear' => 3,
             'config' => "page = PAGE\npage.10 = TEXT\npage.10.value = Page",
@@ -156,6 +162,7 @@ class FormManagerOracleTest extends FormContentElementOracleTest
             $references(self::CONTACT),
             $references('1'),
             $references('2'),
+            $references('6'),
             $references(self::SURVEY),
             $references($fileForm('missing')),
             $references('1:/secret/hidden.form.yaml'),
@@ -205,7 +212,7 @@ class FormManagerOracleTest extends FormContentElementOracleTest
             $duplicate(self::SURVEY, 'Copy of the extension', 'extension', 'EXT:form_oracle/Resources/Private/Forms/'),
             ...array_map(static fn(string $form): array => $duplicate($form, 'Hostile', 'database', '0'), [
                 '1:/secret/hidden.form.yaml', '1:/form_definitions/../secret/hidden.form.yaml', $fileForm('missing'), $fileForm('broken'), $fileForm('noform'), $fileForm('link'), $fileForm('linked/hidden'),
-                '1:/form_definitions/other.yaml', '3', '4', '999', 'NEW1', '-1', '', '1 ', 'EXT:form/Resources/Private/Backend/Templates/FormEditor/Yaml/NewForms/BlankForm.yaml', '/etc/passwd', "1:/form_definitions/contact.form.yaml\0",
+                '1:/form_definitions/other.yaml', '3', '4', '6', '999', 'NEW1', '-1', '', '1 ', 'EXT:form/Resources/Private/Backend/Templates/FormEditor/Yaml/NewForms/BlankForm.yaml', '/etc/passwd', "1:/form_definitions/contact.form.yaml\0",
             ]),
             $duplicate('1', '', 'database', '0'),
             $duplicate('1', 'Location', 'filemount', '1:/secret/'),
@@ -214,7 +221,7 @@ class FormManagerOracleTest extends FormContentElementOracleTest
         ];
         $deletions = [
             ...array_map($delete, [
-                self::CONTACT, '1', self::SURVEY, $fileForm('twice'), $fileForm('twice'), '2', '2', $fileForm('team/team'), $fileForm('broken'), '3', '4', '999', 'NEW1', '', '1:/secret/hidden.form.yaml',
+                self::CONTACT, '1', self::SURVEY, $fileForm('twice'), $fileForm('twice'), '2', '2', '6', $fileForm('team/team'), $fileForm('broken'), '3', '4', '999', 'NEW1', '', '1:/secret/hidden.form.yaml',
                 '1:/form_definitions/../secret/hidden.form.yaml', '1:/form_definitions/%2e%2e/secret/hidden.form.yaml', '1:/form_definitions/other.yaml', $fileForm('linked/hidden'), $fileForm('link'), $fileForm('missing'),
                 'EXT:form_oracle/Resources/Private/Forms/broken.form.yaml', self::FORMS, "1:/form_definitions/plain.form.yaml\0",
             ]),
