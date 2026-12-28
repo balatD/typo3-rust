@@ -749,7 +749,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         let mut data_map = Array::new();
         data_map.insert("pages", records);
         let state = State {
-            correlation_scope: crate::handler::random_scope(),
+            correlation_id: crate::CorrelationId::for_scope(crate::handler::random_scope()),
             ..State::default()
         };
         let mut handler = Instance::new(self.ctx, state, false);

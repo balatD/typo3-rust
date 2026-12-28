@@ -138,7 +138,7 @@ pub(crate) fn overlay_type(overlay_type: OverlayType) -> &'static str {
     }
 }
 
-pub(crate) fn request_environment(
+pub fn request_environment(
     instance: &Instance,
     page: &typo3_page::Context,
     backend_user: Option<&typo3_authentication::BackendUser>,
@@ -395,6 +395,11 @@ impl BackendConditions {
             environment: request_environment(instance, context, user, None),
             variables,
         }
+    }
+
+    /// The environment for the conditions of routes.
+    pub fn environment(&self) -> &Environment {
+        &self.environment
     }
 
     /// The `Resolver` of a context with its variables.

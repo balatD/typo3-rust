@@ -119,19 +119,24 @@ fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-impl Resources for LinkResources {
+/// The files and folders of an open [`Fal`] for the link handlers.
+pub mod lookup {
+    use super::*;
+
+    type Found = Result<Option<Resource>, typo3_html::Error>;
+
     /// `FileLinkHandler`: a file that does not exist resolves to `null`.
-    fn file(&self, uid: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
+    pub fn file(fal: &Fal, uid: &[u8]) -> Found {
         let uid = crate::values::int(&typo3_php::Value::String(uid.to_vec()));
-        match factory::get_file_object(&self.fal()?, uid, None) {
+        match factory::get_file_object(fal, uid, None) {
             Ok(file) => Ok(Some(file_resource(&AnyFile::File(file)))),
             Err(error) if error.is(class::FILE_DOES_NOT_EXIST) => Ok(None),
             Err(error) => Err(convert(error)),
         }
     }
 
-    fn file_by_identifier(&self, identifier: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
-        match factory::get_file_object_from_combined_identifier(&self.fal()?, &text(identifier)) {
+    pub fn file_by_identifier(fal: &Fal, identifier: &[u8]) -> Found {
+        match factory::get_file_object_from_combined_identifier(fal, &text(identifier)) {
             Ok(file) => Ok(file.as_ref().map(file_resource)),
             Err(error) if error.is(class::FILE_DOES_NOT_EXIST) => Ok(None),
             Err(error) => Err(convert(error)),
@@ -139,11 +144,9 @@ impl Resources for LinkResources {
     }
 
     /// `FolderLinkHandler`: missing and inaccessible folders resolve to `null`.
-    fn folder(&self, combined_identifier: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
-        match factory::get_folder_object_from_combined_identifier(
-            &self.fal()?,
-            &text(combined_identifier),
-        ) {
+    pub fn folder(fal: &Fal, combined_identifier: &[u8]) -> Found {
+        let identifier = text(combined_identifier);
+        match factory::get_folder_object_from_combined_identifier(fal, &identifier) {
             Ok(folder) => Ok(Some(folder_resource(&folder))),
             Err(error)
                 if error.is(class::FOLDER_DOES_NOT_EXIST)
@@ -157,8 +160,8 @@ impl Resources for LinkResources {
 
     /// `LegacyLinkNotationConverter`: a `ResourceException` resolves to `null`; other runtime
     /// exceptions make the link unknown, which the link service cannot express.
-    fn file_or_folder(&self, input: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
-        match factory::retrieve_file_or_folder_object(&self.fal()?, &text(input)) {
+    pub fn file_or_folder(fal: &Fal, input: &[u8]) -> Found {
+        match factory::retrieve_file_or_folder_object(fal, &text(input)) {
             Ok(Some(FileOrFolder::File(file))) => Ok(Some(file_resource(&file))),
             Ok(Some(FileOrFolder::Folder(folder))) => Ok(Some(folder_resource(&folder))),
             Ok(None) => Ok(None),
@@ -172,10 +175,30 @@ impl Resources for LinkResources {
         }
     }
 
+    pub fn public_file_exists(fal: &Fal, path: &[u8]) -> bool {
+        let path = format!("{}/{}", fal.public_path(), text(path));
+        fal.fs().is_file(&path)
+    }
+}
+
+impl Resources for LinkResources {
+    fn file(&self, uid: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
+        lookup::file(&self.fal()?, uid)
+    }
+
+    fn file_by_identifier(&self, identifier: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
+        lookup::file_by_identifier(&self.fal()?, identifier)
+    }
+
+    fn folder(&self, combined_identifier: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
+        lookup::folder(&self.fal()?, combined_identifier)
+    }
+
+    fn file_or_folder(&self, input: &[u8]) -> Result<Option<Resource>, typo3_html::Error> {
+        lookup::file_or_folder(&self.fal()?, input)
+    }
+
     fn public_file_exists(&self, path: &[u8]) -> Result<bool, typo3_html::Error> {
-        let fal = self.fal()?;
-        Ok(fal
-            .fs()
-            .is_file(&format!("{}/{}", fal.public_path(), text(path))))
+        Ok(lookup::public_file_exists(&self.fal()?, path))
     }
 }

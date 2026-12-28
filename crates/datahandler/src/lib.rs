@@ -31,6 +31,7 @@ mod check_value;
 mod cmdmap;
 pub mod context;
 mod core_hooks;
+mod correlation_id;
 mod datamap;
 pub mod datetime;
 pub mod flexform;
@@ -51,12 +52,13 @@ pub use check_value::{is_uuid, new_uuid};
 pub use context::{
     ContentElementRestrictions, Environment, FileResolver, FileStorages, ItemsContext,
     ItemsProcessor, LabelProvider, NoContentRestrictions, NoFiles, NoItemsProcessors, NoLabels,
-    NoRichtextProcessor, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
-    SiteConfigurations, SiteLanguage, StoredFile,
+    NoRichtextProcessor, PageTsConfigProvider, ResolvedLink, RichtextContext, RichtextProcessor,
+    Site, SiteConfigurations, SiteLanguage, StoredFile,
 };
+pub use correlation_id::CorrelationId;
 pub use handler::{DataHandler, State, random_scope};
 pub use hook::{
-    AccessListContext, DataHandlerHook, Evaluation, HookCommand, HookContext, Hooks,
+    AccessListContext, DataHandlerHook, Evaluation, HookCommand, HookContext, HookHost, Hooks,
 };
 pub use typo3_php::{Array, Key, Value};
 

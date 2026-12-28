@@ -26,13 +26,13 @@ impl<'c, 'a> Instance<'c, 'a> {
         let datamap = self.s.datamap.clone();
         let ctx = self.ctx;
         let enable_logging = self.s.enable_logging;
-        let scope = self.s.correlation_scope.clone();
+        let correlation_id = self.s.correlation_id.clone();
         let mut run_local = |command_map: Array| -> Result<LocalResult, Error> {
             let mut local = Instance::new(
                 ctx,
                 crate::handler::State {
                     enable_logging,
-                    correlation_scope: scope.clone(),
+                    correlation_id: correlation_id.clone(),
                     ..crate::handler::State::default()
                 },
                 false,
@@ -131,7 +131,7 @@ impl<'c, 'a> Instance<'c, 'a> {
         }
         if self.outermost {
             crate::refindex::update(self.ctx)?;
-            self.ctx.process_clear_cache_queue()?;
+            self.process_clear_cache_queue()?;
             self.ctx.runtime.borrow_mut().elements_to_be_deleted.clear();
         }
         Ok(())
@@ -683,7 +683,12 @@ impl<'c, 'a> Instance<'c, 'a> {
                 .ctx
                 .db
                 .record_raw(table, php::int(id))?
-                .unwrap_or_default();
+                // An id that is neither a number nor "NEW..."
+                .ok_or_else(|| {
+                    let message =
+                        "array_replace(): Argument #1 ($array) must be of type array, null given";
+                    Error::exception("TypeError", 0, message)
+                })?;
             current_record = record.clone();
             check_value_record = record.clone();
             let test_record = php::array_replace_recursive(&record, incoming);

@@ -2,16 +2,20 @@
 //! `checkModifyAccessList` of `SC_OPTIONS`). They run after those of the core, which are in
 //! [`crate::core_hooks`], in the order the extensions register them in.
 
+use std::any::Any;
 use std::rc::Rc;
 
+use indexmap::IndexMap;
 use typo3_authentication::BackendUser;
 use typo3_core::Tca;
 use typo3_database::Connection;
 use typo3_php::{Array, Value};
 
-use crate::Error;
+use crate::context::Ctx;
 use crate::handler::{Instance, State};
+use crate::permission::PageContext;
 use crate::php;
+use crate::{CorrelationId, Error};
 
 /// A message for `sys_log` and the user.
 struct LogEntry {
@@ -31,7 +35,29 @@ pub struct HookContext<'h> {
     pub tca: &'h Tca,
     /// The data map, the command map and the uids of new records. Changes take effect.
     pub state: &'h mut State,
+    /// The run, for [`SlugHelper`](crate::slug::SlugHelper) and the records it reads.
+    pub run: &'h Ctx<'h>,
+    /// `$dataHandler->getHistoryRecords()`: the `oldRecord` and `newRecord` of the changed fields
+    /// by "table:uid".
+    pub history_records: &'h IndexMap<String, Array>,
     log: Vec<LogEntry>,
+}
+
+/// What hooks get of the request besides the DataHandler.
+pub trait HookHost {
+    /// The `Extbase` of `typo3_extbase`, see `typo3_extbase::hook_services()`.
+    fn services(&self) -> Result<Rc<dyn Any>, Error>;
+
+    /// `FlashMessageQueue::enqueue()` of the default queue, kept in the session. `severity` is a
+    /// value of `ContextualFeedbackSeverity`.
+    fn enqueue_flash_message(&self, title: &str, message: &str, severity: i64)
+    -> Result<(), Error>;
+
+    /// The id of the request, for a hook that keeps something until its end.
+    fn request_id(&self) -> String;
+
+    /// `BackendUtility::setUpdateSignal()`.
+    fn set_update_signal(&self, name: &str, parameter: Value) -> Result<(), Error>;
 }
 
 impl HookContext<'_> {
@@ -57,6 +83,46 @@ impl HookContext<'_> {
             data,
             event_pid,
         });
+    }
+
+    pub fn host(&self) -> Result<&dyn HookHost, Error> {
+        let host = self.run.env.hook_host;
+        host.ok_or_else(|| Error::unsupported("this hook of the DataHandler outside of a request"))
+    }
+
+    /// `$dataHandler->hasPermissionToUpdate()` for a page.
+    pub fn has_permission_to_update_page(&self, page: &Array) -> Result<bool, Error> {
+        let instance = Instance::new(self.run, State::default(), false);
+        instance.has_permission_to_update("pages", &PageContext::Row(page.clone()))
+    }
+
+    /// A DataHandler that is started within this one and processes a data map: it shares the updates
+    /// of the reference index and the caches, which wait for the end of the outermost one.
+    pub fn process_datamap(
+        &self,
+        user: &BackendUser,
+        data_map: Array,
+        correlation_id: &CorrelationId,
+    ) -> Result<State, Error> {
+        let run = self.run;
+        let mut nested = Ctx::with_schema(run.env, user, run.db.schema.clone());
+        nested.log_ip = run.log_ip.clone();
+        let share = || {
+            nested.refindex.swap(&run.refindex);
+            nested.runtime.swap(&run.runtime);
+            nested.clear_cache.swap(&run.clear_cache);
+        };
+        share();
+        let state = State {
+            correlation_id: correlation_id.clone(),
+            ..State::default()
+        };
+        let mut instance = Instance::new(&nested, state, false);
+        instance.start_local(data_map, Array::new());
+        let result = instance.process_datamap();
+        let state = instance.into_state();
+        share();
+        result.map(|()| state)
     }
 
     /// `$dataHandler->substNEWwithIDs`: the uid of a record that was created as "NEW...".
@@ -206,6 +272,16 @@ pub trait DataHandlerHook {
         Ok(())
     }
 
+    /// A function in `clearCachePostProc`: the caches of a changed record are about to be flushed.
+    fn clear_cache_post_process(
+        &self,
+        table: &str,
+        uid: i64,
+        context: &mut HookContext,
+    ) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// `checkModifyAccessList()`: whether the user may change records of a table.
     fn check_modify_access_list(
         &self,
@@ -229,6 +305,8 @@ pub struct Hooks {
     pub cmdmap: Vec<Rc<dyn DataHandlerHook>>,
     /// `checkModifyAccessList`.
     pub access_list: Vec<Rc<dyn DataHandlerHook>>,
+    /// `clearCachePostProc`.
+    pub clear_cache: Vec<Rc<dyn DataHandlerHook>>,
     /// The classes in `SC_OPTIONS/tce/formevals`, which `eval` of a field names.
     pub evaluations: Vec<(String, Evaluation)>,
 }
@@ -270,6 +348,8 @@ impl<'a> Instance<'_, 'a> {
             connection: self.ctx.env.connection,
             tca: self.ctx.env.tca,
             state: &mut self.s,
+            run: self.ctx,
+            history_records: &self.history_records,
             log: Vec::new(),
         };
         let result = run(&mut context);

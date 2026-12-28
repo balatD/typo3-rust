@@ -18,6 +18,7 @@ use typo3_page_renderer::PageRenderer;
 use typo3_php::{Array, Object, Value};
 
 use crate::Error;
+use crate::event::{BackendUris, HeaderButton, ModifyButtonBarEvent};
 use crate::page_context::{LanguageStatus, PageContext};
 use crate::php::{htmlspecialchars, to_string};
 use crate::routing::ReferenceType;
@@ -881,9 +882,9 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             disabled: uri.is_empty(),
             ..Default::default()
         };
-        Ok(Button::Generic(button.with_icon(
-            self.icon("actions-qrcode", IconSize::Small)?,
-        )))
+        Ok(Button::Generic(
+            button.with_icon(self.icon("actions-qrcode", IconSize::Small)?),
+        ))
     }
 
     /// `makeDocHeaderModuleMenu()`: the modules next to this one, or below it.
@@ -914,7 +915,9 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             entries.push((menu.identifier.clone(), label("overview")?));
         }
         for module in &menu.sub_modules {
-            let definition = registry.module(&module.identifier).expect("registered module");
+            let definition = registry
+                .module(&module.identifier)
+                .expect("registered module");
             entries.push((module.identifier.clone(), shell.sl(&definition.title)?));
         }
         for (identifier, title) in entries {
@@ -940,6 +943,48 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             .icon_factory
             .get_icon(identifier, size, None, None)
             .map_err(fluid_error)
+    }
+
+    /// `ModifyButtonBarEvent`.
+    fn dispatch_buttons(&mut self) -> Result<(), Error> {
+        let shell = self.shell;
+        let kind = |list: &Vec<Button>| list.iter().map(|_| HeaderButton::Core).collect();
+        let groups = |groups: &BTreeMap<i64, Vec<Button>>| {
+            let groups = groups.iter();
+            groups.map(|(group, list)| (*group, kind(list))).collect()
+        };
+        let buttons = self.doc_header.buttons.iter();
+        let buttons = buttons.map(|(position, list)| (position.clone(), groups(list)));
+        let events = &shell.scope.instance.events;
+        let event = events.dispatch(|| ModifyButtonBarEvent {
+            buttons: buttons.collect(),
+            query: shell.request.query.clone(),
+            uris: BackendUris(shell.uri.clone()),
+        })?;
+        for (position, groups) in event.into_iter().flat_map(|event| event.buttons) {
+            for (group, list) in groups {
+                let groups = self.doc_header.buttons.entry(position.clone()).or_default();
+                let old = groups.remove(&group).unwrap_or_default();
+                let mut new = Vec::new();
+                for (index, button) in list.into_iter().enumerate() {
+                    match button {
+                        HeaderButton::Core => new.extend(old.get(index).cloned()),
+                        HeaderButton::Link { icon, title, href } => {
+                            new.push(Button::Link(LinkButton {
+                                href,
+                                title: shell.sl(&title)?,
+                                icon: Some(self.icon(&icon, IconSize::Small)?),
+                                show_label_text: true,
+                                ..Default::default()
+                            }));
+                        }
+                    }
+                }
+                let groups = self.doc_header.buttons.entry(position.clone()).or_default();
+                groups.insert(group, new);
+            }
+        }
+        Ok(())
     }
 
     /// `ModuleTemplate::renderResponse()` of a template file (below the template root paths)
@@ -1006,6 +1051,7 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
             self.doc_header
                 .add_button(Button::Shortcut(shortcut), "right", 91);
         }
+        self.dispatch_buttons()?;
         let errors: Rc<RefCell<Vec<Rc<RenderedButton>>>> = Rc::new(RefCell::new(Vec::new()));
         let object = |button: Button| {
             let rendered = Rc::new(RenderedButton {

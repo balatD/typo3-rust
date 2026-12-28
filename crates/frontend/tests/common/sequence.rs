@@ -558,6 +558,7 @@ fn run_data_handler(instance: &Instance, step: &Json) {
         page_caches: Some(&instance.page_cache),
         security: None,
         hooks: None,
+        hook_host: None,
         events: Default::default(),
     };
     let map = |name: &str| match common::php_value(&step[name]) {

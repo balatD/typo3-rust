@@ -14,8 +14,8 @@ use typo3_core::Tca;
 use typo3_database::{Connection, Value as DbValue};
 use typo3_datahandler::records::Db;
 use typo3_datahandler::{
-    Array, DataHandler, Environment, Error, FileResolver, ItemsContext, ItemsProcessor, Key,
-    LabelProvider, PageTsConfigProvider, Site, SiteLanguage, Value,
+    Array, CorrelationId, DataHandler, Environment, Error, FileResolver, ItemsContext,
+    ItemsProcessor, Key, LabelProvider, PageTsConfigProvider, Site, SiteLanguage, Value,
 };
 
 mod richtext;
@@ -1180,7 +1180,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
         .first()
         .map(|run| known_tokens(&snapshot_of(&run["before"])))
         .unwrap_or_default();
-    let mut previous_correlation: Option<(String, String)> = None;
+    let mut previous_correlation: Option<(String, CorrelationId)> = None;
     for (index, run) in runs.iter().enumerate() {
         let environment = &run["environment"];
         let schema_hash = environment["schema"].as_str().unwrap_or_default();
@@ -1244,6 +1244,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
             page_caches: None,
             security: None,
             hooks: None,
+            hook_host: None,
             events: Default::default(),
         };
         let user = user_of(&run["user"]);
@@ -1259,7 +1260,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
             && !recorded_scope.is_empty()
             && *previous_recorded == recorded_scope
         {
-            handler.state.correlation_scope = previous_scope.clone();
+            handler.state.correlation_id = previous_scope.clone();
         }
         handler.state.enable_logging = flags["enableLogging"].as_bool().unwrap_or(true);
         handler.state.reverse_order = flags["reverseOrder"].as_bool().unwrap_or(false);
@@ -1354,7 +1355,7 @@ fn replay_test(runs: &[Json], exec_time: i64) -> Result<(), String> {
                 .as_str()
                 .unwrap_or_default()
                 .to_string(),
-            handler.state.correlation_scope.clone(),
+            handler.state.correlation_id.clone(),
         ));
         let known_ids = new_ids_of_run(run);
         let state = &handler.state;

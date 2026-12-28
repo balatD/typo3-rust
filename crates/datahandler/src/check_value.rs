@@ -7,6 +7,7 @@ use typo3_authentication::password_policy::{ContextData, PasswordPolicyValidator
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
+use crate::context::ResolvedLink;
 use crate::datetime;
 use crate::handler::{DbAnalysisStore, Instance, RemapAction, RemapFunc, log_data};
 use crate::hook::Evaluation;
@@ -703,10 +704,30 @@ impl<'c, 'a> Instance<'c, 'a> {
                     log_data(&[("link", Value::from(value.as_str())), ("field", Value::from(field)), ("table", Value::from(table))]),
                     -1,
                 )?;
-                value = String::new();
-            } else if let Some(Value::Array(allowed)) = get(config, "allowedTypes") {
+                return Ok(Some(Value::from("")));
+            }
+            let (link_type, identifier) = match self.ctx.env.files.resolve_link(&url)? {
+                Some(ResolvedLink::Known { kind, identifier }) => (kind, identifier),
+                Some(ResolvedLink::Unknown) => {
+                    self.log(
+                        table,
+                        php::int(id),
+                        action::UPDATE,
+                        log_error::USER_ERROR,
+                        "\"{link}\" is not a valid link for the field \"{field}\" of the table \"{table}\"",
+                        log_data(&[
+                            ("link", Value::from(value.as_str())),
+                            ("field", Value::from(field)),
+                            ("table", Value::from(table)),
+                        ]),
+                        -1,
+                    )?;
+                    return Ok(Some(Value::from("")));
+                }
+                None => link_type(&url),
+            };
+            if let Some(Value::Array(allowed)) = get(config, "allowedTypes") {
                 let allowed: Vec<String> = allowed.values().map(php::string).collect();
-                let (link_type, identifier) = link_type(&url);
                 if allowed.first().map(String::as_str) != Some("*")
                     && !allowed.contains(&link_type)
                     && (link_type != "record" || !allowed.contains(&identifier))

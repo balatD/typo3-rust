@@ -21,6 +21,7 @@ use crate::application::{BackendRequest, Scope};
 use crate::data_handler::{
     data_handler_error, set_update_signal, with_data_handler, with_environment,
 };
+use crate::event::{AfterHistoryRollbackFinishedEvent, BeforeHistoryRollbackStartEvent};
 use crate::php::{key_string, strip_tags, to_int, to_string};
 use crate::shell::Shell;
 use crate::simple_data_handler::parameter;
@@ -1079,6 +1080,23 @@ fn rollback(
     shell: &Shell<'_, '_>,
     utility: &typo3_backend_utility::Context<'_>,
     fields: &str,
+    differences: Differences,
+) -> Result<(), Error> {
+    let events = &shell.scope.instance.events;
+    events.dispatch(|| BeforeHistoryRollbackStartEvent {
+        rollback_fields: fields.to_string(),
+    })?;
+    let result = roll_back_changes(shell, utility, fields, differences);
+    events.dispatch(|| AfterHistoryRollbackFinishedEvent {
+        rollback_fields: fields.to_string(),
+    })?;
+    result
+}
+
+fn roll_back_changes(
+    shell: &Shell<'_, '_>,
+    utility: &typo3_backend_utility::Context<'_>,
+    fields: &str,
     mut differences: Differences,
 ) -> Result<(), Error> {
     let mut commands = Array::new();
@@ -1123,7 +1141,7 @@ fn rollback(
                 .start(Array::new(), commands)
                 .map_err(data_handler_error)?;
             data_handler.process_cmdmap().map_err(data_handler_error)?;
-            Ok(data_handler.correlation_scope().to_string())
+            Ok(data_handler.correlation_id().clone())
         })?);
     }
     let mut changes_pages = false;
@@ -1154,7 +1172,7 @@ fn rollback(
                 .start(data, Array::new())
                 .map_err(data_handler_error)?;
             if let Some(correlation) = &correlation {
-                data_handler.set_correlation_scope(correlation);
+                data_handler.set_correlation_id(correlation.clone());
             }
             data_handler.process_datamap().map_err(data_handler_error)
         })?;
@@ -1163,6 +1181,26 @@ fn rollback(
         set_update_signal(shell, "updatePageTree", Value::from(""))?;
     }
     Ok(())
+}
+
+/// `performRollback('ALL')` of all changes of a record since an entry, with `setLastHistoryEntryNumber()`.
+pub(crate) fn roll_back_to(shell: &Shell<'_, '_>, entry: i64) -> Result<(), Error> {
+    let utility = shell.utility();
+    let mut history = RecordHistory {
+        shell,
+        utility: &utility,
+        element: String::new(),
+        last_entry: entry,
+        show_sub_elements: true,
+        max_steps: 20,
+        page_access: RefCell::default(),
+    };
+    let Some(element) = history.element_of_entry(entry)? else {
+        return Ok(());
+    };
+    history.element = element;
+    let changes = differences(&history.change_log()?);
+    rollback(shell, &utility, "ALL", changes)
 }
 
 /// `isVersionOfLiveRecord()`.

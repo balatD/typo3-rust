@@ -5,6 +5,7 @@
 pub(crate) mod csp;
 pub use csp::without_nonce;
 mod eid;
+pub(crate) mod extension;
 mod page;
 mod prepare;
 mod redirect;

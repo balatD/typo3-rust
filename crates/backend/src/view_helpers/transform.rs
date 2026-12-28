@@ -20,7 +20,7 @@ pub(crate) fn register(registry: &ViewHelperRegistry) {
 
 /// Resolves links as `LinkFactory::createUri()` does for a request of the backend.
 #[derive(Clone)]
-pub(crate) struct Links(Rc<dyn LinkFactory>, Request);
+pub(crate) struct Links(pub(crate) Rc<dyn LinkFactory>, Request);
 
 pub(crate) fn links(shell: &Shell<'_, '_>) -> Result<Links, Error> {
     let content = typo3_frontend::BackendContent::new(

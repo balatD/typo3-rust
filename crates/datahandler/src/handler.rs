@@ -10,6 +10,7 @@ use typo3_php::{Array, Key, Value};
 
 use crate::Error;
 use crate::context::{Ctx, Environment};
+use crate::correlation_id::CorrelationId;
 use crate::log::{self, action, error as log_error, history_action, log_type};
 use crate::php::{self, array_at, get, int_at, string_at};
 use crate::records::{Fields, version_state};
@@ -35,7 +36,7 @@ pub struct State {
     pub control: Array,
     pub datamap: Array,
     pub cmdmap: Array,
-    pub correlation_scope: String,
+    pub correlation_id: CorrelationId,
     pub subst_new_with_ids: Array,
     pub subst_new_with_ids_table: Array,
     pub new_related_ids: Array,
@@ -63,7 +64,7 @@ impl Default for State {
             control: Array::new(),
             datamap: Array::new(),
             cmdmap: Array::new(),
-            correlation_scope: String::new(),
+            correlation_id: CorrelationId::default(),
             subst_new_with_ids: Array::new(),
             subst_new_with_ids_table: Array::new(),
             new_related_ids: Array::new(),
@@ -126,7 +127,7 @@ impl<'a> DataHandler<'a> {
     /// `start()`: checks the shape of the data map and command map and applies the
     /// `TCAdefaults.` of the user TSconfig.
     pub fn start(&mut self, data_map: Array, command_map: Array) -> Result<(), Error> {
-        self.state.correlation_scope = random_scope();
+        self.state.correlation_id = CorrelationId::for_scope(random_scope());
         let user_defaults = self
             .user
             .cached_ts_config()
@@ -225,15 +226,15 @@ impl<'a> DataHandler<'a> {
         }
     }
 
-    /// `getCorrelationId()`: the scope of the history entries of this run, to be handed to
-    /// [`DataHandler::set_correlation_scope()`] of follow-up instances.
-    pub fn correlation_scope(&self) -> &str {
-        &self.state.correlation_scope
+    /// `getCorrelationId()`: what connects the history entries of this run, to be handed to
+    /// [`DataHandler::set_correlation_id()`] of follow-up instances.
+    pub fn correlation_id(&self) -> &CorrelationId {
+        &self.state.correlation_id
     }
 
     /// The correlation id `start()` receives from an outer instance.
-    pub fn set_correlation_scope(&mut self, scope: &str) {
-        self.state.correlation_scope = scope.to_string();
+    pub fn set_correlation_id(&mut self, correlation_id: CorrelationId) {
+        self.state.correlation_id = correlation_id;
     }
 
     /// `$substNEWwithIDs[$newId]`: the uid a `NEW...` id got.
@@ -409,7 +410,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             dont_process_transformations: true,
             is_importing: self.s.is_importing,
             bypass_access_check_for_records: self.s.bypass_access_check_for_records,
-            correlation_scope: self.s.correlation_scope.clone(),
+            correlation_id: self.s.correlation_id.clone(),
             ..State::default()
         };
         Instance::new(self.ctx, state, false)
@@ -420,7 +421,7 @@ impl<'c, 'a> Instance<'c, 'a> {
     pub fn plain_local(&self) -> Instance<'c, 'a> {
         let state = State {
             enable_logging: self.s.enable_logging,
-            correlation_scope: self.s.correlation_scope.clone(),
+            correlation_id: self.s.correlation_id.clone(),
             ..State::default()
         };
         Instance::new(self.ctx, state, false)
@@ -922,7 +923,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             table,
             uid,
             Some(payload.clone()),
-            &self.s.correlation_scope,
+            &self.s.correlation_id,
         )
     }
 
@@ -1000,7 +1001,7 @@ impl<'c, 'a> Instance<'c, 'a> {
             table,
             uid,
             Some(new_row.clone()),
-            &self.s.correlation_scope,
+            &self.s.correlation_id,
         )?;
         let pid = get(&new_row, "pid").cloned().unwrap_or(Value::Null);
         if self

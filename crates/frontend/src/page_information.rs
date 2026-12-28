@@ -18,10 +18,10 @@ use crate::event::{
 use crate::http::Response;
 use crate::pipeline::{FrontendRequest, PageInformation, Scope};
 
-/// Why no page information was created: the response of a
+/// Why no page information was created: the response and the code of a
 /// `PageInformationCreationFailedException`, or an exception.
 pub(crate) enum Failure {
-    Response(Box<Response>),
+    Response(Box<Response>, u64),
     Error(Error),
 }
 
@@ -42,9 +42,9 @@ pub(crate) fn page_error(error: typo3_page::Error) -> Error {
 }
 
 /// An error action's response as `PageInformationCreationFailedException`.
-fn failed(response: Result<Response, Error>) -> Failure {
+fn failed(code: u64, response: Result<Response, Error>) -> Failure {
     match response {
-        Ok(response) => Failure::Response(Box::new(response)),
+        Ok(response) => Failure::Response(Box::new(response), code),
         Err(error) => Failure::Error(error),
     }
 }
@@ -106,7 +106,7 @@ pub(crate) fn create(
     });
     if let Some(event) = event.map_err(listener_error)? {
         if let Some(response) = event.response {
-            return Err(Failure::Response(Box::new(response)));
+            return Err(Failure::Response(Box::new(response), 1705419743));
         }
         information = event.page_information;
     }
@@ -120,7 +120,7 @@ pub(crate) fn create(
     });
     if let Some(event) = event.map_err(listener_error)? {
         if let Some(response) = event.response {
-            return Err(Failure::Response(Box::new(response)));
+            return Err(Failure::Response(Box::new(response), 1705420010));
         }
         information = event.page_information;
     }
@@ -155,12 +155,15 @@ fn set_page_and_root_line(
         {
             let raw = repository.get_page_no_check(id)?;
             if raw.is_empty() || truthy(&raw, &hidden_field) {
-                return Err(failed(error_controller::page_not_found(
-                    scope,
-                    request,
-                    "The requested page does not exist!",
-                    reasons("page"),
-                )));
+                return Err(failed(
+                    1674144383,
+                    error_controller::page_not_found(
+                        scope,
+                        request,
+                        "The requested page does not exist!",
+                        reasons("page"),
+                    ),
+                ));
             }
         }
         let without_group_check = repository.get_page(id, true)?;
@@ -172,19 +175,25 @@ fn set_page_and_root_line(
             .into_iter()
             .collect();
             reasons.insert("direct_access", direct_access);
-            return Err(failed(error_controller::access_denied(
+            return Err(failed(
+                1705325336,
+                error_controller::access_denied(
+                    scope,
+                    request,
+                    "ID was not an accessible page",
+                    reasons,
+                ),
+            ));
+        }
+        return Err(failed(
+            1533931330,
+            error_controller::page_not_found(
                 scope,
                 request,
-                "ID was not an accessible page",
-                reasons,
-            )));
-        }
-        return Err(failed(error_controller::page_not_found(
-            scope,
-            request,
-            "The requested page does not exist!",
-            reasons("page"),
-        )));
+                "The requested page does not exist!",
+                reasons("page"),
+            ),
+        ));
     }
     information.page_record = page.clone();
     let doktype = int(
@@ -195,12 +204,15 @@ fn set_page_and_root_line(
         "doktype",
     );
     if !is_page_type_viewable(scope, doktype) {
-        return Err(failed(error_controller::page_not_found(
-            scope,
-            request,
-            "The requested page does not exist!",
-            reasons("access.pagetype"),
-        )));
+        return Err(failed(
+            1533931343,
+            error_controller::page_not_found(
+                scope,
+                request,
+                "The requested page does not exist!",
+                reasons("access.pagetype"),
+            ),
+        ));
     }
     let mut doktype = doktype;
     if doktype == DOKTYPE_LINK || doktype == DOKTYPE_SHORTCUT {
@@ -214,12 +226,15 @@ fn set_page_and_root_line(
             information.original_shortcut_page_record = page.clone();
             // Links to anything but a page come back unchanged.
             page = repository.resolve_link_page(&page, false).map_err(|_| {
-                failed(error_controller::page_not_found(
-                    scope,
-                    request,
-                    "ID was not an accessible page",
-                    reasons("page"),
-                ))
+                failed(
+                    1705335066,
+                    error_controller::page_not_found(
+                        scope,
+                        request,
+                        "ID was not an accessible page",
+                        reasons("page"),
+                    ),
+                )
             })?;
             information.page_record = page.clone();
             id = int(&page, "uid");
@@ -231,12 +246,15 @@ fn set_page_and_root_line(
             page = repository
                 .resolve_shortcut_page(&page, false)
                 .map_err(|_| {
-                    failed(error_controller::page_not_found(
-                        scope,
-                        request,
-                        "ID was not an accessible page",
-                        reasons("page"),
-                    ))
+                    failed(
+                        1705335065,
+                        error_controller::page_not_found(
+                            scope,
+                            request,
+                            "ID was not an accessible page",
+                            reasons("page"),
+                        ),
+                    )
                 })?;
             information.page_record = page.clone();
             id = int(&page, "uid");
@@ -248,12 +266,15 @@ fn set_page_and_root_line(
         information.original_mount_point_page_record = original.clone();
         page = repository.get_page(int(&original, "mount_pid"), false)?;
         if page.is_empty() {
-            return Err(failed(error_controller::page_not_found(
-                scope,
-                request,
-                "The requested page does not exist!",
-                reasons("page"),
-            )));
+            return Err(failed(
+                1705425523,
+                error_controller::page_not_found(
+                    scope,
+                    request,
+                    "The requested page does not exist!",
+                    reasons("page"),
+                ),
+            ));
         }
         information.page_record = page.clone();
         let pair = format!("{}-{}", int(&page, "uid"), int(&original, "uid"));
@@ -309,12 +330,15 @@ fn root_line_or_throw(
     if !root_line.is_empty() {
         return Ok(root_line);
     }
-    Err(failed(error_controller::internal_error(
-        scope,
-        request,
-        "The requested page did not have a proper connection to the tree root!",
-        reasons("page.rootline"),
-    )))
+    Err(failed(
+        1533931350,
+        error_controller::internal_error(
+            scope,
+            request,
+            "The requested page did not have a proper connection to the tree root!",
+            reasons("page.rootline"),
+        ),
+    ))
 }
 
 /// `checkBackendUserAccess()`: who previews a hidden page needs the permission to see it, or
@@ -342,12 +366,15 @@ fn check_backend_user_access(
     if is_shown || scope.page_repository().record_access_granted("pages", page) {
         return Ok(());
     }
-    Err(failed(error_controller::access_denied(
-        scope,
-        request,
-        "ID was not an accessible page",
-        reasons("access.page"),
-    )))
+    Err(failed(
+        1705422293,
+        error_controller::access_denied(
+            scope,
+            request,
+            "ID was not an accessible page",
+            reasons("access.page"),
+        ),
+    ))
 }
 
 /// `checkRootlineForIncludeSection()`.
@@ -364,20 +391,26 @@ fn check_root_line_for_include_section(
                 .into_iter()
                 .collect();
             reasons.insert("sub_section", sub_section);
-            return Err(failed(error_controller::access_denied(
-                scope,
-                request,
-                "Subsection was found and not accessible",
-                reasons,
-            )));
+            return Err(failed(
+                1705337296,
+                error_controller::access_denied(
+                    scope,
+                    request,
+                    "Subsection was found and not accessible",
+                    reasons,
+                ),
+            ));
         }
         if int(entry, "doktype") == DOKTYPE_BE_USER_SECTION {
-            return Err(failed(error_controller::access_denied(
-                scope,
-                request,
-                "Subsection was found and not accessible",
-                reasons("access.subsection"),
-            )));
+            return Err(failed(
+                1705416744,
+                error_controller::access_denied(
+                    scope,
+                    request,
+                    "Subsection was found and not accessible",
+                    reasons("access.subsection"),
+                ),
+            ));
         }
     }
     Ok(())
@@ -402,12 +435,15 @@ fn check_cross_domain_with_direct_id(
             .iter()
             .any(|page| int(page, "uid") == root)
         {
-            return Err(failed(error_controller::page_not_found(
-                scope,
-                request,
-                "ID was outside the domain",
-                reasons("access.host_mismatch"),
-            )));
+            return Err(failed(
+                1705397417,
+                error_controller::page_not_found(
+                    scope,
+                    request,
+                    "ID was outside the domain",
+                    reasons("access.host_mismatch"),
+                ),
+            ));
         }
     }
     Ok(())
@@ -443,21 +479,27 @@ fn setting_language(
         let overlaid_language = overlay.get("sys_language_uid").map_or(0, Field::as_int);
         if overlaid_language != aspect.id {
             if hide_if_not_translated {
-                return Err(failed(error_controller::page_not_found(
-                    scope,
-                    request,
-                    "Page is not available in the requested language.",
-                    reasons("language"),
-                )));
+                return Err(failed(
+                    1533931388,
+                    error_controller::page_not_found(
+                        scope,
+                        request,
+                        "Page is not available in the requested language.",
+                        reasons("language"),
+                    ),
+                ));
             }
             match legacy_language_mode(&aspect) {
                 "strict" => {
-                    return Err(failed(error_controller::page_not_found(
-                        scope,
-                        request,
-                        "Page is not available in the requested language (strict).",
-                        reasons("language.strict"),
-                    )));
+                    return Err(failed(
+                        1533931395,
+                        error_controller::page_not_found(
+                            scope,
+                            request,
+                            "Page is not available in the requested language (strict).",
+                            reasons("language.strict"),
+                        ),
+                    ));
                 }
                 "content_fallback" => {
                     for entry in &aspect.fallback_chain {
@@ -475,12 +517,15 @@ fn setting_language(
                                 break;
                             }
                             FallbackEntry::Other(marker) if marker == "pageNotFound" => {
-                                return Err(failed(error_controller::page_not_found(
-                                    scope,
-                                    request,
-                                    "Page is not available in the requested language (fallbacks did not apply).",
-                                    reasons("language.fallbacks"),
-                                )));
+                                return Err(failed(
+                                    1533931402,
+                                    error_controller::page_not_found(
+                                        scope,
+                                        request,
+                                        "Page is not available in the requested language (fallbacks did not apply).",
+                                        reasons("language.fallbacks"),
+                                    ),
+                                ));
                             }
                             _ => {}
                         }
@@ -501,12 +546,15 @@ fn setting_language(
     }
     scope.context.borrow_mut().language = aspect.clone();
     if (aspect.content_id() == 0 || aspect.id == 0) && hide_default_language {
-        return Err(failed(error_controller::page_not_found(
-            scope,
-            request,
-            "Page is not available in default language.",
-            reasons("language.default"),
-        )));
+        return Err(failed(
+            1533931423,
+            error_controller::page_not_found(
+                scope,
+                request,
+                "Page is not available in default language.",
+                reasons("language.default"),
+            ),
+        ));
     }
     if aspect.id > 0 {
         information.root_line = root_line_or_throw(
@@ -610,12 +658,15 @@ fn verify_site_or_sys_template_row_exists(
         && !site.is_typoscript_root()
         && information.sys_template_rows.is_empty()
     {
-        return Err(failed(error_controller::internal_error(
-            scope,
-            request,
-            "No site configuration or TypoScript template record found!",
-            reasons("rendering_instructions"),
-        )));
+        return Err(failed(
+            1705656657,
+            error_controller::internal_error(
+                scope,
+                request,
+                "No site configuration or TypoScript template record found!",
+                reasons("rendering_instructions"),
+            ),
+        ));
     }
     Ok(())
 }

@@ -46,6 +46,9 @@ pub struct ExtbaseSettings {
     pub persistence_classes: PhpArray,
     /// The hooks of the DataHandler, as `SC_OPTIONS` registers them.
     pub data_handler_hooks: DataHandlerHooks,
+    /// The middlewares of the stack `frontend` as identifier => class, from the outermost to the
+    /// innermost; only those of extensions need the class.
+    pub middlewares: Vec<(String, String)>,
 }
 
 impl ExtbaseSettings {
@@ -60,6 +63,7 @@ impl ExtbaseSettings {
             other_configuration: PhpArray::new(),
             persistence_classes,
             data_handler_hooks: DataHandlerHooks::default(),
+            middlewares: Vec::new(),
         }
     }
 
@@ -105,11 +109,11 @@ impl Host {
     }
 }
 
-fn to_extbase_error(error: Error) -> typo3_extbase::Error {
+pub(crate) fn to_extbase_error(error: Error) -> typo3_extbase::Error {
     to_fluid_error(error).into()
 }
 
-fn from_extbase_error(error: typo3_extbase::Error) -> Error {
+pub(crate) fn from_extbase_error(error: typo3_extbase::Error) -> Error {
     crate::fluid::fluid_error(error.into())
 }
 
@@ -298,7 +302,9 @@ impl HostServices for Host {
     fn delay_response(&self, delay: Duration) {
         let delay = u32::try_from(delay.as_millis()).unwrap_or(u32::MAX);
         let services = self.services();
-        services.delay.set(services.delay.get().saturating_add(delay));
+        services
+            .delay
+            .set(services.delay.get().saturating_add(delay));
     }
 
     fn request_token(&self, scope: &str, parameters: PhpArray) -> typo3_extbase::Result<String> {
@@ -345,6 +351,15 @@ impl HostServices for Host {
             Some(tags) => self.services().page_cache.flush_by_tags(tags),
             None => self.services().page_cache.flush(),
         }
+        Ok(())
+    }
+
+    fn page_cache_data(&self, identifier: &str) -> typo3_extbase::Result<Option<PhpArray>> {
+        Ok(self.services().page_cache.data(identifier))
+    }
+
+    fn set_page_cache_data(&self, identifier: &str, data: PhpArray) -> typo3_extbase::Result<()> {
+        self.services().page_cache.set_data(identifier, data);
         Ok(())
     }
 }

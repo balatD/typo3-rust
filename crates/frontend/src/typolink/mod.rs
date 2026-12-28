@@ -424,7 +424,7 @@ impl ContentObjectRenderer<'_> {
     }
 
     /// `LinkFactory::buildLinkResult()`.
-    fn build_link_result(
+    pub(crate) fn build_link_result(
         &mut self,
         link_text: &str,
         mut details: PhpArray,

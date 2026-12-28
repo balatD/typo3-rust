@@ -52,6 +52,14 @@ impl Services {
         &self,
         root_line: &[Record],
     ) -> Result<Rc<TypoScriptArray>, Error> {
+        self.page_ts_config_with_site(root_line, self.site.as_deref())
+    }
+
+    pub(crate) fn page_ts_config_with_site(
+        &self,
+        root_line: &[Record],
+        site: Option<&typo3_site::Site>,
+    ) -> Result<Rc<TypoScriptArray>, Error> {
         let page_id = root_line
             .first()
             .and_then(|page| page.get("uid"))
@@ -70,13 +78,7 @@ impl Services {
             events: &self.context.events,
         };
         factory
-            .create(
-                &self.conditions,
-                self.site.as_deref(),
-                &root_line,
-                &record(&page),
-                "",
-            )
+            .create(&self.conditions, site, &root_line, &record(&page), "")
             .map(Rc::new)
     }
 }

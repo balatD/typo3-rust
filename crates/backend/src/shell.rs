@@ -67,6 +67,8 @@ pub(crate) struct Shell<'s, 'a> {
     /// The `FlashMessageService` of the request.
     pub flash_messages: Rc<typo3_fluid_typo3::messaging::FlashMessageService>,
     ts_config: Array,
+    /// What `f:link.typolink` and `f:uri.typolink` of the views use; an error without it.
+    pub(crate) content_links: RefCell<Option<Rc<dyn typo3_fluid_typo3::context::LinkFactory>>>,
 }
 
 impl<'s, 'a> Shell<'s, 'a> {
@@ -96,6 +98,7 @@ impl<'s, 'a> Shell<'s, 'a> {
             uri,
             flash_messages: Rc::new(typo3_fluid_typo3::messaging::FlashMessageService::new()),
             ts_config,
+            content_links: RefCell::default(),
         })
     }
 

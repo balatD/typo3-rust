@@ -74,6 +74,12 @@ pub trait FileResolver {
         None
     }
 
+    /// `LinkService::resolve()`; `None` without it, where the type is told by the form of the link.
+    fn resolve_link(&self, link: &str) -> Result<Option<ResolvedLink>, Error> {
+        let _ = link;
+        Ok(None)
+    }
+
     /// `AfterFlexFormDataStructureIdentifierInitializedEvent`: the identifier after the listeners.
     fn modify_data_structure_identifier(
         &self,
@@ -95,6 +101,18 @@ pub trait FileResolver {
         let _ = identifier;
         Ok(data_structure)
     }
+}
+
+/// What a link leads to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResolvedLink {
+    Known {
+        kind: String,
+        /// The configuration of a link to a record.
+        identifier: String,
+    },
+    /// `UnknownLinkHandlerException`.
+    Unknown,
 }
 
 /// `SiteWriter` for the hook `CreateSiteConfiguration`.
@@ -283,6 +301,8 @@ pub struct Environment<'a> {
     pub security: Option<&'a dyn SecurityHooks>,
     /// The hooks of the extensions.
     pub hooks: Option<&'a crate::hook::Hooks>,
+    /// What these hooks get of the request, `None` outside of backend requests.
+    pub hook_host: Option<&'a dyn crate::hook::HookHost>,
     /// The event listeners of the extensions.
     pub events: typo3_core::Events,
 }

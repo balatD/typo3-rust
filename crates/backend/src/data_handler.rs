@@ -5,7 +5,10 @@
 //! message queue of the session, the session part of `FlashMessageQueue` and
 //! `BackendUtility::setUpdateSignal()`.
 
+use std::any::Any;
 use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
+
 use typo3_datahandler::records::Db;
 use typo3_extbase::event::{
     AfterFlexFormDataStructureIdentifierInitializedEvent, AfterFlexFormDataStructureParsedEvent,
@@ -13,7 +16,7 @@ use typo3_extbase::event::{
 
 use typo3_datahandler::{
     ContentElementRestrictions, DataHandler, Environment, FileResolver, FileStorages,
-    LabelProvider, PageTsConfigProvider, RichtextContext, RichtextProcessor, Site,
+    LabelProvider, PageTsConfigProvider, ResolvedLink, RichtextContext, RichtextProcessor, Site,
     SiteConfigurations, SiteLanguage, StoredFile,
 };
 use typo3_fluid_typo3::messaging::{FlashMessage, Severity};
@@ -22,6 +25,7 @@ use typo3_php::{Array, Key, Value};
 use typo3_resource::datahandler::DataHandlerStorages;
 
 use crate::Error;
+use crate::form_engine::render::rich_text;
 use crate::page_layout::backend_layout::{
     BackendLayoutCache, backend_layout_for_page, col_pos_configuration,
 };
@@ -36,6 +40,9 @@ struct Services<'s, 'a> {
     shell: &'s Shell<'s, 'a>,
     layouts: BackendLayoutCache,
     storages: Storages<'s, 'a>,
+    links: OnceCell<typo3_html::link_service::LinkService>,
+    /// For the hooks of extensions, created on first use.
+    extbase: OnceCell<Rc<typo3_extbase::Extbase>>,
 }
 
 /// FAL of the request for the core hooks, created on first use.
@@ -187,6 +194,31 @@ impl FileResolver for Services<'_, '_> {
         Some(self)
     }
 
+    fn resolve_link(&self, link: &str) -> Result<Option<ResolvedLink>, typo3_datahandler::Error> {
+        let links = match self.links.get() {
+            Some(links) => links,
+            None => {
+                let links = link_service(self.shell).map_err(to_data_handler_error)?;
+                self.links.get_or_init(|| links)
+            }
+        };
+        match links.resolve(link.as_bytes()) {
+            Ok(link) => {
+                let part = |name: &str| path(&link, &[name]).map(to_string).unwrap_or_default();
+                Ok(Some(ResolvedLink::Known {
+                    kind: part("type"),
+                    identifier: part("identifier"),
+                }))
+            }
+            Err(typo3_html::Error::Exception { class, .. })
+                if class == typo3_html::link_service::UNKNOWN_LINK_HANDLER_EXCEPTION =>
+            {
+                Ok(Some(ResolvedLink::Unknown))
+            }
+            Err(error) => Err(to_data_handler_error(rich_text::html_error(error))),
+        }
+    }
+
     fn modify_data_structure_identifier(
         &self,
         table: &str,
@@ -216,6 +248,43 @@ impl FileResolver for Services<'_, '_> {
             })
             .map_err(to_data_handler_error)?;
         Ok(event.map_or(data_structure, |event| event.data_structure))
+    }
+}
+
+impl typo3_datahandler::HookHost for Services<'_, '_> {
+    fn services(&self) -> Result<Rc<dyn Any>, typo3_datahandler::Error> {
+        if let Some(extbase) = self.extbase.get() {
+            return Ok(extbase.clone());
+        }
+        let extbase = crate::extbase::for_hooks(self.shell).map_err(to_data_handler_error)?;
+        Ok(self.extbase.get_or_init(|| extbase).clone())
+    }
+
+    fn enqueue_flash_message(
+        &self,
+        title: &str,
+        message: &str,
+        severity: i64,
+    ) -> Result<(), typo3_datahandler::Error> {
+        let message = FlashMessage {
+            message: message.into(),
+            title: title.into(),
+            severity: Severity::try_from(severity).unwrap_or(Severity::Ok),
+            store_in_session: true,
+        };
+        enqueue_in_session(self.shell, FLASH_MESSAGES, message).map_err(to_data_handler_error)
+    }
+
+    fn request_id(&self) -> String {
+        self.shell.scope.globals.request_id.short.clone()
+    }
+
+    fn set_update_signal(
+        &self,
+        name: &str,
+        parameter: Value,
+    ) -> Result<(), typo3_datahandler::Error> {
+        set_update_signal(self.shell, name, parameter).map_err(to_data_handler_error)
     }
 }
 
@@ -288,6 +357,28 @@ pub(crate) fn sanitizer_builders(
 /// as the user of the request sees them.
 pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> Result<RteEnvironment, Error> {
     let scope = shell.scope;
+    let (sanitizers, _) = sanitizer_builders(shell);
+    let broken_link_analysis: Option<std::rc::Rc<typo3_html::rte_html_parser::BrokenLinkAnalysis>> =
+        if scope.instance.packages.is_active("linkvalidator") {
+            Some(std::rc::Rc::new(|_: &[u8], _: &Array| {
+                Err(typo3_html::Error::unsupported(
+                    "the broken link analysis of linkvalidator",
+                ))
+            }))
+        } else {
+            None
+        };
+    Ok(RteEnvironment {
+        html_sanitize_rte: scope.feature("security.backend.htmlSanitizeRte"),
+        sanitizers,
+        link_service: link_service(shell)?,
+        broken_link_analysis,
+    })
+}
+
+/// `LinkService` with the handlers of `SYS/linkHandler` and the files the user may see.
+fn link_service(shell: &Shell<'_, '_>) -> Result<typo3_html::link_service::LinkService, Error> {
+    let scope = shell.scope;
     let system = |name: &str| scope.sys(&[name]).cloned();
     let pairs = |value: Option<Value>| -> Option<Vec<(String, String)>> {
         match value {
@@ -300,7 +391,6 @@ pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> Result<RteEnvironment, E
             _ => None,
         }
     };
-    let (sanitizers, _) = sanitizer_builders(shell);
     let instance = scope.instance;
     let mut resources = typo3_resource::link_service::LinkResources::new(
         instance.connection.clone(),
@@ -322,22 +412,7 @@ pub(crate) fn rte_environment(shell: &Shell<'_, '_>) -> Result<RteEnvironment, E
         link_service.handlers = handlers;
     }
     link_service.default_scheme = scope.sys_string(&["defaultScheme"]);
-    let broken_link_analysis: Option<std::rc::Rc<typo3_html::rte_html_parser::BrokenLinkAnalysis>> =
-        if scope.instance.packages.is_active("linkvalidator") {
-            Some(std::rc::Rc::new(|_: &[u8], _: &Array| {
-                Err(typo3_html::Error::unsupported(
-                    "the broken link analysis of linkvalidator",
-                ))
-            }))
-        } else {
-            None
-        };
-    Ok(RteEnvironment {
-        html_sanitize_rte: scope.feature("security.backend.htmlSanitizeRte"),
-        sanitizers,
-        link_service,
-        broken_link_analysis,
-    })
+    Ok(link_service)
 }
 
 impl<'s, 'a> Richtext<'s, 'a> {
@@ -350,7 +425,7 @@ impl<'s, 'a> Richtext<'s, 'a> {
 
     /// `RteRichtextProcessor::transform()`.
     fn transform(&self, context: &RichtextContext<'_>, value: &str) -> Result<String, Error> {
-        let configuration = crate::form_engine::render::rich_text::richtext_configuration(
+        let configuration = rich_text::richtext_configuration(
             self.shell,
             context.table,
             context.field,
@@ -366,7 +441,7 @@ impl<'s, 'a> Richtext<'s, 'a> {
             .parser
             .borrow_mut()
             .transform_text_for_persistence(value.as_bytes(), &proc)
-            .map_err(crate::form_engine::render::rich_text::html_error)?;
+            .map_err(rich_text::html_error)?;
         String::from_utf8(transformed).map_err(|_| {
             Error::unsupported("rich text that is not valid UTF-8 after the transformation")
         })
@@ -504,6 +579,8 @@ pub(crate) fn with_environment<R>(
             shell,
             fal: OnceCell::new(),
         },
+        links: OnceCell::new(),
+        extbase: OnceCell::new(),
     };
     let richtext = Richtext::new(shell)?;
     let configuration = |mode: &str| -> Value {
@@ -561,6 +638,7 @@ pub(crate) fn with_environment<R>(
         page_caches: Some(&page_caches),
         security: Some(&security),
         hooks: Some(&hooks),
+        hook_host: Some(&services),
         events: scope.instance.events.clone(),
     };
     f(&environment, &user)
@@ -900,7 +978,14 @@ pub(crate) fn update_signal_details(shell: &Shell<'_, '_>) -> Result<Vec<String>
             }
             "updateTopbar" => html.push(immediate_action("TYPO3.Backend.Topbar.refresh")),
             other => {
-                return Err(Error::unsupported(format!("the update signal {other}")));
+                let registry = &shell.scope.instance.extbase().registry;
+                let Some(handler) = registry.update_signal(other) else {
+                    return Err(Error::unsupported(format!("the update signal {other}")));
+                };
+                let mut renderer = shell.renderer.borrow_mut();
+                renderer
+                    .add_java_script_module_instruction(handler(&parameter))
+                    .map_err(crate::page::page_renderer_error)?;
             }
         }
     }

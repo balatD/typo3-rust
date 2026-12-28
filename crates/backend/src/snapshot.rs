@@ -221,6 +221,7 @@ pub fn extbase(
         datamap: hooks("processDatamapClass"),
         cmdmap: hooks("processCmdmapClass"),
         access_list: hooks("checkModifyAccessList"),
+        clear_cache: hooks("clearCachePostProc"),
         evaluations: registry
             .evaluations()
             .iter()
@@ -228,6 +229,12 @@ pub fn extbase(
             .cloned()
             .collect(),
     };
+    // The resolver has the innermost middleware first; recordings of PHP may have no classes
+    let middlewares = environment["middlewares"]["frontend"].as_object();
+    let middlewares = middlewares.into_iter().flatten().rev();
+    settings.middlewares = middlewares
+        .map(|(identifier, class)| (identifier.clone(), string(class)))
+        .collect();
     settings
 }
 

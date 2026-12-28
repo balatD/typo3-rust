@@ -12,7 +12,8 @@ use typo3_fluid_typo3::resource::FalProvider;
 use typo3_page::{Context, Globals};
 use typo3_php::datetime::TimeZone;
 use typo3_php::{Array, Value};
-use typo3_site::Sites;
+use typo3_site::uri::Uri;
+use typo3_site::{Site, SiteLanguage, Sites};
 
 use crate::reflection::RateLimit;
 use crate::{Error, Result};
@@ -201,6 +202,13 @@ pub trait HostServices {
         unsupported("the sites")
     }
 
+    /// `$site->getRouter()->generateUri()`: the absolute address of a page in a language, also of a
+    /// hidden page in the backend.
+    fn page_uri(&self, site: &Site, page: i64, language: &SiteLanguage) -> Result<Uri> {
+        let _ = (site, page, language);
+        unsupported("addresses of pages")
+    }
+
     /// `usleep()` before the response. The client waits, other requests should not.
     fn delay_response(&self, delay: Duration) {
         std::thread::sleep(delay);
@@ -228,6 +236,18 @@ pub trait HostServices {
     /// `CacheManager::flushCachesInGroupByTags('pages', $tags)`, all pages without tags.
     fn flush_page_cache(&self, tags: Option<&[String]>) -> Result<()> {
         let _ = tags;
+        unsupported("the page cache")
+    }
+
+    /// `get()` of the cache "pages" for an own entry of an extension.
+    fn page_cache_data(&self, identifier: &str) -> Result<Option<Array>> {
+        let _ = identifier;
+        unsupported("the page cache")
+    }
+
+    /// `set()` of the cache "pages" for an own entry of an extension, which has no tags.
+    fn set_page_cache_data(&self, identifier: &str, data: Array) -> Result<()> {
+        let _ = (identifier, data);
         unsupported("the page cache")
     }
 }

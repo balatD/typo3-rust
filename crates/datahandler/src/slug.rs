@@ -519,6 +519,11 @@ impl<'c, 'a> SlugHelper<'c, 'a> {
         Ok(self.sanitize_bytes(&slug))
     }
 
+    /// `applyPostModifiers()` for a slug that is not generated from fields.
+    pub fn modify(&self, slug: String) -> Result<String, Error> {
+        self.apply_post_modifiers(slug.into_bytes()).map(lossy)
+    }
+
     /// `applyPostModifiers()`: user functions are not supported.
     fn apply_post_modifiers(&self, slug: Vec<u8>) -> Result<Vec<u8>, Error> {
         match php::array_path(&self.configuration, &["generatorOptions", "postModifiers"]) {
@@ -1222,6 +1227,7 @@ mod tests {
             page_caches: None,
             security: None,
             hooks: None,
+            hook_host: None,
             events: Default::default(),
         };
         let user = typo3_authentication::BackendUser::from_state(

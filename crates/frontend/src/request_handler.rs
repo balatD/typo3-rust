@@ -1391,7 +1391,7 @@ fn strip_int_object_placeholder(content: &str) -> (String, String) {
 }
 
 /// The `ContentObjectRenderer` input of a request: its attributes, the context and globals.
-fn content_object_request(
+pub(crate) fn content_object_request(
     scope: &Scope<'_>,
     request: &FrontendRequest<'_>,
     typoscript: &FrontendTypoScript,

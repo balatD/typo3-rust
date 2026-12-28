@@ -4,14 +4,14 @@
 use std::rc::Rc;
 
 use typo3_typoscript::include_tree::SysTemplateRow;
-use typo3_typoscript::{FrontendTypoScriptFactory, sys_template_repository};
+use typo3_typoscript::{FrontendTypoScript, FrontendTypoScriptFactory, sys_template_repository};
 
 use crate::application::Next;
 use crate::error_controller::{self, reasons};
 use crate::event::{ShouldUseCachedPageDataIfAvailableEvent, listener_error};
 use crate::http::Response;
 use crate::page_information::{self, Failure};
-use crate::pipeline::{FrontendRequest, Scope};
+use crate::pipeline::{FrontendRequest, PageInformation, Scope};
 use crate::{Error, conditions, page_cache};
 
 pub(super) fn prepare_typoscript_frontend_rendering<'a>(
@@ -33,49 +33,12 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
     let is_caching_allowed = scope.cache_instruction.is_caching_allowed();
     let information = match page_information::create(scope, &request) {
         Ok(information) => Rc::new(information),
-        Err(Failure::Response(response)) => return Ok(*response),
+        Err(Failure::Response(response, _)) => return Ok(*response),
         Err(Failure::Error(error)) => return Err(error),
     };
     request.page_information = Some(information.clone());
 
-    let condition_environment = scope.condition_environment();
-    let frontend_user = scope.frontend_user.borrow().clone();
-    let matcher = conditions::matcher(
-        &condition_environment,
-        &request,
-        information.id,
-        &information.page_record,
-        &information.root_line,
-        &information.local_root_line,
-        frontend_user.as_ref().map(|user| user.borrow()).as_deref(),
-    )?;
-    let rows: Vec<SysTemplateRow> = information
-        .sys_template_rows
-        .iter()
-        .map(SysTemplateRow::from_row)
-        .collect();
-    let visibility = scope.context.borrow().visibility;
-    let based_on = sys_template_repository::enabled_by_uid(
-        &instance.connection,
-        &instance.tca,
-        scope.globals.sim_access_time,
-        typo3_database::Visibility {
-            include_hidden_pages: visibility.include_hidden_pages,
-            include_hidden_content: visibility.include_hidden_content,
-            include_scheduled_records: visibility.include_scheduled_records,
-        },
-    )
-    .map_err(|error| Error::exception(error.code, error.message))?;
-    let site = request
-        .site
-        .map(|site| site.typoscript_site(&instance.set_registry));
-    let factory = FrontendTypoScriptFactory {
-        context: &instance.typoscript_context,
-        based_on: &based_on,
-    };
-    let typoscript = factory
-        .create(&rows, site.as_ref(), &page_type, &mut matcher.evaluator())
-        .map_err(|error| Error::exception(error.code, error.message))?;
+    let typoscript = typoscript(scope, &request, &information, &page_type)?;
 
     let event = instance
         .events
@@ -136,4 +99,52 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
     }
     request.typoscript = Some(Rc::new(typoscript));
     next(request)
+}
+
+/// `FrontendTypoScriptFactory`: the TypoScript of a page for a page type.
+pub(super) fn typoscript(
+    scope: &Scope<'_>,
+    request: &FrontendRequest<'_>,
+    information: &PageInformation,
+    page_type: &str,
+) -> Result<FrontendTypoScript, Error> {
+    let instance = scope.instance;
+    let condition_environment = scope.condition_environment();
+    let frontend_user = scope.frontend_user.borrow().clone();
+    let matcher = conditions::matcher(
+        &condition_environment,
+        request,
+        information.id,
+        &information.page_record,
+        &information.root_line,
+        &information.local_root_line,
+        frontend_user.as_ref().map(|user| user.borrow()).as_deref(),
+    )?;
+    let rows: Vec<SysTemplateRow> = information
+        .sys_template_rows
+        .iter()
+        .map(SysTemplateRow::from_row)
+        .collect();
+    let visibility = scope.context.borrow().visibility;
+    let based_on = sys_template_repository::enabled_by_uid(
+        &instance.connection,
+        &instance.tca,
+        scope.globals.sim_access_time,
+        typo3_database::Visibility {
+            include_hidden_pages: visibility.include_hidden_pages,
+            include_hidden_content: visibility.include_hidden_content,
+            include_scheduled_records: visibility.include_scheduled_records,
+        },
+    )
+    .map_err(|error| Error::exception(error.code, error.message))?;
+    let site = request
+        .site
+        .map(|site| site.typoscript_site(&instance.set_registry));
+    let factory = FrontendTypoScriptFactory {
+        context: &instance.typoscript_context,
+        based_on: &based_on,
+    };
+    factory
+        .create(&rows, site.as_ref(), page_type, &mut matcher.evaluator())
+        .map_err(|error| Error::exception(error.code, error.message))
 }

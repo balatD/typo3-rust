@@ -131,6 +131,8 @@ fn build_uri(
         events: instance.events.clone(),
         ..Context::default()
     };
+    let conditions = typo3_frontend::request_environment(instance, &context, Some(user), None);
+    let evaluator = typo3_condition::routing_evaluator(&conditions);
     let environment = typo3_routing::Environment {
         connection: &instance.connection,
         tca: &instance.tca,
@@ -138,7 +140,7 @@ fn build_uri(
         context: &context,
         globals,
         configuration: &instance.routing,
-        limit_to_pages: None,
+        limit_to_pages: Some(&evaluator),
     };
     let Some(site) = environment
         .site_by_page_id(page_id, "")

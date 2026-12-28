@@ -441,9 +441,27 @@ fn resolve_mfa(template: &str, bodies: &[String], now: i64) -> String {
     template.into_owned()
 }
 
+/// `{correlation:<aspect>}` of `SlugsOracleTest`: the latest id with the aspect in a page, "page" for
+/// the one without any.
+fn resolve_correlation(template: &str, bodies: &[String]) -> String {
+    let placeholder = Regex::new(r"\{correlation:(\w+)\}").unwrap();
+    let id = Regex::new(r"0400\$[A-Za-z0-9_-]+:[0-9a-f]{32}(?:/5d8e6e70/(\w+))?").unwrap();
+    let resolved = placeholder.replace_all(template, |found: &regex::Captures| {
+        let latest = bodies.iter().rev().find_map(|body| {
+            let body = body.replace("\\/", "/");
+            let ids = id.captures_iter(&body);
+            let ids =
+                ids.filter(|id| id.get(1).map_or("page", |aspect| aspect.as_str()) == &found[1]);
+            ids.last().map(|id| id[0].to_string())
+        });
+        latest.unwrap_or_default()
+    });
+    resolved.into_owned()
+}
+
 /// `{requestToken}` and `{token:<path>}` from the bodies and redirects of this side.
 fn resolve(template: &str, bodies: &[String], now: i64) -> String {
-    let template = &resolve_mfa(template, bodies, now);
+    let template = &resolve_correlation(&resolve_mfa(template, bodies, now), bodies);
     let placeholder = Regex::new(
         r"\{(requestToken|formToken|token:[^}]+|field:[^}]+|url:[^}]+|query:[^}]+|(?:context|wrongContext|tamperedContext):[^}]+)\}",
     )

@@ -7,12 +7,14 @@ use std::rc::Rc;
 use typo3_core::Tca;
 use typo3_core::event::{CoreEvent, CoreListener, Events};
 use typo3_database::Connection;
-use typo3_datahandler::{DataHandlerHook, Evaluation};
+use typo3_datahandler::{DataHandlerHook, Evaluation, HookContext};
 use typo3_fluid::{ViewHelper, ViewHelperRegistry};
+use typo3_page_renderer::JavaScriptModuleInstruction;
 use typo3_php::{Array, Value};
 
 use crate::domain_object::BackedEnum;
 use crate::event::Event;
+use crate::middleware::{FrontendMiddleware, MiddlewareHost};
 use crate::mvc::{
     ActionArguments, ActionContext, Controller, Response, RouteContext, RouteHandler,
 };
@@ -38,6 +40,16 @@ pub struct CoreServices {
 
 type CoreEventListener = Rc<dyn Fn(&mut dyn Any, &CoreServices) -> Result<()>>;
 
+/// The services of the request for a hook of the DataHandler.
+pub fn hook_services(
+    context: &HookContext,
+) -> std::result::Result<Rc<Extbase>, typo3_datahandler::Error> {
+    let services = context.host()?.services()?;
+    services
+        .downcast()
+        .map_err(|_| typo3_datahandler::Error::unsupported("the services of another host"))
+}
+
 /// The method of a service class that decides about an action with `#[Authorize]`.
 pub type AuthorizationCallback = Rc<dyn Fn(&ActionContext, &ActionArguments) -> Result<bool>>;
 /// Creates the object of a core type from the value of a field.
@@ -48,6 +60,9 @@ pub type HiddenMenuItems = Rc<dyn Fn(&str, &str) -> &'static [&'static str]>;
 
 /// The preview of a content element for its row and the label of its type.
 pub type PreviewRenderer = Rc<dyn Fn(&Rc<Extbase>, &Array, &str) -> Result<ContentPreview>>;
+
+/// The script that tells the browser about an update signal, for the parameter of the signal.
+pub type UpdateSignal = Rc<dyn Fn(&Value) -> JavaScriptModuleInstruction>;
 
 #[derive(Default)]
 pub struct ContentPreview {
@@ -82,10 +97,12 @@ pub struct Extension {
     core_event_listeners: Vec<(String, CoreEventListener)>,
     authorizations: Vec<(String, AuthorizationCallback)>,
     backend_routes: Vec<(String, RouteHandler)>,
+    frontend_middlewares: Vec<(String, FrontendMiddleware)>,
     data_handler_hooks: Vec<(String, Rc<dyn DataHandlerHook>)>,
     evaluations: Vec<(String, Evaluation)>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     preview_renderers: Vec<(String, PreviewRenderer)>,
+    update_signals: Vec<(String, UpdateSignal)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
 }
 
@@ -256,6 +273,26 @@ impl Extension {
         self
     }
 
+    /// The `target` of a middleware of the stack `frontend`. As in PHP,
+    /// `Configuration/RequestMiddlewares.yaml` registers the class with its place among the others;
+    /// without that the server does not start.
+    pub fn frontend_middleware(
+        mut self,
+        class: &str,
+        process: impl Fn(&dyn MiddlewareHost) -> Result<Option<Response>> + 'static,
+    ) -> Self {
+        let class = class.trim_start_matches('\\').to_owned();
+        self.frontend_middlewares.push((class, Rc::new(process)));
+        self
+    }
+
+    /// The class names of the frontend middlewares.
+    pub fn frontend_middleware_classes(&self) -> impl Iterator<Item = &str> {
+        self.frontend_middlewares
+            .iter()
+            .map(|(class, _)| class.as_str())
+    }
+
     /// A class of the hooks `processDatamapClass`, `processCmdmapClass` or `checkModifyAccessList`.
     /// As in PHP, `ext_localconf.yaml` registers the class for one or more of them in
     /// `SC_OPTIONS`; without that the server does not start.
@@ -298,6 +335,17 @@ impl Extension {
     ) -> Self {
         self.preview_renderers
             .push((class.to_owned(), Rc::new(render)));
+        self
+    }
+
+    /// A function in `SC_OPTIONS/t3lib/class.t3lib_befunc.php/updateSignalHook`, for a signal that
+    /// `BackendUtility::setUpdateSignal()` has set: the next module answers with the script.
+    pub fn update_signal(
+        mut self,
+        name: &str,
+        script: impl Fn(&Value) -> JavaScriptModuleInstruction + 'static,
+    ) -> Self {
+        self.update_signals.push((name.to_owned(), Rc::new(script)));
         self
     }
 
@@ -373,8 +421,10 @@ pub struct Registry {
     core_event_listeners: Vec<(String, CoreEventListener)>,
     authorizations: Table<AuthorizationCallback>,
     backend_routes: Table<RouteHandler>,
+    frontend_middlewares: Table<FrontendMiddleware>,
     data_handler_hooks: Table<Rc<dyn DataHandlerHook>>,
     preview_renderers: Table<PreviewRenderer>,
+    update_signals: HashMap<String, UpdateSignal>,
     hidden_menu_items: Vec<HiddenMenuItems>,
     evaluations: Vec<(String, Evaluation)>,
     provided: Vec<(TypeId, Rc<dyn Any>)>,
@@ -397,8 +447,10 @@ impl Registry {
             core_event_listeners: Vec::new(),
             authorizations: Table::new("authorization callback"),
             backend_routes: Table::new("backend route target"),
+            frontend_middlewares: Table::new("frontend middleware"),
             data_handler_hooks: Table::new("DataHandler hook"),
             preview_renderers: Table::new("preview renderer"),
+            update_signals: HashMap::new(),
             hidden_menu_items: Vec::new(),
             evaluations: Vec::new(),
             provided: Vec::new(),
@@ -454,12 +506,16 @@ impl Registry {
         for (target, handler) in extension.backend_routes {
             self.backend_routes.insert(&target, handler);
         }
+        for (class, middleware) in extension.frontend_middlewares {
+            self.frontend_middlewares.insert(&class, middleware);
+        }
         for (class, hook) in extension.data_handler_hooks {
             self.data_handler_hooks.insert(&class, hook);
         }
         for (class, renderer) in extension.preview_renderers {
             self.preview_renderers.insert(&class, renderer);
         }
+        self.update_signals.extend(extension.update_signals);
         self.hidden_menu_items.extend(extension.hidden_menu_items);
         self.evaluations.extend(extension.evaluations);
         self.provided.extend(extension.provided);
@@ -545,6 +601,11 @@ impl Registry {
         self.backend_routes.find(target)
     }
 
+    /// The frontend middleware of a class name, if an extension brings one.
+    pub fn frontend_middleware(&self, class: &str) -> Option<FrontendMiddleware> {
+        self.frontend_middlewares.find(class)
+    }
+
     /// The hook of a class name, if an extension brings one.
     pub fn data_handler_hook(&self, class: &str) -> Option<Rc<dyn DataHandlerHook>> {
         self.data_handler_hooks.find(class)
@@ -557,6 +618,10 @@ impl Registry {
 
     pub fn preview_renderer(&self, class: &str) -> Option<PreviewRenderer> {
         self.preview_renderers.find(class)
+    }
+
+    pub fn update_signal(&self, name: &str) -> Option<UpdateSignal> {
+        self.update_signals.get(name).cloned()
     }
 
     /// The evaluations of all extensions by class name.

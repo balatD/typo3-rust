@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use typo3_authentication::{BackendUser, rate_limiter};
+use typo3_authentication::{BackendUser, GroupData, rate_limiter};
 use typo3_core::{PageCaches, Tca};
 use typo3_database::Connection;
 use typo3_extbase::configuration::current_page_id;
@@ -23,7 +23,8 @@ use typo3_frontend::{BackendConditions, PageCache, Response};
 use typo3_page::{Context, DateTimeAspect, Globals, VisibilityAspect, WorkspaceAspect};
 use typo3_php::datetime::TimeZone;
 use typo3_php::{Array, Value};
-use typo3_site::Sites;
+use typo3_site::uri::Uri;
+use typo3_site::{Site, SiteLanguage, Sites};
 
 use crate::Error;
 use crate::application::{BackendRequest, Scope};
@@ -116,6 +117,7 @@ struct Host {
     sites: Rc<Sites>,
     user: Option<BackendUser>,
     conditions: BackendConditions,
+    routing: typo3_routing::Configuration,
     /// Of the root, which rich text without a record uses; `None` outside of a module.
     root_ts_config: Option<Rc<Array>>,
 }
@@ -271,6 +273,34 @@ impl HostServices for Host {
         Ok(self.sites.clone())
     }
 
+    fn page_uri(
+        &self,
+        site: &Site,
+        page: i64,
+        language: &SiteLanguage,
+    ) -> typo3_extbase::Result<Uri> {
+        let evaluator = typo3_condition::routing_evaluator(self.conditions.environment());
+        let environment = typo3_routing::Environment {
+            connection: &self.connection,
+            tca: &self.tca,
+            sites: &self.sites,
+            context: &self.context,
+            globals: self.globals,
+            configuration: &self.routing,
+            limit_to_pages: Some(&evaluator),
+        };
+        let router = typo3_routing::PageRouter::new(environment, site, self.context.clone())?;
+        let mut parameters = typo3_site::Array::new();
+        parameters.insert("type", typo3_site::Value::Int(0));
+        Ok(router.generate_uri(
+            &typo3_routing::RouteTarget::PageId(page),
+            &parameters,
+            Some(language),
+            "",
+            typo3_routing::UriType::AbsoluteUrl,
+        )?)
+    }
+
     fn propagate(&self, response: Propagation, code: i64) -> typo3_extbase::Error {
         *self.propagated.borrow_mut() = Some(response);
         typo3_extbase::Error::new(PROPAGATE_RESPONSE, code, "")
@@ -281,6 +311,15 @@ impl HostServices for Host {
             Some(tags) => self.page_cache.flush_by_tags(tags),
             None => self.page_cache.flush(),
         }
+        Ok(())
+    }
+
+    fn page_cache_data(&self, identifier: &str) -> typo3_extbase::Result<Option<Array>> {
+        Ok(self.page_cache.data(identifier))
+    }
+
+    fn set_page_cache_data(&self, identifier: &str, data: Array) -> typo3_extbase::Result<()> {
+        self.page_cache.set_data(identifier, data);
         Ok(())
     }
 }
@@ -406,6 +445,11 @@ pub(crate) fn dispatch<E: typo3_extbase::event::Event>(
     with_extbase(shell, |extbase| extbase.dispatch(event))
 }
 
+/// Extbase for the hooks of the DataHandler, which write to the session through their host.
+pub(crate) fn for_hooks(shell: &Shell<'_, '_>) -> Result<Rc<Extbase>, Error> {
+    create(shell, Rc::default(), Rc::default(), None)
+}
+
 /// Runs code of an extension with Extbase outside of a module.
 pub(crate) fn with_extbase<T>(
     shell: &Shell<'_, '_>,
@@ -473,6 +517,7 @@ fn create(
     );
     let host = Host {
         conditions,
+        routing: instance.routing.clone(),
         root_ts_config,
         connection: instance.connection.clone(),
         tca: scope.backend.tca.clone(),
@@ -685,6 +730,20 @@ impl ModuleHost for Module<'_, '_, '_> {
         .map_err(to_extbase_error)
     }
 
+    fn roll_back_history(&self, entry: i64, permissions: &GroupData) -> typo3_extbase::Result<()> {
+        let replace = |permissions: GroupData| {
+            let mut user = self.shell.scope.user.borrow_mut();
+            user.as_mut()
+                .map(|user| std::mem::replace(&mut user.group_data, permissions))
+        };
+        let own = replace(permissions.clone());
+        let result = crate::record_history::roll_back_to(self.shell, entry);
+        if let Some(own) = own {
+            replace(own);
+        }
+        result.map_err(to_extbase_error)
+    }
+
     fn record_icon(&self, table: &str, record: &Array) -> typo3_extbase::Result<String> {
         let factory = &self.shell.scope.backend.icon_factory;
         let icon = factory.get_icon_for_record(table, record, IconSize::Small);
@@ -755,6 +814,9 @@ impl ModuleHost for Module<'_, '_, '_> {
 
 /// The document header of the view of a controller.
 fn doc_header(template: &mut ModuleTemplate<'_, '_, '_>, view: &ModuleView) -> Result<(), Error> {
+    if view.shows_module_menu {
+        template.add_module_menu(&Array::new())?;
+    }
     for button in &view.buttons {
         let link = LinkButton {
             href: button.href.clone(),
@@ -834,6 +896,10 @@ fn render_module(
     };
     let mut template = ModuleTemplate::new(shell, name).map_err(to_extbase_error)?;
     template.set_title(&view.title, &view.title_context);
+    if view.has_content_links {
+        let links = crate::view_helpers::transform::links(shell).map_err(to_extbase_error)?;
+        shell.content_links.replace(Some(links.0));
+    }
     if view.normal_layout {
         template.layout = "normal";
     }

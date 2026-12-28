@@ -3,6 +3,7 @@
 //! Upstream gives listeners the `QueryBuilder` of a list. Here they get `conditions`, SQL that each
 //! record has to meet in addition; quote values with `Connection::quote()`.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -63,6 +64,22 @@ pub enum RecordAction {
 
 /// The actions by identifier, in their order.
 pub type RecordActions = IndexMap<String, RecordAction>;
+
+/// A button of the document header.
+#[derive(Clone)]
+pub enum HeaderButton {
+    /// One of the core or a module.
+    Core,
+    /// `createLinkButton()` with the identifier of an icon and a text or label, which is shown.
+    Link {
+        icon: String,
+        title: String,
+        href: String,
+    },
+}
+
+/// The buttons by position ("left", "right") and group.
+pub type HeaderButtons = IndexMap<String, BTreeMap<i64, Vec<HeaderButton>>>;
 
 /// An item of the page tree.
 #[derive(Clone)]
@@ -348,6 +365,24 @@ events! {
         /// `allowFileSelection()`, `denyFileSelection()`: false hides the file.
         is_file_selectable: bool,
     }
+    /// Dispatched with the buttons in the document header of a module.
+    ModifyButtonBarEvent("Template\\Components") {
+        /// `setButtons()`: a button that is left as it is stays the same; those of the core cannot be
+        /// moved to another place.
+        buttons: HeaderButtons,
+        /// The query parameters of the request.
+        query: Array,
+        uris: BackendUris,
+    }
+    /// Dispatched before changes are rolled back with the history.
+    BeforeHistoryRollbackStartEvent("History\\Event") {
+        /// "ALL", "table:uid" or "table:uid:field".
+        rollback_fields: String,
+    }
+    /// Dispatched when a rollback has ended, also after an error.
+    AfterHistoryRollbackFinishedEvent("History\\Event") {
+        rollback_fields: String,
+    }
     /// Dispatched when the server starts, for each module.
     BeforeModuleCreationEvent("Module") {
         identifier: String,
@@ -369,4 +404,10 @@ events! {
         /// `setVerified()`: true replaces the check of the password.
         verified: bool,
     }
+}
+
+/// Its listeners get the user and the sites with `Extension::listen()`, after those of
+/// `Extension::listen_to_core()`.
+impl typo3_extbase::event::Event for ModifyEditFormUserAccessEvent {
+    const CLASS: &'static str = <Self as CoreEvent>::CLASS;
 }
