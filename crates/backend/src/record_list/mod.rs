@@ -547,7 +547,7 @@ fn doc_header_buttons(
     if page_context.is_accessible() && page_context.page_id > 0 {
         let page = page_context.page_record.clone().unwrap_or_default();
         if let Some((page_id, language)) = previewable_page(shell, &page)? {
-            let uri = crate::preview::page_uri(shell.scope, page_id, 0)?;
+            let uri = crate::preview::page_uri(shell.scope, page_id, language)?;
             let attributes = if uri.is_empty() {
                 Vec::new()
             } else {
@@ -555,9 +555,8 @@ fn doc_header_buttons(
             };
             let button = view.view_button(&attributes)?;
             view.doc_header.add_button(button, "left", 15);
-            let fallback = crate::preview::page_uri(shell.scope, page_id, language)?;
-            if !fallback.is_empty() {
-                let button = view.qr_code_button(&fallback)?;
+            if !uri.is_empty() {
+                let button = view.qr_code_button(&uri)?;
                 view.doc_header.add_button(button, "left", 15);
             }
         }

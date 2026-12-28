@@ -129,7 +129,7 @@ pub(super) fn typoscript(
     let based_on = sys_template_repository::enabled_by_uid(
         &instance.connection,
         &instance.tca,
-        scope.globals.sim_access_time,
+        scope.access_time(),
         typo3_database::Visibility {
             include_hidden_pages: visibility.include_hidden_pages,
             include_hidden_content: visibility.include_hidden_content,

@@ -175,7 +175,7 @@ fn require_access_time(access_time: i64) -> Result<(), Error> {
     if access_time == 0 {
         return Err(Error::new(
             1462820645,
-            "accessTimeStamp needs to be set to an integer value, but is empty!",
+            "accessTimeStamp needs to be set to an integer value, but is empty! Maybe $GLOBALS['SIM_ACCESS_TIME'] has been overridden somewhere?",
         ));
     }
     Ok(())

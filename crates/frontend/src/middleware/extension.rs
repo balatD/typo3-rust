@@ -186,7 +186,7 @@ impl MiddlewareHost for Host<'_, '_> {
     }
 
     fn access_time(&self) -> i64 {
-        self.scope.globals.sim_access_time
+        self.scope.access_time()
     }
 
     fn exec_time(&self) -> i64 {

@@ -52,6 +52,22 @@ pub(crate) const fn divider(name: &'static str) -> ItemConfiguration {
 
 const CORE: &str = "LLL:EXT:core/Resources/Private/Language/locallang_core.xlf:";
 
+/// `SiteSettingsProvider::ITEMS_CONFIGURATION`: for administrators, after "edit".
+static SITE_ITEMS: &[ItemConfiguration] = &[
+    item(
+        "editSiteConfiguration",
+        "backend.siteconfiguration:contextMenu.editSiteConfiguration",
+        "actions-window",
+        "openSiteConfiguration",
+    ),
+    item(
+        "editSiteSettings",
+        "backend.siteconfiguration:contextMenu.editSiteSettings",
+        "actions-window-cog",
+        "openSiteSettings",
+    ),
+];
+
 /// `PageProvider::$itemsConfiguration`.
 static PAGE_ITEMS: &[ItemConfiguration] = &[
     item(
@@ -217,7 +233,11 @@ pub(crate) fn context_menu_action(
     let shell = Shell::new(scope, request)?;
     let mut items = if table == "pages" {
         let provider = PageProvider::new(&shell, &identifier, &context)?;
-        provider.prepare_items(PAGE_ITEMS)?
+        let mut items = provider.prepare_items(PAGE_ITEMS)?;
+        let edit = items.iter().position(|(name, _)| name == "edit");
+        let place = edit.map_or(items.len(), |edit| edit + 1);
+        items.splice(place..place, provider.prepare_items(SITE_ITEMS)?);
+        items
     } else if table == "sys_file" {
         if scope.instance.packages.is_active("filelist") {
             let provider =
@@ -1249,14 +1269,34 @@ impl<'h, 's, 'a> PageProvider<'h, 's, 'a> {
             "cutRelease" => self.is_record_in_clipboard("cut"),
             "pasteAfter" | "pasteInto" => self.can_be_pasted(),
             "clearCache" => self.can_clear_cache(),
+            "editSiteConfiguration" | "editSiteSettings" => self.site().is_some(),
             _ => false,
         })
+    }
+
+    /// The site with this page as root, for administrators.
+    fn site(&self) -> Option<&typo3_site::Site> {
+        let page = to_int(&Value::from(self.identifier.as_str()));
+        let sites = self.shell.scope.instance.sites();
+        let is_admin = self.user(|user| user.is_admin());
+        sites.by_root_page_id(page).ok().filter(|_| is_admin)
     }
 
     /// `getAdditionalAttributes()`.
     fn additional_attributes(&self, name: &str) -> Result<Array, Error> {
         let mut attributes = Array::new();
         match name {
+            "editSiteConfiguration" | "editSiteSettings" => {
+                let (attribute, route) = match name {
+                    "editSiteSettings" => {
+                        ("data-site-settings-url", "site_configuration.editSettings")
+                    }
+                    _ => ("data-site-configuration-url", "site_configuration.edit"),
+                };
+                let site = self.site().map_or("", |site| site.identifier.as_str());
+                let parameters: Array = [("site", site)].into_iter().collect();
+                attributes.insert(attribute, self.shell.uri(route, &parameters)?);
+            }
             "view" | "qrcode" => {
                 let link = self.view_link()?;
                 if !link.is_empty() {

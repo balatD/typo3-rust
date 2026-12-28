@@ -130,7 +130,7 @@ pub(crate) fn create(
     Ok(information)
 }
 
-fn language_aspect(request: &FrontendRequest<'_>) -> LanguageAspect {
+pub(crate) fn language_aspect(request: &FrontendRequest<'_>) -> LanguageAspect {
     request
         .language_or_default()
         .map(|language| typo3_routing::language_aspect(&language))
@@ -612,7 +612,7 @@ fn set_sys_template_rows(
         &scope.instance.connection,
         &scope.instance.tca,
         &uids,
-        scope.globals.sim_access_time,
+        scope.access_time(),
         Visibility {
             include_hidden_pages: visibility.include_hidden_pages,
             include_hidden_content: visibility.include_hidden_content,

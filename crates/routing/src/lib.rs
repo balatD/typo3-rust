@@ -50,6 +50,9 @@ pub struct Error {
     pub message: String,
 }
 
+/// The class of an [`Error`] for something that is not ported or not available.
+pub const UNSUPPORTED: &str = "Unsupported";
+
 pub(crate) const ROUTE_NOT_FOUND: &str = "TYPO3\\CMS\\Core\\Routing\\RouteNotFoundException";
 
 impl Error {
@@ -124,6 +127,7 @@ pub struct Environment<'a> {
     pub context: &'a Context,
     pub globals: Globals,
     pub configuration: &'a Configuration,
+    /// Without it an expression is an [`UNSUPPORTED`] error.
     pub limit_to_pages: Option<&'a LimitToPagesEvaluator<'a>>,
 }
 

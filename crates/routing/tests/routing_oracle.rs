@@ -17,8 +17,9 @@ use typo3_page::{
     Context, DateTimeAspect, Field, Globals, Record, UserAspect, VisibilityAspect, WorkspaceAspect,
 };
 use typo3_routing::{
-    CacheHashValidation, Configuration, Environment, Error, NormalizedParams, PageArguments,
-    PageRouter, Request, RouteTarget, SiteMatcher, UriType, validate_cache_hash,
+    CacheHashValidation, Configuration, Environment, Error, LimitToPagesEvaluator,
+    NormalizedParams, PageArguments, PageRouter, Request, RouteTarget, SiteMatcher, UNSUPPORTED,
+    UriType, validate_cache_hash,
 };
 use typo3_site::site::{ConditionError, InvalidSite};
 use typo3_site::value::{Array, Key, Value};
@@ -316,6 +317,7 @@ struct Run<'a> {
     configuration: &'a Configuration,
     globals: Globals,
     normalized_params: NormalizedParams,
+    limit_to_pages: Option<&'a LimitToPagesEvaluator<'a>>,
 }
 
 impl Run<'_> {
@@ -327,7 +329,7 @@ impl Run<'_> {
             context,
             globals: self.globals,
             configuration: self.configuration,
-            limit_to_pages: Some(&evaluate_limitation),
+            limit_to_pages: self.limit_to_pages,
         }
     }
 
@@ -541,13 +543,14 @@ fn areas(case: &Json, actual: &Json, group: &Json) -> Vec<(String, bool)> {
     areas
 }
 
-#[test]
-fn routing_matches_upstream() {
+/// Replays every recorded case and passes on where it was recorded, the case and the answer.
+fn replay(
+    limit_to_pages: Option<&LimitToPagesEvaluator<'_>>,
+    mut compare: impl FnMut(&str, &Json, &Json, &Json),
+) {
     let oracle = fixture();
     let environment = &oracle["environment"];
     let tca = Tca::new(environment["tca"].as_object().unwrap().clone());
-    let mut totals: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    let mut failures = Vec::new();
     for (name, scenario) in oracle["scenarios"].as_object().unwrap() {
         let connection = database(environment, scenario);
         let normalized_params = NormalizedParams {
@@ -579,37 +582,46 @@ fn routing_matches_upstream() {
                 configuration: &configuration,
                 globals,
                 normalized_params: normalized_params.clone(),
+                limit_to_pages,
             };
-            let group_name = group["name"].as_str().unwrap();
+            let place = format!("{name} / {}", group["name"].as_str().unwrap());
             for case in group["cases"].as_array().unwrap() {
-                let actual = run.run(case);
-                for (area, passed) in areas(case, &actual, group) {
-                    let total = totals.entry(area).or_default();
-                    total.0 += 1;
-                    total.1 += usize::from(passed);
-                }
-                match difference(&normalize(case), &normalize(&actual), "") {
-                    None => {}
-                    Some(difference) => failures.push(format!(
-                        "{name} / {group_name} / {}: {difference}{}",
-                        case.get("url").or(case.get("pageId")).unwrap(),
-                        if std::env::var_os("ORACLE_VERBOSE").is_some() {
-                            format!(
-                                "\n  actual: {}",
-                                json!([
-                                    actual.get("site"),
-                                    actual.get("router"),
-                                    actual.get("result")
-                                ])
-                            )
-                        } else {
-                            String::new()
-                        }
-                    )),
-                }
+                compare(&place, group, case, &run.run(case));
             }
         }
     }
+}
+
+#[test]
+fn routing_matches_upstream() {
+    let mut totals: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut failures = Vec::new();
+    replay(Some(&evaluate_limitation), |place, group, case, actual| {
+        for (area, passed) in areas(case, actual, group) {
+            let total = totals.entry(area).or_default();
+            total.0 += 1;
+            total.1 += usize::from(passed);
+        }
+        match difference(&normalize(case), &normalize(actual), "") {
+            None => {}
+            Some(difference) => failures.push(format!(
+                "{place} / {}: {difference}{}",
+                case.get("url").or(case.get("pageId")).unwrap(),
+                if std::env::var_os("ORACLE_VERBOSE").is_some() {
+                    format!(
+                        "\n  actual: {}",
+                        json!([
+                            actual.get("site"),
+                            actual.get("router"),
+                            actual.get("result")
+                        ])
+                    )
+                } else {
+                    String::new()
+                }
+            )),
+        }
+    });
     let summary: Vec<String> = totals
         .iter()
         .map(|(area, (total, passed))| format!("{area}: {passed}/{total}"))
@@ -632,4 +644,23 @@ fn routing_matches_upstream() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// Without an evaluator an expression in `limitToPages` is refused, never skipped.
+#[test]
+fn expressions_without_an_evaluator_are_refused() {
+    let (mut refused, mut failures) = (0, Vec::new());
+    replay(None, |place, _, case, actual| {
+        let answers = [&actual["router"], &actual["result"]];
+        if answers
+            .iter()
+            .any(|answer| answer["exception"]["class"] == UNSUPPORTED)
+        {
+            refused += 1;
+        } else if let Some(difference) = difference(&normalize(case), &normalize(actual), "") {
+            failures.push(format!("{place}: {difference}"));
+        }
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(refused > 0);
 }
