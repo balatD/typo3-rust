@@ -14,7 +14,7 @@ use typo3_configuration::localconf::{self, Site};
 use typo3_configuration::packages::{self, Extension};
 use typo3_configuration::system::{self, CacheIdentifier};
 use typo3_configuration::{
-    Array, Instance, Key, TimeZone, Value, load, merge, settings, site_tca, tca, uncalled,
+    Array, Instance, TimeZone, Value, load, merge, settings, site_tca, tca, uncalled,
 };
 use typo3_core::{Package, PackageManager};
 use typo3_database::ConnectionParameters;
@@ -248,11 +248,7 @@ pub fn assemble_parts(
     let middlewares: Map<String, Json> = merge::middlewares(packages)
         .map_err(failed)?
         .iter()
-        .map(|(stack, middlewares)| {
-            let names = middlewares.as_array().into_iter().flat_map(Array::keys);
-            let names = names.map(Key::to_php_string).collect();
-            (stack.to_php_string(), names)
-        })
+        .map(|(stack, middlewares)| (stack.to_php_string(), to_json(middlewares)))
         .collect();
     let identifier =
         system::packages_identifier(extensions.iter().zip(&paths).map(|(extension, path)| {

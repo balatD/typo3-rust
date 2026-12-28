@@ -19,7 +19,6 @@ mod run;
 pub mod session;
 pub mod testing;
 
-
 pub use run::{Options, run};
 
 use std::collections::HashMap;
@@ -170,6 +169,20 @@ fn registration(config: &Config, environment: &Json) -> Registration {
 /// as it would never run.
 fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Registered>, Error> {
     let same = |a: &str, b: &str| a.trim_start_matches('\\').eq_ignore_ascii_case(b);
+    let middlewares: Vec<&str> = registration
+        .extensions
+        .iter()
+        .flat_map(Extension::frontend_middleware_classes)
+        .collect();
+    for middleware in &middlewares {
+        let stack = environment["middlewares"]["frontend"].as_object();
+        let mut classes = stack.into_iter().flatten();
+        if !classes.any(|(_, class)| same(class.as_str().unwrap_or(""), middleware)) {
+            return Err(Error(format!(
+                "the middleware {middleware} would never run: register it in Configuration/RequestMiddlewares.yaml"
+            )));
+        }
+    }
     let hooks: Vec<&str> = registration
         .extensions
         .iter()
@@ -192,7 +205,12 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Regis
     }
     let mut uncalled = typo3_backend::snapshot::uncalled(environment).unwrap_or_default();
     uncalled.retain(|entry| {
-        !entry.is_data_handler_hook() || !hooks.iter().any(|hook| same(&entry.class, hook))
+        let classes = match entry.is_data_handler_hook() {
+            true => &hooks,
+            false if entry.is_frontend_middleware() => &middlewares,
+            false => return true,
+        };
+        !classes.iter().any(|class| same(&entry.class, class))
     });
     Ok(uncalled)
 }
@@ -282,6 +300,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     }
     if is_active("form") {
         extensions.push(typo3_form::extension());
+    }
+    if is_active("redirects") {
+        extensions.push(typo3_redirects::extension());
     }
     if is_active("belog") {
         extensions.push(typo3_belog::extension());
@@ -526,7 +547,8 @@ fn handle(
         Err(_) if !instance.connection.is_available() => failure(
             503,
             "The database is not available",
-            "The database server does not answer. The page works again as soon as it is back.".into(),
+            "The database server does not answer. The page works again as soon as it is back."
+                .into(),
         ),
         Err(error) => failure(500, "Oops, an error occurred!", error.to_string()),
     }
@@ -578,15 +600,15 @@ fn start_worker(
             let booted = crate::database::connect(&database, wait)
                 .and_then(|connection| boot(&config, &environment, connection));
             match booted {
-            Ok((instance, backend)) => {
-                let _ = ready.send(Ok(()));
-                work(&instance, &backend, receiver);
-                // Whatever still refers to the instance, its connection ends with it.
-                instance.connection.close();
-            }
-            Err(error) => {
-                let _ = ready.send(Err(error));
-            }
+                Ok((instance, backend)) => {
+                    let _ = ready.send(Ok(()));
+                    work(&instance, &backend, receiver);
+                    // Whatever still refers to the instance, its connection ends with it.
+                    instance.connection.close();
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
             }
         })
         .map_err(|error| Error(error.to_string()))?;

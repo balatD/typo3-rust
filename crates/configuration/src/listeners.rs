@@ -78,7 +78,7 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
 /// those of Extbase, flex forms, forms, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 109] = [
+pub const DISPATCHED_EVENTS: [&str; 118] = [
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
@@ -188,6 +188,15 @@ pub const DISPATCHED_EVENTS: [&str; 109] = [
     "TYPO3\\CMS\\Frontend\\Event\\BeforePageIsResolvedEvent",
     "TYPO3\\CMS\\Frontend\\Event\\FilterMenuItemsEvent",
     "TYPO3\\CMS\\Frontend\\Event\\ShouldUseCachedPageDataIfAvailableEvent",
+    "TYPO3\\CMS\\Backend\\History\\Event\\BeforeHistoryRollbackStartEvent",
+    "TYPO3\\CMS\\Backend\\History\\Event\\AfterHistoryRollbackFinishedEvent",
+    "TYPO3\\CMS\\Backend\\Template\\Components\\ModifyButtonBarEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\AfterAutoCreateRedirectHasBeenPersistedEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\BeforeRedirectMatchDomainEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\ModifyAutoCreateRedirectRecordBeforePersistingEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\ModifyRedirectManagementControllerViewDataEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\RedirectWasHitEvent",
+    "TYPO3\\CMS\\Redirects\\Event\\SlugRedirectChangeItemCreatedEvent",
 ];
 
 /// A listener that is PHP code.

@@ -22,14 +22,20 @@ pub struct Registration {
 }
 
 /// The hooks of the DataHandler that can be Rust code.
-pub const DATA_HANDLER_HOOKS: [&str; 3] = [
+pub const DATA_HANDLER_HOOKS: [&str; 4] = [
     "processDatamapClass",
     "processCmdmapClass",
     "checkModifyAccessList",
+    "clearCachePostProc",
 ];
 const DATA_HANDLER: &str = "t3lib/class.t3lib_tcemain.php";
 
 impl Registration {
+    /// Whether the class is a middleware of the frontend, which an extension can bring in Rust.
+    pub fn is_frontend_middleware(&self) -> bool {
+        self.kind == "middleware (frontend)"
+    }
+
     /// Whether the class is a hook of the DataHandler, which an extension can bring in Rust.
     pub fn is_data_handler_hook(&self) -> bool {
         let mut hooks = DATA_HANDLER_HOOKS.iter();
@@ -49,8 +55,10 @@ pub fn data_handler_hooks(conf: &Array) -> Vec<(&'static str, Vec<String>)> {
                 .and_then(|hooks| hooks.get(hook))
                 .and_then(Value::as_array);
             let classes = classes.into_iter().flat_map(Array::values);
-            let classes = classes.filter_map(Value::as_str).map(str::to_string);
-            (hook, classes.collect())
+            let classes = classes.filter_map(Value::as_str);
+            // "Class->method" in a list of functions
+            let classes = classes.map(|class| class.split("->").next().unwrap_or_default());
+            (hook, classes.map(str::to_string).collect())
         })
         .collect()
 }
@@ -72,7 +80,7 @@ impl fmt::Display for Registration {
 /// Classes the core and the system extensions register and whose behaviour is Rust code.
 ///
 /// `SvgHookHandler` cleans uploaded SVG files; the Rust code refuses them.
-pub const IMPLEMENTED: [&str; 22] = [
+pub const IMPLEMENTED: [&str; 24] = [
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerAuthenticationContext",
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerContentElementRestrictionHook",
     "TYPO3\\CMS\\Backend\\LoginProvider\\UsernamePasswordLoginProvider",
@@ -95,6 +103,8 @@ pub const IMPLEMENTED: [&str; 22] = [
     "TYPO3\\CMS\\Form\\Evaluation\\EmailOrFormElementIdentifier",
     "TYPO3\\CMS\\Form\\Hooks\\FormDefinitionDataHandlerHook",
     "TYPO3\\CMS\\Form\\Mvc\\Property\\PropertyMappingConfiguration",
+    "TYPO3\\CMS\\Redirects\\Evaluation\\SourceHost",
+    "TYPO3\\CMS\\Redirects\\Hooks\\DispatchNotificationHook",
 ];
 
 /// Hooks of the system extensions that could refuse a change, but only add values or react to it.
