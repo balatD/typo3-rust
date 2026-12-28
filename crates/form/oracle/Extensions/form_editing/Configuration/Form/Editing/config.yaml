@@ -50,6 +50,11 @@ prototypes:
             properties:
               note: 'LLL:EXT:form_editing/Resources/Private/Language/locallang.xlf:default'
           editors:
+            100:
+              identifier: label
+              templateName: Inspector-TextEditor
+              label: Label
+              propertyPath: label
             200:
               identifier: choice
               templateName: Inspector-SingleSelectEditor

@@ -33,8 +33,8 @@ pub mod state;
 pub mod storage;
 mod translation;
 pub mod translation_frontend;
-mod validation;
 mod upload;
+mod validation;
 mod view_helpers;
 
 use std::cell::OnceCell;
@@ -77,6 +77,7 @@ pub fn extension() -> Extension {
         .listen_to_core(lists::modify_table_actions)
         .listen_to_core(lists::modify_record_row)
         .listen_to_core(lists::modify_file_actions)
+        .hide_context_menu_items(lists::hidden_context_menu_items)
         .controller(manager::FormManagerController)
         .preview_renderer(page_preview::RENDERER, page_preview::render)
         .listen(listeners::format_date)

@@ -12,7 +12,7 @@ use typo3_php::Array;
 use typo3_resource::event::EventResource;
 
 use crate::array::isset;
-use crate::storage::{TABLE, has_valid_file_extension};
+use crate::storage::{FORM_DEFINITION_FILE_EXTENSION, TABLE, has_valid_file_extension};
 
 fn editor_uri(uris: &BackendUris, record: &Array, return_url: &str) -> Result<String> {
     let uid = isset(record, "uid").map_or(0, to_int);
@@ -86,6 +86,14 @@ fn replace_links(html: &str, href: &str) -> String {
 }
 
 /// Files of forms change only in the form editor.
+/// `Hooks\\FormFileProvider`: a form keeps its name and is changed in the form editor only.
+pub(crate) fn hidden_context_menu_items(table: &str, identifier: &str) -> &'static [&'static str] {
+    match table == "sys_file" && identifier.ends_with(FORM_DEFINITION_FILE_EXTENSION) {
+        true => &["edit", "rename"],
+        false => &[],
+    }
+}
+
 pub(crate) fn modify_file_actions(
     event: &mut ProcessFileListActionsEvent,
     _: &CoreServices,
