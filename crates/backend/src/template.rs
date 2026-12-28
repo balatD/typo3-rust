@@ -967,29 +967,30 @@ impl<'h, 's, 'a> ModuleTemplate<'h, 's, 'a> {
         let buttons = self.doc_header.buttons.iter();
         let buttons = buttons.map(|(position, list)| (position.clone(), groups(list)));
         let (instance, request) = (shell.scope.instance, shell.request);
-        let event = instance.events.dispatch(|| {
-            let return_url = path(&request.query, &["returnUrl"]).map(to_string);
-            let return_url = crate::simple_data_handler::sanitize_local_url(
-                &return_url.unwrap_or_default(),
+        let return_url = || {
+            let url = path(&request.query, &["returnUrl"]).map(to_string);
+            let url = crate::simple_data_handler::sanitize_local_url(
+                &url.unwrap_or_default(),
                 request,
                 &instance.environment,
             );
-            let route = request.route.as_ref();
-            ModifyButtonBarEvent {
-                buttons: buttons.collect(),
-                java_script_modules: Vec::new(),
-                route: route.map_or(String::new(), |result| result.route.identifier.clone()),
-                query: request.query.clone(),
-                return_url: match return_url.as_str() {
-                    "" | "0" => request.normalized_params.request_uri.clone(),
-                    _ => return_url,
-                },
-                uris: BackendUris(shell.uri.clone()),
-                labels: BackendLabels {
-                    localization: shell.scope.backend.localization.clone(),
-                    locale: shell.locale.clone(),
-                },
+            match url.as_str() {
+                "" | "0" => request.normalized_params.request_uri.clone(),
+                _ => url,
             }
+        };
+        let route = request.route.as_ref();
+        let event = instance.events.dispatch(|| ModifyButtonBarEvent {
+            buttons: buttons.collect(),
+            java_script_modules: Vec::new(),
+            route: route.map_or(String::new(), |result| result.route.identifier.clone()),
+            query: request.query.clone(),
+            return_url: return_url(),
+            uris: BackendUris(shell.uri.clone()),
+            labels: BackendLabels {
+                localization: shell.scope.backend.localization.clone(),
+                locale: shell.locale.clone(),
+            },
         })?;
         let Some(event) = event else {
             return Ok(());

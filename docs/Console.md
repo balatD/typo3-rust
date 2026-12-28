@@ -155,7 +155,8 @@ With `typo3/cms-scheduler` in the project, cron starts the tasks that are due, f
 ```
 
 In a [package](Development.md#final-package) the server does it: `/path/to/<package>/<server> command scheduler:run`.
-Nothing installs this line for you.
+Nothing installs this line for you. "Setup check" in the module `Administration > Scheduler` shows the command for the running
+server, and when the scheduler ran last.
 
 | Command | What it does |
 |---|---|

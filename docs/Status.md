@@ -67,27 +67,27 @@ Rust. These of the core are missing:
 `typo3-rust` has its own ways for some, such as `update` for `extension:setup` and `user create` for `backend:user:create`.
 
 ### Scheduler (EXT:scheduler)
-- The module, its form for tasks and the setup check: it answers with status 501. Until then tasks are created in the
-  database or by code
 - The tasks of other system extensions: links of linkvalidator, recycler, reports and the list of extensions. **Tasks
   without Rust code are shown and never run**, see [the console](Console.md#scheduler)
 - Garbage of the cache backends `FileBackend` and `RedisBackend` and of own ones, tables and files on another database
-  connection: such a task fails and says so
-- `AdditionalFieldProviderInterface`, which TYPO3 has deprecated: such a task cannot be saved
+  connection: such a task fails and says so, and the form for optimizing tables answers with status 501 if some tables
+  are on another connection
+- `AdditionalFieldProviderInterface`, which TYPO3 has deprecated: its form and saving such a task answer with
+  status 501 and the name of the class
 - The migration of tasks from before TYPO3 14
 
 ### Whole areas
-- **System extensions:** install, workspaces, scheduler, redirects, indexed_search, impexp,
+- **System extensions:** install, workspaces, redirects, indexed_search, impexp,
   linkvalidator, dashboard, adminpanel, webhooks, reactions, recycler, lowlevel, opendocs,
   styleguide, seo and others
 
 ## What extensions can do
 
-[Backend pages, listeners of 109 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
+[Backend pages, listeners of 112 events, and hooks of the DataHandler](Extensions.md#the-rust-crate) can be written in Rust.
 Without an interface are:
 
 - 2 of the 69 events that decide about access: those of indexed_search and lowlevel
-- Other hooks, middlewares, scheduler tasks, field controls of FormEngine and login services
+- Other hooks, middlewares, field controls of FormEngine and login services
 - `before` and `after` of listeners
 
 The server names hooks and middlewares it does not call when it starts, `typo3-rust convert` also listeners.

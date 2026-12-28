@@ -1023,7 +1023,10 @@ fn system_information_drop_down(shell: &Shell<'_, '_>) -> Result<Rendered, Error
             messages.push(Value::Array(message));
         }
     }
-    let event = crate::extbase::dispatch(shell, SystemInformationToolbarCollectorEvent::default)?;
+    let event = crate::extbase::dispatch(shell, || SystemInformationToolbarCollectorEvent {
+        information: Vec::new(),
+        messages: Vec::new(),
+    })?;
     if let Some(event) = event {
         for one in event.information {
             let status = vec![("status", one.status.value().into())];

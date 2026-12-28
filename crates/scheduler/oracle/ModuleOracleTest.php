@@ -41,7 +41,7 @@ final class ModuleOracleTest extends SchedulerOracleTest
         'groups by the browser' => [1, 5],
         'saving' => [1, 5, 6, 12],
         'forms' => [],
-        'forms of tasks that are not readable' => [],
+        'forms of tasks that are not readable' => [1, 51, 52],
         self::CORE_TASKS => [1],
     ];
     private const NATIVE = [
@@ -201,7 +201,7 @@ final class ModuleOracleTest extends SchedulerOracleTest
             self::module(),
             self::module(null, 'action%5Bdelete%5D=1&action%5Bexecute%5D=1'),
             self::sql("UPDATE tx_scheduler_task SET oracle_note = '" . str_replace("'", "''", self::XSS) . "', description = '<b>bold</b>' WHERE uid = 1", self::module()),
-            self::sql("UPDATE tx_scheduler_task_group SET groupName = '<i>name</i>', description = '<b>text</b>', color = 'red;\"><b>' WHERE uid IN (2, 4)", self::module()),
+            self::sql("UPDATE tx_scheduler_task_group SET groupName = '<i>name</i>', description = '<b>text</b>', color = '\"><b>' WHERE uid IN (2, 4)", self::module()),
             self::sql('UPDATE tx_scheduler_task_group SET deleted = 1', self::module()),
             self::sql('UPDATE tx_scheduler_task SET deleted = 1 WHERE uid NOT IN (51, 52)', self::module()),
             self::sql('UPDATE tx_scheduler_task SET deleted = 1', self::module()),
@@ -281,7 +281,9 @@ final class ModuleOracleTest extends SchedulerOracleTest
 
         // The forms
         yield 'forms' => [self::session('admin', array_map(self::form(...), [1, 2, 3, 4, 5, 6, 7, 11, 12, 21, 22, 31, 32, 41, 14, 999]))];
-        yield 'forms of tasks that are not readable' => [self::session('admin', [self::form(51), self::form(52)])];
+        yield 'forms of tasks that are not readable' => [self::session('admin', [
+            self::form(51), self::form(52), self::sql("UPDATE tx_scheduler_task SET tasktype = '" . str_replace("'", "''", self::XSS) . "' WHERE uid = 51", self::form(51)), self::module(),
+        ])];
         yield 'forms of commands' => [self::session('admin', array_map(
             static fn(array $parameters): array => self::sql("UPDATE tx_scheduler_task SET parameters = '" . str_replace("'", "''", json_encode($parameters)) . "' WHERE uid = 5", self::form(5)),
             [
@@ -297,7 +299,7 @@ final class ModuleOracleTest extends SchedulerOracleTest
             self::newForm(NotingTask::class, '&returnUrl=https%3A%2F%2Fevil.example%2F'),
         ])];
         yield 'forms with debug information' => [self::session('admin', [self::newForm(CoreTask\FileStorageExtractionTask::class), self::newForm('oracle:note')]), [], ['BE' => ['debug' => true]]];
-        yield 'new forms of core tasks' => [self::session('admin', array_map(self::newForm(...), self::NATIVE))];
+        yield 'new forms of core tasks' => [self::session('admin', array_map(self::newForm(...), self::NATIVE), [self::newForm(CoreTask\TableGarbageCollectionTask::class, '&defVals%5Btx_scheduler_task%5D%5Bselected_tables%5D=sys_log')])];
         yield self::CORE_TASKS => [self::session('admin', [self::module()], array_map(self::form(...), [61, 62, 63, 64, 65, 66, 67, 68]))];
 
         // Saving
@@ -358,6 +360,7 @@ final class ModuleOracleTest extends SchedulerOracleTest
         // The record list of an administrator
         yield 'record list' => [self::session('admin', [
             self::request('/typo3/module/content/records', 'id=0'), self::request('/typo3/module/content/records', 'id=0&table=tx_scheduler_task'), self::request('/typo3/module/content/records', 'id=0&table=tx_scheduler_task_group'),
+            self::request('/typo3/module/content/records', 'id=0&table=tx_scheduler_task_group&edit%5Btx_scheduler_task%5D%5B1%5D=edit'),
         ])];
         yield 'invalid tokens' => [self::session('admin', [self::unseen(self::module())], array_map(static function (array $step): array {
             $step[1] = preg_replace('/\{token:[^}]+\}/', '0123456789abcdef', $step[1]);
@@ -373,7 +376,7 @@ final class ModuleOracleTest extends SchedulerOracleTest
         $body = static fn(string $scenario, int $number): string => $step($scenario, $number)->response->body;
         $task = static fn(\stdClass $step, int $uid): \stdClass => array_column($step->database->tx_scheduler_task, null, 'uid')[$uid];
         foreach ([
-            'groups are collapsed' => str_contains($body('list', 2), 'panel-collapse collapse " id="scheduler-task-group-0"') && !str_contains($body('list', 0), 'panel-collapse collapse " id="scheduler-task-group-0"'),
+            'groups are collapsed' => substr_count($body('list', 2), 'panel-collapse collapse "') > substr_count($body('list', 0), 'panel-collapse collapse "'),
             'a task is disabled' => $task($step('enable and disable', 0), 1)->disable === 1,
             'a task is enabled' => $task($step('enable and disable', 1), 12)->disable === 0,
             'a task is stopped' => $task($step('stop', 0), 21)->serialized_executions === '',

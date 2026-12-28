@@ -432,7 +432,6 @@ events! {
 
 /// Dispatched with the information about the system in the toolbar. Its listeners get Extbase
 /// (`Extension::listen()`).
-#[derive(Default)]
 pub struct SystemInformationToolbarCollectorEvent {
     /// `addSystemInformation()`.
     pub information: Vec<SystemInformationEntry>,

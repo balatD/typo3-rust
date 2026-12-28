@@ -149,7 +149,8 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | Previews in the page module (`previewRenderer`) | `preview_renderer`, for the content below the header |
 | Console commands | `command`, see [below](#console-commands) |
 | FormEngine nodes: elements, field information, field wizards | `form_node`, see [below](#formengine-nodes); a form that uses one without Rust code answers with status 501 |
-| Other hooks (`SC_OPTIONS`), middlewares, scheduler tasks, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
+| Scheduler tasks | `provide(TaskDefinition::new(…))`, see [below](#scheduler-tasks) |
+| Other hooks (`SC_OPTIONS`), middlewares, own login services | no interface yet; the YAML file keeps the registration, but **nothing calls them** |
 | Calculated configuration, such as `date()` or a file that is read | a fixed value, `$get` with `env`, or nothing |
 
 `typo3-rust convert` ends with the list of what the extension registers and no Rust code calls. Hooks that
@@ -221,7 +222,8 @@ access, mails and events of its own.
 - `registration.extensions` takes the classes under their PHP names. `ext_localconf.yaml` and the TCA
   refer to these names, no PHP class has to exist.
 - `registration.user_functions.register("Vendor\\Class->method", …)` adds a `userFunc`.
-- `registration.items_processors.insert("Vendor\\Class->method".into(), …)` adds an `itemsProcFunc`.
+- `registration.items_processors.insert("Vendor\\Class->method".into(), …)` adds an `itemsProcFunc`. One that needs
+  the database or other services is `Extension::items_processor()`.
 
 A missing class or `itemsProcFunc` answers with status 501 and its name. A missing `userFunc` is
 skipped without a message, as TYPO3 does when the PHP class does not exist.
@@ -493,7 +495,10 @@ Extension::new("book_list")
 - `parameters()` is `setTaskParameters()` and `getTaskParameters()` in one: what it returns is stored, in the columns of the
   type or else as JSON. `additional_information()` is the text beside the title.
 - `Ok(false)` and an error are a failed task. The next run is noted before the task starts.
-- `AfterTaskExecution` is an [event](#events) after each task.
+- `AfterTaskExecution` is an [event](#events) after each task, `ModifyNewSchedulerTaskWizardItemsEvent` one with the types
+  in the wizard for a new task.
+- The form of a task has the fields of its type in the TCA. `AdditionalFieldProviderInterface` is not supported.
+- **Only administrators can create, change and run tasks**, as in TYPO3. A task runs later with all rights.
 
 ### System extensions
 

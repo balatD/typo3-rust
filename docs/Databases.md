@@ -87,6 +87,7 @@ Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
 | Form definitions of all storages | `typo3-form`, `foundation` |
 | Forms: rows of submitted values | `typo3-form`, `frontend` |
 | Forms in the backend: manager, editor, storages, permissions, content elements, lists | `typo3-form`, `data_handler`, `content_element`, `file_list`, `manager`, `editor` |
+| Scheduler: module, forms, permissions | `typo3-scheduler`, `scheduler` |
 | Schema and connection | `typo3-schema`, `typo3-database` |
 
 The other recordings are compared on SQLite only. `Build/Scripts/rustTest.sh -d` lists them at its
