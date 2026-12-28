@@ -49,6 +49,8 @@ pub struct ExtbaseSettings {
     /// The middlewares of the stack `frontend` as identifier => class, from the outermost to the
     /// innermost; only those of extensions need the class.
     pub middlewares: Vec<(String, String)>,
+    /// The user functions of the hook `generateMetaTags`, as `SC_OPTIONS` registers them.
+    pub meta_tag_hooks: Vec<String>,
 }
 
 impl ExtbaseSettings {
@@ -64,6 +66,7 @@ impl ExtbaseSettings {
             persistence_classes,
             data_handler_hooks: DataHandlerHooks::default(),
             middlewares: Vec::new(),
+            meta_tag_hooks: Vec::new(),
         }
     }
 

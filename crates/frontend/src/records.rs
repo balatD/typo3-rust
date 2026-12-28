@@ -35,7 +35,7 @@ fn unique(values: Vec<i64>) -> Vec<i64> {
 }
 
 /// `QueryHelper::quoteDatabaseIdentifiers()`: `{#name}` as quoted identifier.
-pub(crate) fn quote_database_identifiers(connection: &Connection, sql: &str) -> String {
+pub fn quote_database_identifiers(connection: &Connection, sql: &str) -> String {
     if !sql.contains("{#") {
         return sql.to_string();
     }
@@ -60,7 +60,7 @@ pub(crate) fn quote_database_identifiers(connection: &Connection, sql: &str) -> 
 }
 
 /// `QueryHelper::stripLogicalOperatorPrefix()`.
-pub(crate) fn strip_logical_operator_prefix(constraint: &str) -> String {
+pub fn strip_logical_operator_prefix(constraint: &str) -> String {
     let mut rest = trim(constraint);
     loop {
         let lower = rest.get(..3).map(str::to_ascii_lowercase);

@@ -167,7 +167,7 @@ impl<'r> ContentObjectRenderer<'r> {
 
     /// The services of the request; content objects that need the database or Fluid fail
     /// without them.
-    pub(crate) fn services(&self) -> Result<std::rc::Rc<crate::services::Services>, Error> {
+    pub fn services(&self) -> Result<std::rc::Rc<crate::services::Services>, Error> {
         self.request.services.clone().ok_or_else(|| {
             Error::unsupported("content rendering without the services of an instance")
         })

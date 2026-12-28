@@ -156,6 +156,8 @@ impl<'i> Application<'i> {
             preview: Cell::new(false),
             policy_bag: RefCell::new(None),
             reports: RefCell::default(),
+            replaces_cacheable_page: Cell::new(false),
+            policy_mutations: Default::default(),
         };
         let mut response = dispatch(&scope, &self.stack(), FrontendRequest::new(request));
         if let Ok(response) = &mut response {

@@ -145,6 +145,7 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | Event listeners | `core_event_listener` or `event_listener`, see [below](#events), for the events marked as possible in the output of `convert`; what a listener does with the TCA belongs in `Overrides/` |
 | Hooks of the DataHandler (`processDatamapClass`, `processCmdmapClass`, `checkModifyAccessList`, `clearCachePostProc`) | `data_handler_hook`, see [below](#hooks-of-the-datahandler) |
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
+| Page title providers (`config.pageTitleProviders`), providers of XML sitemaps (EXT:seo) | `page_title_provider`, `sitemap_provider`, see [below](#titles-and-sitemaps) |
 | Own field evaluations (`formevals`) | `evaluation`, for `evaluateFieldValue()`, and `evaluation_script` for `returnFieldJS()` |
 | Previews in the page module (`previewRenderer`) | `preview_renderer`, for the content below the header |
 | Console commands | `command`, see [below](#console-commands) |
@@ -505,8 +506,8 @@ Extension::new("book_list").command(
 
 ### System extensions
 
-The login plugin `felogin` is part of the server. Require it in the `composer.json` of your extension, and
-it is active from the next start:
+The login plugin `felogin`, `form` and `seo` are part of the server. Require one in the `composer.json` of
+your extension, and it is active from the next start:
 
 ```json
 "require": { "typo3/cms-felogin": "^14.3" }
@@ -528,6 +529,34 @@ Extension::new("book_list").event_listener(
 ```
 
 Other system extensions with own plugins or modules answer with status 501.
+
+### Titles and sitemaps
+
+EXT:seo is part of the server. With `seo` in the list of extensions and its site set
+`typo3/seo-sitemap`, `/sitemap.xml` has the pages of the site. Set the `base` of the site to its full address:
+with `/` the addresses in sitemaps and canonical links have no host, as in TYPO3.
+
+```rust
+use typo3_frontend::extension::FrontendExtension;
+use typo3_seo::SitemapExtension;
+
+Extension::new("book_list")
+    .page_title_provider("Vendor\\BookList\\TitleProvider", title)
+    .sitemap_provider("Vendor\\BookList\\BookSitemap", BookSitemap)
+```
+
+- TypoScript names the classes, as in PHP: `config.pageTitleProviders.books.provider` and
+  `plugin.tx_seo.config.xmlSitemap.sitemaps.books.provider`. A class without Rust code answers with
+  status 501 and its name. TYPO3 skips a class that does not exist.
+- `title` gets the content object renderer with the page record. An empty title leaves it to the next
+  provider.
+- `BookSitemap` implements the trait `SitemapProvider`: `items()` returns all entries, `define_url()`
+  adds `loc` to those that are shown. **`items()` has to leave out what the visitor may not see.** For
+  records of one table `TYPO3\CMS\Seo\XmlSitemap\RecordsXmlSitemapDataProvider` needs only TypoScript; as in
+  TYPO3 it lists records with user groups (`fe_group`) for everybody.
+- `ModifyUrlForCanonicalTagEvent` and `ModifyHrefLangTagsEvent` change the links in the head of a page. Both are
+  for `core_event_listener`.
+- `href_lang_generator` adds hreflang tags with a content object renderer, before these listeners.
 
 ### Mails
 

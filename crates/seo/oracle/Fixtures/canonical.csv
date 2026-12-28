@@ -1,0 +1,49 @@
+"pages"
+,"uid","pid","title","slug","doktype","sorting","is_siteroot","canonical_link","tstamp","SYS_LASTCHANGED","content_from_pid","deleted","hidden","no_index","mount_pid","mount_pid_ol","fe_group","shortcut","sys_language_uid","l10n_parent","l10n_source"
+,301,0,"Root 1","/",1,301,1,"http://canonical.local/",0,0,0,0,0,0,0,0,"",0,0,0,0
+,302,301,"Dummy 1-2","/dummy-1-2",1,302,0,"http://canonical.local/dummy-1-2",1491811200,0,0,0,0,0,0,0,"",0,0,0,0
+,303,301,"Dummy 1-3","/dummy-1-3",1,303,0,"http://canonical.local/dummy-1-3",0,1535657401,302,0,0,0,0,0,"",0,0,0,0
+,304,301,"Dummy 1-4","/dummy-1-4",1,304,0,"",0,0,302,0,0,0,0,0,"",0,0,0,0
+,305,302,"Dummy 1-2-5","/dummy-1-2-5",1,305,0,"",0,0,0,0,0,0,0,0,"",0,0,0,0
+,306,302,"Dummy 1-2-6","/dummy-1-2-6",1,306,0,"",0,0,307,0,0,0,0,0,"",0,0,0,0
+,307,302,"Dummy 1-2-7","/dummy-1-2-7",1,307,0,"",0,0,0,1,0,0,0,0,"",0,0,0,0
+,308,302,"Dummy 1-2-8","/dummy-1-2-8",1,308,0,"",0,0,309,0,0,0,0,0,"",0,0,0,0
+,309,302,"Dummy 1-2-9","/dummy-1-2-9",1,309,0,"",0,0,0,0,1,0,0,0,"",0,0,0,0
+,310,302,"Dummy 1-2-10","/dummy-1-2-10",1,310,0,"",0,0,0,0,0,1,0,0,"",0,0,0,0
+,311,302,"Dummy","/dummy-1-2-11",7,311,0,"",0,0,0,0,0,0,400,0,"",0,0,0,0
+,312,302,"Dummy","/dummy-1-2-12",7,312,0,"",0,0,0,0,0,0,400,1,"",0,0,0,0
+,313,302,"Mount point to page without siteroot","/dummy-1-2-13",7,313,0,"",0,0,0,0,0,0,500,1,"",0,0,0,0
+,314,302,"No canonical","/no-canonical",1,314,0,"",0,0,0,0,0,0,0,0,"",0,0,0,0
+,320,301,"Canonical of a page","/to-page",1,320,0,"t3://page?uid=305",0,0,0,0,0,0,0,0,"",0,0,0,0
+,321,301,"Canonical of a page with parameters","/to-parameters",1,321,0,"t3://page?uid=305&a=1&b[c]=<""'>#top - - - &d=2",0,0,0,0,0,0,0,0,"",0,0,0,0
+,322,301,"Canonical of a hidden page","/to-hidden",1,322,0,"t3://page?uid=309",0,0,0,0,0,0,0,0,"",0,0,0,0
+,323,301,"Canonical of a restricted page","/to-restricted",1,323,0,"t3://page?uid=324",0,0,0,0,0,0,0,0,"",0,0,0,0
+,324,301,"Restricted","/restricted",1,324,0,"",0,0,0,0,0,0,0,0,"1",0,0,0,0
+,325,301,"Canonical with markup","/to-markup",1,325,0,"https://example.org/?a=1&b=""><script>alert(1)</script>",0,0,0,0,0,0,0,0,"",0,0,0,0
+,326,301,"Canonical with a script","/to-script",1,326,0,"javascript:alert(1)",0,0,0,0,0,0,0,0,"",0,0,0,0
+,327,301,"Canonical of an email address","/to-email",1,327,0,"mailto:a@example.org",0,0,0,0,0,0,0,0,"",0,0,0,0
+,328,301,"Canonical of an unknown page","/to-unknown",1,328,0,"t3://page?uid=9999",0,0,0,0,0,0,0,0,"",0,0,0,0
+,329,301,"Content of a restricted page","/from-restricted",1,329,0,"",0,0,324,0,0,0,0,0,"",0,0,0,0
+,330,301,"Content of a page with a canonical page","/from-to-page",1,330,0,"",0,0,320,0,0,0,0,0,"",0,0,0,0
+,331,301,"Content of a page without canonical link","/from-plain",1,331,0,"",0,0,305,0,0,0,0,0,"",0,0,0,0
+,332,301,"Content of itself","/from-itself",1,332,0,"",0,0,332,0,0,0,0,0,"",0,0,0,0
+,333,301,"No index with a link","/no-index-link",1,333,0,"http://canonical.local/dummy-1-2",0,0,0,0,0,1,0,0,"",0,0,0,0
+,334,301,"Canonical of a relative path","/to-path",1,334,0,"/other/path?x=1",0,0,0,0,0,0,0,0,"",0,0,0,0
+,335,301,"Canonical of another site","/to-site",1,335,0,"t3://page?uid=401",0,0,0,0,0,0,0,0,"",0,0,0,0
+,336,301,"Canonical ""0""","/to-zero",1,336,0,"0",0,0,0,0,0,0,0,0,"",0,0,0,0
+,337,301,"Shortcut","/shortcut",4,337,0,"",0,0,0,0,0,0,0,0,"",305,0,0,0
+,340,301,"Dummy de","/dummy-1-2-5-de",1,340,0,"",0,0,0,0,0,0,0,0,"",0,1,305,305
+,341,301,"Seite de","/zu-seite",1,341,0,"https://de.example.org/",0,0,0,0,0,0,0,0,"",0,1,320,320
+,342,301,"Auch de","/zu-parametern",1,342,0,"",0,0,0,0,0,1,0,0,"",0,1,321,321
+,400,0,"Root 2","/",1,400,1,"",0,0,0,0,0,0,0,0,"",0,0,0,0
+,401,400,"Subpage of new root","/subpage-of-new-root",1,401,1,"",0,0,0,0,0,0,0,0,"",0,0,0,0
+,500,0,"Page on rootlevel but not a site root","/",1,500,0,"",0,0,0,0,0,0,0,0,"",0,0,0,0
+,501,500,"Imprint","/imprint",1,501,0,"",0,0,0,0,0,0,0,0,"",0,0,0,0
+"sys_template"
+,"uid","pid","root","clear","title","constants","config"
+,301,301,1,3,"Oracle","","@import 'EXT:rust_oracle_seo/Configuration/page.typoscript'
+[page[""uid""] == 314]
+config.disableCanonical = 1
+[end]"
+,400,400,1,3,"Oracle","","@import 'EXT:rust_oracle_seo/Configuration/page.typoscript'"
+,500,500,1,3,"Oracle","","@import 'EXT:rust_oracle_seo/Configuration/page.typoscript'"

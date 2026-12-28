@@ -159,7 +159,7 @@ impl Booted {
 fn registration(config: &Config, environment: &Json) -> Registration {
     let mut registration = Registration {
         extensions: system_extensions(environment),
-        user_functions: UserFunctions::default(),
+        user_functions: user_functions(environment),
         items_processors: HashMap::new(),
     };
     (config.register)(&mut registration);
@@ -298,10 +298,23 @@ fn read_snapshot(config: &Config) -> Result<Json, Error> {
     Ok(environment)
 }
 
+fn is_active(environment: &Json, key: &str) -> bool {
+    let packages = environment["packages"].as_array();
+    packages.is_some_and(|all| all.iter().any(|package| package["key"] == key))
+}
+
+/// The functions of the active system extensions for TypoScript and hooks.
+fn user_functions(environment: &Json) -> UserFunctions {
+    let mut functions = UserFunctions::default();
+    if is_active(environment, "seo") {
+        typo3_seo::register_user_functions(&mut functions);
+    }
+    functions
+}
+
 /// The Rust code of the active system extensions.
 fn system_extensions(environment: &Json) -> Vec<Extension> {
-    let packages = environment["packages"].as_array();
-    let is_active = |key: &str| packages.is_some_and(|all| all.iter().any(|p| p["key"] == key));
+    let is_active = |key: &str| is_active(environment, key);
     let mut extensions = Vec::new();
     if is_active("felogin") {
         extensions.push(typo3_felogin::extension());
@@ -317,6 +330,9 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     }
     if is_active("beuser") {
         extensions.push(typo3_beuser::extension());
+    }
+    if is_active("seo") {
+        extensions.push(typo3_seo::extension());
     }
     extensions
 }

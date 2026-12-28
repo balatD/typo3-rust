@@ -75,6 +75,15 @@ pub fn data_handler_hooks(conf: &Array) -> Vec<(&'static str, Vec<String>)> {
         .collect()
 }
 
+/// The user functions `SC_OPTIONS` registers for the hook `generateMetaTags`, in this order.
+pub fn meta_tag_hooks(conf: &Array) -> Vec<String> {
+    let area = "TYPO3\\CMS\\Frontend\\Page\\PageGenerator";
+    let hooks = crate::array::at(conf, &["SC_OPTIONS", area, "generateMetaTags"]);
+    let hooks = hooks.and_then(Value::as_array).into_iter();
+    let functions = hooks.flat_map(Array::values).filter_map(Value::as_str);
+    functions.map(str::to_string).collect()
+}
+
 fn hook_kind(area: &str, hook: &str) -> String {
     format!("hook {hook} ({area})")
 }
@@ -92,7 +101,7 @@ impl fmt::Display for Registration {
 /// Classes the core and the system extensions register and whose behaviour is Rust code.
 ///
 /// `SvgHookHandler` cleans uploaded SVG files; the Rust code refuses them.
-pub const IMPLEMENTED: [&str; 37] = [
+pub const IMPLEMENTED: [&str; 39] = [
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerAuthenticationContext",
     "TYPO3\\CMS\\Backend\\Hooks\\DataHandlerContentElementRestrictionHook",
     "TYPO3\\CMS\\Backend\\LoginProvider\\UsernamePasswordLoginProvider",
@@ -115,6 +124,8 @@ pub const IMPLEMENTED: [&str; 37] = [
     "TYPO3\\CMS\\Form\\Evaluation\\EmailOrFormElementIdentifier",
     "TYPO3\\CMS\\Form\\Hooks\\FormDefinitionDataHandlerHook",
     "TYPO3\\CMS\\Form\\Mvc\\Property\\PropertyMappingConfiguration",
+    "TYPO3\\CMS\\Seo\\Canonical\\CanonicalGenerator",
+    "TYPO3\\CMS\\Seo\\MetaTag\\MetaTagGenerator",
     "TYPO3\\CMS\\Redirects\\Evaluation\\SourceHost",
     "TYPO3\\CMS\\Redirects\\Hooks\\DispatchNotificationHook",
     "TYPO3\\CMS\\Redirects\\Form\\Element\\QrCodeElement",

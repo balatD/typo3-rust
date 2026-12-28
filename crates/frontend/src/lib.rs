@@ -34,6 +34,7 @@ mod debug;
 mod error_controller;
 pub mod event;
 mod extbase;
+pub mod extension;
 mod fal;
 mod files;
 mod flexform;

@@ -73,9 +73,8 @@ fn system_extensions_report_what_is_missing() {
             .iter()
             .all(|line| !line.contains("this check"))
     );
-    assert_eq!(found.len(), 42, "{}", found.join("\n"));
+    assert_eq!(found.len(), 40, "{}", found.join("\n"));
     for line in [
-        "seo: hook generateMetaTags (TYPO3\\CMS\\Frontend\\Page\\PageGenerator): TYPO3\\CMS\\Seo\\Canonical\\CanonicalGenerator",
         "reactions: FormEngine node: TYPO3\\CMS\\Reactions\\Form\\Element\\FieldMapElement",
         "adminpanel: log writer: TYPO3\\CMS\\Adminpanel\\Log\\InMemoryLogWriter",
         "adminpanel: database middleware: TYPO3\\CMS\\Adminpanel\\Log\\DoctrineSqlLoggingMiddleware",

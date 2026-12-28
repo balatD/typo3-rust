@@ -78,7 +78,7 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
 /// those of Extbase, flex forms, forms, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 120] = [
+pub const DISPATCHED_EVENTS: [&str; 122] = [
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
@@ -187,6 +187,7 @@ pub const DISPATCHED_EVENTS: [&str; 120] = [
     "TYPO3\\CMS\\Frontend\\Event\\BeforePageCacheIdentifierIsHashedEvent",
     "TYPO3\\CMS\\Frontend\\Event\\BeforePageIsResolvedEvent",
     "TYPO3\\CMS\\Frontend\\Event\\FilterMenuItemsEvent",
+    "TYPO3\\CMS\\Frontend\\Event\\ModifyHrefLangTagsEvent",
     "TYPO3\\CMS\\Frontend\\Event\\ShouldUseCachedPageDataIfAvailableEvent",
     "TYPO3\\CMS\\Backend\\History\\Event\\BeforeHistoryRollbackStartEvent",
     "TYPO3\\CMS\\Backend\\History\\Event\\AfterHistoryRollbackFinishedEvent",
@@ -199,6 +200,7 @@ pub const DISPATCHED_EVENTS: [&str; 120] = [
     "TYPO3\\CMS\\Redirects\\Event\\SlugRedirectChangeItemCreatedEvent",
     "TYPO3\\CMS\\Redirects\\Event\\AfterPageUrlsForSiteForRedirectIntegrityHaveBeenCollectedEvent",
     "TYPO3\\CMS\\Redirects\\Event\\RedirectIntegrityCheckEvent",
+    "TYPO3\\CMS\\Seo\\Event\\ModifyUrlForCanonicalTagEvent",
 ];
 
 /// A listener that is PHP code.

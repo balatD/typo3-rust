@@ -204,6 +204,7 @@ pub fn assemble_parts(
         .map(|(hook, classes)| (hook.to_string(), classes.into()))
         .collect();
     let conf = localconf.conf;
+    let meta_tag_hooks: Vec<String> = uncalled::meta_tag_hooks(&conf);
     let evaluations = typo3_configuration::array::at(&conf, &["SC_OPTIONS", "tce", "formevals"]);
     let evaluations = evaluations.map_or_else(|| json!({}), to_json);
     require_encryption_key(&conf, &config_path)?;
@@ -279,6 +280,7 @@ pub fn assemble_parts(
         "maxRequestSize": max_request_size(&conf)?,
         "uncalled": uncalled,
         "dataHandlerHooks": hooks,
+        "metaTagHooks": meta_tag_hooks,
         "evaluations": evaluations,
     });
     Ok((environment, database))
