@@ -18,6 +18,7 @@ use typo3_php::{Array as PhpArray, Value as PhpValue};
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::bridge::{php_array, php_value};
+use crate::html_view_helpers::{SANITIZE, SanitizeHtml, TRANSFORM, TransformHtml};
 use crate::instance::Instance;
 use crate::services::Services;
 use crate::{Array, ContentObjectRenderer, Error, Request, Value};
@@ -185,10 +186,29 @@ impl FluidServices {
             backend_user: None,
             backend_uri_builder: None,
             link_factory: Some(callbacks.clone()),
-            content_object_renderer: Some(callbacks),
+            content_object_renderer: Some(callbacks.clone()),
             connection: Some(services.connection.clone()),
         });
         let factory = Rc::new(RenderingContextFactory::new(view_services));
+        let view_request = view_request(services, request);
+        let links = (
+            callbacks.clone() as Rc<dyn LinkFactory>,
+            view_request.clone(),
+        );
+        factory.registry().register(TRANSFORM, move || {
+            Rc::new(TransformHtml {
+                links: Some(links.clone()),
+            }) as Rc<dyn typo3_fluid::ViewHelper>
+        });
+        let sanitize = Rc::new(move |content: &str, build: &str| {
+            callbacks.with_renderer(|renderer| {
+                let build = ("build".to_string(), ArrayValue::Value(build.into()));
+                renderer.html_sanitize(content, &[build].into_iter().collect())
+            })
+        });
+        factory.registry().register(SANITIZE, move || {
+            Rc::new(SanitizeHtml(sanitize.clone())) as Rc<dyn typo3_fluid::ViewHelper>
+        });
         services
             .extbase_settings
             .registry
@@ -196,7 +216,7 @@ impl FluidServices {
         Ok(Self {
             factory,
             bridge,
-            request: view_request(services, request),
+            request: view_request,
         })
     }
 

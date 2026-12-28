@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+	<file source-language="en" target-language="de" datatype="plaintext" original="messages" date="2026-12-01T12:00:00Z" product-name="rust_oracle_formfrontend">
+		<body>
+			<trans-unit id="labels.element.by-form.properties.label"><source>Label of the form</source><target>Bezeichnung des Formulars</target></trans-unit>
+			<trans-unit id="labels.validation.error.by-form.1221560910"><source>Error of the element of the form</source><target>Fehler des Feldes</target></trans-unit>
+			<trans-unit id="labels.validation.error.by-form.1221560718"><source>Error of the element of the form</source><target>Fehler des Feldes</target></trans-unit>
+			<trans-unit id="element.in-german.properties.label"><source>English</source><target>Deutsch</target></trans-unit>
+			<trans-unit id="labels.element.options.properties.options.a"><source>A of the form</source><target>A des Formulars</target></trans-unit>
+			<trans-unit id="labels.element.labels.renderingOptions.submitButtonLabel"><source>Send in the file</source><target>Absenden</target></trans-unit>
+		</body>
+	</file>
+</xliff>

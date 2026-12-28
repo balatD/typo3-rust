@@ -15,6 +15,7 @@ mod resolver;
 pub mod utility;
 
 pub use exception::Exception;
+pub use functions::FORM_PROPERTY;
 pub use matcher::{ConditionMatcher, routing_evaluator, site_evaluator};
 pub use resolver::{Environment, Resolver};
 pub use {typo3_php, typo3_site};

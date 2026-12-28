@@ -124,7 +124,7 @@ fn is_integer(value: &Value) -> bool {
     if matches!(value, Value::Array(_)) {
         return false;
     }
-    let blank = |c: &u8| b" \t\n\r\x0b\0".contains(c);
+    let blank = |c: &u8| b" \t\n\r\x0b".contains(c);
     let start = text.iter().take_while(|c| blank(c)).count();
     let end = text.iter().rev().take_while(|c| blank(c)).count();
     let Some(text) = text.get(start..text.len() - end) else {

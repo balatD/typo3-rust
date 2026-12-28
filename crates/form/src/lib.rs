@@ -6,17 +6,32 @@
 
 mod array;
 pub mod configuration;
+mod controller;
+mod conversion;
 pub mod data;
+mod elements;
 pub mod event;
+pub mod finisher;
 mod flex_form;
+mod form_value;
 mod inheritance;
+mod listeners;
 mod lists;
 mod manager;
-pub mod persistence;
+mod preview;
 mod references;
+mod renderer;
+pub mod model;
+pub mod persistence;
+pub mod runtime;
 pub mod security;
+mod signature;
+pub mod state;
 pub mod storage;
 mod translation;
+pub mod translation_frontend;
+mod validation;
+mod view_helpers;
 
 use std::cell::OnceCell;
 use std::rc::Rc;
@@ -36,12 +51,16 @@ macro_rules! class {
 }
 use class;
 
+pub use preview::render_preview;
+
 /// The classes of the extension.
 pub fn extension() -> Extension {
     let guard = Rc::new(security::FormDefinitionPersistenceGuard::default());
     let hook = security::FormDefinitionDataHandlerHook(guard.clone());
     let slot = Rc::new(security::FilePersistenceSlot::default());
-    security::listen_to_files(Extension::new("form"), &slot)
+    let extension = view_helpers::register(Extension::new("form"));
+    security::listen_to_files(extension, &slot)
+        .controller(controller::FormFrontendController)
         .provide(configuration::Cache::default())
         .provide(guard)
         .provide(slot)
@@ -54,6 +73,12 @@ pub fn extension() -> Extension {
         .listen_to_core(lists::modify_record_row)
         .listen_to_core(lists::modify_file_actions)
         .controller(manager::FormManagerController)
+        .listen(listeners::format_date)
+        .listen(listeners::translate_default_value)
+        .listen(listeners::validate_advanced_password)
+        .validator(validation::EMPTY, validation::Empty)
+        .validator(validation::COUNT, validation::Count)
+        .validator(validation::DATE_RANGE, validation::DateRange)
 }
 
 /// The forms as a user sees them. A frontend request has no user: no permission of a backend user

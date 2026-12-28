@@ -68,6 +68,9 @@ class FrontendLoginOracleTest extends FunctionalTestCase
 
     protected const FIXTURE = 'frontend-login.json';
 
+    /** What stands for a field that is not sent. */
+    private const MISSING = "\0missing";
+
     protected array $testExtensionsToLoad = [
         'crates/frontend/oracle/Extensions/rust_oracle_login',
     ];
@@ -978,20 +981,26 @@ class FrontendLoginOracleTest extends FunctionalTestCase
      * `{requestToken}` is the request token of the latest login form, `{requestToken:N}` the one
      * of response N, `{cookie:<name>}` the latest value the browser received for a cookie,
      * `{forgedToken:<seconds>}` a token signed with a nonce of that age, `{field:<name>}` the
-     * latest value of a form field, `{checkbox:<id>}` that of a checkbox, `{mail:<part>}` a part of
-     * the latest mail.
+     * latest value of a form field, `{shownField:<name>}` that of the latest response, without which
+     * the field is not sent, `{checkbox:<id>}` that of a checkbox, `{mail:<part>}` a part of
+     * the latest mail, `{action}` the address of the latest form and `{honeypot}` the name of its
+     * honeypot. Keys may be placeholders, too.
      */
     private function placeholderResolver(array $bodies, array $latest, array &$forged): \Closure
     {
         $resolve = static function (mixed $value) use (&$resolve, $bodies, $latest, &$forged): mixed {
             if (is_array($value)) {
-                return array_map($resolve, $value);
+                $keys = array_map(static fn(int|string $key): int|string => is_int($key) ? $key : $resolve($key), array_keys($value));
+                return array_filter(
+                    array_combine($keys, array_map($resolve, $value)),
+                    static fn(mixed $resolved): bool => $resolved !== self::MISSING
+                );
             }
             if (!is_string($value)) {
                 return $value;
             }
             return preg_replace_callback(
-                '/\{(requestToken|cookie|forgedToken|field|checkbox|mail)(?::([^}]+))?\}/',
+                '/\{(requestToken|cookie|forgedToken|field|shownField|checkbox|mail|action|honeypot)(?::([^}]+))?\}/',
                 static function (array $match) use ($bodies, $latest, &$forged): string {
                     if ($match[1] === 'cookie') {
                         return $latest[$match[2]] ?? '';
@@ -1005,6 +1014,11 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                         $forged['typo3nonce_' . $nonce->getSigningIdentifier()->name] = $nonce->toHashSignedJwt();
                         return RequestToken::create('core/user-auth/fe')->toHashSignedJwt($nonce);
                     }
+                    if ($match[1] === 'shownField') {
+                        $shown = array_filter($bodies);
+                        $pattern = '/name="' . preg_quote($match[2], '/') . '" value="([^"]*)"/';
+                        return preg_match($pattern, (string)end($shown), $matches) ? htmlspecialchars_decode($matches[1]) : self::MISSING;
+                    }
                     if ($match[1] === 'field' || $match[1] === 'checkbox') {
                         $pattern = $match[1] === 'field'
                             ? '/name="' . preg_quote($match[2], '/') . '" value="([^"]*)"/'
@@ -1017,6 +1031,15 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                         return '';
                     }
                     $candidates = isset($match[2]) ? [$bodies[(int)$match[2]]] : array_reverse($bodies);
+                    if ($match[1] === 'action' || $match[1] === 'honeypot') {
+                        $pattern = $match[1] === 'action' ? '/ action="([^"]*)"/' : '/ data-id="([A-Za-z0-9]{5,26})"/';
+                        foreach ($candidates as $body) {
+                            if (preg_match($pattern, $body, $matches)) {
+                                return htmlspecialchars_decode($matches[1]);
+                            }
+                        }
+                        return '';
+                    }
                     foreach ($candidates as $body) {
                         if (preg_match('/name="__RequestToken" value="([^"]*)"/', $body, $matches)) {
                             return $matches[1];

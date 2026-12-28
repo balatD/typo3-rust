@@ -148,6 +148,7 @@ impl Normalizer {
                 })
                 .into_owned();
         }
+        out = self.normalize_forms(&out);
         for (kind, pattern) in patterns {
             out = Regex::new(pattern)
                 .unwrap()
@@ -159,6 +160,65 @@ impl Normalizer {
                         .clone()
                 })
                 .into_owned();
+        }
+        out
+    }
+}
+
+impl Normalizer {
+    fn number(&mut self, kind: &str, value: &str) -> String {
+        let count = self.seen.len() + 1;
+        let entry = self.seen.entry(value.to_string());
+        entry.or_insert_with(|| format!("<{kind}:{count}>")).clone()
+    }
+
+    /// The sessions of the form framework and the names of its honeypots. A state with such a name
+    /// is compared without its signature, all others with it.
+    fn normalize_forms(&mut self, text: &str) -> String {
+        let session = Regex::new(r"\b([0-9a-f]{40})\|[0-9a-f]{64}").unwrap();
+        let mut out = session
+            .replace_all(text, |found: &regex::Captures| {
+                self.number("session", &found[1])
+            })
+            .into_owned();
+        let state = r#"(\[__state\]\\" value=\\")([A-Za-z0-9+/=]+)[0-9a-f]{64}"#;
+        let state = Regex::new(state).unwrap();
+        let list = Regex::new(r#"honeypotNames";a:\d+:\{([^}]+)\}"#).unwrap();
+        let name = Regex::new(r#"s:\d+:"([^"]+)""#).unwrap();
+        let mut names: Vec<String> = Vec::new();
+        out = state
+            .replace_all(&out, |found: &regex::Captures| {
+                let decoded = typo3_php::base64::base64_decode(found[2].as_bytes());
+                let decoded = String::from_utf8_lossy(&decoded).into_owned();
+                let Some(list) = list.captures(&decoded) else {
+                    return found[0].to_string();
+                };
+                names.extend(name.captures_iter(&list[1]).map(|name| name[1].to_string()));
+                let decoded = json!(decoded).to_string();
+                format!("{}{}", &found[1], decoded.trim_matches('"'))
+            })
+            .into_owned();
+        if names.is_empty() {
+            return out;
+        }
+        // The values of a page shown before are still in the state.
+        let known = self
+            .seen
+            .iter()
+            .filter(|(_, number)| number.starts_with("<honeypot:"));
+        names.extend(known.map(|(name, _)| name.clone()));
+        let trusted = r#"(\[__trustedProperties\]\\" value=\\"[^\\]+?)[0-9a-f]{64}\\""#;
+        out = Regex::new(trusted)
+            .unwrap()
+            .replace_all(&out, "$1\\\"")
+            .into_owned();
+        for name in names {
+            let number = self.number("honeypot", &name);
+            out = out.replace(
+                &format!("s:{}:\\\"{name}", name.len()),
+                &format!("s:\\\"{name}"),
+            );
+            out = out.replace(&name, &number);
         }
         out
     }
@@ -250,47 +310,70 @@ struct Responses<'a> {
     bodies: Vec<String>,
 }
 
+/// What stands for a field that is not sent.
+const MISSING: &str = "\0missing";
+
 /// The placeholders of the oracle's `placeholderResolver()`.
 fn resolve(template: &str, responses: &Responses, browser: &Browser) -> String {
     let bodies = &responses.bodies;
-    Regex::new(r"\{(requestToken|cookie|field|checkbox|mail)(?::([^}]+))?\}")
-        .unwrap()
-        .replace_all(template, |captures: &regex::Captures| {
-            let argument = captures.get(2).map(|argument| argument.as_str());
-            if &captures[1] == "cookie" {
-                return browser.latest[argument.unwrap()].clone();
-            }
-            if &captures[1] == "mail" {
-                return mail_part(responses.instance, argument.unwrap());
-            }
-            if ["field", "checkbox"].contains(&&captures[1]) {
-                let name = regex::escape(argument.unwrap());
-                let attributes = match &captures[1] {
-                    "field" => format!("name=\"{name}\""),
-                    _ => format!("id=\"{name}\" name=\"[^\"]*\""),
-                };
-                let field = Regex::new(&format!("{attributes} value=\"([^\"]*)\"")).unwrap();
-                let value = bodies.iter().rev().find_map(|body| field.captures(body));
-                return value.map_or_else(String::new, |found| {
+    Regex::new(
+        r"\{(requestToken|cookie|field|shownField|checkbox|mail|action|honeypot)(?::([^}]+))?\}",
+    )
+    .unwrap()
+    .replace_all(template, |captures: &regex::Captures| {
+        let argument = captures.get(2).map(|argument| argument.as_str());
+        if &captures[1] == "cookie" {
+            return browser.latest[argument.unwrap()].clone();
+        }
+        if &captures[1] == "mail" {
+            return mail_part(responses.instance, argument.unwrap());
+        }
+        if ["field", "shownField", "checkbox"].contains(&&captures[1]) {
+            let name = regex::escape(argument.unwrap());
+            let attributes = match &captures[1] {
+                "field" | "shownField" => format!("name=\"{name}\""),
+                _ => format!("id=\"{name}\" name=\"[^\"]*\""),
+            };
+            let field = Regex::new(&format!("{attributes} value=\"([^\"]*)\"")).unwrap();
+            let is_shown = &captures[1] == "shownField";
+            let mut candidates = bodies.iter().rev().filter(|body| !body.is_empty());
+            let value = match is_shown {
+                true => candidates.next().and_then(|body| field.captures(body)),
+                false => candidates.find_map(|body| field.captures(body)),
+            };
+            let missing = if is_shown { MISSING } else { "" };
+            return value.map_or_else(
+                || missing.to_string(),
+                |found| {
                     found[1]
                         .replace("&quot;", "\"")
                         .replace("&#039;", "'")
                         .replace("&lt;", "<")
                         .replace("&gt;", ">")
                         .replace("&amp;", "&")
-                });
-            }
-            let candidates: Vec<&String> = match argument {
-                Some(index) => vec![&bodies[index.parse::<usize>().unwrap()]],
-                None => bodies.iter().rev().collect(),
-            };
-            let token = Regex::new(r#"name="__RequestToken" value="([^"]*)""#).unwrap();
-            candidates
-                .iter()
-                .find_map(|body| token.captures(body).map(|found| found[1].to_string()))
-                .unwrap_or_default()
-        })
-        .into_owned()
+                },
+            );
+        }
+        let candidates: Vec<&String> = match argument {
+            Some(index) => vec![&bodies[index.parse::<usize>().unwrap()]],
+            None => bodies.iter().rev().collect(),
+        };
+        let pattern = match &captures[1] {
+            "action" => r#" action="([^"]*)""#,
+            "honeypot" => r#" data-id="([A-Za-z0-9]{5,26})""#,
+            _ => r#"name="__RequestToken" value="([^"]*)""#,
+        };
+        let value = Regex::new(pattern).unwrap();
+        candidates
+            .iter()
+            .find_map(|body| {
+                value
+                    .captures(body)
+                    .map(|found| found[1].replace("&amp;", "&"))
+            })
+            .unwrap_or_default()
+    })
+    .into_owned()
 }
 
 /// A request body as `$_POST`: nested arrays and strings.
@@ -303,12 +386,16 @@ fn parsed_body(body: &Json, responses: &Responses, browser: &Browser) -> typo3_s
     };
     let mut array = typo3_site::Array::new();
     for (key, value) in children {
+        let key = resolve(&key, responses, browser);
         let key = match key.parse::<i64>() {
             Ok(int) if int.to_string() == key => typo3_site::Key::Int(int),
             _ => typo3_site::Key::from(key.as_str()),
         };
         let value = match value {
-            Json::String(text) => typo3_site::Value::String(resolve(text, responses, browser)),
+            Json::String(text) => match resolve(text, responses, browser) {
+                missing if missing == MISSING => continue,
+                text => typo3_site::Value::String(text),
+            },
             nested => typo3_site::Value::Array(parsed_body(nested, responses, browser)),
         };
         array.insert(key, value);
@@ -554,6 +641,9 @@ fn observed_tables(instance: &Instance) -> Json {
             rows("SELECT uid, tstamp, felogin_forgotHash FROM fe_users ORDER BY uid");
         tables["events"] = rows("SELECT * FROM tx_rustoraclefelogin_event ORDER BY uid");
     }
+    if instance.packages.is_active("rust_oracle_formfrontend") {
+        tables["events"] = rows("SELECT * FROM tx_rustoracleformfrontend_event ORDER BY uid");
+    }
     tables
 }
 
@@ -709,8 +799,14 @@ pub fn run_scenario(
                         let text = normalizer.normalize(&value.to_string(), has_random_hashes);
                         serde_json::from_str(&text).unwrap()
                     };
-                    let expected = normalize(&expected, &mut expected_normalizer);
-                    let actual = normalize(&actual, &mut actual_normalizer);
+                    let mut expected = normalize(&expected, &mut expected_normalizer);
+                    let mut actual = normalize(&actual, &mut actual_normalizer);
+                    if expected["body"].to_string().contains("<honeypot:") {
+                        // The names have random lengths.
+                        for response in [&mut expected, &mut actual] {
+                            response["headers"]["Content-Length"] = Json::Null;
+                        }
+                    }
                     let body = |json: &Json| json["body"].as_str().unwrap().to_string();
                     if body(&expected) != body(&actual) {
                         failures.push(format!(

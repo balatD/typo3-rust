@@ -78,7 +78,7 @@ pub const ACCESS_EVENTS: [&str; 69] = [
 
 /// Events the Rust code dispatches to listeners of extensions (`Extension::event_listener()` for
 /// those of Extbase, flex forms, forms, mails, beuser and felogin, `Extension::core_event_listener()` for all others).
-pub const DISPATCHED_EVENTS: [&str; 101] = [
+pub const DISPATCHED_EVENTS: [&str; 107] = [
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\PasswordHasBeenResetEvent",
     "TYPO3\\CMS\\Backend\\Authentication\\Event\\SwitchUserEvent",
     "TYPO3\\CMS\\Backend\\Controller\\Event\\AfterFileStorageTreeItemsPreparedEvent",
@@ -160,9 +160,15 @@ pub const DISPATCHED_EVENTS: [&str; 101] = [
     "TYPO3\\CMS\\Extbase\\Event\\Persistence\\ModifyResultAfterFetchingObjectDataEvent",
     "TYPO3\\CMS\\Extbase\\Event\\Service\\ModifyUploadedFileTargetFilenameEvent",
     "TYPO3\\CMS\\Filelist\\Event\\ProcessFileListActionsEvent",
+    "TYPO3\\CMS\\Form\\Event\\AfterCurrentPageIsResolvedEvent",
+    "TYPO3\\CMS\\Form\\Event\\AfterFormIsBuiltEvent",
     "TYPO3\\CMS\\Form\\Event\\BeforeFormIsCreatedEvent",
     "TYPO3\\CMS\\Form\\Event\\BeforeFormIsDeletedEvent",
     "TYPO3\\CMS\\Form\\Event\\BeforeFormIsDuplicatedEvent",
+    "TYPO3\\CMS\\Form\\Event\\BeforeRenderableIsAddedToFormEvent",
+    "TYPO3\\CMS\\Form\\Event\\BeforeRenderableIsRemovedFromFormEvent",
+    "TYPO3\\CMS\\Form\\Event\\BeforeRenderableIsRenderedEvent",
+    "TYPO3\\CMS\\Form\\Event\\BeforeRenderableIsValidatedEvent",
     "TYPO3\\CMS\\Form\\Mvc\\Persistence\\Event\\AfterFormDefinitionLoadedEvent",
     "TYPO3\\CMS\\FrontendLogin\\Event\\BeforeRedirectEvent",
     "TYPO3\\CMS\\FrontendLogin\\Event\\LoginConfirmedEvent",

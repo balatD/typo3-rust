@@ -66,6 +66,8 @@ pub struct Services {
     pub page: PageDetails,
     /// The conditions environment of `limitToPages` in route enhancers.
     pub conditions: typo3_condition::Environment,
+    /// "request", "site" and "siteLanguage" of conditions.
+    pub(crate) condition_variables: typo3_php::Array,
     /// FAL settings of the instance; `None` without FAL.
     pub fal_settings: Option<Rc<crate::fal::FalSettings>>,
     /// The FAL of the request, created on first use.
@@ -89,6 +91,7 @@ pub struct RequestServices {
     pub context: Context,
     pub globals: Globals,
     pub conditions: typo3_condition::Environment,
+    pub condition_variables: typo3_php::Array,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     pub page_titles: Rc<RefCell<PageTitleProviderManager>>,
     pub site: Option<Rc<Site>>,
@@ -109,6 +112,7 @@ impl Services {
             set_registry: instance.set_registry.clone(),
             routing: instance.routing.clone(),
             conditions: request.conditions,
+            condition_variables: request.condition_variables,
             context: request.context,
             globals: request.globals,
             frontend: instance.frontend.clone(),
@@ -162,6 +166,7 @@ impl Services {
             instance,
             RequestServices {
                 conditions: crate::conditions::request_environment(instance, &context, None, None),
+                condition_variables: typo3_php::Array::new(),
                 context,
                 globals,
                 page_renderer: Rc::new(RefCell::new(page_renderer)),

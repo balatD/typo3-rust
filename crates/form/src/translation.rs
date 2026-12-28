@@ -15,7 +15,7 @@ pub(crate) struct Translator<'e> {
 }
 
 /// `sortArrayWithIntegerKeysDescending()`.
-fn sorted_files(files: &Array) -> Result<Vec<String>> {
+pub(crate) fn sorted_files(files: &Array) -> Result<Vec<String>> {
     let mut entries: Vec<_> = files.iter().collect();
     if entries.iter().all(|(key, _)| matches!(key, Key::Int(_))) {
         entries.sort_by_key(|(key, _)| match key {
@@ -27,8 +27,8 @@ fn sorted_files(files: &Array) -> Result<Vec<String>> {
     Ok(files.collect::<std::result::Result<_, _>>()?)
 }
 
-/// `translate()` without the labels TypoScript overrides, which only the frontend has.
-fn translate(service: &LanguageService, key: &str, file: Option<&str>) -> Result<Option<String>> {
+/// The file and the key `translate()` looks up.
+pub(crate) fn label_reference(key: &str, file: Option<&str>) -> Result<(String, String)> {
     let file = file.filter(|file| !php_empty(file));
     let key = match file {
         Some(file) => format!("{file}:{key}"),
@@ -52,7 +52,13 @@ fn translate(service: &LanguageService, key: &str, file: Option<&str>) -> Result
             "TYPO3\\CMS\\Core\\Localization\\LanguageService::translate(): Argument #2 ($domain) must be of type string, null given",
         ));
     };
-    Ok(service.translate(key, &file, &Array::new(), None)?)
+    Ok((file, key.to_owned()))
+}
+
+/// `translate()` without the labels TypoScript overrides, which only the frontend has.
+fn translate(service: &LanguageService, key: &str, file: Option<&str>) -> Result<Option<String>> {
+    let (file, key) = label_reference(key, file)?;
+    Ok(service.translate(&key, &file, &Array::new(), None)?)
 }
 
 impl<'e> Translator<'e> {

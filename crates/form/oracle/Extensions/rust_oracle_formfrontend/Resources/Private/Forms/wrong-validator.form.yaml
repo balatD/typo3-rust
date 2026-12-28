@@ -1,0 +1,9 @@
+type: Form
+identifier: wrong-validator
+label: Broken
+prototypeName: standard
+renderables:
+  - type: Page
+    identifier: page
+    renderables:
+      - { type: Text, identifier: text, validators: [ { identifier: Unknown } ] }

@@ -1,0 +1,11 @@
+config {
+  disableAllHeaderCode = 1
+  additionalHeaders.10.header = X-Oracle: form
+}
+
+page = PAGE
+page {
+  10 = CONTENT
+  10.table = tt_content
+  10.select.orderBy = sorting
+}

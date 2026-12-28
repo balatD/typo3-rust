@@ -203,7 +203,7 @@ pub fn extbase(
         object_array(&variables["EXTCONF"]),
         object_array(&environment["persistenceClasses"]),
     );
-    for section in ["MAIL", "EXTENSIONS"] {
+    for section in ["MAIL", "EXTENSIONS", "RTE"] {
         if variables[section].is_object() {
             let configuration = object_array(&variables[section]);
             settings.other_configuration.insert(section, configuration);

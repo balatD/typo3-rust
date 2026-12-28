@@ -33,7 +33,7 @@ pub(super) fn container(this: &Invocation) -> Rc<ViewHelperVariableContainer> {
 }
 
 /// `prefixFieldName()`: "blog[title]" becomes "tx_blog_plugin[blog][title]".
-pub(super) fn prefix_field_name(this: &Invocation, name: &str) -> Result<String> {
+pub fn prefix_field_name(this: &Invocation, name: &str) -> Result<String> {
     let prefix = string(&container(this).get(FORM, "fieldNamePrefix"))?;
     if name.is_empty() || prefix.is_empty() {
         return Ok(name.to_owned());
@@ -45,7 +45,7 @@ pub(super) fn prefix_field_name(this: &Invocation, name: &str) -> Result<String>
 }
 
 /// `registerFieldNameForFormTokenGeneration()`.
-pub(super) fn register_field_name(this: &Invocation, name: &str) {
+pub fn register_field_name(this: &Invocation, name: &str) {
     let container = container(this);
     let mut names = to_array(&container.get(FORM, "formFieldNames"));
     names.push(name);
@@ -81,7 +81,7 @@ pub(super) fn render_hidden_identity_field(
 }
 
 /// The methods of `AbstractFormFieldViewHelper`.
-pub(super) struct Field<'a, 'b> {
+pub struct Field<'a, 'b> {
     pub this: &'a Invocation<'b>,
     pub tag: &'a TagBased,
 }
@@ -150,7 +150,7 @@ impl Field<'_, '_> {
     }
 
     /// `getValueAttribute()`.
-    fn value(&self, respect_submitted_data: bool) -> Result<Value> {
+    pub fn value(&self, respect_submitted_data: bool) -> Result<Value> {
         plain_value(self.this, self.raw_value(respect_submitted_data)?)
     }
 
@@ -306,7 +306,8 @@ fn field_arguments(arguments: &mut ArgumentDefinitions) -> Result<()> {
     argument(arguments, "property", "string")
 }
 
-pub(super) fn field_with_errors(arguments: &mut ArgumentDefinitions) -> Result<()> {
+/// The arguments of `AbstractFormFieldViewHelper` with "errorClass".
+pub fn field_with_errors(arguments: &mut ArgumentDefinitions) -> Result<()> {
     field_arguments(arguments)?;
     argument_default(arguments, "errorClass", "string", "f3-form-error")
 }

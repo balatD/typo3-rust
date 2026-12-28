@@ -1,0 +1,21 @@
+{
+	"name": "typo3tests/rust-oracle-formfrontend",
+	"type": "typo3-cms-extension",
+	"description": "Forms on pages and listeners of their events for the Rust port oracle.",
+	"version": "1.0.0",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "14.3.13",
+		"typo3/cms-form": "14.3.13"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "rust_oracle_formfrontend"
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"TYPO3\\CMS\\RustOracleFormfrontend\\": "Classes/"
+		}
+	}
+}

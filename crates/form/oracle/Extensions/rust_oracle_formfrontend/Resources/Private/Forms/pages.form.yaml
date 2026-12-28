@@ -1,0 +1,27 @@
+type: Form
+identifier: pages
+label: Pages
+prototypeName: standard
+renderingOptions:
+  honeypot:
+    enable: false
+renderables:
+  - type: Page
+    identifier: first
+    label: First
+    renderables:
+      - { type: Text, identifier: one, label: One, validators: [ { identifier: NotEmpty } ] }
+  - type: Page
+    identifier: second
+    label: Second
+    renderables:
+      - { type: Text, identifier: two, label: Two, validators: [ { identifier: Integer } ] }
+      - { type: MultiCheckbox, identifier: list, label: List, properties: { options: { a: A, b: B } } }
+  - type: Page
+    identifier: third
+    label: Third
+    renderables:
+      - { type: Text, identifier: three, label: Three, validators: [ { identifier: NotEmpty } ] }
+  - type: SummaryPage
+    identifier: check
+    label: Check

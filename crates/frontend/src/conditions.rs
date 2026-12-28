@@ -322,6 +322,92 @@ pub(crate) fn matcher(
     local_root_line: &[Record],
     frontend_user: Option<&typo3_authentication::FrontendUser>,
 ) -> Result<ConditionMatcher, Error> {
+    let mut variables = request_variables(request, frontend_user);
+    variables.insert("pageId", Value::Int(page_id));
+    variables.insert("page", Value::Array(record(page)));
+    let mut full = Array::new();
+    for (index, row) in full_root_line.iter().enumerate().rev() {
+        full.insert(
+            (full_root_line.len() - 1 - index) as i64,
+            Value::Array(record(row)),
+        );
+    }
+    variables.insert("fullRootLine", full);
+    variables.insert(
+        "localRootLine",
+        local_root_line
+            .iter()
+            .map(|row| Value::Array(record(row)))
+            .collect::<Array>(),
+    );
+    ConditionMatcher::new(variables, environment).map_err(|error| {
+        Error::exception(
+            error.code.max(0) as u64,
+            format!("{}: {}", error.class, error.message),
+        )
+    })
+}
+
+/// The `Resolver` of a context with its variables.
+pub(crate) fn resolver(
+    context: &str,
+    mut variables: Array,
+    of_request: &Array,
+    environment: &Environment,
+) -> typo3_extbase::ConditionResolver {
+    for (name, value) in of_request.iter() {
+        variables.insert(name.clone(), value.clone());
+    }
+    let resolver = typo3_condition::Resolver::new(context, variables, environment);
+    Box::new(move |expression, variables| {
+        resolver
+            .evaluate_with(expression, variables)
+            .map_err(|error| typo3_extbase::Error::new(error.class, error.code, error.message))
+    })
+}
+
+/// Expressions of modules, with "request", "site" and "siteLanguage".
+pub struct BackendConditions {
+    environment: Environment,
+    variables: Array,
+}
+
+impl BackendConditions {
+    pub fn new(
+        instance: &Instance,
+        server: &ServerRequest,
+        params: &crate::NormalizedParams,
+        site: Option<&typo3_site::Site>,
+        context: &typo3_page::Context,
+        user: Option<&typo3_authentication::BackendUser>,
+    ) -> Self {
+        let site = site.map_or_else(SiteObject::null, |site| SiteObject::new(site.clone()));
+        let site = Value::object(site);
+        let request = Request {
+            site: site.clone(),
+            ..server_request(server, Some(params))
+        };
+        let mut variables = Array::new();
+        variables.insert("request", Value::object(RequestWrapper::new(Some(request))));
+        variables.insert("site", site);
+        variables.insert("siteLanguage", Value::Null);
+        Self {
+            environment: request_environment(instance, context, user, None),
+            variables,
+        }
+    }
+
+    /// The `Resolver` of a context with its variables.
+    pub fn resolver(&self, context: &str, variables: Array) -> typo3_extbase::ConditionResolver {
+        resolver(context, variables, &self.variables, &self.environment)
+    }
+}
+
+/// "request", "site" and "siteLanguage" as conditions see them.
+pub(crate) fn request_variables(
+    request: &FrontendRequest<'_>,
+    frontend_user: Option<&typo3_authentication::FrontendUser>,
+) -> Array {
     let site = Rc::new(match request.site {
         Some(site) => SiteObject::new(site.clone()),
         None => SiteObject::null(),
@@ -352,31 +438,9 @@ pub(crate) fn matcher(
     };
     let mut variables = Array::new();
     variables.insert("request", Value::object(RequestWrapper::new(Some(wrapped))));
-    variables.insert("pageId", Value::Int(page_id));
-    variables.insert("page", Value::Array(record(page)));
-    let mut full = Array::new();
-    for (index, row) in full_root_line.iter().enumerate().rev() {
-        full.insert(
-            (full_root_line.len() - 1 - index) as i64,
-            Value::Array(record(row)),
-        );
-    }
-    variables.insert("fullRootLine", full);
-    variables.insert(
-        "localRootLine",
-        local_root_line
-            .iter()
-            .map(|row| Value::Array(record(row)))
-            .collect::<Array>(),
-    );
     variables.insert("site", Value::Object(site));
     variables.insert("siteLanguage", language);
-    ConditionMatcher::new(variables, environment).map_err(|error| {
-        Error::exception(
-            error.code.max(0) as u64,
-            format!("{}: {}", error.class, error.message),
-        )
-    })
+    variables
 }
 
 /// `IncludeTreeConditionMatcherVisitor` with the variables of `PageTsConfigFactory::create()`;

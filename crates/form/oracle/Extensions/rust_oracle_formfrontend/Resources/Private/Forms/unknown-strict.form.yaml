@@ -1,0 +1,10 @@
+type: Form
+identifier: unknown-strict
+label: Unknown
+prototypeName: standard
+renderingOptions: { skipUnknownElements: false }
+renderables:
+  - type: Page
+    identifier: page
+    renderables:
+      - { type: Nothing, identifier: nothing }

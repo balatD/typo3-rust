@@ -1,0 +1,249 @@
+type: Form
+identifier: elements
+label: 'All elements & more'
+prototypeName: standard
+renderingOptions:
+  submitButtonLabel: 'Send <now>'
+  honeypot:
+    enable: false
+renderables:
+  - type: Page
+    identifier: page-texts
+    label: 'Texts <b>bold</b>'
+    renderingOptions:
+      previousButtonLabel: 'Back'
+      nextButtonLabel: 'On & on'
+    renderables:
+      - type: Text
+        identifier: name
+        label: 'Name "quoted"'
+        defaultValue: 'Ada <Lovelace>'
+        properties:
+          elementDescription: 'Your <em>full</em> name'
+          fluidAdditionalAttributes:
+            placeholder: 'e.g. "Ada"'
+            required: required
+            autocomplete: name
+        validators:
+          - identifier: NotEmpty
+      - type: Textarea
+        identifier: message
+        label: Message
+        defaultValue: "Line 1\nLine 2"
+        properties:
+          fluidAdditionalAttributes:
+            minlength: '3'
+            maxlength: '400'
+        validators:
+          - identifier: StringLength
+            options: { minimum: 3, maximum: 400 }
+      - type: Password
+        identifier: secret
+        label: Secret
+      - type: AdvancedPassword
+        identifier: advanced
+        label: 'New password'
+        properties:
+          confirmationLabel: 'Once more'
+          elementDescription: 'Twice'
+      - type: Email
+        identifier: email
+        label: Email
+        validators:
+          - identifier: EmailAddress
+      - type: Telephone
+        identifier: phone
+        label: Phone
+      - type: Url
+        identifier: url
+        label: URL
+      - type: Number
+        identifier: number
+        label: Number
+        defaultValue: 3
+        properties:
+          fluidAdditionalAttributes: { step: '1', min: '-5', max: '5' }
+        validators:
+          - identifier: Number
+          - identifier: NumberRange
+            options: { minimum: -5, maximum: 5 }
+      - type: Hidden
+        identifier: hidden
+        label: Hidden
+        defaultValue: 'from the "form"'
+      - type: StaticText
+        identifier: static
+        label: 'Static headline'
+        properties:
+          text: "First line & <b>more</b>\nSecond line"
+      - type: ContentElement
+        identifier: content
+        properties:
+          contentElementUid: '20'
+  - type: Page
+    identifier: page-choices
+    label: Choices
+    renderables:
+      - type: Checkbox
+        identifier: accept
+        label: 'I accept <a href="/terms">the terms</a>'
+        properties:
+          elementDescription: 'All of them'
+      - type: Checkbox
+        identifier: checked
+        label: Checked
+        defaultValue: 1
+      - type: MultiCheckbox
+        identifier: colors
+        label: Colors
+        defaultValue: [red, blue]
+        properties:
+          elementDescription: 'More than one'
+          options:
+            red: 'Red & bright'
+            green: Green
+            blue: 'Blue <i>'
+      - type: MultiCheckbox
+        identifier: numbers
+        label: Numbers
+        properties:
+          renderFieldset: 0
+          options: { 1: One, 2: Two, 3: Three }
+        validators:
+          - identifier: Count
+            options: { minimum: 1, maximum: 2 }
+      - type: RadioButton
+        identifier: size
+        label: Size
+        defaultValue: m
+        properties:
+          options: { s: Small, m: Medium, l: 'Large "XL"' }
+      - type: SingleSelect
+        identifier: country-list
+        label: 'A list'
+        properties:
+          prependOptionLabel: 'Please choose'
+          options: { 10: Ten, 20: Twenty, a: 'A & B' }
+        validators:
+          - identifier: NotEmpty
+      - type: SingleSelect
+        identifier: chosen
+        label: 'Chosen before'
+        defaultValue: 20
+        properties:
+          options: { 10: Ten, 20: Twenty }
+      - type: MultiSelect
+        identifier: many
+        label: Many
+        defaultValue: [x, z]
+        properties:
+          prependOptionLabel: '-'
+          prependOptionValue: ''
+          options: { x: X, y: Y, z: Z }
+      - type: CountrySelect
+        identifier: country
+        label: Country
+        defaultValue: DE
+        properties:
+          prependOptionLabel: 'No country'
+          prioritizedCountries: [AT, CH, DE]
+      - type: CountrySelect
+        identifier: only
+        label: 'Few countries'
+        properties:
+          onlyCountries: [fr, BE, xx, NLD]
+          excludeCountries: [BE]
+  - type: Page
+    identifier: page-dates
+    label: Dates
+    renderables:
+      - type: Date
+        identifier: day
+        label: Day
+        defaultValue: '2024-02-29'
+        properties:
+          fluidAdditionalAttributes: { min: '2020-01-01', max: '2030-12-31' }
+        validators:
+          - identifier: DateRange
+            options: { minimum: '2020-01-01', maximum: '2030-12-31' }
+      - type: Date
+        identifier: empty-day
+        label: 'No day'
+      - type: Date
+        identifier: relative-day
+        label: 'Relative day'
+        defaultValue: tomorrow
+        properties:
+          displayFormat: 'l, j F Y'
+          fluidAdditionalAttributes: { min: today, max: '+2 weeks' }
+        validators:
+          - identifier: DateRange
+            options: { minimum: today, maximum: '+2 weeks' }
+      - type: DatePicker
+        identifier: picker
+        label: Picker
+        properties:
+          dateFormat: 'd.m.Y'
+          displayTimeSelector: true
+          timeSelectorHourLabel: Hour
+          timeSelectorMinuteLabel: Minute
+      - type: DatePicker
+        identifier: plain-picker
+        label: 'Without script'
+        properties:
+          enableDatePicker: false
+          fluidAdditionalAttributes: { placeholder: 'any day' }
+      - type: DatePicker
+        identifier: filled-picker
+        label: 'With a date'
+        defaultValue: '2024-05-06T07:08:09+00:00'
+      - type: Fieldset
+        identifier: outer
+        label: 'Outer & group'
+        renderables:
+          - type: Text
+            identifier: in-outer
+            label: 'In outer'
+          - type: Fieldset
+            identifier: inner
+            label: Inner
+            properties:
+              elementClassAttribute: 'inner "class"'
+            renderables:
+              - type: Text
+                identifier: in-inner
+                label: 'In inner'
+  - type: Page
+    identifier: page-grid
+    label: Grid
+    renderables:
+      - type: GridRow
+        identifier: row
+        label: Row
+        renderables:
+          - type: Text
+            identifier: left
+            label: Left
+            properties:
+              gridColumnClassAutoConfiguration:
+                viewPorts:
+                  md: { numbersOfColumnsToUse: '7' }
+                  lg: { numbersOfColumnsToUse: '20' }
+                  xl: { numbersOfColumnsToUse: '' }
+          - type: Text
+            identifier: middle
+            label: Middle
+          - type: Text
+            identifier: disabled-column
+            label: 'Not there'
+            renderingOptions: { enabled: false }
+          - type: Fieldset
+            identifier: column
+            label: Column
+            renderables:
+              - type: Text
+                identifier: right
+                label: Right
+  - type: SummaryPage
+    identifier: summary
+    label: Summary

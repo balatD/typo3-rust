@@ -32,6 +32,11 @@ impl PhpDateTime {
         self.immutable
     }
 
+    /// Changes a mutable object, like `DateTime::modify()`.
+    pub fn set(&self, value: DateTime) {
+        self.value.set(value);
+    }
+
     /// `DateTime::setTimezone()` on a mutable object.
     pub fn set_timezone(&self, timezone: TimeZone) {
         let mut value = self.value.get();
@@ -105,6 +110,10 @@ impl Object for PhpDateTime {
             }
             _ => Value::Int(i64::from(value.offset())),
         })
+    }
+
+    fn serialized_properties(&self) -> Option<Array> {
+        Some(self.properties())
     }
 
     fn properties(&self) -> Array {
@@ -204,6 +213,12 @@ fn relative(text: &str, base: i64) -> Option<i64> {
         return None;
     }
     let amount: i64 = digits.parse().ok()?;
+    let delta = if ago { -sign * amount } else { sign * amount };
+    match unit.trim_end_matches('s') {
+        "month" => return Some(add_months(base, delta)),
+        "year" => return Some(add_months(base, delta * 12)),
+        _ => {}
+    }
     let factor = match unit.trim_end_matches('s') {
         "sec" | "second" => 1,
         "min" | "minute" => 60,
@@ -212,8 +227,21 @@ fn relative(text: &str, base: i64) -> Option<i64> {
         "week" => 604800,
         _ => return None,
     };
-    let delta = sign * amount * factor;
-    Some(base + if ago { -delta } else { delta })
+    Some(base + delta * factor)
+}
+
+/// A day the month does not have is one of the next month, as in PHP.
+fn add_months(base: i64, months: i64) -> i64 {
+    let (days, time) = (base.div_euclid(86400), base.rem_euclid(86400));
+    let date = DateTime::new(days * 86400, TimeZone::Utc);
+    let part = |format: &[u8]| -> i64 {
+        String::from_utf8_lossy(&date.format(format))
+            .parse()
+            .unwrap_or_default()
+    };
+    let month = part(b"Y") * 12 + part(b"n") - 1 + months;
+    let first = days_from_civil(month.div_euclid(12), month.rem_euclid(12) + 1, 1);
+    (first + part(b"j") - 1) * 86400 + time
 }
 
 /// `strtotime($text, $base)` for the supported formats; `Err` for the others.

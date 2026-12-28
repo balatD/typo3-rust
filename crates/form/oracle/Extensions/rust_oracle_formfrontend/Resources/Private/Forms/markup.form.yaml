@@ -1,0 +1,30 @@
+type: Form
+identifier: markup
+label: '<script>alert(1)</script>Markup'
+prototypeName: standard
+renderingOptions:
+  honeypot: { enable: false }
+  submitButtonLabel: '<img src=x onerror=alert(1)>Send'
+renderables:
+  - type: Page
+    identifier: page
+    label: '<svg onload=alert(1)>Page'
+    renderables:
+      - type: Checkbox
+        identifier: rich
+        label: '<p onclick="x()">Read <a href="javascript:alert(1)">this</a> and <a href="/terms" target="_blank">that</a> <b>now</b><script>alert(1)</script></p>'
+      - type: Text
+        identifier: plain
+        label: 'Label <b onmouseover="x()">bold</b>'
+        properties:
+          elementDescription: '<a href="javascript:alert(1)">Description</a>'
+          fluidAdditionalAttributes: { placeholder: '"><script>alert(1)</script>' }
+      - type: StaticText
+        identifier: static
+        label: Static
+        properties: { text: '<script>alert(1)</script>Text & <b>bold</b>' }
+      - type: SingleSelect
+        identifier: select
+        label: Select
+        properties:
+          options: { '"><script>': '<script>alert(2)</script>Option' }

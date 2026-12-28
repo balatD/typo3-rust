@@ -23,6 +23,7 @@ typo3-extbase = { path = "../extbase" }
 typo3-fluid = { path = "../fluid" }
 typo3-fluid-typo3 = { path = "../fluid-typo3" }
 typo3-html = { path = "../html" }
+typo3-html-sanitizer = { path = "../html-sanitizer" }
 typo3-localization = { path = "../localization" }
 typo3-page = { path = "../page" }
 typo3-page-renderer = { path = "../page-renderer" }

@@ -25,7 +25,7 @@ pub mod reflection;
 mod service;
 mod translation;
 pub mod validation;
-mod view_helpers;
+pub mod view_helpers;
 
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result, is_php_error};
@@ -34,7 +34,7 @@ pub use extension::{
     ValueClass, ViewHelperFactory,
 };
 pub use service::{
-    HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation, exception_of_status,
-    status_of_exception,
+    ConditionResolver, HostServices, HttpRequest, PROPAGATE_RESPONSE, Propagation,
+    exception_of_status, status_of_exception,
 };
 pub use typo3_datahandler::{Evaluation, Hooks as DataHandlerHooks};

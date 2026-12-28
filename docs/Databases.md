@@ -83,6 +83,7 @@ Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
 | Backend: info and reports modules | `typo3-backend`, `info_modules` |
 | Backend users, groups, permissions | `typo3-beuser`, `beuser` |
 | DataHandler | `typo3-datahandler`, `datahandler_oracle`, with the SQLite recordings |
+| Form definitions of all storages | `typo3-form`, `foundation` |
 | Schema and connection | `typo3-schema`, `typo3-database` |
 
 The other recordings are compared on SQLite only. `Build/Scripts/rustTest.sh -d` lists them at its

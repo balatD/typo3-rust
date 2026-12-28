@@ -70,6 +70,9 @@ pub fn exception_of_status(status: u16) -> &'static str {
     }
 }
 
+/// `Resolver::evaluate()`: an expression with variables that replace those of the resolver.
+pub type ConditionResolver = Box<dyn Fn(&str, &Array) -> Result<Value>>;
+
 fn unsupported<T>(what: &str) -> Result<T> {
     Err(Error::unsupported(format!("{what} in this host")))
 }
@@ -162,6 +165,13 @@ pub trait HostServices {
     fn page_content_object(&self, name: &str, configuration: &Array, key: &str) -> Result<String> {
         let _ = (name, configuration, key);
         unsupported("content objects")
+    }
+
+    /// `new Resolver($context, $variables)` of the expression language, with the request, the site
+    /// and its language as further variables.
+    fn condition_resolver(&self, context: &str, variables: Array) -> Result<ConditionResolver> {
+        let _ = (context, variables);
+        unsupported("conditions")
     }
 
     /// `BackendUserAuthentication::getPagePermsClause(Permission::PAGE_SHOW)`.

@@ -6,20 +6,81 @@ use std::rc::Rc;
 
 use typo3_extbase::event::Event;
 use typo3_extbase::mvc::Request;
-use typo3_php::Array;
+use typo3_php::{Array, Value};
 
 use crate::class;
+use crate::model::{FormDefinition, Renderable};
+use crate::runtime::FormRuntime;
+use crate::translation_frontend::Target;
 
-/// A form definition was read, before TypoScript changes it.
-pub struct AfterFormDefinitionLoadedEvent {
-    /// `setFormDefinition()`.
-    pub form_definition: Array,
-    pub persistence_identifier: String,
-    pub cache_key: String,
+macro_rules! events {
+    ($($(#[$doc:meta])* $name:ident($class:literal) { $($(#[$field_doc:meta])* $field:ident: $type:ty,)* })*) => {
+        $(
+            $(#[$doc])*
+            pub struct $name {
+                $($(#[$field_doc])* pub $field: $type,)*
+            }
+
+            impl Event for $name {
+                const CLASS: &'static str = class!($class);
+            }
+        )*
+    };
 }
 
-impl Event for AfterFormDefinitionLoadedEvent {
-    const CLASS: &'static str = class!("Mvc\\Persistence\\Event\\AfterFormDefinitionLoadedEvent");
+events! {
+    /// A form definition was read, before TypoScript changes it.
+    AfterFormDefinitionLoadedEvent("Mvc\\Persistence\\Event\\AfterFormDefinitionLoadedEvent") {
+        /// `setFormDefinition()`.
+        form_definition: Array,
+        persistence_identifier: String,
+        cache_key: String,
+    }
+    /// The form is complete, before a request is bound to it.
+    AfterFormIsBuiltEvent("Event\\AfterFormIsBuiltEvent") {
+        /// A listener may replace the form.
+        form: Rc<FormDefinition>,
+    }
+    /// A page or element got its options and children.
+    BeforeRenderableIsAddedToFormEvent("Event\\BeforeRenderableIsAddedToFormEvent") {
+        renderable: Rc<Renderable>,
+    }
+    /// The page to show is known, before the submitted values are validated.
+    AfterCurrentPageIsResolvedEvent("Event\\AfterCurrentPageIsResolvedEvent") {
+        /// A listener may choose another page; `None` runs the finishers.
+        current_page: Option<Rc<Renderable>>,
+        form_runtime: Rc<FormRuntime>,
+        last_displayed_page: Option<Rc<Renderable>>,
+        request: Rc<Request>,
+    }
+    /// For the submitted page and then for each of its elements.
+    BeforeRenderableIsValidatedEvent("Event\\BeforeRenderableIsValidatedEvent") {
+        /// A listener may change the submitted value.
+        value: Value,
+        form_runtime: Rc<FormRuntime>,
+        renderable: Rc<Renderable>,
+        request: Rc<Request>,
+    }
+    /// Before the form and each of its renderables are rendered.
+    BeforeRenderableIsRenderedEvent("Event\\BeforeRenderableIsRenderedEvent") {
+        renderable: Target,
+        form_runtime: Rc<FormRuntime>,
+    }
+}
+
+/// A renderable is taken out of the form; the first listener that prevents it is the last one.
+pub struct BeforeRenderableIsRemovedFromFormEvent {
+    pub renderable: Rc<Renderable>,
+    /// The renderable stays registered in the form.
+    pub prevent_removal: bool,
+}
+
+impl Event for BeforeRenderableIsRemovedFromFormEvent {
+    const CLASS: &'static str = class!("Event\\BeforeRenderableIsRemovedFromFormEvent");
+
+    fn is_propagation_stopped(&self) -> bool {
+        self.prevent_removal
+    }
 }
 
 macro_rules! form_events {
