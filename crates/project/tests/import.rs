@@ -498,7 +498,8 @@ fn other_versions_are_only_checked() {
     let file = "typo3/sysext/core/Classes/Information/Typo3Version.php";
     let source = std::fs::read_to_string(case.old().join(file)).unwrap();
     for (version, text) in [
-        ("13.4.22", "only 14 can be taken over"),
+        ("13.4.22", "raise all `typo3/cms-*` to `^14.3`"),
+        ("12.4.40", "one major version after the other"),
         ("15.0.0", "newer than this"),
     ] {
         case.write(file, source.replace("14.3.13", version));

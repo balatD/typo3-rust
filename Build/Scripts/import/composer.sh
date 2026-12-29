@@ -3,11 +3,12 @@
 set -eu
 # An advisory for the version of the port must not stop a test
 export COMPOSER_NO_AUDIT=1 COMPOSER_NO_SECURITY_BLOCKING=1
-composer create-project --no-install --no-interaction --remove-vcs "typo3/cms-base-distribution:^14.3" /tmp/project
+case "$1" in 13.*) branch="^13.4" exact="^13.4" ;; *) branch="^14.3" exact="$1" ;; esac
+composer create-project --no-install --no-interaction --remove-vcs "typo3/cms-base-distribution:$branch" /tmp/project
 cp -R /tmp/project/. /app/
 cd /app
-composer require --no-update --no-interaction typo3/cms-redirects:^14.3 typo3/cms-seo:^14.3 \
-    typo3/cms-form:^14.3 typo3/cms-felogin:^14.3 typo3/cms-scheduler:^14.3 typo3/cms-styleguide:^14.3
+composer require --no-update --no-interaction "typo3/cms-redirects:$branch" "typo3/cms-seo:$branch" \
+    "typo3/cms-form:$branch" "typo3/cms-felogin:$branch" "typo3/cms-scheduler:$branch"
 # All packages of TYPO3 in one version
 php -r '
     $file = "composer.json";
@@ -18,5 +19,6 @@ php -r '
         }
     }
     file_put_contents($file, json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
-' "$1"
+' "$exact"
+[ "$branch" = "^13.4" ] || composer require --no-update --no-interaction "typo3/cms-styleguide:$exact"
 composer install --no-interaction --no-progress

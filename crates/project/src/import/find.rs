@@ -472,7 +472,10 @@ pub fn refusal(version: &str) -> Option<Error> {
             Error::new(format!(
                 "The project has TYPO3 {version}, and only 14 can be taken over: the upgrade changes the database, which TYPO3 itself has to do."
             ))
-            .next("Upgrade a copy of the project to TYPO3 14 with its upgrade wizards, then import it. `--check` shows now what will be taken over."),
+            .next(match major {
+                13 => "Upgrade a copy of the project: raise all `typo3/cms-*` to `^14.3` with Composer, run `vendor/bin/typo3 extension:setup` and `vendor/bin/typo3 upgrade:run`, then import the copy. `--check` shows now what will be taken over.",
+                _ => "Upgrade a copy of the project, one major version after the other up to 14, each with its upgrade wizards, then import the copy. `--check` shows now what can be read.",
+            }),
         ),
         _ => Some(Error::new(format!(
             "The project has TYPO3 {version}, which is newer than this version of TYPO3 Rust."
