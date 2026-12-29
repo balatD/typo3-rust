@@ -131,10 +131,15 @@ After the import every page is requested once, in each language it is translated
 ```bash
 typo3-rust check                                      # pages, links on them and the sitemap
 typo3-rust check --compare https://www.example.com    # and the differences to the original
+typo3-rust check --login anna                         # and the pages behind a login, as this website user
 ```
 
 - The result is grouped: "15 pages: The page title provider … is left out" instead of 15 errors.
-- Pages are requested as a visitor without login. One that needs a login counts as such, its content is not checked.
+- Pages are requested as a visitor without login. The summary says how many were not checked because they need one.
+- `--login` checks those as the website user you name. The password is asked for, or comes with `--password-stdin` or
+  `--password-env NAME`. Neither name nor password are in the report. The check logs in like the user, so it changes
+  the time of the last login, and logs out at the end. It does not follow links with parameters on these pages: one of
+  them could delete something.
 - The project does not have to run. A check leaves what visits leave: processed images and their records.
 - `--compare` sends only GET requests to this address, at most four in a second, and follows no redirects. It compares
   status, title, headings and the lines of text. With several sites name one with `--site`.

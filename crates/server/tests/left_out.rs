@@ -10,13 +10,14 @@ use std::rc::Rc;
 
 use support::{repository, snapshot};
 use tempfile::TempDir;
+use typo3_authentication::password_hashing::{Algorithm, PasswordHash};
 use typo3_backend::http::IncomingRequest;
 use typo3_database::{Connection, Row, Value};
 use typo3_frontend::Response;
 use typo3_server::Config;
 use typo3_server::environment::migrate;
 use typo3_server::local::LocalInstance;
-use typo3_server::pages::{Options, Verdict, check};
+use typo3_server::pages::{Login, Options, Verdict, check};
 
 /// One type for each way an element can fail.
 const TYPOSCRIPT: &str = r"
@@ -559,4 +560,58 @@ fn the_original_is_only_read() {
         assert!(!head.to_lowercase().contains("cookie:"), "{head}");
     }
     assert!(elsewhere.accept().is_err(), "the redirect was followed");
+}
+
+/// Pages behind a login are only checked as the website user the caller names.
+#[test]
+fn pages_behind_a_login() {
+    let site = Site::new(true, &[("text", "x")]);
+    let database = connection(&site.directory);
+    let hash = PasswordHash::new(Algorithm::Bcrypt, &Default::default()).unwrap();
+    let hash = hash.hashed_password(b"password").unwrap().unwrap();
+    database
+        .execute_batch(&format!(
+            "INSERT INTO fe_groups (uid, pid, title) VALUES (5, 1, 'Members');
+            INSERT INTO fe_users (uid, pid, username, password, usergroup) VALUES (3, 1, 'secret-name', '{hash}', '5'), (4, 1, 'disabled', '{hash}', '5');
+            UPDATE fe_users SET disable = 1 WHERE uid = 4;
+            INSERT INTO pages (uid, pid, title, slug, doktype, fe_group, perms_everybody) VALUES (801, 1, 'Members', '/members', 1, '5', 1), (802, 1, 'Others', '/others', 1, '6', 1);
+            INSERT INTO tt_content (uid, pid, sorting, CType, colPos, header) VALUES (81, 801, 1, 'half', 0, 'x'), (82, 801, 2, 'text', 0, '<a href=\"/members-only\">a</a><a href=\"/?logintype=logout\">b</a>');"
+        ))
+        .unwrap();
+    let login = |user: &str, password: &str| Options {
+        login: Some(Login {
+            user: user.into(),
+            password: password.into(),
+        }),
+        ..Options::default()
+    };
+    let report = check(&site.config, &Options::default(), &|_| {}).unwrap();
+    assert_eq!(report.count(Verdict::Login), 2, "{report:?}");
+    assert!(report.pages.iter().all(|page| !page.as_user));
+
+    let report = check(&site.config, &login("secret-name", "password"), &|_| {}).unwrap();
+    let page = |path: &str| report.pages.iter().find(|page| page.path == path);
+    let members = page("/members").unwrap();
+    assert_eq!((members.status, members.as_user), (200, true), "{report:?}");
+    assert_eq!(members.left_out, [81]);
+    assert_eq!(page("/others").unwrap().verdict, Verdict::Login);
+    assert_eq!(page("/members-only").unwrap().status, 404);
+    assert!(page("/?logintype=logout").is_none());
+    let json = serde_json::to_string(&report).unwrap();
+    assert!(!json.contains("secret-name") && !json.contains("\"password\""));
+    let sessions = database
+        .fetch_all("SELECT * FROM fe_sessions WHERE ses_userid = 3", &[])
+        .unwrap();
+    assert!(sessions.is_empty(), "the check logs out");
+
+    for (user, password) in [
+        ("secret-name", "wrong"),
+        ("disabled", "password"),
+        ("no", "password"),
+    ] {
+        let error = check(&site.config, &login(user, password), &|_| {}).unwrap_err();
+        let error = error.to_string();
+        assert!(error.contains("could not log in"), "{error}");
+        assert!(!error.contains("secret-name"), "{error}");
+    }
 }

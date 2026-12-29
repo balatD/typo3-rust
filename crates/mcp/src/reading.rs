@@ -70,6 +70,7 @@ pub fn check_pages(project: &Project, arguments: &Arguments) -> Answer {
         limit: limit.clamp(1, 5000) as usize,
         site: arguments.text("site").map(str::to_string),
         compare: None,
+        login: None,
     };
     let reader = Reader::new(project)?;
     let report = check_instance(reader.site(), &options, &|_| {})

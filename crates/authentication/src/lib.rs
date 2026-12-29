@@ -117,6 +117,7 @@ impl std::error::Error for Error {}
 
 /// What the authentication reads of the instance and the current request: the configuration
 /// (`TYPO3_CONF_VARS`), the database, the clock and the request-scoped security state.
+#[derive(Clone)]
 pub struct Context<'a> {
     pub database: Database<'a>,
     /// `$GLOBALS['TYPO3_CONF_VARS']['BE']`.

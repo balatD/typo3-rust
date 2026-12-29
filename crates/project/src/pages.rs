@@ -1,5 +1,6 @@
 //! `typo3-rust check`: requests every page of a project.
 
+use std::io::Write;
 use std::process::{Command, Stdio};
 
 use typo3_server::pages::{COMMAND, Options, Report, check as check_instance};
@@ -25,7 +26,7 @@ pub fn check(project: &Project, options: &Options, notes: Notes<'_>) -> Result<R
         }
     })?;
     let options = serde_json::to_string(options).map_err(|error| error.to_string())?;
-    let output = Command::new(binary)
+    let mut server = Command::new(binary)
         .arg(COMMAND)
         .arg("--instance")
         .arg(&config.instance)
@@ -33,9 +34,17 @@ pub fn check(project: &Project, options: &Options, notes: Notes<'_>) -> Result<R
         .arg(&config.repository)
         .arg("--extensions")
         .arg(&config.extensions)
-        .arg(options)
-        .stdin(Stdio::null())
-        .output()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| error.to_string())?;
+    if let Some(mut input) = server.stdin.take() {
+        // One that ended before says why
+        let _ = input.write_all(options.as_bytes());
+    }
+    let output = server
+        .wait_with_output()
         .map_err(|error| error.to_string())?;
     if !output.status.success() {
         let text = String::from_utf8_lossy(&output.stderr);

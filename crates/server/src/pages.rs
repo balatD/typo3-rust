@@ -11,6 +11,7 @@ use typo3_routing::{PageRouter, RouteTarget, UriType};
 use typo3_site::{Array, Site};
 
 use crate::local::LocalInstance;
+use crate::session::FrontendSession;
 use crate::{Config, Error, html, now};
 
 /// The first argument of a server that checks its pages instead.
@@ -22,7 +23,14 @@ const VARIANTS: usize = 20;
 const PAUSE: Duration = Duration::from_millis(250);
 const SIZE: u64 = 8 * 1024 * 1024;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// A website user. Neither the name nor the password gets into the report.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Login {
+    pub user: String,
+    pub password: String,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Options {
     /// The most requests.
@@ -31,6 +39,8 @@ pub struct Options {
     pub site: Option<String>,
     /// The address of the original, such as "https://www.example.com", to compare with.
     pub compare: Option<String>,
+    /// For the pages visitors do not see.
+    pub login: Option<Login>,
 }
 
 impl Default for Options {
@@ -39,6 +49,7 @@ impl Default for Options {
             limit: 5000,
             site: None,
             compare: None,
+            login: None,
         }
     }
 }
@@ -48,7 +59,7 @@ impl Default for Options {
 pub enum Verdict {
     Good,
     Redirect,
-    /// Visitors have to log in, as intended.
+    /// Visitors have to log in, as intended: the content was not looked at.
     Login,
     Problem,
 }
@@ -66,6 +77,9 @@ pub struct Page {
     pub verdict: Verdict,
     /// Why, without the numbers that differ from page to page.
     pub causes: Vec<String>,
+    /// Requested as the website user, since visitors do not see it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub as_user: bool,
     /// Content elements visitors do not see.
     pub left_out: Vec<i64>,
     /// How many links on other pages lead here.
@@ -179,6 +193,10 @@ pub fn check_instance(
     progress: &dyn Fn(usize),
 ) -> Result<Report, Error> {
     let original = options.compare.as_deref().map(Original::new).transpose()?;
+    let login = options.login.as_ref();
+    let session = login
+        .map(|login| FrontendSession::open(&instance.instance, &instance.backend, login))
+        .transpose()?;
     let mut waiting: VecDeque<Address> = VecDeque::new();
     let mut origins = HashMap::new();
     let sites = instance.instance.sites().clone();
@@ -223,7 +241,14 @@ pub fn check_instance(
             report.skipped = waiting.len() + 1;
             break;
         }
-        let (page, body) = request(instance, &address, original.as_ref());
+        let (mut page, mut body) = request(instance, &address, original.as_ref(), None);
+        if let (Verdict::Login, Some(session)) = (page.verdict, &session) {
+            let cookie = session.cookie(&address.origin.1)?;
+            // The original knows no login: it is compared as visitors see it
+            let differences = page.differences;
+            (page, body) = request(instance, &address, None, Some(cookie));
+            page.differences = differences;
+        }
         // Without EXT:seo there is no sitemap
         let is_sitemap = address.path.ends_with("/sitemap.xml") && address.page.is_none();
         if page.status < 300 {
@@ -235,6 +260,10 @@ pub fn check_instance(
                 let Some((site, origin, path)) = own_path(&link, &address, &origins) else {
                     continue;
                 };
+                // Such as a link that deletes something of the user or logs out
+                if page.as_user && path.contains('?') {
+                    continue;
+                }
                 let place = (origin.1.clone(), path.clone());
                 *links.entry(place.clone()).or_default() += usize::from(!is_sitemap);
                 if !known.insert(place) {
@@ -250,7 +279,7 @@ pub fn check_instance(
                         language: address.language,
                         origin,
                         path,
-                        is_restricted: false,
+                        is_restricted: page.as_user,
                     });
                 }
             }
@@ -455,8 +484,11 @@ fn request(
     instance: &LocalInstance,
     address: &Address,
     original: Option<&Original>,
+    cookie: Option<(String, String)>,
 ) -> (Page, String) {
-    let request = LocalInstance::visit(&address.origin.0, &address.origin.1, &address.path);
+    let mut request = LocalInstance::visit(&address.origin.0, &address.origin.1, &address.path);
+    let as_user = cookie.is_some();
+    request.cookies.extend(cookie);
     let start = Instant::now();
     let (response, failure) =
         crate::handle(&instance.instance, &instance.backend, &request, Vec::new());
@@ -470,6 +502,8 @@ fn request(
     }
     let status = response.status;
     let verdict = match status {
+        // To the login form
+        300..=399 if address.is_restricted && !as_user => Verdict::Login,
         300..=399 => Verdict::Redirect,
         401 | 403 if address.is_restricted => Verdict::Login,
         400.. => {
@@ -511,6 +545,7 @@ fn request(
         milliseconds,
         verdict,
         causes,
+        as_user,
         left_out,
         links: 0,
         differences,

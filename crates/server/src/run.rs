@@ -124,10 +124,10 @@ pub fn run(
     }
 }
 
-/// The report as JSON, for `typo3-rust check`. The options are JSON behind those of the instance.
-fn check_pages(mut arguments: Vec<String>, register: fn(&mut Registration)) -> Result<(), String> {
-    let options = arguments.pop().ok_or(USAGE)?;
-    let options = serde_json::from_str(&options).map_err(|error| error.to_string())?;
+/// The report as JSON, for `typo3-rust check`. The options are JSON on the standard input, since
+/// everybody on the machine sees arguments.
+fn check_pages(arguments: Vec<String>, register: fn(&mut Registration)) -> Result<(), String> {
+    let options = serde_json::from_reader(std::io::stdin()).map_err(|error| error.to_string())?;
     let config = Options::parse(arguments, register)?.config;
     let report = pages::check(&config, &options, &|_| {}).map_err(|error| error.to_string())?;
     println!(

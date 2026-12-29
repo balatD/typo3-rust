@@ -5,9 +5,11 @@ use serde_json::json;
 use typo3_project::Error;
 use typo3_project::import::report::plain;
 use typo3_project::pages::check;
-use typo3_server::pages::{Options, Page, Report, Verdict};
+use typo3_server::pages::{Login, Options, Page, Report, Verdict};
 
+use crate::ask;
 use crate::command::Context;
+use crate::new::password_from_input;
 use crate::ui::{self, Color, Step, ui};
 
 #[derive(Args)]
@@ -22,6 +24,20 @@ pub struct Check {
     /// The most requests
     #[arg(long, default_value_t = Options::default().limit)]
     limit: usize,
+    /// Check the pages behind a login as this website user, whose password is asked for
+    #[arg(long, value_name = "user")]
+    login: Option<String>,
+    /// Read the password of the website user from the standard input
+    #[arg(long, requires = "login")]
+    password_stdin: bool,
+    /// The environment variable with the password of the website user
+    #[arg(
+        long,
+        value_name = "variable",
+        requires = "login",
+        conflicts_with = "password_stdin"
+    )]
+    password_env: Option<String>,
     /// Show all pages of a cause
     #[arg(long)]
     all: bool,
@@ -29,10 +45,19 @@ pub struct Check {
 
 pub fn run(arguments: Check, context: &Context) -> Result<(), Error> {
     let project = context.project(None)?;
+    let login = match arguments.login {
+        Some(user) => Some(Login {
+            user,
+            password: password(arguments.password_stdin, arguments.password_env)?,
+        }),
+        None => None,
+    };
+    let has_login = login.is_some();
     let options = Options {
         limit: arguments.limit,
         site: arguments.site,
         compare: arguments.compare,
+        login,
     };
     let step = Step::start("Requesting all pages");
     let report = check(&project, &options, &|text| step.update(text))?;
@@ -42,9 +67,10 @@ pub fn run(arguments: Check, context: &Context) -> Result<(), Error> {
         "pages": report.pages,
         "causes": causes,
         "incomplete": report.incomplete(),
+        "needLogin": report.count(Verdict::Login),
         "skipped": report.skipped,
     });
-    ui::result(result, &text(&report, arguments.all));
+    ui::result(result, &text(&report, arguments.all, has_login));
     if report.incomplete() > 0 {
         ui::note(
             "A page with content that is left out answers with status 200. The list above is the only place that names it.",
@@ -53,7 +79,21 @@ pub fn run(arguments: Check, context: &Context) -> Result<(), Error> {
     Ok(())
 }
 
-fn text(report: &Report, has_all: bool) -> String {
+fn password(from_input: bool, variable: Option<String>) -> Result<String, Error> {
+    if from_input {
+        return password_from_input();
+    }
+    if let Some(variable) = variable {
+        return std::env::var(&variable)
+            .map_err(|_| Error::new(format!("There is no environment variable {variable}.")));
+    }
+    if !ui().interactive {
+        return Err("Pass the password with --password-stdin or --password-env.".into());
+    }
+    ask::password("Password of the website user")
+}
+
+fn text(report: &Report, has_all: bool, has_login: bool) -> String {
     let out = ui().out;
     let mut text = String::new();
     let incomplete = report.incomplete();
@@ -61,13 +101,20 @@ fn text(report: &Report, has_all: bool) -> String {
     for (count, title, color) in [
         (report.count(Verdict::Good), "complete", Color::Good),
         (report.count(Verdict::Redirect), "redirects", Color::Good),
-        (report.count(Verdict::Login), "need a login", Color::Good),
         (
             incomplete,
             "work, but something is left out; they are not cached",
             Color::Warning,
         ),
         (broken, "do not work or show an error", Color::Bad),
+        (
+            report.count(Verdict::Login),
+            match has_login {
+                true => "were not checked: this website user may not see them",
+                false => "were not checked: they need a login, see `--login`",
+            },
+            Color::Warning,
+        ),
     ] {
         if count > 0 {
             text += &format!("  {} {title}\n", out.paint(color, &format!("{count:>5}")));
