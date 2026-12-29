@@ -9,8 +9,12 @@ use typo3_core::{Environment, Events, Package, PackageManager, Tca};
 use typo3_database::Connection;
 use typo3_php::{Array, Key, Value};
 
-/// The TSconfig `a` of a user, and what is reported.
-fn ts_config(source: &str, is_admin: bool, has_functions: bool) -> Result<(String, usize), Error> {
+/// The TSconfig `a` of a user, and what is reported. `functions` is the file an extension has.
+fn ts_config(
+    source: &str,
+    is_admin: bool,
+    functions: Option<&str>,
+) -> Result<(String, usize), Error> {
     let root = std::env::temp_dir().join(format!(
         "t3-tsconfig-{}-{:?}",
         std::process::id(),
@@ -18,10 +22,8 @@ fn ts_config(source: &str, is_admin: bool, has_functions: bool) -> Result<(Strin
     ));
     let directory = root.join("Configuration");
     std::fs::create_dir_all(&directory).unwrap();
-    let file = directory.join("ExpressionLanguage.php");
-    match has_functions {
-        true => std::fs::write(&file, "<?php return ['typoscript' => [Provider::class]];").unwrap(),
-        false => drop(std::fs::remove_file(&file)),
+    if let Some(functions) = functions {
+        std::fs::write(directory.join(functions), "typoscript").unwrap();
     }
     let packages = PackageManager {
         active: vec![Package {
@@ -82,30 +84,33 @@ fn ts_config(source: &str, is_admin: bool, has_functions: bool) -> Result<(Strin
 fn functions_of_extensions_are_not_guessed() {
     let source = "[isIntern()]\na = then\n[else]\na = else\n[end]";
     // No extension has functions: TYPO3 itself does not know it, either
-    assert_eq!(ts_config(source, false, false), Ok(("else".into(), 2)));
+    assert_eq!(ts_config(source, false, None), Ok(("else".into(), 2)));
     // One has, and only PHP knows whether it is true
-    let error = ts_config(source, false, true).unwrap_err();
-    let Error::Unsupported(what) = error else {
-        panic!("{error}");
-    };
-    assert!(
-        what.contains("extension own") && what.contains("[isIntern()]"),
-        "{what}"
-    );
+    for file in ["ExpressionLanguage.php", "ExpressionLanguage.yaml"] {
+        let error = ts_config(source, false, Some(file)).unwrap_err();
+        let Error::Unsupported(what) = error else {
+            panic!("{error}");
+        };
+        assert!(
+            what.contains("extension own") && what.contains("[isIntern()]"),
+            "{what}"
+        );
+    }
+    let functions = Some("ExpressionLanguage.php");
     // An administrator can log in to change it
-    assert_eq!(ts_config(source, true, true), Ok(("else".into(), 2)));
+    assert_eq!(ts_config(source, true, functions), Ok(("else".into(), 2)));
     let source = "[intern == 1]\na = then\n[else]\na = else\n[end]";
-    assert!(ts_config(source, false, true).is_err());
+    assert!(ts_config(source, false, functions).is_err());
     // What no function can change is false
     for condition in ["{$constant}", "1 == ", "(1"] {
         let source = format!("[{condition}]\na = then\n[else]\na = else\n[end]");
         assert_eq!(
-            ts_config(&source, false, true),
+            ts_config(&source, false, functions),
             Ok(("else".into(), 2)),
             "{condition}"
         );
     }
     // Other conditions work as ever
     let source = "[backend.user.userId == 7 && getenv(\"OWN_VARIABLE\") == \"set\"]\na = 1\n[end]";
-    assert_eq!(ts_config(source, false, true), Ok(("1".into(), 0)));
+    assert_eq!(ts_config(source, false, functions), Ok(("1".into(), 0)));
 }

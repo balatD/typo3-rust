@@ -89,8 +89,11 @@ fn condition_error(error: typo3_condition::Exception) -> Error {
 /// An extension that adds functions to the conditions, which are PHP code.
 fn own_functions<'a>(ctx: &Context<'a>) -> Option<&'a str> {
     let has_file = |path: &str| {
-        let file = format!("{path}Configuration/ExpressionLanguage.php");
-        ctx.environment.is_file(&file)
+        // An import leaves the PHP file behind and writes the other one
+        ["php", "yaml"].iter().any(|suffix| {
+            let file = format!("{path}Configuration/ExpressionLanguage.{suffix}");
+            ctx.environment.is_file(&file)
+        })
     };
     let mut packages = ctx.packages.active.iter();
     packages
