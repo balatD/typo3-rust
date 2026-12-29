@@ -42,6 +42,8 @@ const WITHOUT_EFFECT: [(&str, &str, &str); 12] = [
 
 /// The environment variable for the password of the mail server.
 pub const MAIL_PASSWORD_VARIABLE: &str = "TYPO3_MAIL_PASSWORD";
+/// The one for the address of a mail server that has a password.
+pub const MAIL_DSN_VARIABLE: &str = "TYPO3_MAIL_DSN";
 
 fn finding(severity: Severity, subject: impl Into<String>, detail: impl Into<String>) -> Finding {
     Finding::new(Area::Settings, severity, subject, detail)
@@ -204,7 +206,7 @@ fn mail(settings: &mut Array, keep_passwords: bool, findings: &mut Findings) {
             MAIL_PASSWORD_VARIABLE,
             is_text(mail.get("transport_smtp_password")),
         ),
-        ("dsn", "TYPO3_MAIL_DSN", dsn_has_password),
+        ("dsn", MAIL_DSN_VARIABLE, dsn_has_password),
     ] {
         if !is_password {
             continue;
@@ -232,24 +234,16 @@ fn mail(settings: &mut Array, keep_passwords: bool, findings: &mut Findings) {
     }
 }
 
-/// The names of the environment variables settings refer to.
+/// The names of the environment variables settings refer to: `{env: NAME}` in a reference or a
+/// condition.
 fn variables(value: &Value) -> Vec<String> {
     let Value::Array(array) = value else {
         return Vec::new();
     };
-    if let Some(name) = array
-        .get("$get")
-        .and_then(|reference| reference.get("env"))
-        .and_then(Value::as_str)
-    {
-        let is_own = [MAIL_PASSWORD_VARIABLE, "TYPO3_MAIL_DSN"].contains(&name);
-        return if is_own {
-            Vec::new()
-        } else {
-            vec![name.into()]
-        };
-    }
+    let own = array.get("env").and_then(Value::as_str);
+    let own = own.filter(|name| ![MAIL_PASSWORD_VARIABLE, MAIL_DSN_VARIABLE].contains(name));
     let mut names: Vec<String> = array.values().flat_map(variables).collect();
+    names.extend(own.map(str::to_string));
     names.sort();
     names.dedup();
     names
@@ -430,24 +424,10 @@ pub fn database(
             .map_err(|_| Error::new(format!("The environment variable {name} is not set.")))?;
         settings.insert("password".into(), password.into());
     }
-    let names: Vec<String> = settings.keys().cloned().collect();
-    for name in names {
-        let Some(reference) = settings[&name].get("$get") else {
-            continue;
-        };
-        let variable = reference["env"].as_str().unwrap_or_default().to_string();
-        let value = std::env::var(&variable).ok().map(Json::from);
-        let value = value.or(reference
-            .get("default")
-            .filter(|default| default.is_string())
-            .cloned());
-        let value = value.ok_or_else(|| {
-            Error::new(format!(
-                "The settings take DB.Connections.Default.{name} from the environment variable {variable}, which is not set."
-            ))
-            .next(format!("Set it as it is for the project, for example with `export {variable}=…`."))
-        })?;
-        settings.insert(name, value);
+    for (name, value) in settings.iter_mut() {
+        if let Some(present) = from_environment(name, value)? {
+            *value = present;
+        }
     }
     if settings.is_empty() || !(settings.contains_key("driver") || settings.contains_key("url")) {
         return Err(Error::new(format!(
@@ -467,6 +447,43 @@ pub fn database(
         parameters.path = Some(sqlite_file(found, &path, outside, findings)?);
     }
     Ok(parameters)
+}
+
+/// The value of a setting that depends on the environment: `{$get: {env: NAME}}`, or `$if` with
+/// the variable as its condition. `None` for any other setting.
+fn from_environment(name: &str, value: &Json) -> Result<Option<Json>, Error> {
+    if let Some(reference) = value.get("$get") {
+        let variable = reference["env"].as_str().unwrap_or_default();
+        let present = std::env::var(variable).ok().map(Json::from);
+        let default = reference
+            .get("default")
+            .filter(|default| default.is_string());
+        return match present.or(default.cloned()) {
+            Some(present) => Ok(Some(present)),
+            None => Err(Error::new(format!(
+                "The settings take DB.Connections.Default.{name} from the environment variable {variable}, which is not set."
+            ))
+            .next(format!(
+                "Set it as it is for the project, for example with `export {variable}=…`."
+            ))),
+        };
+    }
+    let Some(choice) = value.get("$if") else {
+        return Ok(None);
+    };
+    let Some(variable) = choice["when"]["enabled"]["env"].as_str() else {
+        return Err(Error::new(format!(
+            "The settings compute DB.Connections.Default.{name}, which is not supported."
+        ))
+        .next("Export the database and import with `--dump`."));
+    };
+    // What PHP takes for true
+    let is_set = std::env::var(variable).is_ok_and(|text| !text.is_empty() && text != "0");
+    let chosen = &choice[if is_set { "then" } else { "else" }];
+    Ok(Some(match from_environment(name, chosen)? {
+        Some(present) => present,
+        None => chosen.clone(),
+    }))
 }
 
 /// The file of SQLite. The settings have an absolute path, and in a container it is another one
@@ -513,4 +530,37 @@ fn sqlite_file(
         path.display()
     ))
     .next("Copy the file to this place, or set the right path in a copy of the project."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn databases_from_the_environment() {
+        let settings = |code: &str| {
+            let source = format!("<?php\nreturn ['a' => {code}];");
+            let value = php::read_settings(source.as_bytes()).unwrap();
+            to_json(value.get("a").unwrap())
+        };
+        // Set for every test program of Cargo, and never set
+        let (set, missing) = ("CARGO_PKG_NAME", "IMPORT_TEST_NOT_SET");
+        for (code, expected) in [
+            ("'db'".to_string(), None),
+            (format!("getenv('{set}')"), Some("typo3-project")),
+            (format!("getenv('{set}') ?: 'db'"), Some("typo3-project")),
+            (format!("getenv('{missing}') ?: 'db'"), Some("db")),
+            (format!("$_ENV['{missing}'] ?? 'db'"), Some("db")),
+        ] {
+            let found = from_environment("host", &settings(&code)).unwrap();
+            assert_eq!(found, expected.map(Json::from), "{code}");
+        }
+        for code in [
+            "getenv('IMPORT_TEST_NOT_SET')",
+            "$_ENV['IMPORT_TEST_NOT_SET']",
+        ] {
+            let error = from_environment("password", &settings(code)).unwrap_err();
+            assert!(error.message.contains(missing), "{error}");
+        }
+    }
 }
