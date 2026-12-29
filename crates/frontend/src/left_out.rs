@@ -16,8 +16,13 @@ use crate::request::{PageParts, RegisterStack};
 use crate::services::Services;
 use crate::{Error, Value};
 
-/// The start of a problem of [`crate::http::Response::problems`] about an element that is left out.
-pub const LEFT_OUT: &str = "Left out: content element ";
+/// The start of a problem of [`crate::http::Response::problems`] about something that is left out.
+pub const LEFT_OUT: &str = "Left out: ";
+/// What comes next for a content element, before "<uid> (<CType>): <reason>".
+pub const ELEMENT: &str = "content element ";
+/// The start of the reason of a page that does not work because the request is for a plugin that is
+/// left out.
+pub const ADDRESSED: &str = "detail pages and forms of the plugin ";
 
 const TABLE: &str = "tt_content";
 
@@ -87,17 +92,34 @@ impl ContentObjectRenderer<'_> {
         let (uid, content_type) = (element("uid").parse().unwrap_or(0), element("CType"));
         let plugin = Plugin::find(services, &content_type);
         if left_out.is_refused.get() || self.is_addressed(plugin.as_ref()) {
-            left_out.is_refused.set(true);
-            return Err(Error::Unsupported(reason));
+            if left_out.is_refused.replace(true) {
+                return Err(Error::Unsupported(reason));
+            }
+            return Err(Error::Unsupported(format!(
+                "{ADDRESSED}{content_type}: {reason}"
+            )));
         }
         self.restore(services, before);
         self.request.cache_instruction.disable_cache();
-        let problem = format!("{LEFT_OUT}{uid} ({content_type}): {reason}");
+        let problem = format!("{LEFT_OUT}{ELEMENT}{uid} ({content_type}): {reason}");
         services.problems.borrow_mut().push(problem);
         Ok(match left_out.has_notes {
             true => note(uid, &content_type, plugin.as_ref()),
             false => String::new(),
         })
+    }
+
+    /// Leaves out something that only adds to the head of a page or to a sitemap, on which neither
+    /// the content nor access depends. An error without the setting.
+    pub fn leave_out(&mut self, what: String) -> Result<(), Error> {
+        let services = self.services()?;
+        if services.left_out.is_none() {
+            return Err(Error::Unsupported(what));
+        }
+        self.request.cache_instruction.disable_cache();
+        let problem = format!("{LEFT_OUT}{what}");
+        services.problems.borrow_mut().push(problem);
+        Ok(())
     }
 
     fn before(&self, services: &Services) -> Before {

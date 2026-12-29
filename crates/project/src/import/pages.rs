@@ -39,11 +39,12 @@ fn describe(report: &Report, findings: &mut Findings) {
         Severity::Taken,
         format!("{} pages requested", report.pages.len()),
         format!(
-            "{} without a problem, {} redirects, {} need a login (their content was not looked at), {} with a problem; {median} ms each in the middle, {} ms at most",
+            "{} complete, {} redirects, {} need a login (their content was not looked at), {} work but something is left out (they are not cached), {} do not work or show an error; {median} ms each in the middle, {} ms at most",
             count(Verdict::Good),
             count(Verdict::Redirect),
             count(Verdict::Login),
-            count(Verdict::Problem),
+            report.incomplete(),
+            count(Verdict::Problem) - report.incomplete(),
             times.last().copied().unwrap_or(0),
         ),
     ));
@@ -55,6 +56,9 @@ fn describe(report: &Report, findings: &mut Findings) {
         let mut detail = without_values(&cause.text);
         if cause.elements > 0 {
             detail += &format!(" ({} elements)", cause.elements);
+        }
+        if cause.links > 0 {
+            detail += &format!(" ({} links lead there)", cause.links);
         }
         let examples = examples(report, &cause);
         if !examples.is_empty() {

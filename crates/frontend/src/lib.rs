@@ -47,7 +47,7 @@ pub mod http;
 mod image;
 mod instance;
 mod left_out;
-pub use left_out::LEFT_OUT;
+pub use left_out::{ADDRESSED, ELEMENT, LEFT_OUT};
 mod link;
 mod menu;
 mod middleware;

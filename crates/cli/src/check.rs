@@ -41,10 +41,11 @@ pub fn run(arguments: Check, context: &Context) -> Result<(), Error> {
     let result = json!({
         "pages": report.pages,
         "causes": causes,
+        "incomplete": report.incomplete(),
         "skipped": report.skipped,
     });
     ui::result(result, &text(&report, arguments.all));
-    if report.count(Verdict::Problem) > 0 {
+    if report.incomplete() > 0 {
         ui::note(
             "A page with content that is left out answers with status 200. The list above is the only place that names it.",
         );
@@ -55,13 +56,19 @@ pub fn run(arguments: Check, context: &Context) -> Result<(), Error> {
 fn text(report: &Report, has_all: bool) -> String {
     let out = ui().out;
     let mut text = String::new();
-    for (verdict, title, color) in [
-        (Verdict::Good, "without a problem", Color::Good),
-        (Verdict::Redirect, "redirects", Color::Good),
-        (Verdict::Login, "need a login", Color::Good),
-        (Verdict::Problem, "with a problem", Color::Bad),
+    let incomplete = report.incomplete();
+    let broken = report.count(Verdict::Problem) - incomplete;
+    for (count, title, color) in [
+        (report.count(Verdict::Good), "complete", Color::Good),
+        (report.count(Verdict::Redirect), "redirects", Color::Good),
+        (report.count(Verdict::Login), "need a login", Color::Good),
+        (
+            incomplete,
+            "work, but something is left out; they are not cached",
+            Color::Warning,
+        ),
+        (broken, "do not work or show an error", Color::Bad),
     ] {
-        let count = report.count(verdict);
         if count > 0 {
             text += &format!("  {} {title}\n", out.paint(color, &format!("{count:>5}")));
         }
@@ -79,9 +86,10 @@ fn text(report: &Report, has_all: bool) -> String {
             1 => "1 page".to_string(),
             pages => format!("{pages} pages"),
         };
-        let elements = match cause.elements {
-            0 => String::new(),
-            elements => format!(", {elements} elements"),
+        let elements = match (cause.elements, cause.links) {
+            (0, 0) => String::new(),
+            (0, links) => format!(", {links} links"),
+            (elements, _) => format!(", {elements} elements"),
         };
         text += &format!(
             "\n  {}{elements}: {}\n",

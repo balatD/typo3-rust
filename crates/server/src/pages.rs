@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use typo3_database::{Platform, Row};
-use typo3_frontend::LEFT_OUT;
+use typo3_frontend::{ADDRESSED, ELEMENT, LEFT_OUT};
 use typo3_page::{Context, DateTimeAspect, Globals};
 use typo3_routing::{PageRouter, RouteTarget, UriType};
 use typo3_site::{Array, Site};
@@ -69,6 +69,8 @@ pub struct Page {
     pub causes: Vec<String>,
     /// Content elements visitors do not see.
     pub left_out: Vec<i64>,
+    /// How many links on other pages lead here.
+    pub links: usize,
     /// What differs from the original.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub differences: Vec<String>,
@@ -90,6 +92,8 @@ pub struct Cause {
     pub pages: usize,
     /// The content elements that are left out because of it.
     pub elements: usize,
+    /// The links to pages that do not work because of it.
+    pub links: usize,
     /// Some of the pages, as positions in the report.
     #[serde(skip)]
     pub examples: Vec<usize>,
@@ -106,11 +110,13 @@ impl Report {
                     text: text.clone(),
                     pages: 0,
                     elements: 0,
+                    links: 0,
                     examples: Vec::new(),
                 });
                 cause.elements += usize::from(is_left_out(text));
                 if seen.insert(text) {
                     cause.pages += 1;
+                    cause.links += if page.status >= 400 { page.links } else { 0 };
                     if cause.examples.len() < 5 {
                         cause.examples.push(index);
                     }
@@ -122,12 +128,22 @@ impl Report {
         causes
     }
 
+    /// Pages that work, but lack something. They are not cached.
+    pub fn incomplete(&self) -> usize {
+        let is_incomplete = |page: &&Page| {
+            page.status < 400 && page.causes.iter().any(|cause| cause.contains(IS_LEFT_OUT))
+        };
+        self.pages.iter().filter(is_incomplete).count()
+    }
+
     pub fn count(&self, verdict: Verdict) -> usize {
         let pages = self.pages.iter();
         pages.filter(|page| page.verdict == verdict).count()
     }
 }
 
+/// In the causes about something that is left out.
+const IS_LEFT_OUT: &str = " is left out";
 /// How a cause about an element that is left out starts.
 const NOT_SHOWN: &str = "Content is left out, ";
 
@@ -191,6 +207,7 @@ pub fn check(
         .iter()
         .map(|address| (address.origin.1.clone(), address.path.clone()))
         .collect();
+    let mut links: HashMap<(String, String), usize> = HashMap::new();
     let mut variants: HashMap<String, usize> = HashMap::new();
     let mut report = Report::default();
     while let Some(address) = waiting.pop_front() {
@@ -210,7 +227,9 @@ pub fn check(
                 let Some((site, origin, path)) = own_path(&link, &address, &origins) else {
                     continue;
                 };
-                if !known.insert((origin.1.clone(), path.clone())) {
+                let place = (origin.1.clone(), path.clone());
+                *links.entry(place.clone()).or_default() += usize::from(!is_sitemap);
+                if !known.insert(place) {
                     continue;
                 }
                 let name = path.split('?').next().unwrap_or_default().to_string();
@@ -231,6 +250,16 @@ pub fn check(
         if !(is_sitemap && page.status == 404) {
             report.pages.push(page);
             progress(report.pages.len());
+        }
+    }
+    let hosts: HashMap<&String, &String> = origins
+        .iter()
+        .map(|(host, (site, _))| (site, host))
+        .collect();
+    for page in &mut report.pages {
+        if let Some(host) = hosts.get(&page.site) {
+            let place = ((*host).clone(), page.path.clone());
+            page.links = links.get(&place).copied().unwrap_or(0);
         }
     }
     Ok(report)
@@ -441,6 +470,11 @@ fn request(
                     (404, _) if address.page.is_none() => {
                         "Status 404: a link leads to a page that does not exist".to_string()
                     }
+                    (501, Some(failure)) if failure.starts_with(ADDRESSED) => {
+                        let what = first_line(&failure);
+                        let (what, reason) = what.split_once(": ").unwrap_or((&what, ""));
+                        format!("The {what} do not work, status 501: {reason}")
+                    }
                     (_, Some(failure)) => format!("Status {status}: {}", first_line(&failure)),
                     _ => match reason(&response.body) {
                         Some(reason) => format!("Status {status}: {}", first_line(&reason)),
@@ -470,6 +504,7 @@ fn request(
         verdict,
         causes,
         left_out,
+        links: 0,
         differences,
     };
     (page, response.body)
@@ -487,12 +522,20 @@ fn reason(body: &str) -> Option<String> {
 
 /// The cause of a problem, and the content element that is left out.
 fn cause_of(problem: &str) -> (String, Option<i64>) {
-    if let Some(rest) = problem.strip_prefix(LEFT_OUT)
-        && let Some((uid, rest)) = rest.split_once(" (")
-        && let Some((content_type, reason)) = rest.split_once("): ")
-    {
-        let cause = format!("{NOT_SHOWN}{content_type}: {}", first_line(reason));
-        return (cause, uid.parse().ok());
+    if let Some(rest) = problem.strip_prefix(LEFT_OUT) {
+        if let Some((uid, rest)) = rest
+            .strip_prefix(ELEMENT)
+            .and_then(|rest| rest.split_once(" ("))
+            && let Some((content_type, reason)) = rest.split_once("): ")
+        {
+            let cause = format!("{NOT_SHOWN}{content_type}: {}", first_line(reason));
+            return (cause, uid.parse().ok());
+        }
+        let mut what = first_line(rest);
+        if let Some(first) = what.get_mut(..1) {
+            first.make_ascii_uppercase();
+        }
+        return (format!("{what}{IS_LEFT_OUT}"), None);
     }
     // "Oops, an error occurred! Code: … Exception 123: reason"
     let reason = problem
@@ -630,9 +673,13 @@ mod tests {
 
     #[test]
     fn causes_have_no_numbers_of_the_element() {
-        let problem = format!("{LEFT_OUT}12 (news_pi1): the class Vendor\\News has no Rust code");
+        let problem =
+            format!("{LEFT_OUT}{ELEMENT}12 (news_pi1): the class Vendor\\News has no Rust code");
         let expected = "Content is left out, news_pi1: the class Vendor\\News has no Rust code";
         assert_eq!(cause_of(&problem), (expected.to_string(), Some(12)));
+        let title = format!("{LEFT_OUT}the page title provider Vendor\\Title");
+        let expected = "The page title provider Vendor\\Title is left out";
+        assert_eq!(cause_of(&title), (expected.to_string(), None));
         let oops = "Oops, an error occurred! Request: 1a2b Exception 1257246929: Tried to resolve";
         assert_eq!(
             cause_of(oops),

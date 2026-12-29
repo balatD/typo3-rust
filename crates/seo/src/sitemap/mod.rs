@@ -205,7 +205,14 @@ fn index(renderer: &mut ContentObjectRenderer<'_>, sitemaps: &Array) -> Result<A
         let (Key::String(name), Some(configuration)) = (name, as_array(configuration)) else {
             continue;
         };
-        let Some(provider) = provider(renderer, configuration)? else {
+        let provider = match provider(renderer, configuration) {
+            Err(Error::Unsupported(what)) => {
+                renderer.leave_out(what)?;
+                continue;
+            }
+            provider => provider?,
+        };
+        let Some(provider) = provider else {
             continue;
         };
         let name = String::from_utf8_lossy(name);

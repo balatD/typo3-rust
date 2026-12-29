@@ -194,6 +194,20 @@ impl<'r> ContentObjectRenderer<'r> {
         if let Some(local) = conf_array(conf, "exceptionHandler.").filter(|c| !c.is_empty()) {
             configuration = utility::array_replace_recursive(&configuration, local);
         }
+        // A ViewHelper of an extension whose Rust code is missing
+        if let Error::Exception {
+            code: 1407060572,
+            message,
+        } = &error
+            && self
+                .services()
+                .is_ok_and(|services| services.left_out.is_some())
+        {
+            let reason = message
+                .split_once("Error: ")
+                .map_or(message.as_str(), |(_, reason)| reason);
+            return Err(Error::Unsupported(reason.to_string()));
+        }
         // Engine errors reach the handler wrapped in an \Exception with this code.
         let error = match error {
             Error::Engine(message) => Error::exception(1698347363, message),

@@ -1053,9 +1053,9 @@ impl Handler<'_, '_> {
         let functions = self.scope.instance.user_functions();
         for name in &self.scope.instance.extbase().meta_tag_hooks {
             let Some(function) = functions.get(name.trim_start_matches('\\')) else {
-                return Err(Error::unsupported(format!(
-                    "the PHP code of the hook generateMetaTags: {name}"
-                )));
+                let what = format!("the PHP code of the hook generateMetaTags: {name}");
+                self.renderer().leave_out(what)?;
+                continue;
             };
             function(&mut self.renderer(), Value::Null, &TypoScriptArray::new())?;
         }
@@ -1112,9 +1112,10 @@ impl Handler<'_, '_> {
         let mut providers = extbase.registry.provided::<PageTitleProvider>();
         match providers.find(|provider| provider.class.eq_ignore_ascii_case(class)) {
             Some(provider) => (provider.title)(&mut self.renderer()).map(Some),
-            None => Err(Error::unsupported(format!(
-                "the page title provider {class}"
-            ))),
+            None => {
+                let what = format!("the page title provider {class}");
+                self.renderer().leave_out(what).map(|()| None)
+            }
         }
     }
 
