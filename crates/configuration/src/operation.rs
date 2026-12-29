@@ -2,7 +2,7 @@
 
 use typo3_php::datetime::DateTime;
 
-use crate::array::{entry, get, replace_recursive, unset, writable};
+use crate::array::{self, entry, get, replace_recursive, unset, writable};
 use crate::extension_management as management;
 use crate::localconf::Localconf;
 use crate::{Array, Error, Instance, Key, Value};
@@ -113,7 +113,40 @@ impl Context<'_> {
     }
 }
 
-/// Replaces `$get` and `$if` in a value.
+/// The functions of PHP for lists with parts that are only known when the operation runs.
+const LISTS: [&str; 3] = ["$arrayMerge", "$arrayReplace", "$arrayAdd"];
+
+/// `array_merge()`, `array_replace()` and `+`; `None` for any other key.
+pub(crate) fn join(name: &str, lists: &[Array]) -> Option<Array> {
+    let mut result = Array::new();
+    for list in lists {
+        match name {
+            "$arrayMerge" => result = array::merge(&result, list),
+            "$arrayReplace" => {
+                for (key, value) in list.iter() {
+                    result.insert(key.clone(), value.clone());
+                }
+            }
+            "$arrayAdd" => {
+                for (key, value) in list.iter() {
+                    if !result.contains_key(key.clone()) {
+                        result.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+            _ => return None,
+        }
+    }
+    LISTS.contains(&name).then_some(result)
+}
+
+/// Whether a value is only known when the operation runs.
+pub fn is_computed(value: &Array) -> bool {
+    let is_key = |key: &&str| value.contains_key(*key);
+    value.len() == 1 && ["$get", "$if"].iter().chain(&LISTS).any(is_key)
+}
+
+/// Replaces `$get`, `$if` and the functions for lists in a value.
 pub fn evaluate(context: &Context, value: &Value) -> Result<Value, Error> {
     let Value::Array(array) = value else {
         return Ok(value.clone());
@@ -131,10 +164,22 @@ pub fn evaluate(context: &Context, value: &Value) -> Result<Value, Error> {
             };
             return evaluate(context, arguments.required(key)?);
         }
+        if let Some((name, Value::Array(lists))) = LISTS
+            .iter()
+            .find_map(|name| Some((*name, array.get(*name)?)))
+        {
+            let lists = lists.values().map(|list| match evaluate(context, list)? {
+                Value::Array(list) => Ok(list),
+                _ => Err(Error::new(format!("\"{name}\" takes a list of lists"))),
+            });
+            let result = join(name, &lists.collect::<Result<Vec<_>, _>>()?);
+            return Ok(result.unwrap_or_default().into());
+        }
     }
     if let Some(key) = ["$get", "$if"]
-        .into_iter()
-        .find(|key| array.contains_key(*key))
+        .iter()
+        .chain(&LISTS)
+        .find(|key| array.contains_key(**key))
     {
         return Err(Error::new(format!("\"{key}\" must be the only key")));
     }

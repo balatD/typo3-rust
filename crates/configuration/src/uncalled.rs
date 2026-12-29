@@ -7,6 +7,7 @@ use typo3_core::Package;
 
 use crate::array::{entry, replace_recursive, writable};
 use crate::localconf::Localconf;
+use crate::operation::{is_computed, join};
 use crate::{Array, Error, Key, Value, list, load};
 
 /// A class in the configuration that is never called.
@@ -611,6 +612,8 @@ fn apply_all(operations: &Value, localconf: &mut Localconf) {
             else {
                 continue;
             };
+            let lists = value.as_array().and_then(|value| value.iter().next());
+            let joined = lists.is_some_and(|(name, _)| name.to_php_string() == "$arrayMerge");
             let value = &without_references(value);
             let path: Vec<Key> = path
                 .values()
@@ -631,6 +634,10 @@ fn apply_all(operations: &Value, localconf: &mut Localconf) {
                 "set" | "setIfEmpty" | "merge" => {
                     if let Ok(target) = entry(&mut localconf.conf, &path) {
                         match (target, value) {
+                            // Entries without a name do not replace those of another statement
+                            (Value::Array(target), Value::Array(value)) if joined => {
+                                *target = crate::array::merge(target, value);
+                            }
                             (Value::Array(target), Value::Array(value)) => {
                                 replace_recursive(target, value);
                             }
@@ -644,7 +651,7 @@ fn apply_all(operations: &Value, localconf: &mut Localconf) {
     }
 }
 
-/// A value without `$get` and `$unfinished`, and with both values of an `$if`.
+/// A value without `$get` and `$unfinished`, with both values of an `$if` and all lists of a function.
 fn without_references(value: &Value) -> Value {
     let Value::Array(array) = value else {
         return value.clone();
@@ -657,6 +664,15 @@ fn without_references(value: &Value) -> Value {
             .into_iter()
             .filter_map(|name| choice.get(name));
         return Value::Array(Array::list(both.map(without_references)));
+    }
+    if is_computed(array)
+        && let Some((name, Value::Array(lists))) = array.iter().next()
+    {
+        let lists = lists.values().map(without_references);
+        let lists: Vec<Array> = lists.filter_map(|list| list.as_array().cloned()).collect();
+        return join(&name.to_php_string(), &lists)
+            .unwrap_or_default()
+            .into();
     }
     let entries = array.iter();
     Value::Array(

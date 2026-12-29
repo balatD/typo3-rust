@@ -154,6 +154,14 @@ label:
   $if: {when: {enabled: {conf: [FE, hidePagesIfNotTranslatedByDefault]}}, then: Hide, else: Show}
 ```
 
+A list with a part that is only known then is put together by `$arrayMerge`, `$arrayReplace` or `$arrayAdd`, which are
+`array_merge()`, `array_replace()` and `+` of PHP:
+
+```yaml
+value:
+  $arrayMerge: [{my_hook: Vendor\Hook}, {$get: {conf: [SC_OPTIONS, my_list], default: []}}]
+```
+
 YAML anchors (`&name`, `*name`) avoid repeating a value within a file.
 
 Strings with line breaks are written in double quotes, one line each, with `\` at the end of a line

@@ -15,6 +15,7 @@ pub mod listeners;
 pub mod localconf;
 pub mod merge;
 mod operation;
+pub use operation::is_computed;
 mod outdated;
 pub mod packages;
 pub mod php;

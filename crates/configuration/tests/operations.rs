@@ -183,8 +183,35 @@ fn dynamic_values_are_replaced_when_the_operation_runs() {
             "{$if: {when: {extension: form}, then: a, else: {$get: {conf: [FE, name]}}}}",
             "site",
         ),
+        (
+            "{$arrayMerge: [{a: 1, 5: x}, {$get: {conf: [FE, missing], default: {a: 2, 7: y}}}, [z]]}",
+            "{a: 2, 0: x, 1: y, 2: z}",
+        ),
+        (
+            "{$arrayReplace: [{a: 1, 5: x}, {a: 2, 5: y, 6: {$get: {conf: [FE, name]}}}]}",
+            "{a: 2, 5: y, 6: site}",
+        ),
+        (
+            "{$arrayAdd: [{a: 1, 5: x}, {a: 2, 5: y, 6: z}]}",
+            "{a: 1, 5: x, 6: z}",
+        ),
+        ("{$arrayAdd: []}", "[]"),
     ] {
         assert_eq!(get(value).unwrap(), yaml(expected), "{value}");
+    }
+    for (value, expected) in [
+        (
+            "{$arrayMerge: [[1], {$get: {conf: [FE, name]}}]}",
+            "\"$arrayMerge\" takes a list of lists",
+        ),
+        (
+            "{$arrayMerge: [[1]], a: 1}",
+            "\"$arrayMerge\" must be the only key",
+        ),
+        ("{$arrayMerge: 1}", "\"$arrayMerge\" must be the only key"),
+    ] {
+        let error = get(value).unwrap_err().message;
+        assert!(error.ends_with(expected), "{value}: {error}");
     }
 }
 

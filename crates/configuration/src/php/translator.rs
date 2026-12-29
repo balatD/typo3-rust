@@ -122,9 +122,10 @@ const VERSIONS: &str = "TYPO3\\CMS\\Core\\Utility\\VersionNumberUtility";
 const SELECT_ITEM: &str = "TYPO3\\CMS\\Core\\Schema\\Struct\\SelectItem";
 const EXTENSION_CONFIGURATION: &str = "TYPO3\\CMS\\Core\\Configuration\\ExtensionConfiguration";
 const VERSION: &str = "TYPO3\\CMS\\Core\\Information\\Typo3Version";
+const PACKAGES: &str = "TYPO3\\CMS\\Core\\Package\\PackageManager";
 const CONTEXT: &str = "TYPO3\\CMS\\Core\\Core\\ApplicationContext";
 /// The classes with methods whose result is known.
-const OBJECTS: [&str; 3] = [EXTENSION_CONFIGURATION, VERSION, CONTEXT];
+const OBJECTS: [&str; 4] = [EXTENSION_CONFIGURATION, VERSION, PACKAGES, CONTEXT];
 
 /// The constants of `LogLevel`, whose values are these names in lower case.
 const LOG_LEVELS: [&str; 8] = [
@@ -994,6 +995,17 @@ impl Translator<'_> {
                     _ => unsupported(expression, "no counterpart for this check"),
                 }
             }
+            Node::MethodCall(object, name, arguments)
+                if name == "isPackageActive" && self.object(object)? == Some(PACKAGES) =>
+            {
+                match self.data(only_argument(expression, arguments)?)? {
+                    // Not the name of Composer, which the configuration does not know
+                    Value::String(key) if !key.contains('/') => {
+                        Ok(Condition::Yaml(mapping([("extension", key.into())])))
+                    }
+                    _ => unsupported(expression, "no counterpart for this check"),
+                }
+            }
             Node::MethodCall(object, name, _) if self.object(object)? == Some(CONTEXT) => {
                 let context = match name.as_str() {
                     "isDevelopment" => "Development",
@@ -1177,12 +1189,26 @@ impl Translator<'_> {
                     (Some(VERSION), "getMajorVersion") => {
                         Ok(Value::Int(Value::from(TYPO3_VERSION).to_int()))
                     }
-                    (Some(CONTEXT), _) => self.truth(expression),
+                    (Some(CONTEXT | PACKAGES), _) => self.truth(expression),
                     _ => unsupported(expression, "the result of the method is only known in PHP"),
                 }
             }
             _ => unsupported(expression, "the value is only known in PHP"),
         }
+    }
+
+    /// A function for lists of which one is only known later, `None` for anything else.
+    fn lists(&self, name: &str, lists: &[&Value]) -> Option<Value> {
+        let is_later = |value: &&Value| part(value, "yaml").is_some();
+        let is_list = |value: &&Value| matches!(value, Value::Array(_)) || is_later(value);
+        if !self.kind.is_table_or_operations()
+            || !lists.iter().any(is_later)
+            || !lists.iter().all(is_list)
+        {
+            return None;
+        }
+        let lists = Array::list(lists.iter().map(|value| (*value).clone()));
+        Some(dynamic(mapping([(name, lists.into())]), None))
     }
 
     /// The result of a condition as value.
@@ -1418,6 +1444,11 @@ impl Translator<'_> {
             return Ok(text.into());
         }
         let (a, b) = (self.value(left)?, self.value(right)?);
+        if operator == "+"
+            && let Some(sum) = self.lists("$arrayAdd", &[&a, &b])
+        {
+            return Ok(sum);
+        }
         if let ("+", Value::Array(a), Value::Array(b)) = (operator, &a, &b) {
             let mut sum = a.clone();
             for (key, value) in b.iter() {
@@ -1502,9 +1533,18 @@ impl Translator<'_> {
             }
             // Only the first level matters, so parts may be known later
             values.push(match name {
-                "array_merge" => Value::Array(self.array(&argument.value)?),
+                "array_merge" | "array_replace" => self.value(&argument.value)?,
                 _ => self.data(&argument.value)?,
             });
+        }
+        let lists: Vec<&Value> = values.iter().collect();
+        let joined = match name {
+            "array_merge" => self.lists("$arrayMerge", &lists),
+            "array_replace" => self.lists("$arrayReplace", &lists),
+            _ => None,
+        };
+        if let Some(joined) = joined {
+            return Ok(joined);
         }
         let Some(result) = function::call(name, &values) else {
             return unsupported(call, "no counterpart for these arguments");

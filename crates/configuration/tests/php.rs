@@ -15,7 +15,8 @@ use typo3_configuration::php::scan::{Purpose, scan};
 use typo3_configuration::php::{
     Classes, Kind, Translation, read_array, read_settings, translate, write,
 };
-use typo3_configuration::{Instance, TimeZone, Value, outdated, tca};
+use typo3_configuration::uncalled::{Registration, registrations, registrations_of};
+use typo3_configuration::{Array, Instance, TimeZone, Value, outdated, tca};
 use typo3_core::PackageManager;
 
 fn repository() -> PathBuf {
@@ -204,6 +205,107 @@ return \TYPO3\CMS\Core\Type\Map::fromEntries();";
         r"new P\UriValue('https://a.example')",
     ] {
         assert_eq!(policy(part).unfinished.len(), 1, "{part}");
+    }
+}
+
+/// What the import keeps of operations.
+fn without_unfinished(value: &Value) -> Option<Value> {
+    let Value::Array(array) = value else {
+        return Some(value.clone());
+    };
+    if array.contains_key("$unfinished") {
+        return None;
+    }
+    let entries = array.iter();
+    let entries =
+        entries.filter_map(|(key, value)| Some((key.clone(), without_unfinished(value)?)));
+    let rest: Array = entries.collect();
+    Some(if array.is_list() {
+        rest.to_list().into()
+    } else {
+        rest.into()
+    })
+}
+
+/// Every version of b13/container registers its hooks with `array_merge()`, before those of others.
+#[test]
+fn hooks_of_containers_are_found_in_every_version() {
+    let list = ["SC_OPTIONS", "t3lib/class.t3lib_tcemain.php"];
+    let directory = repository().join("crates/configuration/tests/fixtures/container");
+    let name = "ext_localconf";
+    for (version, unfinished, has_restriction) in [
+        ("2.3.6", 4, false),
+        ("3.0.0", 3, false),
+        ("3.1.12", 1, false),
+        ("3.2.4", 1, false),
+        ("4.1.4", 0, true),
+    ] {
+        let php = std::fs::read(directory.join(version).join("ext_localconf.php")).unwrap();
+        let translation = translate(&php, Kind::of(name), &Classes::default());
+        assert_eq!(
+            translation.unfinished.len(),
+            unfinished,
+            "{version}: {:?}",
+            translation.unfinished
+        );
+        let operations = without_unfinished(&translation.value).unwrap();
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(
+            root.path().join("ext_localconf.yaml"),
+            write(&operations, true),
+        )
+        .unwrap();
+        std::fs::create_dir(root.path().join("system")).unwrap();
+        let packages = PackageManager {
+            active: vec![
+                package("core", &recordings::sysext("core")),
+                package("container", &format!("{}/", root.path().display())),
+            ],
+        };
+        let (env, context) = (HashMap::new(), "Production");
+        let localconf = create(Site {
+            packages: &packages,
+            config_path: root.path().to_str().unwrap(),
+            context,
+            env: &env,
+            now: 0,
+        })
+        .unwrap();
+        let hooks = |hook: &str| -> Vec<String> {
+            let hooks = typo3_configuration::array::at(&localconf.conf, &[list[0], list[1], hook]);
+            let hooks = hooks.unwrap().as_array().unwrap();
+            hooks
+                .keys()
+                .map(typo3_configuration::Key::to_php_string)
+                .collect()
+        };
+        let mut commands = vec![
+            "tx_container-post-process",
+            "tx_container-before-start",
+            "tx_container-delete",
+            "tx_container-after-finish",
+        ];
+        commands.extend(has_restriction.then_some("contentElementRestriction"));
+        assert_eq!(hooks("processCmdmapClass"), commands, "{version}");
+        let data = hooks("processDatamapClass");
+        let first = [
+            "tx_container-before-start",
+            "tx_container-pre-process-field-array",
+            "0",
+        ];
+        assert_eq!(data[..3], first, "{version}");
+        assert!(data.len() > 8, "{version}: {data:?}");
+
+        let found = registrations(&packages.active, &localconf).unwrap();
+        let of = |found: &[Registration]| {
+            let found = found.iter().filter(|found| found.may_hold());
+            let found = found.filter(|found| found.extension == "container");
+            found.count()
+        };
+        assert_eq!(of(&found), commands.len(), "{version}: {found:?}");
+        // Without the configuration of the others
+        let alone = registrations_of("container", Some(&operations), None, &[]);
+        assert_eq!(of(&alone), commands.len(), "{version}: {alone:?}");
     }
 }
 

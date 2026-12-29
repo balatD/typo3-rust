@@ -2,7 +2,7 @@
 
 use serde_json::Value as Json;
 use typo3_configuration::array::at;
-use typo3_configuration::{Array, Key, Value, php};
+use typo3_configuration::{Array, Key, Value, is_computed, php};
 use typo3_database::{ConnectionParameters, Driver};
 use typo3_server::environment::to_json;
 
@@ -377,7 +377,7 @@ fn leaves<'a>(values: &'a Array, path: Vec<String>, found: &mut Vec<(Vec<String>
         path.push(key.to_php_string());
         match value {
             Value::Array(values)
-                if !values.is_empty() && !values.is_list() && values.get("$get").is_none() =>
+                if !values.is_empty() && !values.is_list() && !is_computed(values) =>
             {
                 leaves(values, path, found)
             }
@@ -392,7 +392,7 @@ fn shown(path: &[String], value: &Value) -> String {
         path.iter().any(|name| is_secret(name)) || path.first().is_some_and(|name| name == "DB");
     match value {
         _ if is_hidden => "a value that is not shown".into(),
-        Value::Array(array) if array.get("$get").is_some() || array.get("$if").is_some() => {
+        Value::Array(array) if is_computed(array) => {
             "a value that depends on the environment".into()
         }
         Value::Array(_) => "a list of values".into(),
