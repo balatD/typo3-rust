@@ -4,7 +4,7 @@
 use indexmap::IndexMap;
 use typo3_page::{
     DOKTYPE_BE_USER_SECTION, DOKTYPE_SPACER, DOKTYPE_SYSFOLDER, Field, LanguageAspect,
-    MountPointInfo, PageRepository, Record,
+    MountPointInfo, PageInput, PageRepository, Record,
 };
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
@@ -404,8 +404,9 @@ impl Menu {
         let mut filtered = Vec::new();
         for page in &pages {
             let spacer = int(page, "doktype") == DOKTYPE_SPACER || truthy(page, "isSpacer");
-            if self.filter_menu_page(services, &repository, page, &banned, spacer)? {
-                filtered.push(page.clone());
+            let mut page = page.clone();
+            if self.filter_menu_page(services, &repository, &mut page, &banned, spacer)? {
+                filtered.push(page);
             }
         }
         let event = services.context.events.dispatch(|| FilterMenuItemsEvent {
@@ -428,7 +429,7 @@ impl Menu {
         &self,
         services: &Services,
         repository: &PageRepository<'_>,
-        page: &Record,
+        page: &mut Record,
         banned: &[i64],
         spacer: bool,
     ) -> Result<bool, Error> {
@@ -453,8 +454,21 @@ impl Menu {
         if !repository.is_page_suitable_for_language(page, &services.context.language) {
             return Ok(false);
         }
-        if services.context.language.id > 0 && conf_truthy(&self.conf, "protectLvar") {
-            return Err(Error::unsupported("menu protectLvar"));
+        let language = &services.context.language;
+        let hides_untranslated = || {
+            let is_flagged = int(page, "l18n_cfg") & 2 != 0;
+            services.globals.hide_pages_if_not_translated_by_default ^ is_flagged
+        };
+        if language.id > 0
+            && conf_truthy(&self.conf, "protectLvar")
+            && (conf_string(&self.conf, "protectLvar") == "all" || hides_untranslated())
+        {
+            let uid = PageInput::Uid(int(page, "uid"));
+            let translation = repository.get_page_overlay(uid, Some(language));
+            if translation.map_err(page_error)?.is_empty() {
+                let default = Field::Text("0".into());
+                page.insert("_REQUESTED_OVERLAY_LANGUAGE".into(), default);
+            }
         }
         Ok(true)
     }
@@ -1627,23 +1641,17 @@ impl Menu {
         type_override: &str,
     ) -> Result<Option<LinkResult>, Error> {
         let mp_var = self.mp_var(services, key);
-        if conf_truthy(&self.mconf, "showAccessRestrictedPages") {
-            return Err(Error::unsupported("menus with showAccessRestrictedPages"));
-        }
         let item = self.menu_arr[key].clone();
-        let (override_id, mp_params) =
-            if conf_truthy(&self.mconf, "overrideId") || truthy(&item, "overrideId") {
-                return Err(Error::unsupported("menu overrideId"));
-            } else {
-                (
-                    None::<i64>,
-                    if mp_var.is_empty() {
-                        String::new()
-                    } else {
-                        format!("&MP={}", crate::php::rawurlencode(&mp_var))
-                    },
-                )
-            };
+        let override_id = match conf_string(&self.mconf, "overrideId") {
+            id if matches!(id.as_str(), "" | "0") => string(&item, "overrideId"),
+            id => id,
+        };
+        let mp_params = match mp_var.as_str() {
+            "" | "0" => String::new(),
+            _ if !matches!(override_id.as_str(), "" | "0") => String::new(),
+            mp_var => format!("&MP={}", crate::php::rawurlencode(mp_var)),
+        };
+        let override_id = Some(crate::php::string_to_int(&override_id)).filter(|id| *id > 0);
         let main_target = if alternative_target.is_empty() || alternative_target == "0" {
             renderer
                 .std_wrap_value("target", &self.mconf, Value::from(""))?
@@ -1656,22 +1664,54 @@ impl Menu {
             conf_string(&self.mconf, "addParams"),
             conf_string(&self.item_configuration, "additionalParams")
         );
-        let result = match self.menu_type_link(
+        let config = match conf_truthy(&self.mconf, "showAccessRestrictedPages") {
+            true => self.config_for_restricted_pages(&renderer.request.config),
+            false => renderer.request.config.clone(),
+        };
+        let config = std::mem::replace(&mut renderer.request.config, config);
+        let result = self.menu_type_link(
             renderer,
             &item,
             &main_target,
             &add_params,
             type_override,
             override_id,
-        ) {
+        );
+        renderer.request.config = config;
+        let result = match result {
             Ok(result) => Some(result),
             Err(LinkError::Unable { .. }) => None,
             Err(LinkError::Error(error)) => return Err(error),
         };
-        if truthy(&item, "_OVERRIDE_HREF") {
-            return Err(Error::unsupported("menu items with _OVERRIDE_HREF"));
+        if !truthy(&item, "_OVERRIDE_HREF") {
+            return Ok(result);
         }
-        Ok(result)
+        let result = result.unwrap_or_else(|| LinkResult::new("", ""));
+        let result = result.with_attribute("href", Some(&string(&item, "_OVERRIDE_HREF")));
+        Ok(Some(match truthy(&item, "_OVERRIDE_TARGET") {
+            true => result.with_attribute("target", Some(&string(&item, "_OVERRIDE_TARGET"))),
+            false => result,
+        }))
+    }
+
+    /// The options of the page for links to restricted pages, replaced by those of `showAccessRestrictedPages`.
+    fn config_for_restricted_pages(&self, config: &TypoScriptArray) -> TypoScriptArray {
+        const NAME: &str = "typolinkLinkAccessRestrictedPages";
+        let mut config = config.clone();
+        let option = |name: &str| {
+            let options = conf_array(&self.mconf, "showAccessRestrictedPages.");
+            ArrayValue::Value(options.map(|o| conf_string(o, name)).unwrap_or_default())
+        };
+        let page = conf_string(&self.mconf, "showAccessRestrictedPages");
+        config.insert(NAME.into(), ArrayValue::Value(page));
+        config.insert(format!("{NAME}_addParams"), option("addParams"));
+        let attributes = format!("{NAME}.");
+        let mut options = conf_array(&config, &attributes)
+            .cloned()
+            .unwrap_or_default();
+        options.insert("ATagParams".into(), option("ATagParams"));
+        config.insert(attributes, ArrayValue::Array(options));
+        config
     }
 
     /// `menuTypoLink()`.
@@ -1709,6 +1749,11 @@ impl Menu {
                         .unwrap_or_default(),
                 ),
             );
+        }
+        if let Some(Field::Text(_)) = page.get("_REQUESTED_OVERLAY_LANGUAGE") {
+            // What `protectLvar` sets does not fit into the record of the page the link gets
+            let message = "TYPO3\\CMS\\Core\\Domain\\Record\\ComputedProperties::__construct(): Argument #3 ($requestedOverlayLanguageId) must be of type ?int, string given";
+            return Err(Error::type_error(message).into());
         }
         if page.contains_key("_REQUESTED_OVERLAY_LANGUAGE") {
             conf.insert(
