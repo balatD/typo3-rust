@@ -679,7 +679,8 @@ fn nothing_outside_of_the_project_is_read() {
     }
 }
 
-/// Conditions in the user TSconfig stop every login, those of the admin panel for all users.
+/// The user TSconfig of the admin panel has a condition. Those with functions of an extension
+/// cannot be read.
 #[test]
 fn everybody_can_log_in_or_is_named() {
     let case = Case::new();
@@ -700,27 +701,47 @@ fn everybody_can_log_in_or_is_named() {
         assert_eq!(response.status, 200, "{user}: {}", response.body);
     }
 
-    let case = Case::new();
-    let rows = "CREATE TABLE `be_users` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `username` varchar(50) NOT NULL DEFAULT '',\n  `TSconfig` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_users` VALUES (1,'plain','options.saveDocNew = 1'),(2,'condition','a = 1\\n  [backend.user.isAdmin]\\nb = 1\\n[end]'),(3,'import','@import \\'EXT:a/b.tsconfig\\'');\nCREATE TABLE `be_groups` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `title` varchar(50) NOT NULL DEFAULT '',\n  `tsconfig_includes` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_groups` VALUES (1,'plain',''),(2,'included','EXT:a/b.tsconfig');\n";
-    let file = dump(&case, rows);
-    let imported = case
-        .import(|options| options.dump = Some(file))
-        .unwrap_or_else(|error| panic!("{error}"));
-    let named: Vec<&str> = imported
-        .findings
-        .0
-        .iter()
-        .map(|f| f.subject.as_str())
-        .filter(|s| s.starts_with("Backend "))
-        .collect();
-    assert_eq!(
-        named,
-        [
-            "Backend user \"condition\"",
-            "Backend user \"import\"",
-            "Backend group \"included\""
-        ]
-    );
+    let rows = "CREATE TABLE `be_users` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `username` varchar(50) NOT NULL DEFAULT '',\n  `TSconfig` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_users` VALUES (1,'plain','options.saveDocNew = 1'),(2,'condition','a = 1\\n  [isIntern()]\\nb = 1\\n[end]'),(3,'import','@import \\'EXT:a/b.tsconfig\\'');\nCREATE TABLE `be_groups` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `title` varchar(50) NOT NULL DEFAULT '',\n  `TSconfig` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_groups` VALUES (1,'plain',''),(2,'group','[isIntern()]\\nb = 1\\n[end]');\n";
+    for has_functions in [false, true] {
+        let case = Case::new();
+        if has_functions {
+            let states = states.replace(
+                "'adminpanel' => [",
+                "'shop' => ['packagePath' => 'typo3conf/ext/shop/'],\n        'adminpanel' => [",
+            );
+            case.write("typo3conf/PackageStates.php", states);
+            case.write(
+                "typo3conf/ext/shop/composer.json",
+                r#"{"name": "vendor/shop", "type": "typo3-cms-extension", "extra": {"typo3/cms": {"extension-key": "shop"}}}"#,
+            );
+            case.write(
+                "typo3conf/ext/shop/Configuration/ExpressionLanguage.php",
+                "<?php return ['typoscript' => [\\Vendor\\Provider::class]];",
+            );
+        }
+        let file = dump(&case, rows);
+        let imported = case
+            .import(|options| options.dump = Some(file))
+            .unwrap_or_else(|error| panic!("{error}"));
+        let findings = imported.findings.0.iter();
+        let named: Vec<&str> = findings
+            .map(|f| f.subject.as_str())
+            .filter(|s| s.starts_with("Backend "))
+            .collect();
+        let expected: &[&str] = match has_functions {
+            true => &["Backend user \"condition\"", "Backend group \"group\""],
+            false => &[],
+        };
+        assert_eq!(named, expected);
+        if !has_functions {
+            continue;
+        }
+        let functions = "packages/shop/Configuration/ExpressionLanguage.yaml";
+        assert!(
+            case.new_directory().join(functions).is_file(),
+            "the login looks for it"
+        );
+    }
 }
 
 /// The rows a project with these storages has.

@@ -297,12 +297,6 @@ fn recover(directory: &Path, server: Option<&Server>) -> Result<(), Error> {
     }
 }
 
-/// System extensions that would only do harm, with the reason.
-const UNUSABLE: [(&str, &str); 1] = [(
-    "adminpanel",
-    "is not ported and is left out: it has conditions in its user TSconfig, with which nobody could log in to the backend",
-)];
-
 /// Notes a table before it is created.
 fn journal(directory: &Path, table: &str) -> Result<(), String> {
     let path = directory.join(TABLES);
@@ -458,16 +452,8 @@ impl Import<'_> {
             .filter(|package| package.is_active && package.kind == PackageKind::System)
             .map(|package| package.key.clone())
             .collect();
-        for (key, reason) in UNUSABLE {
-            if active.iter().any(|active| active == key) {
-                let severity = Severity::Unsupported;
-                self.findings
-                    .push(Finding::new(Area::Extensions, severity, key, reason));
-            }
-        }
         Ok(active
             .into_iter()
-            .filter(|key| !UNUSABLE.iter().any(|(unusable, _)| key == unusable))
             .filter(|key| system.join(key).join("composer.json").is_file())
             .collect())
     }
@@ -590,11 +576,24 @@ impl Import<'_> {
         Ok(())
     }
 
-    /// Users who cannot log in, because their TSconfig has what is not ported.
+    /// Users who perhaps cannot log in, because an extension has functions for conditions in PHP.
     fn user_tsconfig(
         &mut self,
         kept: &std::collections::HashMap<String, Vec<typo3_database::Row>>,
     ) {
+        let mut packages = self.found.packages.iter();
+        let extension = packages.find(|package| {
+            let file = "Configuration/ExpressionLanguage.php";
+            package.is_active
+                && package.kind == PackageKind::Extension
+                && package
+                    .path
+                    .as_ref()
+                    .is_some_and(|path| path.join(file).is_file())
+        });
+        let Some(extension) = extension.map(|package| package.key.clone()) else {
+            return;
+        };
         for (table, name, what) in [
             ("be_users", "username", "Backend user"),
             ("be_groups", "title", "Backend group"),
@@ -605,22 +604,19 @@ impl Import<'_> {
                         .map(|value| value.as_string())
                         .unwrap_or_default()
                 };
-                let is_refused = text("TSconfig").lines().any(|line| {
-                    let line = line.trim_start();
-                    ["[", "@import", "<INCLUDE_TYPOSCRIPT"]
-                        .iter()
-                        .any(|start| line.starts_with(start))
-                });
-                let is_refused = is_refused || !text("tsconfig_includes").trim().is_empty();
-                if is_refused && text("deleted") != "1" {
+                let ts_config = text("TSconfig");
+                let has_condition = ts_config
+                    .lines()
+                    .any(|line| line.trim_start().starts_with('['));
+                if has_condition && text("deleted") != "1" {
                     self.findings.push(
                         Finding::new(
                             Area::Database,
-                            Severity::Unsupported,
+                            Severity::Decision,
                             format!("{what} \"{}\"", text(name)),
-                            "has conditions or imports in its TSconfig, which are not ported: the login to the backend is answered with status 501",
+                            format!("has conditions in its TSconfig, and the extension {extension} adds functions for conditions in PHP. With one of them, only administrators can log in to the backend"),
                         )
-                        .action("Remove them from the TSconfig in the project, or in the new database."),
+                        .action("Remove conditions with functions of the extension from the TSconfig."),
                     );
                 }
             }
