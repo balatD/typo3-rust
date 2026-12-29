@@ -107,13 +107,16 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         ),
     };
     let services = handler.render.services.clone();
-    if let Some(services) = &services
-        && services.fal_settings.is_some()
-    {
-        let files = services.fal(&handler.render)?;
-        services.resources.set_stored_files(files);
-    }
-    let mut response = handler.respond();
+    let mut response = match &services {
+        Some(services) if services.fal_settings.is_some() => {
+            let files = services.fal(&handler.render)?;
+            let before = services.resources.replace_stored_files(Some(files));
+            let response = handler.respond();
+            services.resources.replace_stored_files(before);
+            response
+        }
+        _ => handler.respond(),
+    };
     let Some(services) = services else {
         return response;
     };

@@ -387,9 +387,13 @@ fn is_integer_string(s: &str) -> bool {
 }
 
 impl SystemResources {
-    /// The files paths below `fileadmin/` and identifiers of files lead to from now on.
-    pub fn set_stored_files(&self, files: Rc<dyn StoredFiles>) {
-        self.files.0.replace(Some(files));
+    /// The files paths below `fileadmin/` and identifiers of files lead to from now on. Returns
+    /// those before, which have to come back: files refer to the instance and to a visitor.
+    pub fn replace_stored_files(
+        &self,
+        files: Option<Rc<dyn StoredFiles>>,
+    ) -> Option<Rc<dyn StoredFiles>> {
+        self.files.0.replace(files)
     }
 
     fn stored_files(&self) -> Option<Rc<dyn StoredFiles>> {
