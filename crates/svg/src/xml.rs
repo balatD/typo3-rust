@@ -628,10 +628,10 @@ impl<'a> Parser<'a> {
                 add_text(&mut open.element, "\n")?;
                 continue;
             }
-            if piece.trim_start_matches('\r').starts_with(is_blank) {
-                if is_droppable(open, piece, next) {
-                    continue;
-                }
+            if piece.trim_start_matches('\r').starts_with(is_blank)
+                && is_droppable(open, piece, next)
+            {
+                continue;
             }
             let is_seen = piece.starts_with(is_blank) || !piece.is_ascii();
             if is_seen && open.space == -1 {
