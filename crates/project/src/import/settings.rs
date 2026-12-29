@@ -575,12 +575,13 @@ mod tests {
             let value = php::read_settings(source.as_bytes()).unwrap();
             to_json(value.get("a").unwrap())
         };
-        // Set for every test program of Cargo, and never set
-        let (set, missing) = ("CARGO_PKG_NAME", "IMPORT_TEST_NOT_SET");
+        // Always set, and never set
+        let (set, missing) = ("PATH", "IMPORT_TEST_NOT_SET");
+        let path = std::env::var(set).unwrap();
         for (code, expected) in [
             ("'db'".to_string(), None),
-            (format!("getenv('{set}')"), Some("typo3-project")),
-            (format!("getenv('{set}') ?: 'db'"), Some("typo3-project")),
+            (format!("getenv('{set}')"), Some(path.as_str())),
+            (format!("getenv('{set}') ?: 'db'"), Some(path.as_str())),
             (format!("getenv('{missing}') ?: 'db'"), Some("db")),
             (format!("$_ENV['{missing}'] ?? 'db'"), Some("db")),
         ] {
