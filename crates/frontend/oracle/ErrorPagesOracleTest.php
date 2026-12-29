@@ -240,6 +240,12 @@ final class ErrorPagesOracleTest extends FrontendLoginOracleTest
             self::pages([404 => 't3://page?uid=41', 403 => self::LOGIN_PAGE]),
             'Log in to see this'
         );
+        yield 'language: German is disabled, but not on the site of the error page' => self::scenario(
+            [self::get_('/de/nowhere')],
+            [],
+            'Nothing on the second site',
+            ['site' => self::site(self::pages([404 => 't3://page?uid=51']), ['DE' => ['enabled' => false]])]
+        );
         yield 'language: other hosts' => self::scenario(
             [self::get_('http://deutsch.local/nowhere')],
             [],
@@ -291,6 +297,17 @@ final class ErrorPagesOracleTest extends FrontendLoginOracleTest
             [self::get_('/nowhere', $as)],
             self::pages([404 => 't3://page?uid=44']),
             'Hidden error page'
+        );
+        yield 'visitor: an administrator below a restricted page' => self::scenario(
+            [self::get_('/premium/child', $as), self::get_('/premium/child'), self::get_('/not-found')],
+            $handlers,
+            'Nothing here'
+        );
+        yield 'visitor: no cache on request' => self::scenario(
+            [self::get_('/members?no_cache=1'), self::get_('/members')],
+            $handlers,
+            'Log in to see this',
+            ['configuration' => ['FE' => ['disableNoCacheParameter' => false]]]
         );
         yield 'visitor: preview at another time' => self::scenario(
             [self::get_('/nowhere?ADMCMD_simTime=900000000&foo=1', $as)],

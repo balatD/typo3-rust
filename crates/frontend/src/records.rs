@@ -9,6 +9,7 @@ use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::bridge::record_to_array;
 use crate::event::{ModifyRecordsAfterFetchingContentEvent, listener_error};
+use crate::menu::categories::category_records;
 use crate::php::{self, preg::Regex};
 use crate::renderer::{ContentObjectRenderer, conf_array, conf_string, conf_truthy, conf_value};
 use crate::services::{Services, database_error, page_error};
@@ -436,7 +437,11 @@ impl ContentObjectRenderer<'_> {
             let (items, data) = if !source.is_empty() {
                 collect_records_from_source(&services, &source, &table_list)?
             } else if !categories.is_empty() {
-                return Err(Error::unsupported("RECORDS with categories"));
+                let options = conf_array(conf, "categories.").cloned();
+                let field = self
+                    .std_wrap_value("relation", &options.unwrap_or_default(), Value::from(""))?
+                    .to_php_string();
+                collect_records_from_categories(&services, &categories, &table_list, &field)?
             } else {
                 (Vec::new(), indexmap::IndexMap::new())
             };
@@ -449,10 +454,14 @@ impl ContentObjectRenderer<'_> {
                         continue;
                     };
                     let mut row = Some(row.clone());
-                    pages
-                        .version_ol(&table, &mut row, false, false)
-                        .map_err(page_error)?;
+                    // Those of categories have their overlay
+                    if !source.is_empty() {
+                        pages
+                            .version_ol(&table, &mut row, false, false)
+                            .map_err(page_error)?;
+                    }
                     let row = match row {
+                        row if source.is_empty() => row,
                         Some(row) => pages
                             .get_language_overlay(&table, row, None)
                             .map_err(page_error)?,
@@ -1180,6 +1189,47 @@ fn sanitize_select_part(services: &Services, select: &str, table: &str) -> Strin
 }
 
 type RecordsByTable = indexmap::IndexMap<String, indexmap::IndexMap<i64, Record>>;
+
+/// `collectRecordsFromCategories()`: the records of each table with their overlays and categories. What
+/// fails for a category is left out, as upstream.
+fn collect_records_from_categories(
+    services: &Services,
+    selected: &str,
+    tables: &[String],
+    field: &str,
+) -> Result<(Vec<(String, i64)>, RecordsByTable), Error> {
+    let mut categories: Vec<i64> = Vec::new();
+    for category in trim_explode(",", selected, true) {
+        let category = php::string_to_int(category);
+        if !categories.contains(&category) {
+            categories.push(category);
+        }
+    }
+    let mut items = Vec::new();
+    let mut results = RecordsByTable::new();
+    for table in tables {
+        let mut records: indexmap::IndexMap<i64, (Record, Vec<String>)> = indexmap::IndexMap::new();
+        for category in &categories {
+            let found = match category_records(services, *category, table, field) {
+                Ok(found) => found.unwrap_or_default(),
+                Err(Error::Unsupported(what)) => return Err(Error::Unsupported(what)),
+                Err(_) => continue,
+            };
+            for record in found {
+                let entry = records.entry(int(&record, "uid")).or_default();
+                entry.0 = record;
+                entry.1.push(category.to_string());
+            }
+        }
+        let rows = results.entry(table.clone()).or_default();
+        for (uid, (mut record, categories)) in records {
+            items.push((table.clone(), uid));
+            record.insert("_categories".into(), Field::Text(categories.join(",")));
+            rows.insert(uid, record);
+        }
+    }
+    Ok((items, results))
+}
 
 /// `collectRecordsFromSource()`: `RelationHandler::start()` with `readList()` and
 /// `getFromDB()` restricted by the default constraints of each table.

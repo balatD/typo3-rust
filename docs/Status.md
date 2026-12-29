@@ -12,7 +12,8 @@ status 501 ("Not supported by the Rust port yet").
   content of an existing TYPO3 project. [Databases](Databases.md) names what is compared with the original on each system.
 - **One request at a time:** the server handles TYPO3 requests on a single thread.
 - **Cache:** the page cache lives in memory and is empty after a restart.
-- **Extensions:** PHP code does not run, so extensions need a [Rust version](Extensions.md).
+- **Extensions:** PHP code does not run, so extensions need a [Rust version](Extensions.md). `typo3-rust import` takes over
+  their configuration and templates and [names the rest](Import.md#extensions).
 - **Setup:** `typo3-rust new` creates a site. There is no installer in the browser and no
   extension manager.
 - **Composer:** the extensions of an instance come from `typo3conf/system/extensions.yaml`, not from
@@ -34,8 +35,15 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Frontend
 - Mail spools, and mail services other than SMTP and sendmail
-- GIFBUILDER and the SVG content object
+- GIFBUILDER, and files in the SVG content object with `renderMode = inline`, because the SVG sanitizer is not
+  ported
 - Error handlers of a site in PHP, other than the three classes of the core
+- A site with the base `/` and an address of its own as error page, such as `https://my-site/404`: the server cannot
+  know that the address is its own, handles one request at a time and waits for itself, up to 30 seconds. Use the page
+  (`t3://page?uid=…`) or give the site a base with its host
+- PHP functions of extensions in `userFunc`, `preUserFunc` and `postUserFunc`: the page shows no content of them. The
+  function is named in the log and among the problems of the page, also for TypoScript conditions with functions or
+  variables of an extension, which never match
 - Website users with an active MFA provider cannot log in; TYPO3 has no second step for them either
 
 ### Backend

@@ -41,6 +41,7 @@ enum ContentObject {
     Image,
     ImgResource,
     ExtbasePlugin,
+    Svg,
 }
 
 impl ContentObject {
@@ -64,9 +65,7 @@ impl ContentObject {
             "IMAGE" => ContentObject::Image,
             "IMG_RESOURCE" => ContentObject::ImgResource,
             "EXTBASEPLUGIN" => ContentObject::ExtbasePlugin,
-            "SVG" => {
-                return Err(Error::unsupported(format!("content object {name}")));
-            }
+            "SVG" => ContentObject::Svg,
             _ => return Ok(None),
         }))
     }
@@ -105,10 +104,10 @@ impl<'r> ContentObjectRenderer<'r> {
     ) -> Result<String, Error> {
         let empty = TypoScriptArray::new();
         let (name, conf) = self.merge_ts_ref(typo3_core::php::trim(name), conf.unwrap_or(&empty));
-        match ContentObject::get(&name)? {
-            Some(object) => self.render(object, conf),
+        self.or_leave_out(|renderer| match ContentObject::get(&name)? {
+            Some(object) => renderer.render(object, conf),
             None => Ok(String::new()),
-        }
+        })
     }
 
     /// `render()`: cache configuration (without a cache backend) and exception handling.
@@ -194,6 +193,20 @@ impl<'r> ContentObjectRenderer<'r> {
         if let Some(local) = conf_array(conf, "exceptionHandler.").filter(|c| !c.is_empty()) {
             configuration = utility::array_replace_recursive(&configuration, local);
         }
+        // A ViewHelper of an extension whose Rust code is missing
+        if let Error::Exception {
+            code: 1407060572,
+            message,
+        } = &error
+            && self
+                .services()
+                .is_ok_and(|services| services.left_out.is_some())
+        {
+            let reason = message
+                .split_once("Error: ")
+                .map_or(message.as_str(), |(_, reason)| reason);
+            return Err(Error::Unsupported(reason.to_string()));
+        }
         // Engine errors reach the handler wrapped in an \Exception with this code.
         let error = match error {
             Error::Engine(message) => Error::exception(1698347363, message),
@@ -265,6 +278,7 @@ impl<'r> ContentObjectRenderer<'r> {
             ContentObject::Image => self.render_image(conf),
             ContentObject::ImgResource => self.render_img_resource(conf),
             ContentObject::ExtbasePlugin => self.render_extbase_plugin(conf),
+            ContentObject::Svg => self.render_svg(conf),
         }
     }
 

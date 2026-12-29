@@ -282,6 +282,12 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
         yield 'error page of a plugin in an uncached part' => [
             $steps, [], self::typoScript(...[...$parts, 'page.20 = COA_INT', 'page.20.10 < page.10', 'page.10 >']), [], $sites,
         ];
+        // Only a page without access leads to the login
+        $sites['oracle'][2] = [['errorCode' => 403, 'errorHandler' => 'LoginRedirect', 'loginRedirectTarget' => 't3://page?uid=2']];
+        yield 'refused access with a redirect to the login' => [
+            [self::plugin(['action' => 'login'], [], self::GUARDED), self::get_('/members')],
+            [], self::typoScript('page.10.pluginName = Guarded'), [], $sites,
+        ];
         yield 'json view' => self::scenario(
             [
                 self::plugin([], [], 'tx_rustoracleextbase_json'),

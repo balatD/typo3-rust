@@ -102,6 +102,9 @@ pub struct Instance {
     user_functions: std::cell::RefCell<crate::UserFunctions>,
     /// The listeners of the extensions for the events of the core.
     pub events: typo3_core::Events,
+    /// `SERVER.skipUnsupportedContent`: leaves out a content element that is not supported, instead
+    /// of the page.
+    pub skips_unsupported_content: bool,
 }
 
 impl Instance {
@@ -167,6 +170,7 @@ impl Instance {
         let resources = Rc::new(SystemResources {
             environment: environment.clone(),
             packages: resource_packages,
+            files: Default::default(),
             storages: Vec::new(),
             fileadmin_dir: "fileadmin/".to_string(),
             version_number_in_filename: VersionNumberInFilename {
@@ -251,6 +255,7 @@ impl Instance {
             extbase: Default::default(),
             user_functions: Default::default(),
             events: Default::default(),
+            skips_unsupported_content: false,
         })
     }
 

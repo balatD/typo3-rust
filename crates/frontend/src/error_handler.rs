@@ -360,7 +360,8 @@ fn external_page(
     if requested_by.iter().any(|value| value == REQUESTED_BY.1) {
         return not_accessible(scope, request, status);
     }
-    let answer = match fetch(scope, address)? {
+    let headers = [("Content-Type", "text/html"), REQUESTED_BY];
+    let answer = match fetch(scope, address, &headers)? {
         Ok(answer) => answer,
         Err(problem) => {
             scope.reports.borrow_mut().push(format!(
@@ -382,22 +383,24 @@ fn external_page(
     Ok(response)
 }
 
-/// The answer to a request for an address of another server, or why there is none. This server answers
+/// The answer to a request for an address, or why there is none. This server answers
 /// one request at a time and would wait for itself, so it answers requests to its own sites right away:
 /// as those of somebody without cookies, whose address no list of trusted ones has.
-fn fetch(scope: &Scope<'_>, address: &str) -> Result<Result<HttpAnswer, String>, Error> {
+pub(crate) fn fetch(
+    scope: &Scope<'_>,
+    address: &str,
+    headers: &[(&str, &str)],
+) -> Result<Result<HttpAnswer, String>, Error> {
     let mut uri = parse(address)?;
     for _ in 0..=MAX_REDIRECTS {
         if !is_own_address(scope, &uri) {
             let settings = scope.instance.fal_settings();
             let client = settings.and_then(|settings| settings.http_client.clone());
-            let client =
-                client.ok_or_else(|| Error::unsupported("error pages of other servers"))?;
-            let headers = [("Content-Type", "text/html"), REQUESTED_BY];
-            return Ok(client.request(&uri.to_string(), &headers));
+            let client = client.ok_or_else(|| Error::unsupported("requests to other servers"))?;
+            return Ok(client.request(&uri.to_string(), headers));
         }
         let mut own = ServerRequest::get(&uri.to_string())?;
-        for (name, value) in [("Content-Type", "text/html"), REQUESTED_BY] {
+        for (name, value) in headers {
             own.headers.set(name, vec![value.to_string()]);
         }
         own.server_params

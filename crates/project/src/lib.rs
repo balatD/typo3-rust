@@ -2,12 +2,14 @@
 //! console and the server for AI assistants share.
 
 pub mod control;
+pub mod convert;
 pub mod database;
 pub mod dump;
 mod error;
 pub mod event;
 pub mod files;
 pub mod import;
+pub mod pages;
 pub mod port;
 pub mod project;
 pub mod projects;

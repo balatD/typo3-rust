@@ -32,10 +32,7 @@ fn inline_header_comment(year: &str) -> String {
 }
 
 pub(crate) fn page_renderer_error(error: typo3_page_renderer::Error) -> Error {
-    Error::exception(
-        error.code.max(0) as u64,
-        format!("{}: {}", error.class, error.message),
-    )
+    Error::exception(error.code.max(0) as u64, error.message)
 }
 
 /// The state of `frontend.page.parts` the handler works with besides what the content
@@ -110,7 +107,21 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         ),
     };
     let services = handler.render.services.clone();
-    let mut response = handler.respond();
+    let localization = scope.instance.fluid()?.localization.clone();
+    scope
+        .page_renderer
+        .borrow_mut()
+        .set_label_loader(std::rc::Rc::new(crate::fluid::Labels { localization }));
+    let mut response = match &services {
+        Some(services) if services.fal_settings.is_some() => {
+            let files = services.fal(&handler.render)?;
+            let before = services.resources.replace_stored_files(Some(files));
+            let response = handler.respond();
+            services.resources.replace_stored_files(before);
+            response
+        }
+        _ => handler.respond(),
+    };
     let Some(services) = services else {
         return response;
     };
@@ -741,9 +752,7 @@ impl Handler<'_, '_> {
                 );
             }
         }
-        if ts_array(&page, "inlineLanguageLabelFiles.").is_some() {
-            return Err(Error::unsupported("page.inlineLanguageLabelFiles"));
-        }
+        self.include_language_labels(&page)?;
         if let Some(settings) = ts_array(&page, "inlineSettings.") {
             self.scope
                 .page_renderer
@@ -783,12 +792,6 @@ impl Handler<'_, '_> {
     fn set_shortcut_icon(&mut self, icon: &str) -> Result<(), Error> {
         let request = self.resource_request();
         let resources = self.scope.page_renderer.borrow().resources().clone();
-        // The storages of files are not known to the system resources of the frontend
-        if icon.starts_with(&resources.fileadmin_dir) || icon.starts_with("FAL:") {
-            return Err(Error::unsupported(
-                "page.shortcutIcon with a file of a storage",
-            ));
-        }
         let Ok(resource) = resources.create_public_resource(icon) else {
             return Ok(());
         };
@@ -809,6 +812,36 @@ impl Handler<'_, '_> {
         let options = UriGenerationOptions::default();
         if let Ok(uri) = resources.generate_uri(&resource, Some(&request), &options) {
             self.scope.page_renderer.borrow_mut().set_fav_icon(&uri);
+        }
+        Ok(())
+    }
+
+    /// `page.inlineLanguageLabelFiles`.
+    fn include_language_labels(&mut self, page: &TypoScriptArray) -> Result<(), Error> {
+        let Some(files) = ts_array(page, "inlineLanguageLabelFiles.").cloned() else {
+            return Ok(());
+        };
+        for (key, file) in &files {
+            let ArrayValue::Value(file) = file else {
+                continue;
+            };
+            let conf = ts_array(&files, &format!("{key}.")).cloned();
+            let conf = conf.unwrap_or_default();
+            if let Some(condition) = ts_array(&conf, "if.")
+                && !self.renderer().check_if(condition)?
+            {
+                continue;
+            }
+            let option = |name: &str| match ts_string(&conf, name) {
+                None | Some("0") => String::new(),
+                Some(value) => value.to_string(),
+            };
+            let mut page_renderer = self.scope.page_renderer.borrow_mut();
+            page_renderer.add_inline_language_label_file(
+                file,
+                &option("selectionPrefix"),
+                &option("stripFromSelectionName"),
+            );
         }
         Ok(())
     }
@@ -1059,9 +1092,9 @@ impl Handler<'_, '_> {
         let functions = self.scope.instance.user_functions();
         for name in &self.scope.instance.extbase().meta_tag_hooks {
             let Some(function) = functions.get(name.trim_start_matches('\\')) else {
-                return Err(Error::unsupported(format!(
-                    "the PHP code of the hook generateMetaTags: {name}"
-                )));
+                let what = format!("the PHP code of the hook generateMetaTags: {name}");
+                self.renderer().leave_out(what)?;
+                continue;
             };
             function(&mut self.renderer(), Value::Null, &TypoScriptArray::new())?;
         }
@@ -1118,9 +1151,10 @@ impl Handler<'_, '_> {
         let mut providers = extbase.registry.provided::<PageTitleProvider>();
         match providers.find(|provider| provider.class.eq_ignore_ascii_case(class)) {
             Some(provider) => (provider.title)(&mut self.renderer()).map(Some),
-            None => Err(Error::unsupported(format!(
-                "the page title provider {class}"
-            ))),
+            None => {
+                let what = format!("the page title provider {class}");
+                self.renderer().leave_out(what).map(|()| None)
+            }
         }
     }
 
@@ -1328,6 +1362,24 @@ impl Handler<'_, '_> {
                     .headers
                     .set("Content-Language", vec![language.locale.name().to_string()]);
             }
+        }
+        let instance = self.scope.instance;
+        let is_debug = ts_truthy(&config, "debug") || instance.fe_flag("debug");
+        if is_debug && self.request.cached_page.is_some() {
+            let identifier = &self.request.page_cache_identifier;
+            let (generated, end) = instance.page_cache.times(identifier).unwrap_or_default();
+            let format = format!(
+                "{} {}",
+                instance.sys_string("ddmmyy"),
+                instance.sys_string("hhmm")
+            );
+            let date = |time| crate::php::date::date(&format, time, true);
+            let message = format!(
+                "Cached page generated {}. Expires {}",
+                date(generated),
+                date(end)
+            );
+            response.headers.set("X-TYPO3-Debug-Cache", vec![message]);
         }
         let page_parts = &self.render.page_parts;
         response.status = page_parts.response_status.unwrap_or(200);
@@ -1573,11 +1625,27 @@ pub(crate) fn content_object_request(
         services: Some(std::rc::Rc::new(crate::services::Services {
             policy_mutations: scope.policy_mutations.clone(),
             server_request: Some(request.server.clone()),
+            left_out: instance
+                .skips_unsupported_content
+                .then(|| crate::left_out::LeftOut::new(sees_page(scope, information))),
             original_uri: request.original_uri.as_ref().map(ToString::to_string),
             ..services(scope, request, information, titles)
         })),
         ..Request::default()
     }
+}
+
+/// Whether the backend user of the request may see the page in the backend.
+fn sees_page(scope: &Scope<'_>, information: &PageInformation) -> bool {
+    let user = scope.backend_user.borrow();
+    let user = user.as_ref().filter(|user| user.is_logged_in());
+    user.is_some_and(|user| {
+        let page = typo3_condition::objects::record(&information.page_record);
+        let show = typo3_authentication::Permission::PAGE_SHOW;
+        // Also outside of the web mounts there is no access
+        user.does_user_have_access(&scope.auth(""), &page, show)
+            .unwrap_or(false)
+    })
 }
 
 /// The services content rendering uses, from the instance and the request.

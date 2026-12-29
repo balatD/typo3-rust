@@ -103,6 +103,8 @@ pub(crate) struct Scope<'a> {
     pub reports: RefCell<Vec<String>>,
     /// An error page takes the place of a page that would be cached as a whole.
     pub replaces_cacheable_page: Cell<bool>,
+    /// `config.debug` of a page of this request, which the time tracker keeps.
+    pub is_debug: Rc<Cell<bool>>,
     /// The mutations of the `PolicyRegistry`.
     pub policy_mutations: Rc<RefCell<Vec<typo3_csp::Mutation>>>,
 }

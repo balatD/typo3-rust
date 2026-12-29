@@ -1,6 +1,7 @@
 //! `IncludeTreeConditionMatcherVisitor`, and the evaluators `typo3-routing` (`limitToPages`) and
 //! `typo3-site` (base variants) take.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use typo3_page::Record;
@@ -15,6 +16,7 @@ use crate::{Environment, Exception, Resolver};
 /// `IncludeTreeConditionMatcherVisitor` after `initializeExpressionMatcherWithVariables()`.
 pub struct ConditionMatcher {
     resolver: Resolver,
+    problems: RefCell<Vec<String>>,
 }
 
 fn std_class<const N: usize>(properties: [(&str, Value); N]) -> Value {
@@ -219,7 +221,14 @@ impl ConditionMatcher {
         }
         Ok(Self {
             resolver: Resolver::new("typoscript", enriched, environment),
+            problems: RefCell::default(),
         })
+    }
+
+    /// What the original writes into its log: conditions that never match because of an error, such as an
+    /// unknown function. In PHP extensions may provide functions and variables.
+    pub fn take_problems(&self) -> Vec<String> {
+        self.problems.take()
     }
 
     pub fn resolver(&self) -> &Resolver {
@@ -230,7 +239,15 @@ impl ConditionMatcher {
     /// unsubstituted constants and syntax errors do not match, runtime exceptions become
     /// exception 1731486757, other errors pass.
     pub fn match_condition(&self, expression: &str) -> Result<bool, Exception> {
-        self.verdict(expression).map(|(verdict, _)| verdict)
+        let (verdict, report) = self.verdict(expression)?;
+        // The original only writes a notice about constants, which its log leaves out
+        if let Some(problem) = report.filter(|report| report.contains("] could not be parsed: ")) {
+            let mut problems = self.problems.borrow_mut();
+            if !problems.contains(&problem) {
+                problems.push(problem);
+            }
+        }
+        Ok(verdict)
     }
 
     /// [`Self::match_condition()`] with what the original logs when a condition does not match

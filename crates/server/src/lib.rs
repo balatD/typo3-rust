@@ -14,8 +14,11 @@ pub mod command;
 pub mod database;
 pub mod environment;
 pub mod event;
+pub mod html;
 mod http_client;
+pub mod left_out;
 pub mod local;
+pub mod pages;
 mod run;
 pub mod session;
 pub mod testing;
@@ -399,6 +402,11 @@ fn boot(
         environment,
         registration.extensions,
     ));
+    instance.skips_unsupported_content = environment["skipUnsupportedContent"] == true;
+    if instance.skips_unsupported_content {
+        let registry = instance.extbase().registry.clone();
+        left_out::report(&left_out::find(environment, &instance.connection, &registry)?);
+    }
     let backend = Backend::boot(&instance, backend)
         .map_err(|error| Error(format!("backend does not boot: {error}")))?;
     Ok((instance, backend))

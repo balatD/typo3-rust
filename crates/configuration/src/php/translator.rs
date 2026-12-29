@@ -13,8 +13,11 @@ use super::value::{
     is_identical, key_value, mapping, part, path_value, single, to_yaml,
 };
 use super::{Classes, Span, Unsupported, function};
-use crate::array::merge;
+use crate::array::{merge, replace_recursive};
+use crate::packages::TYPO3_VERSION;
 use crate::{Array, Key, Value};
+
+mod policy;
 
 type Result<T> = std::result::Result<T, Unsupported>;
 
@@ -25,6 +28,8 @@ pub enum Kind {
     Data,
     /// Returns data that may refer to the environment
     Settings,
+    /// `ContentSecurityPolicies.php`
+    Policies,
     /// Returns a table, which may refer to other values
     Table,
     TcaOverrides,
@@ -34,20 +39,19 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of a file TYPO3 loads, named without suffix; `None` for one that has another format
-    /// in YAML.
-    pub fn of(name: &str) -> Option<Self> {
+    /// The kind of a file TYPO3 loads, named without suffix.
+    pub fn of(name: &str) -> Self {
         let is_in = |directory: &str| name.starts_with(directory);
-        Some(match name {
+        match name {
             "ext_localconf" => Kind::Localconf,
-            "Configuration/ContentSecurityPolicies" => return None,
+            "Configuration/ContentSecurityPolicies" => Kind::Policies,
             _ if is_in("Configuration/TCA/Overrides/") => Kind::TcaOverrides,
             _ if is_in("Configuration/SiteConfiguration/Overrides/") => Kind::SiteOverrides,
             _ if is_in("Configuration/TCA/") || is_in("Configuration/SiteConfiguration/") => {
                 Kind::Table
             }
             _ => Kind::Data,
-        })
+        }
     }
 
     pub fn has_operations(self) -> bool {
@@ -60,7 +64,7 @@ impl Kind {
             Kind::TcaOverrides => Some("TCA"),
             Kind::SiteOverrides => Some("SiteConfiguration"),
             Kind::Localconf => Some("TYPO3_CONF_VARS"),
-            Kind::Data | Kind::Settings | Kind::Table => None,
+            Kind::Data | Kind::Settings | Kind::Policies | Kind::Table => None,
         }
     }
 
@@ -68,7 +72,7 @@ impl Kind {
     fn reference(self, global: &Key) -> Option<&'static str> {
         let global = global.as_str()?;
         match self {
-            Kind::Data | Kind::Settings => None,
+            Kind::Data | Kind::Settings | Kind::Policies => None,
             _ if global == "TYPO3_CONF_VARS" => Some("conf"),
             _ if Some(global) == self.root() => Some("tca"),
             _ => None,
@@ -76,7 +80,7 @@ impl Kind {
     }
 
     fn is_table_or_operations(self) -> bool {
-        !matches!(self, Kind::Data | Kind::Settings)
+        !matches!(self, Kind::Data | Kind::Settings | Kind::Policies)
     }
 }
 
@@ -84,23 +88,43 @@ impl Kind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unfinished {
     pub line: usize,
-    /// It may quote the code.
     pub reason: String,
+    /// The part of the code it is about, empty for all of it. It may have secrets.
+    pub quote: String,
     /// The PHP code, which may have secrets.
     pub source: String,
+}
+
+impl Unfinished {
+    /// The reason with the code it is about.
+    pub fn message(&self) -> String {
+        match self.quote.as_str() {
+            "" => self.reason.clone(),
+            quote => format!("{}: {quote}", self.reason),
+        }
+    }
 }
 
 /// The content of a YAML file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Translation {
     pub value: Value,
+    /// The data a file returns without the statements that are not understood, with marks for other
+    /// parts.
+    pub partial: Option<Value>,
     /// The line of each operation in the list.
     pub lines: Vec<usize>,
     pub unfinished: Vec<Unfinished>,
 }
 
+const UTILITY: &str = "TYPO3\\CMS\\Core\\Utility\\GeneralUtility";
+const VERSIONS: &str = "TYPO3\\CMS\\Core\\Utility\\VersionNumberUtility";
 const SELECT_ITEM: &str = "TYPO3\\CMS\\Core\\Schema\\Struct\\SelectItem";
 const EXTENSION_CONFIGURATION: &str = "TYPO3\\CMS\\Core\\Configuration\\ExtensionConfiguration";
+const VERSION: &str = "TYPO3\\CMS\\Core\\Information\\Typo3Version";
+const CONTEXT: &str = "TYPO3\\CMS\\Core\\Core\\ApplicationContext";
+/// The classes with methods whose result is known.
+const OBJECTS: [&str; 3] = [EXTENSION_CONFIGURATION, VERSION, CONTEXT];
 
 /// The constants of `LogLevel`, whose values are these names in lower case.
 const LOG_LEVELS: [&str; 8] = [
@@ -114,8 +138,8 @@ const LOG_LEVELS: [&str; 8] = [
     "DEBUG",
 ];
 
-/// How much a file may calculate, in values and bytes.
-const EFFORT: usize = 32 * 1024 * 1024;
+/// How many bytes a file may calculate altogether.
+const EFFORT: usize = 256 * 1024 * 1024;
 const DEPTH: usize = 100;
 
 const START: Span = Span {
@@ -143,6 +167,7 @@ pub fn translate(bytes: &[u8], kind: Kind, classes: &Classes) -> Translation {
             let unfinished = vec![Unfinished {
                 line: error.line,
                 reason: error.reason,
+                quote: String::new(),
                 source: String::new(),
             }];
             let entry = unfinished_value(&unfinished[0]);
@@ -152,6 +177,7 @@ pub fn translate(bytes: &[u8], kind: Kind, classes: &Classes) -> Translation {
             };
             return Translation {
                 value,
+                partial: None,
                 lines: vec![unfinished[0].line],
                 unfinished,
             };
@@ -183,6 +209,7 @@ pub fn translate(bytes: &[u8], kind: Kind, classes: &Classes) -> Translation {
     };
     Translation {
         value: to_yaml(&value),
+        partial: translator.partial.as_ref().map(to_yaml),
         lines,
         unfinished: translator.unfinished,
     }
@@ -199,7 +226,7 @@ pub fn constant_expression(expression: &Expression, classes: &Classes) -> Result
 fn unfinished_value(entry: &Unfinished) -> Value {
     mapping([
         ("line", Value::Int(entry.line as i64)),
-        ("reason", entry.reason.as_str().into()),
+        ("reason", entry.message().into()),
         ("source", entry.source.as_str().into()),
     ])
 }
@@ -213,6 +240,8 @@ fn unfinished_data(entries: &[Unfinished]) -> Value {
 enum Variable {
     Value(Rc<Value>),
     Closure(Rc<Closure>),
+    /// An object of one of `OBJECTS`
+    Object(&'static str),
 }
 
 /// Local variables, with the number of writes when they were set.
@@ -224,6 +253,7 @@ fn is_same(a: &Variables, b: &Variables, name: &str) -> bool {
             Rc::ptr_eq(a, b) || is_identical(a, b)
         }
         (Some((Variable::Closure(a), _)), Some((Variable::Closure(b), _))) => Rc::ptr_eq(a, b),
+        (Some((Variable::Object(a), _)), Some((Variable::Object(b), _))) => a == b,
         (None, None) => true,
         _ => false,
     }
@@ -238,6 +268,9 @@ struct Translator<'a> {
     /// What `self` is
     class: Option<String>,
     unfinished: Vec<Unfinished>,
+    partial: Option<Value>,
+    /// The last value of variables a statement may have changed that is not understood
+    forgotten: Variables,
     variables: Variables,
     /// All variables of the file with their places, when they were needed
     names: Option<Vec<(usize, String)>>,
@@ -257,6 +290,8 @@ impl<'a> Translator<'a> {
             is_strict: false,
             class: None,
             unfinished: Vec::new(),
+            partial: None,
+            forgotten: Variables::new(),
             variables: Variables::new(),
             names: None,
             writes: Vec::new(),
@@ -269,11 +304,25 @@ impl<'a> Translator<'a> {
         for statement in statements {
             if let StatementKind::Return(Some(expression)) = &statement.kind {
                 let is_known = self.unfinished.is_empty();
+                if !is_known {
+                    for (name, variable) in std::mem::take(&mut self.forgotten) {
+                        self.variables.entry(name).or_insert(variable);
+                    }
+                }
                 let value = self.part(expression, |t| t.value(expression))?;
+                if is_known && self.kind == Kind::Policies {
+                    return policy::policies(expression, value);
+                }
                 // Without the statements before, the value may be wrong
                 return match is_known {
                     true => Ok(value),
-                    false => unsupported(expression, "the statements before are not understood"),
+                    false => {
+                        // Policies are translated as a whole or not
+                        if self.kind != Kind::Policies {
+                            self.partial = Some(value);
+                        }
+                        unsupported(expression, "the statements before are not understood")
+                    }
                 };
             }
             let operations = match self.is_strict {
@@ -292,14 +341,15 @@ impl<'a> Translator<'a> {
 
     fn unfinished(&mut self, span: Span, error: Unsupported) -> Value {
         let source_of = |span: Span| self.source.get(span.start..span.end).unwrap_or_default();
-        let mut reason = error.reason;
-        let part = source_of(error.span).lines().next().unwrap_or_default();
-        if error.span != span && !part.trim().is_empty() {
-            reason = format!("{reason}: {}", part.trim());
+        let mut quote = error.quote;
+        if error.span != span {
+            let part = source_of(error.span).lines().next().unwrap_or_default();
+            quote = part.trim().to_string();
         }
         let entry = Unfinished {
             line: span.line,
-            reason,
+            reason: error.reason,
+            quote,
             source: source_of(span).to_string(),
         };
         let mark = unfinished_value(&entry);
@@ -314,7 +364,7 @@ impl<'a> Translator<'a> {
         translate: impl FnOnce(&mut Self) -> Result<Value>,
     ) -> Result<Value> {
         match translate(self) {
-            Err(error) if !self.is_strict => {
+            Err(error) if !self.is_strict && self.kind != Kind::Policies => {
                 let is_array = matches!(expression.kind, Node::Array(_));
                 let span = if is_array {
                     error.span
@@ -342,13 +392,14 @@ impl<'a> Translator<'a> {
             return Err(Unsupported::new(span, "nested too deeply"));
         }
         match value {
-            Value::String(text) => self.spend(1 + text.len(), span),
+            // About the bytes in memory
+            Value::String(text) => self.spend(32 + text.len(), span),
             Value::Array(array) | Value::Object(array) => {
-                self.spend(1, span)?;
+                self.spend(256, span)?;
                 let mut values = array.values();
                 values.try_for_each(|value| self.measure(value, depth + 1, span))
             }
-            _ => self.spend(1, span),
+            _ => self.spend(32, span),
         }
     }
 
@@ -411,7 +462,9 @@ impl<'a> Translator<'a> {
                 let first = names.partition_point(|(place, _)| *place < statement.span.start);
                 let named = names[first..].iter();
                 for (_, name) in named.take_while(|(place, _)| *place < statement.span.end) {
-                    self.variables.remove(name);
+                    if let Some(variable) = self.variables.remove(name) {
+                        self.forgotten.insert(name.clone(), variable);
+                    }
                 }
                 self.writes.push(None);
                 operations.push(self.unfinished(statement.span, error));
@@ -451,6 +504,11 @@ impl<'a> Translator<'a> {
                 unsupported(expression, "no counterpart for this condition")
             }
             Node::Call(callee, arguments) => self.call_closure(expression, callee, arguments),
+            Node::StaticCall(class, name, arguments)
+                if is_class(class, MANAGEMENT) && name == "addPiFlexFormValue" =>
+            {
+                self.add_flex_form(expression, arguments)
+            }
             Node::StaticCall(..) => Ok(vec![self.method(expression)?.0]),
             Node::Assign(target, value) => self.assign(expression, target, value),
             Node::AssignOperator(operator @ ("." | "??"), target, value) => {
@@ -505,6 +563,11 @@ impl<'a> Translator<'a> {
             if let Node::Closure(closure) = &value.kind {
                 let closure = Variable::Closure(closure.clone());
                 let entry = (closure, self.writes.len());
+                self.variables.insert(name.clone(), entry);
+                return Ok(Vec::new());
+            }
+            if let Some(object) = self.object(value)? {
+                let entry = (Variable::Object(object), self.writes.len());
                 self.variables.insert(name.clone(), entry);
                 return Ok(Vec::new());
             }
@@ -669,7 +732,10 @@ impl<'a> Translator<'a> {
             let count = self.unfinished.len();
             operations.extend(self.statements(body, false));
             if let Some(first) = self.unfinished.get(count) {
-                return Err(Unsupported::new(span, first.reason.clone()));
+                return Err(Unsupported {
+                    quote: first.quote.clone(),
+                    ..Unsupported::new(span, first.reason.clone())
+                });
             }
         }
         Ok(operations)
@@ -817,6 +883,46 @@ impl<'a> Translator<'a> {
         Ok((mapping([(name, arguments.into())]), result))
     }
 
+    /// `addPiFlexFormValue()`, whose first parameter has no effect any more.
+    fn add_flex_form(&mut self, call: &Expression, arguments: &[Argument]) -> Result<Vec<Value>> {
+        if self.kind.root() != Some("TCA") {
+            return unsupported(call, "this method has no effect in this file");
+        }
+        if arguments
+            .iter()
+            .any(|argument| argument.is_spread || argument.name.is_some())
+        {
+            return unsupported(call, "no counterpart for these arguments");
+        }
+        let mut texts = Vec::new();
+        for argument in arguments {
+            texts.push(self.data(&argument.value)?);
+        }
+        let (structure, element) = match texts.as_slice() {
+            [Value::String(_), Value::String(_)] => return Ok(Vec::new()),
+            [
+                Value::String(_),
+                Value::String(structure),
+                Value::String(element),
+            ] => (structure, element),
+            _ => return unsupported(call, "no counterpart for these arguments"),
+        };
+        if structure.is_empty() || element.is_empty() {
+            return Ok(Vec::new());
+        }
+        let path = [
+            "tt_content",
+            "types",
+            element,
+            "columnsOverrides",
+            "pi_flexform",
+            "config",
+            "ds",
+        ];
+        let path = path.into_iter().map(Key::from).collect();
+        Ok(vec![self.operation("set", path, structure.as_str().into())])
+    }
+
     fn operation(&mut self, name: &str, path: Vec<Key>, value: Value) -> Value {
         self.writes.push(Some(path.clone()));
         let argument = mapping([("path", path_value(path)), ("value", value)]);
@@ -858,6 +964,16 @@ impl Translator<'_> {
                     _ => unsupported(expression, "the constant is only known in PHP"),
                 }
             }
+            // Whether a class of another version of TYPO3 is there
+            Node::Call(callee, arguments)
+                if is_function(callee, "class_exists") || is_function(callee, "enum_exists") =>
+            {
+                let name = self.data(only_argument(expression, arguments)?)?;
+                match name.as_str().and_then(|name| self.classes.find(name)) {
+                    Some(_) => Ok(Condition::Known(true)),
+                    None => unsupported(expression, "the class is only known in PHP"),
+                }
+            }
             Node::Call(callee, arguments) if is_function(callee, "is_array") => {
                 let mut argument = only_argument(expression, arguments)?;
                 if let Node::Binary("??", left, right) = &argument.kind
@@ -878,7 +994,7 @@ impl Translator<'_> {
                     _ => unsupported(expression, "no counterpart for this check"),
                 }
             }
-            Node::MethodCall(object, name, _) if is_context(object) => {
+            Node::MethodCall(object, name, _) if self.object(object)? == Some(CONTEXT) => {
                 let context = match name.as_str() {
                     "isDevelopment" => "Development",
                     "isProduction" => "Production",
@@ -994,6 +1110,22 @@ impl Translator<'_> {
             Node::Binary(operator, left, right) => {
                 self.calculate(expression, operator, left, right)
             }
+            Node::StaticCall(class, name, arguments) if is_class(class, VERSIONS) => {
+                let result = match (name.as_str(), arguments.as_slice()) {
+                    ("getCurrentTypo3Version" | "getNumericTypo3Version", []) => {
+                        Some(TYPO3_VERSION.into())
+                    }
+                    ("convertVersionNumberToInteger", [version]) => {
+                        let version = self.data(&version.value)?;
+                        version.as_str().and_then(function::version_number)
+                    }
+                    _ => None,
+                };
+                match result {
+                    Some(value) => Ok(value),
+                    None => unsupported(expression, "the value is only known in PHP"),
+                }
+            }
             Node::Unary(operator, operand) => {
                 let result = match (*operator, self.data(operand)?) {
                     ("-", Value::Int(number)) => number.checked_neg().map(Value::Int),
@@ -1025,9 +1157,29 @@ impl Translator<'_> {
                 }
             }
             Node::Call(callee, arguments) => self.function(expression, callee, arguments),
+            Node::New(class, arguments) if self.kind == Kind::Policies => {
+                self.policy(expression, class, None, arguments)
+            }
+            Node::StaticCall(class, name, arguments) if self.kind == Kind::Policies => {
+                self.policy(expression, class, Some(name), arguments)
+            }
+            Node::MethodCall(object, name, arguments) if self.kind == Kind::Policies => {
+                self.policy_method(expression, object, name, arguments)
+            }
             Node::New(class, arguments) => self.select_item(expression, class, arguments),
             Node::MethodCall(object, name, arguments) => {
-                self.extension_configuration(expression, object, name, arguments)
+                match (self.object(object)?, name.as_str()) {
+                    (Some(EXTENSION_CONFIGURATION), "get") => {
+                        self.extension_configuration(expression, arguments)
+                    }
+                    (Some(VERSION), "getVersion") => Ok(TYPO3_VERSION.into()),
+                    (Some(VERSION), "getBranch") => Ok(branch().into()),
+                    (Some(VERSION), "getMajorVersion") => {
+                        Ok(Value::Int(Value::from(TYPO3_VERSION).to_int()))
+                    }
+                    (Some(CONTEXT), _) => self.truth(expression),
+                    _ => unsupported(expression, "the result of the method is only known in PHP"),
+                }
             }
             _ => unsupported(expression, "the value is only known in PHP"),
         }
@@ -1110,6 +1262,7 @@ impl Translator<'_> {
         let (value, after) = match self.variables.get(name) {
             Some((Variable::Value(value), after)) => (value.clone(), *after),
             Some((Variable::Closure(_), _)) => return error("a function is no value"),
+            Some((Variable::Object(_), _)) => return error("an object is no data"),
             None => return error("the variable has no value that is known here"),
         };
         let mut reads = Vec::new();
@@ -1195,7 +1348,7 @@ impl Translator<'_> {
         };
         self.measure(&value, 0, expression.span)?;
         Ok(match constant.is_case {
-            true => enum_case(name, value),
+            true => enum_case(&class, name, value),
             false => value,
         })
     }
@@ -1277,6 +1430,13 @@ impl Translator<'_> {
         let (a, b) = (known(left, a)?, known(right, b)?);
         let result = match (operator, &a, &b) {
             ("===", a, b) => Some(Value::Bool(is_identical(a, b))),
+            ("==" | "!=" | "<>", Value::Int(_), Value::Int(_)) => {
+                Some(Value::Bool((a == b) == (operator == "==")))
+            }
+            ("<", Value::Int(a), Value::Int(b)) => Some(Value::Bool(a < b)),
+            ("<=", Value::Int(a), Value::Int(b)) => Some(Value::Bool(a <= b)),
+            (">", Value::Int(a), Value::Int(b)) => Some(Value::Bool(a > b)),
+            (">=", Value::Int(a), Value::Int(b)) => Some(Value::Bool(a >= b)),
             ("!==", a, b) => Some(Value::Bool(!is_identical(a, b))),
             ("+", Value::Int(a), Value::Int(b)) => a.checked_add(*b).map(Value::Int),
             ("-", Value::Int(a), Value::Int(b)) => a.checked_sub(*b).map(Value::Int),
@@ -1300,7 +1460,7 @@ impl Translator<'_> {
                 // Overflows and divisions by zero
                 let is_exact =
                     matches!((&a, &b), (Value::Int(_), Value::Int(_))) && operator != "/";
-                Some(Value::Float(result)).filter(|_| result.is_finite() && !is_exact)
+                (result.is_finite() && !is_exact).then_some(Value::Float(result))
             }
             _ => None,
         };
@@ -1329,7 +1489,9 @@ impl Translator<'_> {
                 let default = ("default", Value::Bool(false));
                 return Ok(get(mapping([("env", name.into()), default])));
             }
-            ("is_array" | "defined", _) => return self.truth(call),
+            ("is_array" | "defined" | "class_exists" | "enum_exists", _) => {
+                return self.truth(call);
+            }
             _ if !function::NAMES.contains(&name) => return unsupported(call, unknown),
             _ => {}
         }
@@ -1397,25 +1559,46 @@ impl Translator<'_> {
         Ok(Value::Array(item.collect()))
     }
 
-    /// `GeneralUtility::makeInstance(ExtensionConfiguration::class)->get('extension', 'path')`.
+    /// The class of an object with methods whose result is known.
+    fn object(&mut self, expression: &Expression) -> Result<Option<&'static str>> {
+        let name = match &expression.kind {
+            Node::Variable(name) => {
+                return Ok(match self.variables.get(name) {
+                    Some((Variable::Object(class), _)) => Some(class),
+                    _ => None,
+                });
+            }
+            Node::New(class, arguments) if arguments.is_empty() => match class.as_ref() {
+                Class::Name(name) => name.clone(),
+                Class::Expression(_) => return Ok(None),
+            },
+            Node::StaticCall(class, name, arguments)
+                if is_class(class, UTILITY) && name == "makeInstance" =>
+            {
+                match arguments.as_slice() {
+                    [class] => self.data(&class.value)?.to_php_string(),
+                    _ => return Ok(None),
+                }
+            }
+            Node::StaticCall(class, name, _)
+                if is_class(class, "TYPO3\\CMS\\Core\\Core\\Environment")
+                    && name == "getContext" =>
+            {
+                return Ok(Some(CONTEXT));
+            }
+            _ => return Ok(None),
+        };
+        let mut objects = OBJECTS.into_iter().filter(|object| *object != CONTEXT);
+        Ok(objects.find(|object| *object == name))
+    }
+
+    /// `ExtensionConfiguration::get('extension', 'path')`
     fn extension_configuration(
         &mut self,
         call: &Expression,
-        object: &Expression,
-        name: &str,
         arguments: &[Argument],
     ) -> Result<Value> {
-        let is_configuration = match &object.kind {
-            Node::New(class, _) => is_class(class, EXTENSION_CONFIGURATION),
-            Node::StaticCall(class, name, arguments) => {
-                is_class(class, "TYPO3\\CMS\\Core\\Utility\\GeneralUtility")
-                    && name == "makeInstance"
-                    && matches!(arguments.as_slice(), [argument]
-                        if self.data(&argument.value)?.as_str() == Some(EXTENSION_CONFIGURATION))
-            }
-            _ => false,
-        };
-        if !is_configuration || !self.kind.is_table_or_operations() || name != "get" {
+        if !self.kind.is_table_or_operations() {
             return unsupported(call, "the result of the method is only known in PHP");
         }
         let mut path = Vec::new();
@@ -1487,7 +1670,7 @@ impl Translator<'_> {
             };
         }
         let Some(mut path) = self.path_below(expression, "GLOBALS")? else {
-            return Ok(None);
+            return self.reference_in_configuration(expression);
         };
         let global = path.remove(0);
         match self.kind.reference(&global) {
@@ -1496,6 +1679,42 @@ impl Translator<'_> {
             }
             _ => unsupported(expression, "this global is not known in this file"),
         }
+    }
+
+    /// The place of an element of `$settings = ExtensionConfiguration::get('extension')`.
+    fn reference_in_configuration(&mut self, expression: &Expression) -> Result<Option<Value>> {
+        let mut keys = Vec::new();
+        let mut variable = expression;
+        while let Node::Index(array, Some(key)) = &variable.kind {
+            keys.push(key.as_ref());
+            variable = array;
+        }
+        let Node::Variable(name) = &variable.kind else {
+            return Ok(None);
+        };
+        let is_dynamic = |variable: &Variable| match variable {
+            Variable::Value(value) => part(value, "yaml").is_some(),
+            _ => false,
+        };
+        let is_known = self
+            .variables
+            .get(name)
+            .is_some_and(|(value, _)| is_dynamic(value));
+        if keys.is_empty() || !is_known {
+            return Ok(None);
+        }
+        let value = self.variable(name, variable.span)?;
+        let reference = part(&value, "yaml").and_then(|yaml| single(yaml, "$get"));
+        let extension = reference.and_then(|reference| single(reference, "extensionConfiguration"));
+        let Some(extension) = extension.and_then(Value::as_array) else {
+            return Ok(None);
+        };
+        let mut path = vec![Key::from("EXTENSIONS")];
+        path.extend(extension.values().filter_map(as_key));
+        for key in keys.into_iter().rev() {
+            path.push(self.key(key)?);
+        }
+        Ok(Some(mapping([("conf", path_value(path))])))
     }
 }
 
@@ -1534,10 +1753,11 @@ fn is_function(callee: &Callee, name: &str) -> bool {
     matches!(callee, Callee::Name(callee) if callee == name)
 }
 
-/// `Environment::getContext()`
-fn is_context(object: &Expression) -> bool {
-    matches!(&object.kind, Node::StaticCall(class, name, _)
-        if is_class(class, "TYPO3\\CMS\\Core\\Core\\Environment") && name == "getContext")
+/// "14.3"
+fn branch() -> &'static str {
+    TYPO3_VERSION
+        .rsplit_once('.')
+        .map_or("", |(branch, _)| branch)
 }
 
 /// Whether a key of `$_SERVER` does not come from the request or the web server.
@@ -1593,4 +1813,40 @@ fn early_return(statement: &Statement) -> Option<&Expression> {
         },
         _ => None,
     }
+}
+
+/// What a list of operations writes, as if it were the configuration.
+pub fn added(operations: &Value) -> Array {
+    let mut result = Array::new();
+    for operation in operations.as_array().into_iter().flat_map(Array::values) {
+        for nested in ["operations", "else"] {
+            if let Some(nested) = operation.get(nested) {
+                replace_recursive(&mut result, &added(nested));
+            }
+        }
+        let argument = |name: &str, key: &str| operation.get(name)?.get(key);
+        let mut changes = Vec::new();
+        if let Some(table) = argument("addTCAcolumns", "table").and_then(as_key)
+            && let Some(columns) = argument("addTCAcolumns", "columnArray")
+        {
+            changes.push((vec![table, "columns".into()], columns));
+        }
+        for name in ["set", "merge", "setIfEmpty"] {
+            if let (Some(Value::Array(path)), Some(value)) =
+                (argument(name, "path"), argument(name, "value"))
+            {
+                changes.push((path.values().filter_map(as_key).collect(), value));
+            }
+        }
+        for (path, value) in changes {
+            let mut value = value.clone();
+            for key in path.into_iter().rev() {
+                value = Value::Array([(key, value)].into_iter().collect());
+            }
+            if let Value::Array(value) = &value {
+                replace_recursive(&mut result, value);
+            }
+        }
+    }
+    result
 }

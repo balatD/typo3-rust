@@ -17,7 +17,7 @@ use typo3_server::environment::{assemble_parts, extension_keys, write_extension_
 use super::database::{Load, assumed_target, for_writing, message, read};
 use super::settings::Source;
 use super::{Area, Finding, Findings, Found, PackageKind, Severity, Target};
-use super::{extensions, files, find, pages, settings, sql_dump};
+use super::{extensions, files, find, pages, report, settings, sql_dump};
 use crate::database::{Found as State, Server, System, prepare};
 use crate::files::{canonical, failed};
 use crate::project::PROJECT_FILE;
@@ -55,12 +55,14 @@ pub const MARK: &str = ".typo3-rust-import.json";
 const TABLES: &str = ".typo3-rust-import.tables";
 
 /// Everything the import writes into the directory of the project.
-const OWN: [&str; 6] = [
+const OWN: [&str; 8] = [
     PROJECT_FILE,
     ".gitignore",
     "instance",
     "packages",
     "build",
+    report::MARKDOWN,
+    report::JSON,
     TABLES,
 ];
 
@@ -392,7 +394,24 @@ impl Import<'_> {
         if !self.is_check {
             write_extension_keys(instance, &keys).map_err(text)?;
         }
-        extensions::extensions(self.found, target, self.findings, self.notes)?;
+        extensions::extensions(
+            self.found,
+            target,
+            &self.target.repository,
+            self.findings,
+            self.notes,
+        )?;
+        let missing = self.findings.0.iter();
+        let missing = missing.filter(|finding| finding.is_protection).count();
+        if missing > 0 {
+            let detail = format!(
+                "The new project is less protected than the original: {missing} findings below are about a check or a Content Security Policy that is missing"
+            );
+            self.findings.push(
+                Finding::new(Area::Extensions, Severity::Summary, "Security", detail)
+                    .action("Go through them before the site goes online."),
+            );
+        }
         if let Some(target) = target {
             step("update")?;
             let project = Project::load(&target.directory, None, target.repository.clone())?;
@@ -400,6 +419,7 @@ impl Import<'_> {
             crate::update::update(&project, self.notes)?;
             step("pages")?;
             pages::check(self.found, target, self.findings, self.notes)?;
+            report::write(&target.directory, self.found, self.findings)?;
         }
         step("end")?;
         Ok(())

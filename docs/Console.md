@@ -137,6 +137,7 @@ project of the current directory is meant, also from below it.
 | `dev` | runs the project in the terminal, see [Development](Development.md#development-server) |
 | `make <skeleton>` | adds an extension, a sitepackage, a plugin, a module or a content element; without a name it asks |
 | `test`, `convert`, `package` | see [Writing extensions](Extensions.md) and [Development](Development.md#final-package) |
+| `check` | requests all pages and says what does not work, grouped by cause; `--compare <address>` compares with the original, see [Import](Import.md#the-check-of-all-pages) |
 | `snapshot [<name>]`, `snapshot list`, `snapshot restore`, `snapshot delete` | see [below](#snapshots) |
 | `user list`, `user create`, `user password` | backend users |
 | `command [<name> <arguments>]` | lists the console commands of the extensions, or runs one, see [below](#commands-of-typo3) |

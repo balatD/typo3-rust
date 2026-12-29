@@ -119,6 +119,8 @@ pub enum Area {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Severity {
+    /// What counts for a person, before the details.
+    Summary,
     /// Does not work in the new project.
     Unsupported,
     /// Somebody has to decide or to do something.
@@ -131,6 +133,7 @@ pub enum Severity {
 
 /// Something the user learns about the import. No text has a password or another secret value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Finding {
     pub area: Area,
     pub severity: Severity,
@@ -140,6 +143,9 @@ pub struct Finding {
     /// What to do, as a sentence. Commands are in backticks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub action: Option<String>,
+    /// Something that protected the original does not do so here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_protection: bool,
     /// The file below the original project, with its line: `config/system/additional.php:12`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
@@ -159,7 +165,14 @@ impl Finding {
             detail: detail.into(),
             action: None,
             place: None,
+            is_protection: false,
         }
+    }
+
+    /// Marks something that protected the original.
+    pub fn protection(mut self) -> Self {
+        self.is_protection = true;
+        self
     }
 
     pub fn action(mut self, action: impl Into<String>) -> Self {

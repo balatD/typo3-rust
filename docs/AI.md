@@ -68,6 +68,8 @@ Without options it only reads:
 | `sites`, `page_tree`, `page_content`, `records` | sites, pages, content and other records, also hidden ones |
 | `render_page` | a page as a visitor gets it, with the reason of an error 500 or 501 |
 | `table_definition`, `typoscript`, `routes`, `configuration` | TCA, TypoScript and TSconfig of a page, backend routes, `TYPO3_CONF_VARS` |
+| `check_pages` | all pages of the site with their status, and what does not work, grouped by cause |
+| `import_report` | what an import from TYPO3 (PHP) took over and what needs attention |
 | `uncalled_registrations` | what extensions register and no Rust code calls |
 | `docs_search`, `docs_read` | the documentation of TYPO3 Rust and of TYPO3 |
 

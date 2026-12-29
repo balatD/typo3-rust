@@ -295,6 +295,9 @@ pub fn assemble_parts(
     if !tasks.is_empty() {
         environment["taskConfiguration"] = tasks.into();
     }
+    if skips_unsupported_content(&conf)? {
+        environment["skipUnsupportedContent"] = true.into();
+    }
     Ok((environment, database))
 }
 
@@ -360,6 +363,19 @@ fn max_request_size(conf: &Array) -> Result<usize, Error> {
         Some(Value::Int(size @ 1..=4096)) => Ok(*size as usize * 1024 * 1024),
         Some(_) => Err(Error(
             "settings.yaml: SERVER.maxRequestSize is a number of MiB from 1 to 4096".into(),
+        )),
+    }
+}
+
+/// `SERVER.skipUnsupportedContent`: whether content elements that need PHP code are left out,
+/// instead of pages with them.
+fn skips_unsupported_content(conf: &Array) -> Result<bool, Error> {
+    let server = conf.get("SERVER");
+    match server.and_then(|server| server.get("skipUnsupportedContent")) {
+        None => Ok(false),
+        Some(Value::Bool(skips)) => Ok(*skips),
+        Some(_) => Err(Error(
+            "settings.yaml: SERVER.skipUnsupportedContent is true or false".into(),
         )),
     }
 }

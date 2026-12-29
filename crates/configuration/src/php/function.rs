@@ -4,12 +4,12 @@
 use crate::array::{merge, replace_recursive};
 use crate::{Array, Value};
 
-use super::value::{as_key, key_value};
+use super::value::{as_key, is_identical, key_value};
 
 /// The largest result.
 const SIZE: usize = 1024 * 1024;
 
-pub const NAMES: [&str; 22] = [
+pub const NAMES: [&str; 28] = [
     "trim",
     "ltrim",
     "rtrim",
@@ -32,6 +32,12 @@ pub const NAMES: [&str; 22] = [
     "array_combine",
     "array_flip",
     "count",
+    "str_contains",
+    "str_starts_with",
+    "str_ends_with",
+    "in_array",
+    "array_key_exists",
+    "version_compare",
 ];
 
 /// `None` when the arguments are not understood.
@@ -180,6 +186,54 @@ pub fn call(name: &str, arguments: &[Value]) -> Option<Value> {
             Some(Value::Array(entries.collect::<Option<_>>()?))
         }
         ("count", [Value::Array(array)]) => Some(Value::Int(array.len() as i64)),
+        ("str_contains", [Value::String(text), Value::String(part)]) => {
+            Some(Value::Bool(text.contains(part)))
+        }
+        ("str_starts_with", [Value::String(text), Value::String(part)]) => {
+            Some(Value::Bool(text.starts_with(part)))
+        }
+        ("str_ends_with", [Value::String(text), Value::String(part)]) => {
+            Some(Value::Bool(text.ends_with(part)))
+        }
+        ("in_array", [value, Value::Array(array), Value::Bool(true)]) => Some(Value::Bool(
+            array.values().any(|other| is_identical(value, other)),
+        )),
+        ("array_key_exists", [key, Value::Array(array)]) => {
+            Some(Value::Bool(array.contains_key(as_key(key)?)))
+        }
+        ("version_compare", [Value::String(a), Value::String(b), Value::String(operator)]) => {
+            let order = version(a)?.cmp(&version(b)?);
+            Some(Value::Bool(match operator.as_str() {
+                "<" | "lt" => order.is_lt(),
+                "<=" | "le" => order.is_le(),
+                ">" | "gt" => order.is_gt(),
+                ">=" | "ge" => order.is_ge(),
+                "==" | "eq" => order.is_eq(),
+                "!=" | "<>" | "ne" => order.is_ne(),
+                _ => return None,
+            }))
+        }
+        _ => None,
+    }
+}
+
+/// The numbers of a version, `None` for one with other parts such as "-dev".
+fn version(version: &str) -> Option<Vec<u32>> {
+    let parts = version.split('.');
+    parts
+        .map(|part| {
+            let is_number = part.bytes().all(|byte| byte.is_ascii_digit());
+            part.parse().ok().filter(|_| is_number)
+        })
+        .collect()
+}
+
+/// `VersionNumberUtility::convertVersionNumberToInteger()`
+pub fn version_number(text: &str) -> Option<Value> {
+    match version(text)?.as_slice() {
+        [major, minor, patch] if *minor < 1000 && *patch < 1000 => Some(Value::Int(
+            i64::from(*major) * 1_000_000 + i64::from(*minor) * 1000 + i64::from(*patch),
+        )),
         _ => None,
     }
 }

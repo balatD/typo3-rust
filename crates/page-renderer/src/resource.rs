@@ -2,7 +2,9 @@
 //! identifiers, URLs and public paths to resources, and generating their public URIs including
 //! the `_assets/<hash>/` publishing of package resources and cache busting.
 
+use std::cell::RefCell;
 use std::fmt;
+use std::rc::Rc;
 
 use typo3_core::Environment;
 use typo3_core::path::valid_path_str;
@@ -233,6 +235,38 @@ pub struct VersionNumberInFilename {
     pub backend: bool,
 }
 
+/// The files of the storages (FAL) of the current request, which the host provides.
+pub trait StoredFiles {
+    /// The file of an identifier like "1:/image.png" (`retrieveFileOrFolderObject()`).
+    fn by_identifier(&self, identifier: &str) -> Option<StoredFile>;
+    /// The file of a path like "fileadmin/image.png". The outer `None` is for a path in no storage.
+    fn by_path(&self, path: &str) -> Option<Option<StoredFile>>;
+    /// `getPublicUrl()` with the prefix of the request.
+    fn public_url(&self, file: &StoredFile) -> Option<String>;
+}
+
+/// A file of a storage with what a resource needs of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredFile {
+    pub storage: i64,
+    pub identifier: String,
+    /// `ResourceStorage::isPublic()`.
+    pub is_public: bool,
+    /// The absolute path of the file.
+    pub path: String,
+    pub sha1: String,
+}
+
+/// The [`StoredFiles`] of the request that runs now.
+#[derive(Clone, Default)]
+pub struct FilesOfRequest(RefCell<Option<Rc<dyn StoredFiles>>>);
+
+impl fmt::Debug for FilesOfRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("FilesOfRequest")
+    }
+}
+
 /// `SystemResourceFactory` and `DefaultSystemResourcePublisher` with their configuration.
 #[derive(Debug, Clone)]
 pub struct SystemResources {
@@ -243,6 +277,8 @@ pub struct SystemResources {
     /// `$GLOBALS['TYPO3_CONF_VARS']['BE']['fileadminDir']`.
     pub fileadmin_dir: String,
     pub version_number_in_filename: VersionNumberInFilename,
+    /// Comes before `storages`.
+    pub files: FilesOfRequest,
 }
 
 /// A resolved resource (`StaticResourceInterface`).
@@ -284,6 +320,17 @@ pub struct PackageResource {
 pub struct FalFile {
     pub storage: i64,
     pub identifier: String,
+    stored: Option<Rc<StoredFile>>,
+}
+
+impl From<StoredFile> for Resource {
+    fn from(file: StoredFile) -> Self {
+        Resource::Fal(FalFile {
+            storage: file.storage,
+            identifier: file.identifier.clone(),
+            stored: Some(Rc::new(file)),
+        })
+    }
 }
 
 impl Resource {
@@ -340,6 +387,19 @@ fn is_integer_string(s: &str) -> bool {
 }
 
 impl SystemResources {
+    /// The files paths below `fileadmin/` and identifiers of files lead to from now on. Returns
+    /// those before, which have to come back: files refer to the instance and to a visitor.
+    pub fn replace_stored_files(
+        &self,
+        files: Option<Rc<dyn StoredFiles>>,
+    ) -> Option<Rc<dyn StoredFiles>> {
+        self.files.0.replace(files)
+    }
+
+    fn stored_files(&self) -> Option<Rc<dyn StoredFiles>> {
+        self.files.0.borrow().clone()
+    }
+
     /// `PackageManager::getPackage()` by key or composer name.
     pub fn package(&self, key: &str) -> Option<&Package> {
         let key = self
@@ -412,6 +472,9 @@ impl SystemResources {
 
     fn is_published(&self, resource: &Resource) -> bool {
         match resource {
+            Resource::Fal(FalFile {
+                stored: Some(file), ..
+            }) => file.is_public,
             Resource::Fal(file) => self
                 .storages
                 .iter()
@@ -461,7 +524,14 @@ impl SystemResources {
                     )));
                 }
                 let storage: i64 = storage.parse().unwrap_or(0);
-                self.fal_file(storage, &fal_identifier).ok_or_else(|| {
+                let file = match self.stored_files() {
+                    Some(files) => files
+                        .by_identifier(&format!("{storage}:{fal_identifier}"))
+                        .filter(|file| file.storage != 0)
+                        .map(Resource::from),
+                    None => self.fal_file(storage, &fal_identifier),
+                };
+                file.ok_or_else(|| {
                     Some(Error::cannot_resolve(
                         1759397430,
                         format!("Can not resolve \"{identifier}\" to a system resource"),
@@ -551,6 +621,7 @@ impl SystemResources {
         Some(Resource::Fal(FalFile {
             storage: uid,
             identifier,
+            stored: None,
         }))
     }
 
@@ -558,6 +629,18 @@ impl SystemResources {
     fn create_from_legacy_fal_path(&self, resource_string: &str) -> Result<Option<Resource>> {
         if !resource_string.starts_with(self.fileadmin_dir.as_str()) {
             return Ok(None);
+        }
+        let missing = || {
+            Error::cannot_resolve(
+                1758700078,
+                format!("Can not resolve file with URI \"{resource_string}\""),
+            )
+        };
+        if let Some(files) = self.stored_files() {
+            return match files.by_path(resource_string) {
+                Some(file) => file.map(Resource::from).map(Some).ok_or_else(missing),
+                None => Ok(None),
+            };
         }
         let mut local_path = canonical_path(resource_string);
         if !local_path.starts_with('/') {
@@ -588,10 +671,7 @@ impl SystemResources {
         }
         match self.fal_file(best.0, &local_path) {
             Some(file) => Ok(Some(file)),
-            None => Err(Error::cannot_resolve(
-                1758700078,
-                format!("Can not resolve file with URI \"{resource_string}\""),
-            )),
+            None => Err(missing()),
         }
     }
 
@@ -619,6 +699,9 @@ impl SystemResources {
             Resource::Package(resource) => {
                 format!("{}{}", resource.package_path, resource.relative_path)
             }
+            Resource::Fal(FalFile {
+                stored: Some(file), ..
+            }) => file.path.clone(),
             Resource::Fal(file) => {
                 let storage = self
                     .storage(file.storage)
@@ -708,6 +791,24 @@ impl SystemResources {
                 Ok(self
                     .cache_busting(&absolute, uri, request.is_some())
                     .to_string())
+            }
+            Resource::Fal(FalFile {
+                stored: Some(file), ..
+            }) => {
+                let url = self.stored_files().and_then(|files| files.public_url(file));
+                let url = url.ok_or_else(|| {
+                    Error::new(
+                        "CanNotGenerateUriException",
+                        1758619473,
+                        format!("Can not create a public Uri for a file {resource}"),
+                    )
+                })?;
+                let mut uri = self.make_absolute(Uri::parse(&url)?, request, options)?;
+                if options.cache_busting {
+                    let separator = if uri.query.is_empty() { "" } else { "&" };
+                    uri.query = format!("{}{separator}{}", uri.query, file.sha1);
+                }
+                Ok(uri.to_string())
             }
             Resource::Fal(file) => {
                 let storage = self

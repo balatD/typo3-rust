@@ -19,6 +19,7 @@ use typo3_fluid_typo3::RenderingContextFactory;
 use typo3_fluid_typo3::messaging::{FlashMessageService, FlashMessageSession};
 use typo3_fluid_typo3::resource::FalProvider;
 use typo3_page::{Globals, Record, RootlineUtility};
+use typo3_php::array::ArrayPath;
 use typo3_php::datetime::TimeZone;
 use typo3_php::{Array as PhpArray, Value as PhpValue};
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
@@ -28,7 +29,7 @@ use crate::fluid::{FluidServices, from_php_value, to_fluid_error, to_php_value};
 use crate::http::Response;
 use crate::page_cache::CacheLifetimeCalculator;
 use crate::pipeline::{FrontendRequest, Scope};
-use crate::renderer::{ContentObjectRenderer, UserObjectType, conf_array};
+use crate::renderer::{ContentObjectRenderer, UserObjectType, conf_array, conf_value};
 use crate::services::{Services, page_error};
 use crate::{Error, Request, Value, error_controller};
 
@@ -454,6 +455,13 @@ impl ContentObjectRenderer<'_> {
             }
         })?;
         if outcome.convert_to_user_int {
+            // The element is left out as a whole, not only its uncached part later
+            if services.left_out.is_some()
+                && let Some(controller) = first_controller(&services.extbase_settings, conf)
+            {
+                let found = services.extbase_settings.registry.controller(&controller);
+                found.map_err(from_extbase_error)?;
+            }
             self.convert_to_user_int_object();
         }
         match outcome.response {
@@ -497,6 +505,15 @@ impl ContentObjectRenderer<'_> {
         }
         String::from_utf8(response.body).map_err(|_| Error::NotUtf8)
     }
+}
+
+/// The class of the default controller of a plugin.
+fn first_controller(settings: &ExtbaseSettings, conf: &TypoScriptArray) -> Option<String> {
+    let name = |key: &str| conf_value(conf, key).to_php_string();
+    let plugins = ["extbase", "extensions", &name("extensionName"), "plugins"];
+    let plugins = settings.extension_configuration.array_at(&plugins)?;
+    let controllers = plugins.array_at(&[&name("pluginName"), "controllers"])?;
+    controllers.keys().next().map(crate::instance::key_string)
 }
 
 /// The response a plugin ended the request with.

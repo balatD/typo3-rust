@@ -11,8 +11,8 @@ use typo3_page_renderer::{JavaScriptModuleInstruction, PageRenderer};
 use typo3_php::{Array, Key, Value};
 
 use crate::Error;
-use crate::event::{InformationStatus, SystemInformationToolbarCollectorEvent};
 use crate::application::{BackendRequest, Scope, backend_path_from_request};
+use crate::event::{InformationStatus, SystemInformationToolbarCollectorEvent};
 use crate::module::{MenuModule, ModuleProvider, ModuleUser};
 use crate::page::{
     backend_settings, page_renderer_error, resource_request, set_up_basic_page_renderer, sitename,
@@ -80,7 +80,7 @@ impl<'s, 'a> Shell<'s, 'a> {
             .locales
             .create_locale_from_user_preferences(Some(&scope.language.borrow()));
         let mut renderer = crate::view::page_renderer(scope.instance, scope.backend)?;
-        renderer.set_label_loader(Rc::new(Labels {
+        renderer.set_label_loader(Rc::new(typo3_frontend::Labels {
             localization: scope.backend.localization.clone(),
         }));
         let uri = UriBuilder::new(scope, request).detached()?;
@@ -312,26 +312,6 @@ pub(crate) fn trim_explode(list: &str) -> Vec<String> {
         .map(|item| item.trim().to_string())
         .filter(|item| !item.is_empty())
         .collect()
-}
-
-/// `getLabelsFromResource()` of the page renderer's language.
-struct Labels {
-    localization: Rc<typo3_localization::Localization>,
-}
-
-impl typo3_page_renderer::LabelLoader for Labels {
-    fn labels(&self, file_reference: &str, locale: &typo3_page_renderer::Locale) -> Array {
-        let locale = self.localization.locales.create_locale(&locale.name, None);
-        let language = self
-            .localization
-            .create_language_service(typo3_localization::LocaleArgument::Locale(&locale));
-        language
-            .labels_from_resource(file_reference)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(key, label)| (key, label.map_or(Value::Null, Value::from)))
-            .collect()
-    }
 }
 
 /// The sidebar (`Sidebar::render()`).

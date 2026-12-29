@@ -88,6 +88,7 @@ python3 -I Build/Scripts/import/check.py mariadb         # imports one and compa
 python3 -I Build/Scripts/import/use.py mariadb           # logs in, saves, uploads, deletes; the original must not notice
 Build/Scripts/import/archive.sh <archive>                # imports the recording with an installation from an archive
 Build/Scripts/rustImportProjects.sh record classic       # the recording for `cargo test -p typo3-project --test import`
+Build/Scripts/rustImportExtensions.sh build              # the first with a sitepackage, news and container
 Build/Scripts/rustImportProjects.sh remove               # the projects, their containers and database
 ```
 

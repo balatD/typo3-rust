@@ -30,3 +30,15 @@ fn differences(fixture: &serde_json::Value) -> Option<String> {
 fn replays_files_of_extensions() {
     common::replay_on_all("extension-files.json", differences);
 }
+
+/// Recorded with `StoredAssetsOracleTest.php`.
+#[test]
+fn replays_assets_of_storages() {
+    common::replay_on_all("stored-assets.json", differences);
+}
+
+/// Recorded with `TypoScriptOptionsOracleTest.php`.
+#[test]
+fn replays_options_of_typoscript() {
+    common::replay_on_all("typoscript-options.json", differences);
+}

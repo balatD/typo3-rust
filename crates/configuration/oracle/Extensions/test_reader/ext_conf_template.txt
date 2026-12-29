@@ -1,0 +1,8 @@
+# cat=basic; type=boolean; label=Enabled
+enabled = 1
+# cat=basic; type=string; label=Name
+name = Reader
+# cat=basic; type=string; label=Nothing
+nothing =
+# cat=basic; type=string; label=Name of the view
+view.name = Default

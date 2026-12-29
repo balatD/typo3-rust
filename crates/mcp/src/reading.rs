@@ -6,10 +6,12 @@ use typo3_authentication::row_to_array;
 use typo3_database::Row;
 use typo3_frontend::{NormalizedParams, ProxyConfiguration};
 use typo3_page::{Context, DateTimeAspect, Globals};
+use typo3_project::import::report;
 use typo3_project::project::read;
 use typo3_project::{Error, Project, event, snapshots as saved, update};
 
 use typo3_server::environment::to_json;
+use typo3_server::pages::{Options, Verdict, check_instance};
 
 use crate::arguments::{Arguments, page};
 use crate::reader::{Links, Reader};
@@ -60,6 +62,58 @@ pub fn uncalled(project: &Project, arguments: &Arguments) -> Answer {
     let entries = typo3_backend::snapshot::uncalled(&environment).unwrap_or_default();
     let entries: Vec<String> = entries.iter().map(ToString::to_string).collect();
     Ok(page(entries, arguments, 100))
+}
+
+pub fn check_pages(project: &Project, arguments: &Arguments) -> Answer {
+    let limit = arguments.integer("requests").unwrap_or(500);
+    let options = Options {
+        limit: limit.clamp(1, 5000) as usize,
+        site: arguments.text("site").map(str::to_string),
+        compare: None,
+        login: None,
+    };
+    let reader = Reader::new(project)?;
+    let report = check_instance(reader.site(), &options, &|_| {})
+        .map_err(|error| Error::new(error.to_string()))?;
+    let causes = report.causes().into_iter().map(|cause| {
+        let pages = cause.examples.iter().map(|index| {
+            let page = &report.pages[*index];
+            json!({"path": page.path, "page": page.page, "language": page.language, "status": page.status})
+        });
+        json!({
+            "cause": redact::line(&cause.text),
+            "pages": cause.pages,
+            "elementsLeftOut": cause.elements,
+            "examples": pages.collect::<Vec<_>>(),
+        })
+    });
+    let mut answer = page(causes.collect::<Vec<_>>(), arguments, 50);
+    answer["requested"] = report.pages.len().into();
+    answer["complete"] = report.count(Verdict::Good).into();
+    answer["incomplete"] = report.incomplete().into();
+    answer["needLogin"] = report.count(Verdict::Login).into();
+    answer["notRequested"] = report.skipped.into();
+    if project.has_code() {
+        answer["note"] = "This comes from a copy without the Rust code of the extensions: their plugins count as missing. `typo3-rust check` builds the project with it.".into();
+    }
+    Ok(answer)
+}
+
+pub fn import_report(project: &Project, arguments: &Arguments) -> Answer {
+    let file = project.directory.join(report::JSON);
+    if !file.is_file() {
+        return Err(Error::new(
+            "This project was not imported, or its report was deleted.",
+        ));
+    }
+    let report: Json = serde_json::from_str(&read(&file)?)
+        .map_err(|error| Error::new(format!("{}: {error}", file.display())))?;
+    let findings = report["findings"].as_array().into_iter().flatten();
+    let severity = arguments.text("severity");
+    let findings = findings
+        .filter(|finding| severity.is_none_or(|severity| finding["severity"] == severity))
+        .cloned();
+    Ok(page(findings.collect::<Vec<Json>>(), arguments, 50))
 }
 
 pub fn sites(project: &Project, _: &Arguments) -> Answer {

@@ -166,6 +166,7 @@ impl<'a> Scope<'a> {
             policy_bag: RefCell::new(None),
             reports: RefCell::default(),
             replaces_cacheable_page: Cell::new(false),
+            is_debug: Default::default(),
             policy_mutations: Default::default(),
         })
     }
@@ -190,6 +191,7 @@ pub(crate) fn sub_request<'a>(
         security: scope.security.clone(),
         preview: scope.preview.clone(),
         policy_mutations: scope.policy_mutations.clone(),
+        is_debug: scope.is_debug.clone(),
         ..Scope::new(scope.instance, scope.globals.clone())?
     };
     let stack = Application::new(scope.instance).stack();

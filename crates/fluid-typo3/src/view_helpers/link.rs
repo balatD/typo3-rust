@@ -1061,12 +1061,14 @@ impl ViewHelper for UriResource {
     fn render(&self, this: &Invocation) -> Result<Value> {
         let services = services(this)?;
         let resource = this.render_children()?;
+        let mut is_object = false;
         let identifier = match &resource {
             Value::Object(object)
                 if object.instance_of(
                     "TYPO3\\CMS\\Core\\SystemResource\\Type\\PublicResourceInterface",
                 ) =>
             {
+                is_object = true;
                 String::from_utf8_lossy(&object.to_php_string().unwrap_or_default()).into_owned()
             }
             _ => {
@@ -1106,10 +1108,12 @@ impl ViewHelper for UriResource {
                 }
             }
         };
-        let resource = services
-            .resources
-            .create_public_resource(&identifier)
-            .map_err(crate::resource_error)?;
+        let resource = if is_object {
+            services.resources.create_resource(&identifier)
+        } else {
+            services.resources.create_public_resource(&identifier)
+        }
+        .map_err(crate::resource_error)?;
         let request = request(this);
         let absolute = this.argument("absolute").to_bool();
         if absolute && request.is_none() {

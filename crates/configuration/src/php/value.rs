@@ -51,8 +51,9 @@ pub fn get(reference: Value) -> Value {
     dynamic(mapping([("$get", reference)]), None)
 }
 
-pub fn enum_case(name: &str, value: Value) -> Value {
-    let entries = [("name", name.into()), ("value", value)];
+pub fn enum_case(class: &str, name: &str, value: Value) -> Value {
+    let class = ("class", class.into());
+    let entries = [class, ("name", name.into()), ("value", value)];
     match mapping(entries) {
         Value::Array(entries) => Value::Object(entries),
         value => value,

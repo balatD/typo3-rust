@@ -192,6 +192,7 @@ impl Backend {
         let resources = Rc::new(SystemResources {
             environment: environment.clone(),
             packages: resource_packages,
+            files: Default::default(),
             storages: Vec::new(),
             fileadmin_dir: "fileadmin/".to_string(),
             version_number_in_filename: VersionNumberInFilename {

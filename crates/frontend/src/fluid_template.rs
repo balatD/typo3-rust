@@ -217,10 +217,14 @@ impl ContentObjectRenderer<'_> {
                 let assets = view
                     .render_section(section.as_bytes(), section_variables, true)
                     .map_err(fluid_error)?;
-                if !typo3_core::php::trim(&string(&assets)?).is_empty() {
-                    return Err(Error::unsupported(
-                        "the deprecated HeaderAssets and FooterAssets sections of FLUIDTEMPLATE",
-                    ));
+                let assets = string(&assets)?;
+                if matches!(typo3_core::php::trim(&assets), "" | "0") {
+                    continue;
+                }
+                let mut page_renderer = services.page_renderer.borrow_mut();
+                match section {
+                    "HeaderAssets" => page_renderer.add_header_data(&assets),
+                    _ => page_renderer.add_footer_data(&assets),
                 }
             }
             Ok(content)

@@ -2,13 +2,21 @@
 //! it does not understand.
 
 mod common;
+#[path = "common/recordings.rs"]
+mod recordings;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use common::{difference, json};
+use common::{difference, json, package};
 use serde_json::Value as Json;
-use typo3_configuration::Value;
-use typo3_configuration::php::{Classes, Kind, Translation, read_array, read_settings, translate};
+use typo3_configuration::localconf::{Site, create};
+use typo3_configuration::php::scan::{Purpose, scan};
+use typo3_configuration::php::{
+    Classes, Kind, Translation, read_array, read_settings, translate, write,
+};
+use typo3_configuration::{Instance, TimeZone, Value, outdated, tca};
+use typo3_core::PackageManager;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -45,7 +53,7 @@ fn files_that_return_data_have_the_values_of_php() {
         let name = file.split_once('/').unwrap().1;
         let path = repository().join(format!("typo3/sysext/{file}.php"));
         let source = std::fs::read(&path).unwrap();
-        let translation = translate(&source, Kind::of(name).unwrap(), &classes);
+        let translation = translate(&source, Kind::of(name), &classes);
         assert_eq!(translation.unfinished, [], "{file}");
         let difference = difference(&translation.value, &json(expected));
         assert_eq!(difference, None, "{file}");
@@ -67,30 +75,285 @@ fn other_files_equal_the_output_of_the_converter() {
         for (path, file) in extension["files"].as_object().unwrap() {
             let name = path.strip_suffix(".yaml").unwrap();
             let source = std::fs::read(directory.join(format!("{name}.php"))).unwrap();
-            let actual = translate(&source, Kind::of(name).unwrap(), &classes);
+            let actual = translate(&source, Kind::of(name), &classes);
             let unfinished = file["unfinished"].as_array().unwrap().iter();
             let unfinished: Vec<&str> = unfinished.map(|entry| entry.as_str().unwrap()).collect();
             let found: Vec<String> = actual
                 .unfinished
                 .iter()
-                .map(|entry| format!("{}: {}", entry.line, entry.reason))
+                .map(|entry| format!("{}: {}", entry.line, entry.message()))
                 .collect();
             if name == "ext_localconf" && key == "test_conversion_unfinished" {
                 assert_eq!(lines(&actual), [3], "a syntax error");
                 continue;
             }
+            // The reader has a counterpart for one more method
+            let is_understood = |entry: &&str| entry.contains("::addPiFlexFormValue(");
+            let more = unfinished.iter().position(is_understood);
+            let mut unfinished = unfinished;
+            more.map(|index| unfinished.remove(index));
             assert_eq!(found, unfinished, "{key}/{path}");
+            if more.is_some() {
+                continue;
+            }
             let expected = file["yaml"].as_str().unwrap();
             let expected = typo3_site::yaml::parse(expected, false).unwrap();
             // Outdated TCA is migrated by the converter
             if name != "Configuration/TCA/tx_testconversion_item" {
                 let difference = difference(&actual.value, &expected);
                 assert_eq!(difference, None, "{key}/{path}");
+                let yaml = write(&actual.value, true);
+                let expected = file["yaml"].as_str().unwrap();
+                for (line, expected) in yaml.lines().zip(expected.lines()) {
+                    assert_eq!(line, expected, "{key}/{path}");
+                }
+                assert_eq!(yaml.len(), expected.len(), "{key}/{path}");
             }
             count += 1;
         }
     }
-    assert_eq!(count, 223);
+    assert_eq!(count, 222);
+}
+
+/// Every form of a policy gives the mutations TYPO3 has, with their sources as it writes them.
+#[test]
+fn policies_are_those_of_the_original() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/policies.json")).unwrap();
+    let classes = classes();
+    let name = "Configuration/ContentSecurityPolicies";
+    let recording = recording.as_object().unwrap();
+    assert_eq!(recording.len(), 6);
+    for (key, expected) in recording {
+        let directory = match key.starts_with("test_") {
+            true => test_extension(key),
+            false => repository().join("typo3/sysext").join(key),
+        };
+        let source = std::fs::read(directory.join(format!("{name}.php"))).unwrap();
+        let translation = translate(&source, Kind::of(name), &classes);
+        assert_eq!(translation.unfinished, [], "{key}");
+        let difference = difference(&translation.value, &json(expected));
+        assert_eq!(difference, None, "{key}");
+        let yaml = write(&translation.value, false);
+        assert!(
+            typo3_configuration::yaml_has_value(&yaml, expected),
+            "{yaml}"
+        );
+    }
+}
+
+/// A policy without one of its rules is another policy: the file is translated as a whole or not.
+#[test]
+fn policies_are_never_translated_in_part() {
+    let classes = classes();
+    let policy = |mutation: &str| {
+        let source = format!(
+            r"<?php
+use TYPO3\CMS\Core\Security\ContentSecurityPolicy as P;
+return \TYPO3\CMS\Core\Type\Map::fromEntries([P\Scope::frontend(), new P\MutationCollection(
+    new P\Mutation(P\MutationMode::Set, P\Directive::ImgSrc, P\SourceKeyword::self),
+    {mutation}
+)]);"
+        );
+        let kind = Kind::of("Configuration/ContentSecurityPolicies");
+        translate(source.as_bytes(), kind, &classes)
+    };
+    let mutation = |source: &str| {
+        policy(&format!(
+            r"new P\Mutation(P\MutationMode::Extend, P\Directive::ScriptSrc, {source})"
+        ))
+    };
+    assert_eq!(
+        mutation(r"new P\UriValue('https://a.example')").unfinished,
+        []
+    );
+    for source in [
+        r"new P\UriValue($GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['x']['host'])",
+        r"new P\UriValue('https://a.example; script-src *')",
+        r"new P\UriValue('https://a.example, x')",
+        r"new P\UriValue('')",
+        r#"new P\RawValue("'sha256-x'")"#,
+        r"new P\RawValue('*.a.example')",
+        r"P\Directive::ImgSrc",
+        "'https://a.example'",
+        r"P\HashValue::create('x')",
+        r"P\HashProxy::urls()",
+        r"new \Vendor\Source('x')",
+        "foo()",
+    ] {
+        let translation = mutation(source);
+        assert_eq!(translation.unfinished.len(), 1, "{source}");
+        let value = translation.value.as_array().unwrap();
+        assert!(
+            value.contains_key("$unfinished") && value.len() == 1,
+            "{source}"
+        );
+        assert_eq!(translation.partial, None, "{source}");
+    }
+    let source = r"<?php foo();
+return \TYPO3\CMS\Core\Type\Map::fromEntries();";
+    let kind = Kind::of("Configuration/ContentSecurityPolicies");
+    let translation = translate(source.as_bytes(), kind, &classes);
+    assert_eq!(
+        (translation.unfinished.len(), translation.partial),
+        (1, None)
+    );
+    for part in [
+        r"new P\Mutation(P\MutationMode::Remove, P\Directive::ImgSrc, P\SourceKeyword::self)",
+        r"new P\Mutation(P\MutationMode::Set)",
+        r"new P\Mutation(P\SourceKeyword::self, P\Directive::ImgSrc)",
+        r"new P\UriValue('https://a.example')",
+    ] {
+        assert_eq!(policy(part).unfinished.len(), 1, "{part}");
+    }
+}
+
+/// A site with the extension `test_reader` as it was recorded, from files read without PHP.
+#[test]
+fn an_extension_only_the_reader_understands_equals_the_original() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/reader.json")).unwrap();
+    let part = |hash: &Json| json(&recording["parts"][hash.as_str().unwrap()]);
+    let root = tempfile::tempdir().unwrap();
+    let source = test_extension("test_reader");
+    std::fs::create_dir_all(root.path().join("Configuration/TCA/Overrides")).unwrap();
+    let template = "ext_conf_template.txt";
+    std::fs::copy(source.join(template), root.path().join(template)).unwrap();
+    for name in ["ext_localconf", "Configuration/TCA/Overrides/tt_content"] {
+        let php = std::fs::read(source.join(format!("{name}.php"))).unwrap();
+        let translation = translate(&php, Kind::of(name), &Classes::default());
+        assert_eq!(translation.unfinished, [], "{name}");
+        assert_eq!(
+            translation.lines.len(),
+            translation.value.as_array().unwrap().len()
+        );
+        let yaml = typo3_site::yaml_dump::dump(&translation.value, true);
+        std::fs::write(root.path().join(format!("{name}.yaml")), yaml).unwrap();
+    }
+    let cases = recording["cases"].as_object().unwrap();
+    assert_eq!(cases.len(), 3);
+    for (name, case) in cases {
+        let keys = case["packages"].as_array().unwrap().iter();
+        let keys = keys.map(|key| key.as_str().unwrap());
+        let active = keys.map(|key| match key {
+            "test_reader" => package(key, &format!("{}/", root.path().display())),
+            key => package(key, &recordings::sysext(key)),
+        });
+        let packages = PackageManager {
+            active: active.collect(),
+        };
+        let config = tempfile::tempdir().unwrap();
+        std::fs::create_dir(config.path().join("system")).unwrap();
+        let settings = typo3_site::yaml_dump::dump(&json(&case["settings"]), false);
+        std::fs::write(config.path().join("system/settings.yaml"), settings).unwrap();
+        let (env, context) = (HashMap::new(), recording["context"].as_str().unwrap());
+        let conf = create(Site {
+            packages: &packages,
+            config_path: config.path().to_str().unwrap(),
+            context,
+            env: &env,
+            now: 0,
+        });
+        let conf = conf.unwrap_or_else(|error| panic!("{name}: {error}")).conf;
+        for (group, hash) in case["conf"].as_object().into_iter().flatten() {
+            let actual = conf.get(group.as_str()).cloned().unwrap_or(Value::Null);
+            assert_eq!(difference(&actual, &part(hash)), None, "{name}: {group}");
+        }
+        let tca = tca::create(Instance {
+            packages: &packages,
+            conf: &conf,
+            now: 0,
+            timezone: TimeZone::Utc,
+            locales: &[],
+            env: &env,
+            context,
+        });
+        let tca = tca.unwrap_or_else(|error| panic!("{name}: {error}"));
+        for (table, hash) in case["tca"].as_object().into_iter().flatten() {
+            let actual = tca.get(table.as_str()).cloned().unwrap_or(Value::Null);
+            assert_eq!(difference(&actual, &part(hash)), None, "{name}: {table}");
+        }
+    }
+}
+
+#[test]
+fn event_listeners_are_those_the_converter_finds() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/converted.json")).unwrap();
+    let classes = classes();
+    let mut count = 0;
+    for (key, extension) in recording.as_object().unwrap() {
+        let directory = match key.starts_with("test_") {
+            true => test_extension(key),
+            false => repository().join("typo3/sysext").join(key),
+        };
+        let code = scan(key, &directory, &classes);
+        let found: Vec<Json> = code
+            .listeners
+            .iter()
+            .map(|listener| {
+                serde_json::json!({
+                    "event": listener.event, "class": listener.class, "method": listener.method,
+                    "before": listener.before, "after": listener.after,
+                })
+            })
+            .collect();
+        assert_eq!(Json::Array(found), extension["listeners"], "{key}");
+        count += code.listeners.len();
+    }
+    assert!(count > 130, "{count}");
+    let code = scan("x", &test_extension("test_conversion_unfinished"), &classes);
+    let expected = [
+        "Classes/Syntax.php: not checked for event listeners: line 3: ",
+        "Classes/Broken.php:9: an event listener that is not in the list: no event for ",
+        "Classes/Broken.php:12: an event listener that is not in the list: ",
+        "Configuration/Services.yaml does not exist",
+    ];
+    assert_eq!(code.notes.len(), expected.len(), "{:#?}", code.notes);
+    for (note, expected) in code.notes.iter().zip(expected) {
+        assert!(note.starts_with(expected), "{note}");
+    }
+}
+
+#[test]
+fn classes_are_found_by_their_purpose() {
+    let classes = classes();
+    let sysext = repository().join("typo3/sysext");
+    let count = |key: &str, purpose: Purpose| {
+        let code = scan(key, &sysext.join(key), &classes);
+        let found = code.classes.iter().filter(|class| class.purpose == purpose);
+        found.count()
+    };
+    assert!(count("fluid", Purpose::ViewHelper) > 60);
+    assert!(count("frontend", Purpose::DataProcessor) > 8);
+    assert!(count("frontend", Purpose::Middleware) > 10);
+    assert_eq!(count("scheduler", Purpose::Command), 3);
+    assert!(count("felogin", Purpose::Controller) >= 2);
+}
+
+/// Everything the upstream migration changes or complains about is found.
+#[test]
+fn outdated_tca_is_found() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/migrations.json")).unwrap();
+    let mut others = 0;
+    for case in recording.as_array().unwrap() {
+        let tables = json(&case["tca"]);
+        let found = outdated(tables.as_array().unwrap());
+        if case["isOutdated"] == true {
+            assert_ne!(found, [""; 0], "{}", case["tca"]);
+        } else {
+            others += usize::from(found.is_empty());
+        }
+    }
+    // Two of the other eight have an option without effect
+    assert_eq!(others, 6);
+    // The converter agrees that these are up to date
+    let files: Json = serde_json::from_str(include_str!("fixtures/files.json")).unwrap();
+    let mut tables = typo3_configuration::Array::new();
+    for (file, value) in files.as_object().unwrap() {
+        if let Some((_, table)) = file.split_once("/Configuration/TCA/") {
+            tables.insert(table, json(value));
+        }
+    }
+    assert_eq!(tables.len(), 104);
+    assert_eq!(outdated(&tables), [""; 0]);
 }
 
 fn error(source: &str) -> String {
@@ -255,6 +518,7 @@ fn hostile_files_end_with_an_error() {
         format!("<?php if (1) {{}} {}", "elseif (1) {} ".repeat(100_000)),
         format!("<?php return {}", "\"{$a[".repeat(100_000)),
         format!("<?php $a = []; {} return $a;", "$a = [$a];".repeat(100_000)),
+        format!("<?php $a = []; {} return $a;", "$a = [$a];".repeat(150)),
         format!("<?php $a = 'x'; {} return $a;", "$a .= $a;".repeat(60)),
         format!("<?php $a = [1]; {} return $a;", "$a = [$a, $a];".repeat(60)),
         "<?php return str_repeat('a', 9000000000);".to_string(),

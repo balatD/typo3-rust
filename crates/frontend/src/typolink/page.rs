@@ -387,10 +387,16 @@ impl ContentObjectRenderer<'_> {
         let target = self.calculate_target_attribute(&page, &conf, treat_as_external, &target)?;
         let mut result = LinkResult::new(&result_type, &url);
         if self.should_modify_url_for_access_restricted_page(&services, &conf, &page) {
-            return Err(Error::unsupported(
-                "links to access restricted pages with config.typolinkLinkAccessRestrictedPages",
-            )
-            .into());
+            let page_type = detail(&details, "pagetype");
+            let url = self.url_for_access_restricted_page(&services, &url, &page, &page_type)?;
+            result = LinkResult::new(&result_type, &url);
+            let options = conf_array(&self.request.config, "typolinkLinkAccessRestrictedPages.");
+            let attributes = options.map(|options| conf_string(options, "ATagParams"));
+            let attributes = attributes.unwrap_or_default();
+            if !attributes.is_empty() {
+                let attributes = crate::utility::get_tag_attributes(&attributes, false);
+                result = result.with_attributes(&attributes);
+            }
         }
         self.tag_linked_page(&page)?;
         let link_text = self.parse_fallback_link_text(link_text, &string(&page, "title"))?;
@@ -727,6 +733,46 @@ impl ContentObjectRenderer<'_> {
             .group_ids
             .iter()
             .any(|id| groups.contains(&id.to_string().as_str()))
+    }
+
+    /// `modifyUrlForAccessRestrictedPage()`: the page of the configuration instead of the restricted one. If
+    /// that is a shortcut to a restricted page, the original asks for it forever; here the link stays.
+    fn url_for_access_restricted_page(
+        &mut self,
+        services: &Services,
+        url: &str,
+        page: &Record,
+        page_type: &str,
+    ) -> Result<String, Error> {
+        if services.links_to_login.get() {
+            self.report(
+                "config.typolinkLinkAccessRestrictedPages leads to a page with access restrictions"
+                    .into(),
+            );
+            return Ok(url.to_string());
+        }
+        let config = &self.request.config;
+        let login_page = conf_string(config, "typolinkLinkAccessRestrictedPages");
+        let parameters = conf_string(config, "typolinkLinkAccessRestrictedPages_addParams")
+            .replace("###RETURN_URL###", &crate::php::rawurlencode(url))
+            .replace("###PAGE_ID###", &string(page, "uid"));
+        let login_page = services
+            .page_repository()
+            .get_page(crate::php::string_to_int(&login_page), false)
+            .map_err(page_error)?;
+        let mut parameter = string(&login_page, "uid");
+        if !php_empty(page_type) {
+            parameter = format!("{parameter},{page_type}");
+        }
+        let link = [("parameter", parameter), ("additionalParams", parameters)];
+        let link = link
+            .into_iter()
+            .map(|(name, value)| (name.to_string(), ArrayValue::Value(value)))
+            .collect();
+        services.links_to_login.set(true);
+        let url = self.create_url(&link);
+        services.links_to_login.set(false);
+        url
     }
 
     /// `resolvePage()`; `page_object` is the page record `$conf['page']` of menus.

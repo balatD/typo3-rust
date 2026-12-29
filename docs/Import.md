@@ -84,8 +84,76 @@ that links, hashes and logins stay valid.
   `TYPO3_MAIL_PASSWORD`, unless you import with `--keep-passwords`.
 - **`additional.php` is code and is not run.** The list names each setting it assigns, with file and line.
   Write what you need into [`additional.yaml`](Configuration.md#operations).
-- `SERVER.skipUnsupportedContent` is on: a content element that needs PHP code is left out for visitors,
-  and the rest of the page works.
+- `SERVER.skipUnsupportedContent` is on, see [below](#content-that-needs-php-code).
+
+## Extensions
+
+Every active extension is copied to `packages/` with its templates, assets, TypoScript, site sets and tables.
+Its PHP configuration becomes YAML, as with [`convert`](Extensions.md#converting-an-extension).
+
+- **Docker is only needed for the rest:** what Rust code does not understand goes to the converter in PHP, and so do
+  tables with outdated TCA. Without Docker both are named in the report.
+- **A statement nobody understands is left out** and named with file and line. The rest of the file is used.
+  A file the server cannot load is left out as a whole, so that the project starts.
+- **PHP code does not run.** The report names the plugins, ViewHelpers, data processors, middlewares, event listeners,
+  hooks, commands and tasks of each extension. What takes part in permissions says "this check does not take
+  place": read these entries before the site goes online.
+- **The Content Security Policy** of an extension comes along as a whole. If a rule is not understood, the report says that
+  the site is less protected than before: write the file by hand before the site goes online.
+- Content Blocks are not read. Files of a library in `vendor/` that a template names have to be copied.
+- Files that start with a dot, `vendor/`, `node_modules/`, keys and links that leave the extension are not copied.
+- A site set whose extension is missing is taken out of the site, because the site would not answer otherwise.
+
+### Content that needs PHP code
+
+With `SERVER.skipUnsupportedContent: true` in `settings.yaml` a content element that needs PHP code is left out, and
+the rest of the page works. **It is a help for the time after an import**, not a setting for a finished site:
+visitors get status 200 although something is missing. New projects do not have it, there such a page answers with
+status 501.
+
+- Only the innermost element is left out, not the container it is in. What it changed before it failed, such as
+  title, headers, assets and cache tags, is undone.
+- These parts are left out, too, because neither the content nor access depends on them: page title providers, the
+  hook `generateMetaTags`, and the provider of one sitemap in the index.
+- Everything else still answers with status 501: page templates, menus, middlewares, login services.
+- **A request for the element itself answers with status 501**, such as the detail page of a news plugin or a form
+  that is sent. Otherwise a visitor would think that the form has arrived.
+- A page with something left out is not cached.
+- Backend users who may see the page find a note in place of the element.
+
+The log at each start, `typo3-rust doctor` and the control center say how many elements are concerned,
+`typo3-rust check` names each of them.
+
+## The check of all pages
+
+After the import every page is requested once, in each language it is translated to. The same at any time:
+
+```bash
+typo3-rust check                                      # pages, links on them and the sitemap
+typo3-rust check --compare https://www.example.com    # and the differences to the original
+typo3-rust check --login anna                         # and the pages behind a login, as this website user
+```
+
+- The result starts with a sentence for each site: how many pages are complete, how many work with something left out,
+  and how many do not work.
+- The causes are grouped: "15 pages: The page title provider … is left out" instead of 15 errors.
+- Pages are requested as a visitor without login. The summary says how many were not checked because they need one.
+- `--login` checks those as the website user you name. The password is asked for, or comes with `--password-stdin` or
+  `--password-env NAME`. Neither name nor password are in the report. The check logs in like the user, so it changes
+  the time of the last login, and logs out at the end. It does not follow links with parameters on these pages: one of
+  them could delete something.
+- The project does not have to run. A check leaves what visits leave: processed images and their records.
+- `--compare` sends only GET requests to this address, at most four in a second, and follows no redirects. It compares
+  status, title, headings and the lines of text. With several sites name one with `--site`. Only this comparison shows
+  that a page has the same error in the original. Such causes come last.
+- `--limit` is the most requests (5000), `--all` shows all pages of a cause.
+
+## The report
+
+The list at the end is also in the new project, as `import-report.md` for people and `import-report.json` for scripts:
+first in short how many pages of each site work and whether a protection of the original is missing, then what was taken
+over, what needs a decision, what does not work, and the next steps. It has no passwords, no mail
+addresses and no texts of records. Pages are named by their uid.
 
 ## Users
 

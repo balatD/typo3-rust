@@ -168,16 +168,29 @@ fn response_propagation<'a>(
     }
 }
 
-/// `TimeTrackerInitialization`: the parse time header of debug mode is not produced.
+/// `TimeTrackerInitialization`: the parse time in the headers of debug mode. As upstream the time is
+/// only taken for a browser with the cookie of a backend user, and 0 for all others.
 fn time_tracker<'a>(
     scope: &Scope<'a>,
     request: FrontendRequest<'a>,
     next: Next<'_, 'a>,
 ) -> Result<Response, Error> {
-    if scope.instance.fe_flag("debug") {
-        return Err(Error::unsupported("FE.debug (X-TYPO3-Parsetime)"));
+    let cookie_name = typo3_authentication::BackendUser::cookie_name(&scope.auth(""));
+    let has_cookie = request
+        .server
+        .cookie_params
+        .get(&cookie_name)
+        .is_some_and(|value| !matches!(value.as_str(), "" | "0"));
+    let start = std::time::Instant::now();
+    let response = next(request)?;
+    if !scope.instance.fe_flag("debug") && !scope.is_debug.get() {
+        return Ok(response);
     }
-    next(request)
+    let time = match has_cookie {
+        true => start.elapsed().as_micros().div_ceil(1000),
+        false => 0,
+    };
+    Ok(response.with_header("X-TYPO3-Parsetime", &format!("{time}ms")))
 }
 
 /// `NormalizedParamsAttribute`.
@@ -210,7 +223,10 @@ fn cache_data_collector<'a>(
     request: FrontendRequest<'a>,
     next: Next<'_, 'a>,
 ) -> Result<Response, Error> {
-    let response = next(request)?;
+    let mut response = next(request)?;
+    if scope.instance.fe_flag("debug") {
+        add_cache_headers(&mut response, &scope.cache_collector.borrow());
+    }
     if let Some((identifier, page)) = scope.cache_entry.take() {
         scope.instance.page_cache.set(
             identifier,
@@ -220,6 +236,35 @@ fn cache_data_collector<'a>(
         );
     }
     Ok(response)
+}
+
+/// The tags of the page in headers of at most 8000 characters, and its lifetime.
+fn add_cache_headers(response: &mut Response, collector: &crate::CacheDataCollector) {
+    const MAX_LENGTH: usize = 8000;
+    let mut tags = collector.tag_names();
+    tags.sort();
+    let mut lines: Vec<String> = vec![String::new()];
+    for tag in tags {
+        let line = lines.last_mut().expect("there is a line");
+        if line.is_empty() {
+            line.push_str(&tag);
+        } else if line.len() + 1 + tag.len() <= MAX_LENGTH {
+            line.push(' ');
+            line.push_str(&tag);
+        } else {
+            lines.push(tag);
+        }
+    }
+    for (index, line) in lines.into_iter().enumerate() {
+        let name = match index {
+            0 => "X-TYPO3-Cache-Tags".to_string(),
+            index => format!("X-TYPO3-Cache-Tags-{index}"),
+        };
+        response.headers.set(&name, vec![line]);
+    }
+    let lifetime = collector.resolve_lifetime().to_string();
+    let headers = &mut response.headers;
+    headers.set("X-TYPO3-Cache-Lifetime", vec![lifetime]);
 }
 
 /// `MaintenanceMode`.
@@ -434,7 +479,8 @@ fn preview_simulator<'a>(
     if let Some(arguments) = &request.page_arguments {
         let page_id = arguments.page_id();
         let language = crate::page_information::language_aspect(&request);
-        if is_page_hidden(scope, page_id, &language)? || root_line_requires_preview(scope, page_id) {
+        if is_page_hidden(scope, page_id, &language)? || root_line_requires_preview(scope, page_id)
+        {
             scope.preview.set(true);
             scope.context.borrow_mut().visibility.include_hidden_pages = true;
         }

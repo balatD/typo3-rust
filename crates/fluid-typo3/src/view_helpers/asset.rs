@@ -60,18 +60,29 @@ fn csp_option(this: &Invocation, default_for_static: bool) -> bool {
 
 /// The contents of `GeneralUtility::getFileAbsFileName(trim($file))`, `None` like a failing
 /// `@file_get_contents()`.
-fn file_contents(services: &Services, file: &str) -> Option<String> {
+fn file_contents(services: &Services, file: &str) -> Result<Option<String>> {
     let path = typo3_core::path::get_file_abs_file_name(
         &services.environment,
         &services.packages,
         crate::php::php_trim(file),
     );
-    if path.is_empty() || !services.environment.is_file(&path) {
-        return None;
+    if path.is_empty() {
+        return Err(crate::Exception::new(
+            "ValueError",
+            "Path cannot be empty",
+            0,
+        ));
     }
-    std::fs::read(services.environment.real_path(&path))
+    // PHP reads nothing from a directory
+    if services.environment.is_dir(&path) {
+        return Ok(Some(String::new()));
+    }
+    if !services.environment.is_file(&path) {
+        return Ok(None);
+    }
+    Ok(std::fs::read(services.environment.real_path(&path))
         .ok()
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
 }
 
 fn register_common(arguments: &mut ArgumentDefinitions) -> Result<()> {
@@ -175,7 +186,7 @@ impl ViewHelper for Css {
             Some(file) => {
                 let file = string(&file)?;
                 if inline {
-                    if let Some(mut content) = file_contents(&services, &file) {
+                    if let Some(mut content) = file_contents(&services, &file)? {
                         if let Some(request) = request(this) {
                             let directory =
                                 typo3_php::standard::dirname(crate::php::php_trim(&file));
@@ -320,7 +331,7 @@ impl ViewHelper for Script {
                 let src = string(&src)?;
                 let mut renderer = services.page_renderer.borrow_mut();
                 if inline {
-                    if let Some(content) = file_contents(&services, &src) {
+                    if let Some(content) = file_contents(&services, &src)? {
                         renderer.asset_collector.add_inline_java_script(
                             &identifier,
                             &content,

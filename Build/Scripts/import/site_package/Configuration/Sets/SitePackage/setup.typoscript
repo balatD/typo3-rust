@@ -1,0 +1,23 @@
+tt_content.sitepackage_teaser =< lib.contentElement
+tt_content.sitepackage_teaser {
+  templateName = Teaser
+  templateRootPaths.20 = EXT:site_package/Resources/Private/Templates/Content/
+}
+tt_content.sitepackage_cards =< lib.contentElement
+tt_content.sitepackage_cards {
+  templateName = Cards
+  templateRootPaths.20 = EXT:site_package/Resources/Private/Templates/Content/
+  dataProcessing.10 = Acme\SitePackage\DataProcessing\CardsProcessor
+  dataProcessing.10.as = cards
+}
+tt_content.sitepackage_hero =< lib.contentElement
+tt_content.sitepackage_hero {
+  templateName = Hero
+  templateRootPaths.20 = EXT:site_package/Resources/Private/Templates/Content/
+}
+tt_content.sitepackage_columns =< lib.contentElement
+tt_content.sitepackage_columns {
+  templateName = Columns
+  templateRootPaths.20 = EXT:site_package/Resources/Private/Templates/Content/
+  dataProcessing.100 = B13\Container\DataProcessing\ContainerProcessor
+}

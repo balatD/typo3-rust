@@ -1,0 +1,2 @@
+@import 'EXT:site_package/Configuration/BackendLayouts/*.tsconfig'
+TCEFORM.tt_content.header_layout.removeItems = 5
