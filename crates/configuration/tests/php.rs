@@ -208,6 +208,21 @@ return \TYPO3\CMS\Core\Type\Map::fromEntries();";
     }
 }
 
+/// A call with an unknown part is one unknown value, not two.
+#[test]
+fn what_is_unknown_is_named_once() {
+    let source = "<?php return ['size' => implode(',', ['a', foo()]), 'type' => 'input'];";
+    let kind = Kind::of("Configuration/TCA/tx_a");
+    let translation = translate(source.as_bytes(), kind, &Classes::default());
+    assert_eq!(
+        translation.unfinished.len(),
+        1,
+        "{:?}",
+        translation.unfinished
+    );
+    assert_eq!(translation.value.get("type"), Some(&Value::from("input")));
+}
+
 /// PHP fails when it puts together something that is no list.
 #[test]
 fn only_lists_are_put_together() {
