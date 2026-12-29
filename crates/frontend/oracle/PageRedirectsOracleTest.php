@@ -121,6 +121,14 @@ final class PageRedirectsOracleTest extends FrontendLoginOracleTest
         }
         yield 'mount point' => self::scenario([...$languages(220), self::get_('/p220?type=98'), self::get_('/p220?MP=2-220')], ['FE' => ['enable_mount_pids' => true]]);
         yield 'mount point of a shortcut and a link' => self::scenario([self::get_('/p218'), self::get_('/p138')], ['FE' => ['enable_mount_pids' => true]]);
+        $links = ['page.90 = COA'];
+        foreach ([1, 2, 3, 14, 13, 151, 200, 218, 220, 232, 233] as $index => $uid) {
+            array_push($links, 'page.90.' . $index . ' = TEXT', 'page.90.' . $index . '.value = To ' . $uid, 'page.90.' . $index . '.wrap = [|]', 'page.90.' . $index . '.typolink.parameter = ' . $uid, 'page.90.' . $index . '.typolink.linkAccessRestrictedPages = 1');
+        }
+        $mounted = [self::get_('/p220'), self::get_('/p220/child'), self::get_('/public'), self::get_('/public/child'), self::get_('/p220/child/below'), self::get_('/de/p220/child'), self::get_('/')];
+        foreach (['', 'MP_disableTypolinkClosestMPvalue = 1'] as $config) {
+            yield 'links below a mount point ' . $config => self::scenario($mounted, ['FE' => ['enable_mount_pids' => true]], [], [...$links, ...($config !== '' ? ['config.' . $config] : [])]);
+        }
         yield 'mount points switched off' => self::scenario([self::get_('/p220')], ['FE' => ['enable_mount_pids' => false]]);
         $some = [self::get_('/p100'), self::get_('/p106'), self::get_('/p107'), self::get_('/p104'), self::get_('/p200'), self::get_('/p102'), self::get_('/p116')];
         yield 'information about redirects' => self::scenario($some, ['FE' => ['exposeRedirectInformation' => true]]);
@@ -205,6 +213,7 @@ final class PageRedirectsOracleTest extends FrontendLoginOracleTest
         $add(230, 1, ['pid' => 201, 'hidden' => 1]);
         $add(231, 254, ['pid' => 201]);
         $add(232, 1, ['pid' => 201]);
+        $add(233, 1, ['pid' => 14, 'slug' => '/public/child/below']);
         $translation = static fn(int $parent, int $language, array $fields): array => $fields + ['sys_language_uid' => $language, 'l10n_parent' => $parent, 'slug' => '/p' . $parent];
         $add(300, 3, $translation(124, 1, ['link' => 'https://external.example/deutsch']));
         $add(301, 3, $translation(100, 2, ['link' => 'https://external.example/french']));

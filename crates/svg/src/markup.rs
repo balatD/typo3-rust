@@ -4,13 +4,9 @@ use std::sync::LazyLock;
 
 use regex::bytes::Regex;
 
-const MAX_ATTRIBUTES: usize = 4096;
+use crate::css::find;
 
-fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
-    let rest = haystack.get(from..)?;
-    let position = rest.windows(needle.len()).position(|part| part == needle)?;
-    Some(from + position)
-}
+const MAX_ATTRIBUTES: usize = 4096;
 
 /// `stripPhpTags()`.
 pub fn strip_php_tags(dirty: &[u8]) -> Vec<u8> {

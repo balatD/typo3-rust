@@ -186,7 +186,7 @@ final class TypoScriptOptionsOracleTest extends FrontendLoginOracleTest
             $lines = [];
             foreach ([
                 "value = 1733300000\nformattedDate = LONG", "value = 1720000000\nformattedDate = FULL", "value = 1720000000\nformattedDate = LONGDATE\nformattedDate.locale = fr-FR",
-                "value = 2024-12-24 18:00\nformattedDate = mediumdate", "value =\nformattedDate = d. MMMM y, HH:mm", "value = 0\nformattedDate = shorttime",
+                "value = 2024-12-24 18:00\nformattedDate = mediumdate", "value =\nformattedDate = MMMM y", "value = 0\nformattedDate = 'now' y",
                 "value = 1733300000\nformattedDate = 1", "value = 1733300000\nformattedDate = LLLL ''yy' x'\nformattedDate.locale = de_AT.UTF-8", "value = 1733300000\nformattedDate.locale = cs",
                 "value = 1733300000\nformattedDate = EEEE\nformattedDate.locale.field = title", "value = 1733300000\nstrftime = %A, %d. %B %Y ä %e %U", "value = 1733300000\nstrftime = %H:%M %Z\nstrftime.GMT = 1",
                 "value = 1733300000\nstrftime = %c | %x | %X", "value = -1\nformattedDate = medium",
