@@ -21,8 +21,8 @@ use crate::new::{self, New};
 use crate::screen::center::{self, End};
 use crate::ui::{self, Step};
 use crate::{
-    ask, console, convert, demo, dev, doctor, inspect, package, projects as projects_commands,
-    snapshot,
+    ask, console, convert, demo, dev, doctor, import, inspect, package,
+    projects as projects_commands, snapshot,
     user::{self, User},
 };
 
@@ -63,6 +63,8 @@ struct Global {
 enum Command {
     /// Create a project: empty site, demo or Camino, with an extension if you like
     New(#[command(flatten)] New),
+    /// Make a project from an existing one of TYPO3 (PHP), which stays as it is
+    Import(#[command(flatten)] import::Import),
     /// Show all projects with their state and address
     List,
     /// Start a project in the background
@@ -179,10 +181,13 @@ enum Command {
         instance: Option<PathBuf>,
     },
     /// List the console commands of the extensions, or run one
-    #[command(name = "command", after_help = "\
+    #[command(
+        name = "command",
+        after_help = "\
 typo3-rust command                                  all commands
 typo3-rust command <name> --help                    the arguments of a command
-typo3-rust --project <directory> command <name>     for another project")]
+typo3-rust --project <directory> command <name>     for another project"
+    )]
     Console {
         /// The name of the command and its arguments
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -392,6 +397,7 @@ pub fn run(cli: Cli) -> Result<(), Error> {
         Command::Make { make } => make::run(make, &context),
         Command::NewExtension { directory } => make::run(Some(Make::sample(&directory)), &context),
         Command::New(new) => new::run(new, &context),
+        Command::Import(arguments) => import::run(arguments, &context),
         Command::List => projects_commands::list(),
         Command::Start {
             project,

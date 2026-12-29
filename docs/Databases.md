@@ -14,8 +14,8 @@ The tool creates the database when it is missing, and the settings only name the
 password. [Console](Console.md#on-a-database-server) has all options, [Settings](#settings) the
 configuration by hand.
 
-**Missing:** the import of an existing TYPO3 project. The sections below describe how it works and what
-is tested.
+[Import](Import.md) takes the content of an existing TYPO3 project, also from one system to another. The
+sections below describe how databases work here and what is tested.
 
 ## Principles
 
@@ -175,7 +175,7 @@ PostgreSQL 10 and 18.
 | Tests | services, recordings per system, parallel suites |
 | Sessions, caches, locks | what TYPO3 stores in the database and how it behaves with several requests |
 | Console | `new --database`, `update`, snapshots, `doctor`, `package`, assistants read in a read-only transaction |
-| Import | an existing TYPO3 project: database, files, sites, settings; follows after the parts above |
+| Import | an existing TYPO3 project: database, files, sites, settings, see [Import](Import.md) |
 
 ## Connection and SQL
 

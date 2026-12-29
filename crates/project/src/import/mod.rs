@@ -11,9 +11,16 @@ use std::path::PathBuf;
 use serde::Serialize;
 use typo3_configuration::Array;
 
+pub mod database;
 pub mod extensions;
+pub mod files;
+pub mod find;
 pub mod pages;
 pub mod report;
+pub mod run;
+pub mod settings;
+pub mod sql_dump;
+mod values;
 
 /// How TYPO3 was installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

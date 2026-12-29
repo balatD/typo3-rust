@@ -136,6 +136,7 @@ These logins are for the local demos only. Keep the server on `127.0.0.1`.
 ## Documentation
 
 - [Console](docs/Console.md): all commands, snapshots, installation
+- [Import](docs/Import.md): a project of TYPO3 (PHP) becomes one of TYPO3 Rust
 - [AI assistants](docs/AI.md): MCP server, skills, limits
 - [Status](docs/Status.md): what is open and what is limited
 - [Configuration](docs/Configuration.md): the YAML files that replace PHP configuration

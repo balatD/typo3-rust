@@ -1,0 +1,16 @@
+base: '%base%'
+rootPageId: %root%
+websiteTitle: 'Import test'
+dependencies:
+  - typo3/fluid-styled-content
+  - typo3/fluid-styled-content-css
+  - typo3/felogin
+  - typo3/form
+  - typo3/seo-sitemap
+imports:
+  - { resource: './routes.yaml' }
+errorHandling:
+  - { errorCode: 404, errorHandler: Page, errorContentSource: 't3://page?uid=%missing%' }
+languages:
+  - { languageId: 0, title: English, base: /, locale: en_US.UTF-8, navigationTitle: English, flag: gb, enabled: true, websiteTitle: '' }
+  - { languageId: 1, title: Deutsch, base: /de/, locale: de_DE.UTF-8, navigationTitle: Deutsch, flag: de, enabled: true, websiteTitle: 'Importprüfung', fallbackType: strict, fallbacks: '' }

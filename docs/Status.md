@@ -8,8 +8,8 @@ status 501 ("Not supported by the Rust port yet").
 
 ## Limits
 
-- **Database:** SQLite, MariaDB, MySQL and PostgreSQL, one connection. The database of an existing TYPO3
-  project cannot be imported yet. [Databases](Databases.md) names what is compared with the original on each system.
+- **Database:** SQLite, MariaDB, MySQL and PostgreSQL, one connection. [Import](Import.md) takes the
+  content of an existing TYPO3 project. [Databases](Databases.md) names what is compared with the original on each system.
 - **One request at a time:** the server handles TYPO3 requests on a single thread.
 - **Cache:** the page cache lives in memory and is empty after a restart.
 - **Extensions:** PHP code does not run, so extensions need a [Rust version](Extensions.md).
@@ -18,6 +18,16 @@ status 501 ("Not supported by the Rust port yet").
 - **Composer:** the extensions of an instance come from `typo3conf/system/extensions.yaml`, not from
   Composer.
 - **Security:** the code has had no security audit.
+
+## Import of existing projects
+
+`typo3-rust import` is new; [Import](Import.md) says what it does. Missing are:
+
+- Projects of other versions than 14; `--check` reads them
+- A second database connection, and tables mapped to one
+- Views, triggers, procedures, foreign keys and generated columns
+- Dumps of PostgreSQL, and dumps other programs than `mysqldump` and `mariadb-dump` wrote, such as phpMyAdmin
+- `additional.php`: its settings are named and not taken over
 
 ## Open
 

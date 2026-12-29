@@ -53,7 +53,11 @@ impl std::fmt::Debug for Connection {
 impl Connection {
     /// Connects to the database of the parameters and runs their `initCommands`.
     pub fn connect(parameters: &ConnectionParameters) -> Result<Self, Error> {
-        let (backend, platform, server_version) = backend(parameters)?;
+        Self::connect_with(parameters, false)
+    }
+
+    fn connect_with(parameters: &ConnectionParameters, read_only: bool) -> Result<Self, Error> {
+        let (backend, platform, server_version) = backend(parameters, read_only)?;
         let server = parameters.driver != Driver::Sqlite;
         Ok(Self {
             platform,
@@ -86,7 +90,7 @@ impl Connection {
         };
         let commands = commands.iter().map(|command| command.to_string());
         parameters.init_commands.extend(commands);
-        let connection = Self::connect(&parameters)?;
+        let connection = Self::connect_with(&parameters, true)?;
         connection.begin_transaction()?;
         Ok(connection)
     }
@@ -166,7 +170,7 @@ impl Connection {
         let Some(parameters) = &self.parameters else {
             return false;
         };
-        match backend(parameters) {
+        match backend(parameters, false) {
             Ok((backend, ..)) => {
                 *self.backend.borrow_mut() = backend;
                 true
@@ -897,6 +901,84 @@ impl Connection {
         self.advance(None)
     }
 
+    /// The next id each table generates, for the tables that have a counter with a memory.
+    pub fn next_identities(&self) -> Result<Vec<(String, i64)>, Error> {
+        let sql = match self.platform {
+            Platform::Sqlite if !self.has_sequences()? => return Ok(Vec::new()),
+            Platform::Sqlite => "SELECT name, seq + 1 AS next FROM sqlite_sequence",
+            Platform::MariaDb | Platform::MySql => {
+                if self.platform == Platform::MySql {
+                    // Otherwise the numbers can be a day old
+                    self.with_backend(false, |backend| {
+                        backend.batch("SET SESSION information_schema_stats_expiry = 0")
+                    })?;
+                }
+                "SELECT TABLE_NAME AS name, AUTO_INCREMENT AS next FROM information_schema.TABLES \
+                 WHERE TABLE_SCHEMA = DATABASE() AND AUTO_INCREMENT IS NOT NULL"
+            }
+            Platform::PostgreSql => {
+                "SELECT c.relname::text AS name, s.last_value + 1 AS next FROM pg_sequences s \
+                 JOIN pg_class q ON q.relname = s.sequencename AND q.relkind = 'S' \
+                 JOIN pg_namespace n ON n.oid = q.relnamespace AND n.nspname = s.schemaname \
+                 JOIN pg_depend d ON d.objid = q.oid AND d.deptype IN ('a', 'i') \
+                 JOIN pg_class c ON c.oid = d.refobjid \
+                 WHERE s.schemaname = current_schema() AND s.last_value IS NOT NULL"
+            }
+        };
+        let rows = self.fetch_all(sql, &[])?;
+        Ok(rows
+            .iter()
+            .map(|row| (row["name"].as_string(), row["next"].as_int()))
+            .collect())
+    }
+
+    fn has_sequences(&self) -> Result<bool, Error> {
+        let sql = "SELECT name FROM sqlite_master WHERE name = 'sqlite_sequence'";
+        Ok(!self.fetch_all(sql, &[])?.is_empty())
+    }
+
+    /// Moves the counter of a table forward, so that ids another database gave to rows that are
+    /// gone are not used again. A counter never goes back.
+    pub fn set_next_identity(&self, table: &str, column: &str, next: i64) -> Result<(), Error> {
+        let name = [(":table".to_string(), Value::from(table))];
+        match self.platform {
+            Platform::Sqlite => {
+                if !self.has_sequences()? {
+                    return Ok(());
+                }
+                let used =
+                    self.fetch_all("SELECT seq FROM sqlite_sequence WHERE name = :table", &name)?;
+                let sql = match used.first() {
+                    Some(row) if row["seq"].as_int() >= next - 1 => return Ok(()),
+                    Some(_) => "UPDATE sqlite_sequence SET seq = :seq WHERE name = :table",
+                    None => "INSERT INTO sqlite_sequence (name, seq) VALUES (:table, :seq)",
+                };
+                let [table] = name;
+                self.execute_statement(sql, &[table, (":seq".into(), Value::Int(next - 1))])?;
+            }
+            // Both ignore a number below the highest id
+            Platform::MariaDb | Platform::MySql => self.execute_batch(&format!(
+                "ALTER TABLE {} AUTO_INCREMENT = {next}",
+                self.quote_identifier(table)
+            ))?,
+            Platform::PostgreSql if next < 2 => {}
+            Platform::PostgreSql => {
+                self.advance_identity(table)?;
+                let (table, column) = (self.quote_identifier(table), self.quote(column));
+                self.fetch_all(
+                    &format!(
+                        "SELECT setval(s, GREATEST({next}, nextval(s)) - 1) FROM \
+                         (SELECT pg_get_serial_sequence({}, {column})::regclass AS s) AS q \
+                         WHERE s IS NOT NULL",
+                        self.quote(&table)
+                    ),
+                    &[],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     /// The bytes the values of one statement may have: `max_allowed_packet` of MariaDB and
     /// MySQL without room for the statement itself, no limit that matters elsewhere.
     pub fn statement_limit(&self) -> Result<usize, Error> {
@@ -1151,13 +1233,19 @@ impl Status {
     }
 }
 
-/// Connects and runs the `initCommands`.
+/// Connects and runs the `initCommands`. `read_only` is about the file of SQLite, which is then
+/// neither created nor changed.
 fn backend(
     parameters: &ConnectionParameters,
+    read_only: bool,
 ) -> Result<(Box<dyn Backend>, Platform, String), Error> {
     let (mut backend, platform, version): (Box<dyn Backend>, _, _) = match parameters.driver {
         Driver::Sqlite => {
             let sqlite = match &parameters.path {
+                Some(path) if read_only => {
+                    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+                    rusqlite::Connection::open_with_flags(path, flags)?
+                }
                 Some(path) => rusqlite::Connection::open(path)?,
                 None => rusqlite::Connection::open_in_memory()?,
             };

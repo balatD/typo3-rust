@@ -143,15 +143,17 @@ struct Booted {
 impl Booted {
     fn new(config: &Config) -> Result<Self, Error> {
         let (environment, database) = environment::load_with_database(config)?;
-        let public_directories = public_directories(config, &environment);
+        let mut public_directories = public_directories(config, &environment);
         let max_request_size = environment["maxRequestSize"]
             .as_u64()
             .map_or(MAX_REQUEST_SIZE, |size| size as usize);
         let uncalled = uncalled(&environment, &registration(config, &environment))?;
+        let (worker, storages) = start_worker(config.clone(), environment, database)?;
+        public_directories.extend(storages);
         Ok(Self {
             uncalled,
             max_request_size,
-            worker: start_worker(config.clone(), environment, database)?,
+            worker,
             public_directories,
         })
     }
@@ -443,8 +445,9 @@ fn find_processor(graphics: &mut Array) -> Option<String> {
 }
 
 /// The directories public files are served from: `Resources/Public/` of the packages (also
-/// as `_assets/<hash>/`), `typo3temp/` and the default storage `fileadmin/`.
-fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathBuf)> {
+/// as `_assets/<hash>/`), `typo3temp/` and the default storage `fileadmin/`. Those of other
+/// storages come from the database.
+fn public_directories(config: &Config, environment: &Json) -> PublicDirectories {
     let project_path = environment["projectPath"].as_str().unwrap_or("/instance");
     let mut directories = vec![
         ("/typo3temp/".to_string(), config.instance.join("typo3temp")),
@@ -467,6 +470,40 @@ fn public_directories(config: &Config, environment: &Json) -> Vec<(String, PathB
         directories.push((format!("/_assets/{hash}/"), real.join("Resources/Public")));
     }
     directories
+}
+
+/// URL prefixes with the directories they are served from.
+type PublicDirectories = Vec<(String, PathBuf)>;
+
+/// The public storages besides `fileadmin/`: directories of their own in the instance, as a web
+/// server would serve them.
+fn public_storages(config: &Config, connection: &typo3_database::Connection) -> PublicDirectories {
+    let rows = connection.fetch_all(
+        "SELECT configuration FROM sys_file_storage WHERE driver = 'Local' AND is_public = 1 AND is_online = 1",
+        &[],
+    );
+    let private = ["fileadmin", "typo3conf", "typo3temp", "typo3", "snapshots"];
+    rows.unwrap_or_default()
+        .iter()
+        .filter_map(|row| {
+            let xml = row["configuration"].as_string();
+            let settings =
+                typo3_resource::flexform::convert_flex_form_content_to_array(&xml).ok()?;
+            let setting = |name: &str| {
+                let value = settings.get(&Key::from(name))?;
+                value.as_str().map(str::to_string)
+            };
+            let path = setting("basePath")?;
+            let path = path.trim_matches('/');
+            let parts: Vec<&str> = path.split('/').collect();
+            let is_inside = setting("pathType").as_deref() == Some("relative")
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && !part.starts_with('.'))
+                && !private.contains(&parts[0].to_lowercase().as_str());
+            is_inside.then(|| (format!("/{path}/"), config.instance.join(path)))
+        })
+        .collect()
 }
 
 /// Runs TYPO3 requests on the current thread until the channel closes.
@@ -600,7 +637,8 @@ fn handle(
         Err(_) if !instance.connection.is_available() => failure(
             503,
             "The database is not available",
-            "The database server does not answer. The page works again as soon as it is back.".into(),
+            "The database server does not answer. The page works again as soon as it is back."
+                .into(),
         ),
         Err(error) => failure(500, "Oops, an error occurred!", error.to_string()),
     }
@@ -642,9 +680,9 @@ fn start_worker(
     config: Config,
     environment: Json,
     database: ConnectionParameters,
-) -> Result<mpsc::Sender<Job>, Error> {
+) -> Result<(mpsc::Sender<Job>, PublicDirectories), Error> {
     let (sender, receiver) = mpsc::channel::<Job>();
-    let (ready, booted) = mpsc::channel::<Result<(), Error>>();
+    let (ready, booted) = mpsc::channel::<Result<PublicDirectories, Error>>();
     std::thread::Builder::new()
         .name("typo3".into())
         .spawn(move || {
@@ -652,20 +690,20 @@ fn start_worker(
             let booted = crate::database::connect(&database, wait)
                 .and_then(|connection| boot(&config, &environment, connection));
             match booted {
-            Ok((instance, backend)) => {
-                let _ = ready.send(Ok(()));
-                work(&config, &instance, &backend, receiver);
-                // Whatever still refers to the instance, its connection ends with it.
-                instance.connection.close();
-            }
-            Err(error) => {
-                let _ = ready.send(Err(error));
-            }
+                Ok((instance, backend)) => {
+                    let _ = ready.send(Ok(public_storages(&config, &instance.connection)));
+                    work(&config, &instance, &backend, receiver);
+                    // Whatever still refers to the instance, its connection ends with it.
+                    instance.connection.close();
+                }
+                Err(error) => {
+                    let _ = ready.send(Err(error));
+                }
             }
         })
         .map_err(|error| Error(error.to_string()))?;
-    booted.recv().map_err(|error| Error(error.to_string()))??;
-    Ok(sender)
+    let storages = booted.recv().map_err(|error| Error(error.to_string()))??;
+    Ok((sender, storages))
 }
 
 /// Serves until the listener fails.
@@ -724,7 +762,11 @@ fn public_file(public_directories: &[(String, PathBuf)], path: &str) -> Option<P
         .canonicalize()
         .ok()?;
     let relative = file.strip_prefix(&directory).ok()?;
-    let private = prefix == "/typo3temp/" && relative.starts_with("var");
+    // Files like `.htaccess` are private there, too
+    let is_hidden = relative
+        .components()
+        .any(|part| part.as_os_str().as_encoded_bytes().starts_with(b"."));
+    let private = is_hidden || prefix == "/typo3temp/" && relative.starts_with("var");
     (file.is_file() && !private).then_some(file)
 }
 
