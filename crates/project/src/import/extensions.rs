@@ -9,9 +9,10 @@ use typo3_configuration::listeners;
 use typo3_configuration::php::scan::Purpose;
 use typo3_configuration::{Array, Value, yaml_has_value};
 use typo3_server::environment::{assemble_parts, extension_keys, to_json, write_extension_keys};
+use typo3_site::{yaml, yaml_dump};
 
 use super::{Area, Finding, Findings, Found, FoundPackage, PackageKind, Severity, Target};
-use crate::convert::{Conversion, convert, write_file};
+use crate::convert::{Conversion, convert, table, write_file};
 use crate::files::{copy_directory, failed};
 use crate::project::{PROJECT_FILE, is_extension_key};
 use crate::update::text;
@@ -51,9 +52,9 @@ const ATTEMPTS: usize = 40;
 pub fn extensions(
     found: &Found,
     target: Option<&Target>,
+    repository: &Path,
     findings: &mut Findings,
     notes: Notes<'_>,
-    repository: &Path,
 ) -> Result<(), Error> {
     let active = found.packages.iter().filter(|package| package.is_active);
     let mut paths = Vec::new();
@@ -98,6 +99,7 @@ pub fn extensions(
     libraries(found, findings);
     if let Some(target) = target {
         activate(target, taken, findings)?;
+        remove_missing_sets(target, findings)?;
     }
     Ok(())
 }
@@ -446,7 +448,11 @@ fn take(
     let written = copied.and_then(|()| {
         manifest(package, &new)?;
         for file in &conversion.files {
-            write_configuration(&new, &file.name, &file.value)?;
+            write_configuration(
+                &new,
+                &file.name,
+                file.partial.as_ref().unwrap_or(&file.value),
+            )?;
         }
         // Without a YAML file, a PHP file would be an error of the new project
         for name in [
@@ -484,12 +490,17 @@ fn remove(path: &Path) -> Result<(), String> {
 fn write_configuration(directory: &Path, name: &str, value: &Value) -> Result<(), String> {
     let php = directory.join(format!("{name}.php"));
     let yaml = directory.join(format!("{name}.yaml"));
-    let Some(value) = without_unfinished(value) else {
+    let value = without_unfinished(value).and_then(|value| match table(name) {
+        Some(_) => usable_table(value),
+        None => Some(value),
+    });
+    let Some(value) = value else {
         return remove(&php);
     };
     let file = crate::convert::ConvertedFile {
         name: name.to_string(),
         value,
+        partial: None,
         unfinished: Vec::new(),
         is_from_php: false,
     };
@@ -499,6 +510,27 @@ fn write_configuration(directory: &Path, name: &str, value: &Value) -> Result<()
     }
     // An own YAML file of the extension comes first
     write_file(&yaml, &content, false).map(|_| ())
+}
+
+/// A table without the columns whose type is not understood, `None` if there is no `ctrl` or no
+/// column.
+fn usable_table(value: Value) -> Option<Value> {
+    let Value::Array(mut table) = value else {
+        return None;
+    };
+    table.get("ctrl")?;
+    let columns = table.get("columns")?.as_array()?.iter();
+    let has_type = |column: &Value| {
+        column
+            .get("config")
+            .is_some_and(|config| config.get("type").is_some())
+    };
+    let columns: Array = columns
+        .filter(|(_, column)| has_type(column))
+        .map(|(name, column)| (name.clone(), column.clone()))
+        .collect();
+    table.insert("columns", columns.into());
+    Some(table.into())
 }
 
 /// The value without the parts that are marked, `None` if it is such a mark.
@@ -559,6 +591,7 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
         .unwrap_or_default();
     let mut active: Vec<String> = Vec::new();
     let mut waiting = vec![taken];
+    let mut delayed: Vec<String> = Vec::new();
     let mut attempts = 0;
     while let Some(next) = waiting.pop() {
         let mut keys = active.clone();
@@ -582,6 +615,11 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
             continue;
         }
         if let [key] = next.as_slice() {
+            if !waiting.is_empty() && !delayed.contains(key) {
+                delayed.push(key.clone());
+                waiting.insert(0, next);
+                continue;
+            }
             let directory = target.packages.join(key);
             std::fs::remove_dir_all(&directory).map_err(failed(&directory))?;
             let detail = format!("is not taken over: {error}");
@@ -593,12 +631,78 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
             ));
             continue;
         }
-        // One after the other, in their loading order
+        // One after the other. One that needs another waits for it.
         waiting.extend(next.into_iter().rev().map(|key| vec![key]));
     }
     write_project(target, &active)?;
     let keys = [system, active].concat();
     Ok(write_extension_keys(&target.instance, &keys).map_err(text)?)
+}
+
+/// A site that depends on a set of an extension that is not here would answer nothing: it goes on
+/// without the set.
+fn remove_missing_sets(target: &Target, findings: &mut Findings) -> Result<(), Error> {
+    let project = Project::load(&target.directory, None, target.repository.clone())?;
+    let mut names = Vec::new();
+    let own = project
+        .packages
+        .iter()
+        .map(|package| package.directory.clone());
+    let system = std::fs::read_dir(target.repository.join("typo3/sysext"));
+    let system = system
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path());
+    for package in own.chain(system) {
+        let sets = std::fs::read_dir(package.join("Configuration/Sets"));
+        for set in sets.into_iter().flatten().flatten() {
+            let content = std::fs::read_to_string(set.path().join("config.yaml"));
+            let set = content
+                .ok()
+                .and_then(|content| yaml::parse(&content, false).ok());
+            names.extend(set.and_then(|set| Some(set.get("name")?.to_php_string())));
+        }
+    }
+    let sites = std::fs::read_dir(target.instance.join("typo3conf/sites"));
+    for site in sites.into_iter().flatten().flatten() {
+        let path = site.path().join("config.yaml");
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        // A broken file is an error of the site, which the check of the pages names
+        let Ok(Value::Array(mut configuration)) = yaml::parse(&content, false) else {
+            continue;
+        };
+        let Some(Value::Array(sets)) = configuration.get("dependencies").cloned() else {
+            continue;
+        };
+        let (there, missing): (Vec<Value>, Vec<Value>) = sets
+            .values()
+            .cloned()
+            .partition(|set| names.contains(&set.to_php_string()));
+        if missing.is_empty() {
+            continue;
+        }
+        configuration.insert("dependencies", Array::list(there).into());
+        let content = yaml_dump::dump(&configuration.into(), true);
+        std::fs::write(&path, content).map_err(failed(&path))?;
+        let missing: Vec<String> = missing.iter().map(Value::to_php_string).collect();
+        let identifier = site.file_name();
+        findings.push(
+            Finding::new(
+                Area::Sites,
+                Severity::Unsupported,
+                format!("Site \"{}\"", identifier.to_string_lossy()),
+                format!(
+                    "goes on without these site sets, whose extension is missing: {}",
+                    missing.join(", ")
+                ),
+            )
+            .action("Add them to `dependencies` of the site when the extension is there."),
+        );
+    }
+    Ok(())
 }
 
 /// The file of one of the extensions an error of the configuration names.

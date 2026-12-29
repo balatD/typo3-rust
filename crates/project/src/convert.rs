@@ -30,6 +30,8 @@ pub struct ConvertedFile {
     /// In the extension, without suffix.
     pub name: String,
     pub value: Value,
+    /// `Translation::partial`
+    pub partial: Option<Value>,
     pub unfinished: Vec<Unfinished>,
     /// Whether the converter in PHP was needed.
     pub is_from_php: bool,
@@ -119,6 +121,7 @@ pub fn convert(
         conversion.files.push(ConvertedFile {
             name,
             value: translation.value,
+            partial: translation.partial,
             unfinished: translation.unfinished,
             is_from_php: false,
         });
@@ -222,7 +225,8 @@ fn finished_tables(conversion: &Conversion) -> Array {
     tables.collect()
 }
 
-fn table(name: &str) -> Option<&str> {
+/// The table a file defines.
+pub fn table(name: &str) -> Option<&str> {
     name.strip_prefix(TABLES)
         .filter(|table| !table.contains('/'))
 }
@@ -355,6 +359,7 @@ fn use_php(
         let own = conversion.files.iter_mut().find(|file| file.name == name);
         if let Some(own) = own.filter(|own| own.unfinished.len() > unfinished.len()) {
             own.value = value;
+            own.partial = None;
             own.unfinished = unfinished;
             own.is_from_php = true;
         }

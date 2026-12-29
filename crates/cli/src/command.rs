@@ -21,7 +21,7 @@ use crate::new::{self, New};
 use crate::screen::center::{self, End};
 use crate::ui::{self, Step};
 use crate::{
-    ask, console, convert, demo, dev, doctor, import, inspect, package,
+    ask, check, console, convert, demo, dev, doctor, import, inspect, package,
     projects as projects_commands, snapshot,
     user::{self, User},
 };
@@ -157,6 +157,8 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Request every page of the site and say what does not work, grouped by cause
+    Check(#[command(flatten)] check::Check),
     /// Save the site: database, settings and files; restore it later
     Snapshot(#[command(flatten)] snapshot::Arguments),
     /// Create the instance, or bring its extensions and database up to date
@@ -455,6 +457,7 @@ pub fn run(cli: Cli) -> Result<(), Error> {
                 force,
             )?)
         }
+        Command::Check(arguments) => check::run(arguments, &context),
         Command::Snapshot(arguments) => snapshot::run(arguments, &context),
         Command::Update { instance } => update(&context.project(instance.as_deref())?),
         Command::User { user } => user::run(user, &context),

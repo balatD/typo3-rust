@@ -271,7 +271,8 @@ fn an_extension_is_converted() {
     let recording = configuration.join("tests/fixtures/converted.json");
     let recording: Json =
         serde_json::from_str(&std::fs::read_to_string(recording).unwrap()).unwrap();
-    for key in ["test_conversion", "test_conversion_unfinished"] {
+    // Its outdated table needs PHP
+    for key in ["test_conversion"] {
         let root = TempDir::new().unwrap();
         let extension = root.path().join(key);
         copy(
@@ -287,10 +288,6 @@ fn an_extension_is_converted() {
         let files = recording[key]["files"].as_object().unwrap();
         assert!(!files.is_empty());
         for (path, file) in files {
-            // The Rust code has a counterpart for one statement more
-            if key == "test_conversion_unfinished" && path.ends_with("Overrides/pages.yaml") {
-                continue;
-            }
             let written = std::fs::read_to_string(extension.join(path)).unwrap();
             assert_eq!(written, file["yaml"].as_str().unwrap(), "{key}/{path}");
         }

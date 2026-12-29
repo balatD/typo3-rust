@@ -1,0 +1,21 @@
+{
+	"name": "acme/site-package",
+	"type": "typo3-cms-extension",
+	"description": "A sitepackage in the common style, for the tests of the import",
+	"license": "GPL-2.0-or-later",
+	"require": {
+		"typo3/cms-core": "^14.3",
+		"typo3/cms-fluid-styled-content": "^14.3",
+		"b13/container": "*"
+	},
+	"autoload": {
+		"psr-4": {
+			"Acme\\SitePackage\\": "Classes/"
+		}
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "site_package"
+		}
+	}
+}

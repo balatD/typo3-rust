@@ -2,6 +2,7 @@
 
 mod ai;
 mod ask;
+mod check;
 mod command;
 mod console;
 mod convert;

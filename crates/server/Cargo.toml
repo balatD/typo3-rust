@@ -10,6 +10,7 @@ axum = "0.8"
 http-body-util = "0.1"
 indexmap = "2"
 md-5 = "0.10"
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "fs", "signal", "time"] }
 typo3-authentication = { path = "../authentication" }
@@ -17,6 +18,7 @@ typo3-backend = { path = "../backend" }
 typo3-console = { path = "../console" }
 typo3-core = { path = "../core" }
 typo3-belog = { path = "../belog" }
+typo3-condition = { path = "../condition" }
 typo3-configuration = { path = "../configuration" }
 typo3-csp = { path = "../csp" }
 typo3-database = { path = "../database" }

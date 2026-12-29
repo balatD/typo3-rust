@@ -9,6 +9,7 @@ mod error;
 pub mod event;
 pub mod files;
 pub mod import;
+pub mod pages;
 pub mod port;
 pub mod project;
 pub mod projects;

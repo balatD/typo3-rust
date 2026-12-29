@@ -106,6 +106,9 @@ impl Unfinished {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Translation {
     pub value: Value,
+    /// The data a file returns without the statements that are not understood, with marks for other
+    /// parts.
+    pub partial: Option<Value>,
     /// The line of each operation in the list.
     pub lines: Vec<usize>,
     pub unfinished: Vec<Unfinished>,
@@ -171,6 +174,7 @@ pub fn translate(bytes: &[u8], kind: Kind, classes: &Classes) -> Translation {
             };
             return Translation {
                 value,
+                partial: None,
                 lines: vec![unfinished[0].line],
                 unfinished,
             };
@@ -202,6 +206,7 @@ pub fn translate(bytes: &[u8], kind: Kind, classes: &Classes) -> Translation {
     };
     Translation {
         value: to_yaml(&value),
+        partial: translator.partial.as_ref().map(to_yaml),
         lines,
         unfinished: translator.unfinished,
     }
@@ -260,6 +265,9 @@ struct Translator<'a> {
     /// What `self` is
     class: Option<String>,
     unfinished: Vec<Unfinished>,
+    partial: Option<Value>,
+    /// The last value of variables a statement may have changed that is not understood
+    forgotten: Variables,
     variables: Variables,
     /// All variables of the file with their places, when they were needed
     names: Option<Vec<(usize, String)>>,
@@ -279,6 +287,8 @@ impl<'a> Translator<'a> {
             is_strict: false,
             class: None,
             unfinished: Vec::new(),
+            partial: None,
+            forgotten: Variables::new(),
             variables: Variables::new(),
             names: None,
             writes: Vec::new(),
@@ -291,11 +301,19 @@ impl<'a> Translator<'a> {
         for statement in statements {
             if let StatementKind::Return(Some(expression)) = &statement.kind {
                 let is_known = self.unfinished.is_empty();
+                if !is_known {
+                    for (name, variable) in std::mem::take(&mut self.forgotten) {
+                        self.variables.entry(name).or_insert(variable);
+                    }
+                }
                 let value = self.part(expression, |t| t.value(expression))?;
                 // Without the statements before, the value may be wrong
                 return match is_known {
                     true => Ok(value),
-                    false => unsupported(expression, "the statements before are not understood"),
+                    false => {
+                        self.partial = Some(value);
+                        unsupported(expression, "the statements before are not understood")
+                    }
                 };
             }
             let operations = match self.is_strict {
@@ -435,7 +453,9 @@ impl<'a> Translator<'a> {
                 let first = names.partition_point(|(place, _)| *place < statement.span.start);
                 let named = names[first..].iter();
                 for (_, name) in named.take_while(|(place, _)| *place < statement.span.end) {
-                    self.variables.remove(name);
+                    if let Some(variable) = self.variables.remove(name) {
+                        self.forgotten.insert(name.clone(), variable);
+                    }
                 }
                 self.writes.push(None);
                 operations.push(self.unfinished(statement.span, error));

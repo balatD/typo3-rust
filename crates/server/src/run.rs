@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use crate::environment::EXTENSIONS_FILE;
-use crate::{Config, Registration, command, serve};
+use crate::{Config, Registration, command, pages, serve};
 
 const USAGE: &str = "usage: typo3-rust --instance <directory> [--listen 127.0.0.1:8080] [--repository <checkout>] [--extensions <directory>]";
 
@@ -85,7 +85,10 @@ pub fn run(
     register: fn(&mut Registration),
 ) -> ExitCode {
     let mut arguments: Vec<String> = arguments.into_iter().collect();
-    if arguments.first().is_some_and(|first| first == command::COMMAND) {
+    if arguments
+        .first()
+        .is_some_and(|first| first == command::COMMAND)
+    {
         arguments.remove(0);
         // The options of the instance come first, those after the name are for the command
         let is_option = |argument: &String| OPTIONS.contains(&argument.as_str());
@@ -100,6 +103,18 @@ pub fn run(
             }
         };
     }
+    if arguments
+        .first()
+        .is_some_and(|first| first == pages::COMMAND)
+    {
+        return match check_pages(arguments.split_off(1), register) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     match start(arguments, register) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -107,6 +122,19 @@ pub fn run(
             ExitCode::FAILURE
         }
     }
+}
+
+/// The report as JSON, for `typo3-rust check`. The options are JSON behind those of the instance.
+fn check_pages(mut arguments: Vec<String>, register: fn(&mut Registration)) -> Result<(), String> {
+    let options = arguments.pop().ok_or(USAGE)?;
+    let options = serde_json::from_str(&options).map_err(|error| error.to_string())?;
+    let config = Options::parse(arguments, register)?.config;
+    let report = pages::check(&config, &options, &|_| {}).map_err(|error| error.to_string())?;
+    println!(
+        "{}",
+        serde_json::to_string(&report).map_err(|error| error.to_string())?
+    );
+    Ok(())
 }
 
 fn start(
