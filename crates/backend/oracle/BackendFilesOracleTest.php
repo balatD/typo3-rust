@@ -731,7 +731,7 @@ class BackendFilesOracleTest extends FunctionalTestCase
                 'path' => $path,
                 'name' => $file['name'],
                 'type' => $file['type'],
-                'size' => strlen($file['content']),
+                'size' => $file['size'] ?? strlen($file['content']),
                 'content' => $file['content'],
             ];
         }

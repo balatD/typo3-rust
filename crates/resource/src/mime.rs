@@ -620,6 +620,10 @@ pub fn is_svg_path(fal: &Fal, path: &str) -> Result<bool, Error> {
     Ok(svg_extensions().contains(&extension) || SVG_MIME_TYPES.contains(&mime.as_str()))
 }
 
+pub fn is_svg_content(contents: &[u8]) -> bool {
+    magic_mime_type(contents).is_ok_and(|mime| SVG_MIME_TYPES.contains(&mime.as_str()))
+}
+
 /// `SvgTypeCheck::forResource()`.
 pub fn is_svg_file(fal: &Fal, file: &AnyFile) -> Result<bool, Error> {
     Ok(svg_extensions().contains(&file.extension())

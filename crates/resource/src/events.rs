@@ -14,7 +14,11 @@ use crate::{Error, Fal, index};
 /// `SvgSanitizer::sanitizeContent()`.
 fn sanitize_svg(contents: &[u8]) -> Result<Vec<u8>, Error> {
     let sanitized = typo3_svg::sanitize_content(contents, false, false);
-    let sanitized = sanitized.map_err(|what| Error::unsupported(what.0))?;
+    // The commands of the backend refuse the file with a message then
+    let sanitized = sanitized.map_err(|what| {
+        let message = format!("The file cannot be sanitized: {}", what.0);
+        Error::exception(crate::class::RUNTIME, 0, message)
+    })?;
     Ok(sanitized.into_bytes())
 }
 
@@ -59,6 +63,15 @@ pub fn before_file_added(fal: &Fal, local_path: &str) -> Result<(), Error> {
                 ))
             })?;
         }
+    }
+    Ok(())
+}
+
+/// The original sanitizes contents that are already stored. Those it can read and this port cannot must not get
+/// that far.
+pub fn check_contents(fal: &Fal, file: &AnyFile, contents: &[u8]) -> Result<(), Error> {
+    if crate::mime::is_svg_file(fal, file)? || crate::mime::is_svg_content(contents) {
+        sanitize_svg(contents)?;
     }
     Ok(())
 }
