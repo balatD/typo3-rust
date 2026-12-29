@@ -17,6 +17,10 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
+# Compiling Bootstrap takes many seconds unoptimized.
+[profile.dev.package.grass_compiler]
+opt-level = 3
+
 # The tests replay thousands of recorded requests: optimized they need a fifth of the time,
 # and the build of the workspace stays fast with level 1.
 [profile.test]

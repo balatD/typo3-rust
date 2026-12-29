@@ -312,6 +312,13 @@ impl From<typo3_database::Error> for Error {
     }
 }
 
+impl crate::Services {
+    /// `flushCachesInGroup('pages')`.
+    pub fn flush_page_cache(&self) {
+        typo3_core::PageCaches::flush(&self.page_cache);
+    }
+}
+
 impl ContentObjectRenderer<'_> {
     /// The values extensions gave with [`Extension::provide`].
     pub fn provided<T: 'static>(&self) -> Result<Vec<Rc<T>>, Error> {

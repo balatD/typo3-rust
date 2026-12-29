@@ -62,6 +62,9 @@ pub fn run(
     arguments: impl IntoIterator<Item = String>,
     register: fn(&mut Registration),
 ) -> ExitCode {
+    if let Some(code) = typo3_server::compile_stylesheet() {
+        return code;
+    }
     let arguments: Vec<String> = arguments.into_iter().collect();
     if arguments.first().is_some_and(|first| first == COMMAND) {
         return typo3_server::run(arguments, register);

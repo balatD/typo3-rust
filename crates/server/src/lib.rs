@@ -149,7 +149,7 @@ struct Booted {
     max_request_size: usize,
     /// What extensions register and no Rust code calls.
     uncalled: Vec<Registered>,
-    foreign_code: Option<String>,
+    foreign_code: Vec<String>,
 }
 
 impl Booted {
@@ -261,8 +261,8 @@ fn report_uncalled(uncalled: &[Registered]) {
     }
 }
 
-fn report_foreign_code(text: Option<&str>) {
-    if let Some(text) = text {
+fn report_foreign_code(texts: &[String]) {
+    for text in texts {
         eprintln!("WARNING: {text}");
     }
 }
@@ -279,7 +279,7 @@ impl Site {
     pub fn boot(config: Config) -> Result<Self, Error> {
         let booted = Booted::new(&config)?;
         report_uncalled(&booted.uncalled);
-        report_foreign_code(booted.foreign_code.as_deref());
+        report_foreign_code(&booted.foreign_code);
         Ok(Self {
             booted: Arc::new(RwLock::new(booted)),
             config: Arc::new(config),
@@ -295,7 +295,7 @@ impl Site {
             report_uncalled(&booted.uncalled);
         }
         if booted.foreign_code != current.foreign_code {
-            report_foreign_code(booted.foreign_code.as_deref());
+            report_foreign_code(&booted.foreign_code);
         }
         *current = booted;
         Ok(())
@@ -305,6 +305,12 @@ impl Site {
     pub fn router(&self) -> Router {
         Router::new().fallback(dispatch).with_state(self.clone())
     }
+}
+
+/// Has to be the first thing in `main()` of a program with the server: it returns the exit code when the
+/// program was started to compile a stylesheet.
+pub fn compile_stylesheet() -> Option<std::process::ExitCode> {
+    typo3_bootstrap_package::scss::main()
 }
 
 /// Seconds since 1970.
@@ -378,36 +384,42 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     if is_active("seo") {
         extensions.push(typo3_seo::extension());
     }
-    if matches!(
-        bootstrap_package(environment),
-        Some(Support::Compared | Support::Similar(_))
-    ) {
+    if let Some((directory, version)) = bootstrap_package(environment)
+        && !matches!(
+            typo3_bootstrap_package::support(&version, &directory),
+            Support::None(_)
+        )
+    {
         extensions.push(typo3_bootstrap_package::extension());
     }
     extensions
 }
 
-/// How the Rust code for the extension bootstrap_package fits to that of the project, `None` without
-/// the extension.
-fn bootstrap_package(environment: &Json) -> Option<Support> {
+/// The directory and version of the extension bootstrap_package.
+fn bootstrap_package(environment: &Json) -> Option<(PathBuf, String)> {
     let packages = environment["packages"].as_array()?;
     let package = packages
         .iter()
         .find(|package| package["composerName"] == typo3_bootstrap_package::COMPOSER_NAME)?;
-    let directory = Path::new(package["realPath"].as_str()?);
-    let extension = typo3_configuration::packages::read(directory).ok()??;
-    Some(typo3_bootstrap_package::support(
-        &extension.version,
-        directory,
-    ))
+    let directory = PathBuf::from(package["realPath"].as_str()?);
+    let extension = typo3_configuration::packages::read(&directory).ok()??;
+    Some((directory, extension.version))
 }
 
 /// What is to say about the Rust code for extensions of others.
-pub fn foreign_code(environment: &Json) -> Option<String> {
-    match bootstrap_package(environment)? {
+pub fn foreign_code(environment: &Json) -> Vec<String> {
+    let Some((directory, version)) = bootstrap_package(environment) else {
+        return Vec::new();
+    };
+    let support = match typo3_bootstrap_package::support(&version, &directory) {
         Support::Compared => None,
-        Support::Similar(why) | Support::None(why) => Some(format!("bootstrap_package: {why}")),
-    }
+        Support::Similar(why) | Support::None(why) => Some(why),
+    };
+    let missing = typo3_bootstrap_package::missing_files(&directory);
+    let texts = support.into_iter().chain(missing);
+    texts
+        .map(|text| format!("bootstrap_package: {text}"))
+        .collect()
 }
 
 /// Boots the instance from the snapshot.

@@ -99,6 +99,9 @@ pub fn run(
     arguments: impl IntoIterator<Item = String>,
     register: fn(&mut Registration),
 ) -> ExitCode {
+    if let Some(code) = crate::compile_stylesheet() {
+        return code;
+    }
     let mut arguments: Vec<String> = arguments.into_iter().collect();
     if arguments
         .first()

@@ -59,6 +59,19 @@ pub fn support(version: &str, directory: &Path) -> Support {
     }
 }
 
+/// The part of Bootstrap that an import with TYPO3 Rust 0.2.0 left out, for the warning.
+pub fn missing_files(directory: &Path) -> Option<String> {
+    let scss = directory.join("Resources/Public/Contrib/bootstrap5/scss");
+    (scss.is_dir() && !scss.join("vendor/_rfs.scss").is_file()).then(|| {
+        format!(
+            "the directory {}/vendor is missing, so that its SCSS cannot be compiled. {VENDOR}",
+            scss.display()
+        )
+    })
+}
+
+pub const VENDOR: &str = "An import with TYPO3 Rust 0.2.0 left out directories named vendor: import the project again, or copy the directory from the original";
+
 /// The hash of the names and contents of the PHP files.
 fn hash_of(directory: &Path) -> String {
     let classes = directory.join("Classes");

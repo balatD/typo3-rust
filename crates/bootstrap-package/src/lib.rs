@@ -11,14 +11,18 @@ mod data_processing;
 mod external_media;
 mod icon;
 mod image_variants;
+pub mod scss;
 mod settings;
 mod view_helpers;
 
 use typo3_extbase::Extension;
-use typo3_frontend::extension::{FrontendExtension, data_processor_classes, page_renderer_hooks};
+use typo3_frontend::extension::{
+    FrontendExtension, PageAssets, data_processor_classes, page_renderer_hooks,
+};
+use typo3_frontend::{ContentObjectRenderer, Error, LEFT_OUT};
 use typo3_php::{Array, Value};
 
-pub use compatibility::{COMPOSER_NAME, Support, support};
+pub use compatibility::{COMPOSER_NAME, Support, missing_files, support};
 
 /// A class of the extension.
 macro_rules! class {
@@ -33,7 +37,30 @@ pub fn extension() -> Extension {
     for (class, process) in data_processing::PROCESSORS {
         extension = extension.data_processor(class, None, process);
     }
+    let extension = extension
+        .page_renderer_pre_process(GOOGLE_FONTS, remove_google_fonts)
+        .page_renderer_pre_process(scss::HOOK, scss::pre_process);
     view_helpers::register(extension)
+}
+
+const GOOGLE_FONTS: &str = class!("Hooks\\PageRenderer\\GoogleFontHook->execute");
+
+/// `GoogleFontHook` keeps a copy of the font here, so that the browsers of the visitors do not ask Google.
+/// Without the copy the font is left out for the same reason.
+fn remove_google_fonts(
+    renderer: &mut ContentObjectRenderer<'_>,
+    assets: &mut PageAssets<'_>,
+) -> Result<(), Error> {
+    for files in [&mut *assets.css_libs, &mut *assets.css_files] {
+        files.retain(|address, _| {
+            let is_google = address.starts_with("https://fonts.googleapis.com/");
+            if is_google {
+                renderer.report(format!("{LEFT_OUT}the font from Google Fonts"));
+            }
+            !is_google
+        });
+    }
+    Ok(())
 }
 
 /// Whether the code has a counterpart for a class of the original.
