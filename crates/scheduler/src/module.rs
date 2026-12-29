@@ -539,6 +539,19 @@ fn setup_check(context: &RouteContext) -> Result<Response> {
     Ok(context.module_response(view))
 }
 
+/// The directory of an installed release, `versions/<version>`, and the link `current` that leads to
+/// it. A command for cron has to use the link, because updates remove old versions.
+fn current_installation(server: &std::path::Path) -> Option<(String, String)> {
+    let versioned = server.canonicalize().ok()?.parent()?.to_path_buf();
+    let versions = versioned.parent()?;
+    let current = versions.parent()?.join("current");
+    let is_installed = versions.file_name()? == "versions" && current.canonicalize().ok()? == versioned;
+    is_installed.then(|| {
+        let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
+        (text(&versioned), text(&current))
+    })
+}
+
 /// The command line that takes the place of `bin/typo3`: this server with its instance, and whether the file
 /// exists. The template prints it as HTML.
 fn own_script() -> (String, bool) {
@@ -550,6 +563,13 @@ fn own_script() -> (String, bool) {
     for pair in arguments.windows(2) {
         if ["--instance", "--repository", "--extensions"].contains(&pair[0].as_str()) {
             words.extend_from_slice(pair);
+        }
+    }
+    if let Some((versioned, current)) = current_installation(&server) {
+        for word in &mut words {
+            if let Some(rest) = word.strip_prefix(&versioned) {
+                *word = format!("{current}{rest}");
+            }
         }
     }
     let is_plain = |c: char| c.is_ascii_alphanumeric() || "/._-+=:@,".contains(c);

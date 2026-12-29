@@ -32,7 +32,7 @@ pub const COMPLETE: &str = "TYPO3_RUST_COMPLETE";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if is_server(&arguments) {
+    if is_server(&arguments) || typo3_server::is_packaged() {
         return typo3_server::run(arguments, |_| {});
     }
     if let Some((first, rest)) = arguments.split_first()

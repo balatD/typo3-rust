@@ -20,7 +20,8 @@ mod run;
 pub mod session;
 pub mod testing;
 
-pub use run::{Options, run};
+pub use run::{Options, is_packaged, run};
+use run::binary_directory;
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -74,9 +75,16 @@ pub struct Config {
 }
 
 impl Config {
-    /// The repository this binary was built from, for snapshots of this checkout.
-    pub fn default_repository() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    /// The installation this binary lies in, or the checkout it was built from. A release is built
+    /// with `TYPO3_RUST_RELEASE` and knows no path of the machine that built it.
+    pub fn default_repository() -> Option<PathBuf> {
+        let built_from = match option_env!("TYPO3_RUST_RELEASE") {
+            Some(_) => None,
+            None => Some(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
+        };
+        binary_directory()
+            .filter(|directory| directory.join("typo3/sysext/core").is_dir())
+            .or_else(|| built_from.map(PathBuf::from))
     }
 
     /// The real directory of a package from its `realPath`.

@@ -10,6 +10,26 @@ const USAGE: &str = "usage: typo3-rust --instance <directory> [--listen 127.0.0.
 
 const OPTIONS: [&str; 4] = ["--instance", "--listen", "--repository", "--extensions"];
 
+/// The directory of the running program, without links.
+pub(crate) fn binary_directory() -> Option<PathBuf> {
+    let binary = std::env::current_exe().ok()?.canonicalize().ok()?;
+    Some(binary.parent()?.to_path_buf())
+}
+
+/// The directory of the final package the running program lies in.
+fn package() -> Option<PathBuf> {
+    binary_directory().filter(|directory| {
+        [EXTENSIONS_FILE, "instance.json"]
+            .iter()
+            .any(|file| directory.join("instance").join(file).is_file())
+    })
+}
+
+/// Whether the running program is the server of a final package.
+pub fn is_packaged() -> bool {
+    package().is_some()
+}
+
 /// The options of a server. Without them it serves the package its binary lies in.
 pub struct Options {
     pub config: Config,
@@ -21,17 +41,10 @@ impl Options {
         arguments: impl IntoIterator<Item = String>,
         register: fn(&mut Registration),
     ) -> Result<Self, String> {
-        let package = std::env::current_exe()
-            .ok()
-            .and_then(|binary| Some(binary.canonicalize().ok()?.parent()?.to_path_buf()))
-            .filter(|directory| {
-                [EXTENSIONS_FILE, "instance.json"]
-                    .iter()
-                    .any(|file| directory.join("instance").join(file).is_file())
-            });
+        let package = package();
         let packaged = |name: &str| package.as_ref().map(|directory| directory.join(name));
         let mut instance = packaged("instance");
-        let mut repository = packaged("repository").unwrap_or_else(Config::default_repository);
+        let mut repository = packaged("repository").or_else(Config::default_repository);
         let mut extensions = packaged("extensions");
         let mut listen = "127.0.0.1:8080".to_string();
         let mut arguments = arguments.into_iter();
@@ -39,12 +52,14 @@ impl Options {
             match (argument.as_str(), arguments.next()) {
                 ("--instance", Some(value)) => instance = Some(PathBuf::from(value)),
                 ("--listen", Some(value)) => listen = value,
-                ("--repository", Some(value)) => repository = PathBuf::from(value),
+                ("--repository", Some(value)) => repository = Some(PathBuf::from(value)),
                 ("--extensions", Some(value)) => extensions = Some(PathBuf::from(value)),
                 _ => return Err(USAGE.into()),
             }
         }
         let instance = instance.ok_or(USAGE)?;
+        let repository = repository
+            .ok_or("The files of TYPO3 are missing. Name their directory with --repository.")?;
         Ok(Self {
             config: Config {
                 extensions: extensions.unwrap_or_else(|| instance.join("extensions")),

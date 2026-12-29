@@ -38,25 +38,35 @@ pub fn home() -> Result<PathBuf, Error> {
     }
 }
 
-/// The checkout of TYPO3 Rust: the given one, the one this tool was built from, or `source/` in
-/// the directory of the tool.
+/// The files of TYPO3 Rust: the given directory, the installation or checkout of this tool, or
+/// what is installed in the directory of the tool. Only a checkout may be written to: an update
+/// replaces an installation.
 pub fn repository(given: Option<&Path>) -> Result<PathBuf, Error> {
     if let Some(given) = given {
         return Ok(files::canonical(given)?);
     }
-    let candidates = [Some(Config::default_repository()), installed_source()];
+    let candidates = [
+        Config::default_repository(),
+        home().ok().map(|home| home.join("current")),
+        installed_source(),
+    ];
     candidates
         .into_iter()
         .flatten()
         .find(|directory| directory.join("typo3/sysext/core").is_dir())
         .and_then(|directory| directory.canonicalize().ok())
         .ok_or_else(|| {
-            Error::new("The checkout of TYPO3 Rust is missing, which this tool was built from.")
+            Error::new("The files of TYPO3 Rust are missing, which belong to this tool.")
                 .next("Install the tool again, or name a checkout with `--repository`.")
         })
 }
 
-/// Where the installation puts the checkout.
+/// Whether the files are those of a git checkout and not of a downloaded release.
+pub fn is_checkout(repository: &Path) -> bool {
+    repository.join(".git").exists()
+}
+
+/// Where the installation puts the checkout when it builds the tool.
 pub fn installed_source() -> Option<PathBuf> {
     home().ok().map(|home| home.join("source"))
 }
