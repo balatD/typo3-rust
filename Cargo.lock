@@ -3262,7 +3262,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "typo3-authentication"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -3286,7 +3286,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-backend"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
@@ -3328,7 +3328,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-backend-utility"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -3341,7 +3341,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-belog"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "regex",
@@ -3365,7 +3365,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-beuser"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "regex",
@@ -3388,7 +3388,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-bootstrap-package"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "grass_compiler",
  "indexmap",
@@ -3418,7 +3418,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "clap",
  "clap_complete",
@@ -3452,7 +3452,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-condition"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -3467,7 +3467,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-configuration"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "md-5 0.10.6",
@@ -3484,7 +3484,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-console"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -3494,7 +3494,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "regex",
  "serde_json",
@@ -3502,7 +3502,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-csp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom 0.3.4",
  "sha1",
@@ -3518,7 +3518,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-database"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bytes",
  "fallible-iterator 0.2.0",
@@ -3535,7 +3535,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-datahandler"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom 0.3.4",
  "indexmap",
@@ -3553,7 +3553,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-dev-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "serde_json",
@@ -3563,7 +3563,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-expression-language"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde",
@@ -3573,7 +3573,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-extbase"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -3601,7 +3601,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-felogin"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "regex",
@@ -3628,7 +3628,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-fluid"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde",
@@ -3639,7 +3639,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-fluid-typo3"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "md-5 0.10.6",
@@ -3661,7 +3661,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-form"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "indexmap",
@@ -3694,7 +3694,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-frontend"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "md-5 0.10.6",
@@ -3731,7 +3731,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-html"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde",
@@ -3745,7 +3745,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-html-sanitizer"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde",
@@ -3756,7 +3756,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-localization"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -3766,7 +3766,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-mail"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "hmac 0.12.1",
  "md-5 0.10.6",
@@ -3786,7 +3786,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-make"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -3798,7 +3798,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-mcp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rmcp",
  "serde_json",
@@ -3821,7 +3821,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-page"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde_json",
@@ -3831,7 +3831,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-page-renderer"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "md-5 0.10.6",
@@ -3845,7 +3845,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-php"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "icu_collator",
  "icu_locale_core",
@@ -3857,7 +3857,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-project"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "flate2",
  "jiff 0.2.46",
@@ -3882,7 +3882,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-redirects"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "indexmap",
@@ -3911,7 +3911,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-resource"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "hmac 0.12.1",
@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-routing"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "md-5 0.10.6",
@@ -3951,7 +3951,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-scheduler"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "regex",
@@ -3977,7 +3977,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-schema"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "crc32fast",
  "indexmap",
@@ -3993,7 +3993,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-seo"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "regex",
@@ -4021,7 +4021,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
  "http-body-util",
@@ -4062,7 +4062,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-site"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "idna",
  "indexmap",
@@ -4076,7 +4076,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-svg"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "regex",
  "serde_json",
@@ -4087,7 +4087,7 @@ dependencies = [
 
 [[package]]
 name = "typo3-typoscript"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "indexmap",
  "serde_json",
