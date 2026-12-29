@@ -479,7 +479,8 @@ fn preview_simulator<'a>(
     if let Some(arguments) = &request.page_arguments {
         let page_id = arguments.page_id();
         let language = crate::page_information::language_aspect(&request);
-        if is_page_hidden(scope, page_id, &language)? || root_line_requires_preview(scope, page_id) {
+        if is_page_hidden(scope, page_id, &language)? || root_line_requires_preview(scope, page_id)
+        {
             scope.preview.set(true);
             scope.context.borrow_mut().visibility.include_hidden_pages = true;
         }

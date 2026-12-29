@@ -90,3 +90,19 @@ page.10.value = page
     let start = "TypoScript condition [shop.country == \"de\"] could not be parsed: Variable \"shop\" is not valid";
     assert!(problems[1].starts_with(start), "{problems:#?}");
 }
+
+/// Page 13 is a shortcut to a page with access restrictions: the original asks for the login page of the login
+/// page and never ends.
+#[test]
+fn a_login_page_with_access_restrictions_does_not_loop() {
+    let response = response(
+        "config.typolinkLinkAccessRestrictedPages = 13
+page.10 = TEXT
+page.10.value = Members
+page.10.typolink.parameter = 3",
+    );
+    assert_eq!(response.status, 200);
+    let problem =
+        "config.typolinkLinkAccessRestrictedPages leads to a page with access restrictions";
+    assert_eq!(response.problems, [problem]);
+}

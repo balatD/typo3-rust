@@ -36,3 +36,9 @@ fn replays_files_of_extensions() {
 fn replays_assets_of_storages() {
     common::replay_on_all("stored-assets.json", differences);
 }
+
+/// Recorded with `TypoScriptOptionsOracleTest.php`.
+#[test]
+fn replays_options_of_typoscript() {
+    common::replay_on_all("typoscript-options.json", differences);
+}

@@ -892,7 +892,7 @@ impl<'r> ContentObjectRenderer<'r> {
     }
 
     /// Adds a problem to those of the page, once.
-    fn report(&self, problem: String) {
+    pub(crate) fn report(&self, problem: String) {
         if let Some(services) = &self.request.services {
             let mut problems = services.problems.borrow_mut();
             if !problems.contains(&problem) {

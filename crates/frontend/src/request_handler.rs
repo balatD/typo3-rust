@@ -113,6 +113,11 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         let files = services.fal(&handler.render)?;
         services.resources.set_stored_files(files);
     }
+    let localization = scope.instance.fluid()?.localization.clone();
+    scope
+        .page_renderer
+        .borrow_mut()
+        .set_label_loader(std::rc::Rc::new(crate::fluid::Labels { localization }));
     let mut response = handler.respond();
     let Some(services) = services else {
         return response;
@@ -744,9 +749,7 @@ impl Handler<'_, '_> {
                 );
             }
         }
-        if ts_array(&page, "inlineLanguageLabelFiles.").is_some() {
-            return Err(Error::unsupported("page.inlineLanguageLabelFiles"));
-        }
+        self.include_language_labels(&page)?;
         if let Some(settings) = ts_array(&page, "inlineSettings.") {
             self.scope
                 .page_renderer
@@ -806,6 +809,36 @@ impl Handler<'_, '_> {
         let options = UriGenerationOptions::default();
         if let Ok(uri) = resources.generate_uri(&resource, Some(&request), &options) {
             self.scope.page_renderer.borrow_mut().set_fav_icon(&uri);
+        }
+        Ok(())
+    }
+
+    /// `page.inlineLanguageLabelFiles`.
+    fn include_language_labels(&mut self, page: &TypoScriptArray) -> Result<(), Error> {
+        let Some(files) = ts_array(page, "inlineLanguageLabelFiles.").cloned() else {
+            return Ok(());
+        };
+        for (key, file) in &files {
+            let ArrayValue::Value(file) = file else {
+                continue;
+            };
+            let conf = ts_array(&files, &format!("{key}.")).cloned();
+            let conf = conf.unwrap_or_default();
+            if let Some(condition) = ts_array(&conf, "if.")
+                && !self.renderer().check_if(condition)?
+            {
+                continue;
+            }
+            let option = |name: &str| match ts_string(&conf, name) {
+                None | Some("0") => String::new(),
+                Some(value) => value.to_string(),
+            };
+            let mut page_renderer = self.scope.page_renderer.borrow_mut();
+            page_renderer.add_inline_language_label_file(
+                file,
+                &option("selectionPrefix"),
+                &option("stripFromSelectionName"),
+            );
         }
         Ok(())
     }

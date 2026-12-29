@@ -58,6 +58,8 @@ pub struct Services {
     pub(crate) problems: RefCell<Vec<String>>,
     /// The mutations of the `PolicyRegistry`.
     pub(crate) policy_mutations: Rc<RefCell<Vec<typo3_csp::Mutation>>>,
+    /// The link leads to the page of `typolinkLinkAccessRestrictedPages` now.
+    pub(crate) links_to_login: Cell<bool>,
     /// Links do not keep the mount point of the current page.
     pub(crate) ignores_mount_point: Cell<bool>,
     /// The request as events have it; `None` outside of the request pipeline.
@@ -138,6 +140,7 @@ impl Services {
             delay: Cell::default(),
             problems: RefCell::default(),
             policy_mutations: Rc::default(),
+            links_to_login: Cell::default(),
             ignores_mount_point: Cell::default(),
             server_request: None,
             original_uri: None,

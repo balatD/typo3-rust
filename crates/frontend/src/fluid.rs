@@ -23,6 +23,26 @@ use crate::instance::Instance;
 use crate::services::Services;
 use crate::{Array, ContentObjectRenderer, Error, Request, Value};
 
+/// `getLabelsFromResource()` of the page renderer's language.
+pub struct Labels {
+    pub localization: Rc<typo3_localization::Localization>,
+}
+
+impl typo3_page_renderer::LabelLoader for Labels {
+    fn labels(&self, file_reference: &str, locale: &typo3_page_renderer::Locale) -> PhpArray {
+        let locale = self.localization.locales.create_locale(&locale.name, None);
+        let language = self
+            .localization
+            .create_language_service(typo3_localization::LocaleArgument::Locale(&locale));
+        language
+            .labels_from_resource(file_reference)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(key, label)| (key, label.map_or(PhpValue::Null, PhpValue::from)))
+            .collect()
+    }
+}
+
 /// What all page requests of an instance share: translations, icons and the ViewHelper
 /// namespaces.
 pub(crate) struct FluidInstance {
