@@ -203,6 +203,8 @@ fn reading() -> Vec<(&'static str, Json)> {
         ("configuration", json!({"path": "DB"})),
         ("configuration", json!({"path": "EXTCONF"})),
         ("uncalled_registrations", json!({})),
+        ("check_pages", json!({})),
+        ("import_report", json!({})),
         ("docs_search", json!({"query": "sitepackage", "in": "rust"})),
         ("docs_read", json!({"path": "docs/Extensions.md"})),
     ]

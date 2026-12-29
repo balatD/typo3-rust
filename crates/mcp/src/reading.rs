@@ -11,7 +11,7 @@ use typo3_project::project::read;
 use typo3_project::{Error, Project, event, snapshots as saved, update};
 
 use typo3_server::environment::to_json;
-use typo3_server::pages::{Options, Verdict};
+use typo3_server::pages::{Options, Verdict, check_instance};
 
 use crate::arguments::{Arguments, page};
 use crate::reader::{Links, Reader};
@@ -71,7 +71,9 @@ pub fn check_pages(project: &Project, arguments: &Arguments) -> Answer {
         site: arguments.text("site").map(str::to_string),
         compare: None,
     };
-    let report = typo3_project::pages::check(project, &options, &|_| {})?;
+    let reader = Reader::new(project)?;
+    let report = check_instance(reader.site(), &options, &|_| {})
+        .map_err(|error| Error::new(error.to_string()))?;
     let causes = report.causes().into_iter().map(|cause| {
         let pages = cause.examples.iter().map(|index| {
             let page = &report.pages[*index];
@@ -90,6 +92,9 @@ pub fn check_pages(project: &Project, arguments: &Arguments) -> Answer {
     answer["incomplete"] = report.incomplete().into();
     answer["needLogin"] = report.count(Verdict::Login).into();
     answer["notRequested"] = report.skipped.into();
+    if project.has_code() {
+        answer["note"] = "This comes from a copy without the Rust code of the extensions: their plugins count as missing. `typo3-rust check` builds the project with it.".into();
+    }
     Ok(answer)
 }
 

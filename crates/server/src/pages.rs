@@ -169,7 +169,15 @@ pub fn check(
     options: &Options,
     progress: &dyn Fn(usize),
 ) -> Result<Report, Error> {
-    let instance = LocalInstance::boot_read_only(config)?;
+    check_instance(&LocalInstance::boot_read_only(config)?, options, progress)
+}
+
+/// `check()` of a booted instance.
+pub fn check_instance(
+    instance: &LocalInstance,
+    options: &Options,
+    progress: &dyn Fn(usize),
+) -> Result<Report, Error> {
     let original = options.compare.as_deref().map(Original::new).transpose()?;
     let mut waiting: VecDeque<Address> = VecDeque::new();
     let mut origins = HashMap::new();
@@ -192,7 +200,7 @@ pub fn check(
             .map_err(|error| Error(error.message))?;
         let origin = origin(site);
         origins.insert(origin.1.clone(), (identifier.clone(), origin.clone()));
-        waiting.extend(addresses(&instance, site, &origin)?);
+        waiting.extend(addresses(instance, site, &origin)?);
         // Pages that only it names are found through the links of the sitemap
         waiting.push_back(Address {
             site: identifier.clone(),
@@ -215,7 +223,7 @@ pub fn check(
             report.skipped = waiting.len() + 1;
             break;
         }
-        let (page, body) = request(&instance, &address, original.as_ref());
+        let (page, body) = request(instance, &address, original.as_ref());
         // Without EXT:seo there is no sitemap
         let is_sitemap = address.path.ends_with("/sitemap.xml") && address.page.is_none();
         if page.status < 300 {

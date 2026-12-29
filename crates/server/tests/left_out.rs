@@ -484,3 +484,65 @@ fn all_pages_are_checked() {
     let report = check(&site.config, &limited, &|_| {}).unwrap();
     assert_eq!((report.pages.len(), report.skipped > 0), (2, true));
 }
+
+/// `--compare`: only GET requests to the one address, not faster than four in a second, and no
+/// redirect is followed.
+#[test]
+fn the_original_is_only_read() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let elsewhere = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    elsewhere.set_nonblocking(true).unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let other = elsewhere.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        let mut heads = Vec::new();
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buffer = [0; 4096];
+            let length = stream.read(&mut buffer).unwrap();
+            let head = String::from_utf8_lossy(&buffer[..length]).into_owned();
+            let (status, body) = match head.starts_with("GET /b ") {
+                true => (format!("302 Found\r\nLocation: http://{other}/secret"), ""),
+                false => (
+                    "200 OK".to_string(),
+                    "<title>Old</title><body><h1>Gone</h1><p>one</p></body>",
+                ),
+            };
+            let length = body.len();
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            )
+            .unwrap();
+            heads.push(head);
+        }
+        heads
+    });
+    let site = Site::new(true, &[("text", "one")]);
+    let sql = "INSERT INTO pages (uid, pid, slug, title, doktype) VALUES (2, 1, '/b', 'P', 1)";
+    connection(&site.directory).execute_batch(sql).unwrap();
+    let options = Options {
+        compare: Some(address),
+        // The sitemap comes after them
+        limit: 2,
+        ..Options::default()
+    };
+    let start = std::time::Instant::now();
+    let report = check(&site.config, &options, &|_| {}).unwrap();
+    assert!(start.elapsed() >= std::time::Duration::from_millis(500));
+    assert_eq!(
+        report.pages[0].differences,
+        [
+            "title \"Hello from Rust\" instead of \"Old\"",
+            "missing headings: \"h1 Gone\"",
+            "text: 1 of 2 lines missing, 0 additional, first \"Gone\"",
+        ]
+    );
+    assert_eq!(report.pages[1].differences, ["status 200 instead of 302"]);
+    for head in server.join().unwrap() {
+        assert!(head.starts_with("GET /"), "{head}");
+        assert!(!head.to_lowercase().contains("cookie:"), "{head}");
+    }
+    assert!(elsewhere.accept().is_err(), "the redirect was followed");
+}

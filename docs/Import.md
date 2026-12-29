@@ -133,7 +133,8 @@ typo3-rust check --compare https://www.example.com    # and the differences to t
 
 - The result is grouped: "15 pages: The page title provider … is left out" instead of 15 errors.
 - Pages are requested as a visitor without login. One that needs a login counts as such, its content is not checked.
-- Nothing is written into the database, and the project does not have to run.
+- Nothing is written into the database, and the project does not have to run. Processed images and other files in
+  `typo3temp/` are made as by a visit.
 - `--compare` sends only GET requests to this address, at most four in a second, and follows no redirects. It compares
   status, title, headings and the lines of text. With several sites name one with `--site`.
 - `--limit` is the most requests (5000), `--all` shows all pages of a cause.
