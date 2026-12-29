@@ -431,15 +431,16 @@ fn sites(found: &Found, findings: &mut Findings) -> Result<Vec<FoundSite>, Error
         };
         if let Some(Value::Array(handlers)) = site.get("errorHandling") {
             for handler in handlers.values() {
-                let name = text(handler, "errorHandler");
-                if name != "Fluid" {
+                let class = text(handler, "errorPhpClassFQCN");
+                let is_own = !class.starts_with("TYPO3\\CMS\\Core\\Error\\PageErrorHandler\\");
+                if text(handler, "errorHandler") == "PHP" && is_own {
                     findings.push(
                         Finding::new(
                             Area::Sites,
                             Severity::Unsupported,
                             format!("Site \"{identifier}\""),
                             format!(
-                                "the error handler \"{name}\" for status {} is not ported: such requests are answered with status 501",
+                                "the PHP class {class} handles errors with status {} and has no Rust code: such requests are answered with status 501",
                                 text(handler, "errorCode")
                             ),
                         )

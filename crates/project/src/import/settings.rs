@@ -116,6 +116,7 @@ pub fn settings(
     ));
     hosts(&mut result, findings);
     time_zone(&result, findings);
+    images(&result, findings);
     mail(&mut result, keep_passwords, findings);
     for name in variables(&result.clone().into()) {
         let is_missing = std::env::var_os(&name).is_none();
@@ -178,6 +179,37 @@ fn time_zone(settings: &Array, findings: &mut Findings) {
             .action("Set the zone in typo3conf/system/settings.yaml, such as `Europe/Berlin`."),
         );
     }
+}
+
+/// The server looks in the path of the settings, then in `PATH`.
+fn images(settings: &Array, findings: &mut Findings) {
+    let setting = |name| at(settings, &["GFX", name]);
+    if setting("processor_enabled").is_some_and(|value| !value.truthy()) {
+        return;
+    }
+    let is_image_magick = setting("processor").and_then(Value::as_str) == Some("ImageMagick");
+    let (name, program) = match is_image_magick {
+        true => ("ImageMagick", "convert"),
+        false => ("GraphicsMagick", "gm"),
+    };
+    let own = setting("processor_path")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut directories = std::env::split_paths(&path);
+    if std::path::Path::new(own).join(program).is_file()
+        || directories.any(|directory| directory.join(program).is_file())
+    {
+        return;
+    }
+    findings.push(
+        finding(
+            Severity::Decision,
+            "Images",
+            format!("{name} is not on this machine: pages show images in their original size"),
+        )
+        .action(format!("Install {name}, then start the project again.")),
+    );
 }
 
 fn mail(settings: &mut Array, keep_passwords: bool, findings: &mut Findings) {
