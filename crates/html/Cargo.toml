@@ -15,6 +15,7 @@ stacker = "0.1"
 typo3-datahandler = { path = "../datahandler", optional = true }
 typo3-html-sanitizer = { path = "../html-sanitizer" }
 typo3-php = { path = "../php" }
+typo3-svg = { path = "../svg" }
 
 [dev-dependencies]
 serde = { version = "1", features = ["derive"] }

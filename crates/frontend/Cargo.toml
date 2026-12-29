@@ -31,6 +31,7 @@ typo3-php = { path = "../php" }
 typo3-resource = { path = "../resource", features = ["html"] }
 typo3-routing = { path = "../routing" }
 typo3-site = { path = "../site" }
+typo3-svg = { path = "../svg" }
 typo3-typoscript = { path = "../typoscript" }
 unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
 

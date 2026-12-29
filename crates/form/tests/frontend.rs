@@ -86,18 +86,6 @@ fn differences(fixture: &Json) -> Option<String> {
         let results = threads.into_iter().map(|thread| thread.join().unwrap());
         results.flatten().collect()
     });
-    // An SVG is only stored after a sanitizer that is not ported.
-    let is_known = |difference: &String| difference.contains("(SvgSanitizer)");
-    let differences: Vec<Vec<String>> = differences
-        .into_iter()
-        .map(|list| {
-            if list.iter().any(is_known) {
-                Vec::new()
-            } else {
-                list
-            }
-        })
-        .collect();
     let failed = differences.iter().filter(|list| !list.is_empty()).count();
     let server = environment["server"].as_str();
     (failed > 0).then(|| {

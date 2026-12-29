@@ -16,6 +16,7 @@ pub mod richtext;
 pub mod rte_html_parser;
 pub mod sanitizer;
 pub mod simple_parser;
+mod svg;
 pub mod utility;
 pub mod value;
 

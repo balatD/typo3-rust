@@ -54,7 +54,7 @@ fn is_on_current_host(context: &RequestContext, value: &[u8]) -> Result<bool, Er
 }
 
 /// `DefaultSanitizerBuilder`: the common builder with TYPO3 URIs, local URLs and `style`;
-/// `<svg>` elements go through `SvgSanitizer` upstream, which is not ported.
+/// `<svg>` elements go through `SvgSanitizer`.
 #[derive(Clone)]
 pub struct DefaultSanitizerBuilder {
     common: CommonBuilder,
@@ -79,13 +79,11 @@ impl DefaultSanitizerBuilder {
     pub fn create_behavior(&self) -> Result<Behavior, Error> {
         let svg = NodeHandler::new(
             NodeBehavior::from(Tag::new("svg", 0)?),
-            Rc::new(ClosureHandler::new(|_, dom_node, _, _, _| {
-                if dom_node.is_none() {
+            Rc::new(ClosureHandler::new(|_, dom_node, doc, _, _| {
+                let Some(node) = dom_node else {
                     return Ok(None);
-                }
-                Err(typo3_html_sanitizer::Error::unsupported(
-                    "<svg> in rich text: SvgSanitizer (enshrined/svg-sanitize) is not ported",
-                ))
+                };
+                crate::svg::sanitize_node(doc, node)
             })),
             0,
         );

@@ -33,11 +33,8 @@ use typo3_frontend::{Instance, Response};
 use typo3_php::collator::Collator;
 use typo3_resource::online_media::{HttpAnswer, HttpClient};
 
-fn fixture() -> Json {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/fixtures/backend-files.json"
-    );
+fn fixture(name: &str) -> Json {
+    let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
     let recording = std::fs::read_to_string(path).expect("fixture exists");
     common::recording(&recording)
 }
@@ -306,6 +303,17 @@ impl Normalizer {
         )
         .unwrap();
         let mut out = times.replace_all(text, "${1}<time>").into_owned();
+        // Files a request has written are younger than those of the scenario
+        const SCENARIO_FILES: i64 = 1_767_225_600;
+        let written = Regex::new(r#"("(?:mtime|modification_date)":)(\d+)"#).unwrap();
+        out = written
+            .replace_all(&out, |captures: &regex::Captures| {
+                match captures[2].parse::<i64>().unwrap() > SCENARIO_FILES {
+                    true => format!("{}<written>", &captures[1]),
+                    false => captures[0].to_string(),
+                }
+            })
+            .into_owned();
         for (kind, pattern) in patterns {
             let regex = Regex::new(pattern).unwrap();
             out = regex
@@ -860,7 +868,14 @@ fn run_scenario(
         }
         restore_mtimes(directory.path(), &step["files"]);
         previous_files = step["files"].clone();
-        let actual_database = observed_tables(&instance.connection, start);
+        let mut actual_database = observed_tables(&instance.connection, start);
+        if name == "svg files" {
+            // The oracle has no checksums there: they hash the time the sanitized file has been written
+            let rows = actual_database["sys_file_processedfile"].as_array_mut();
+            for row in rows.into_iter().flatten() {
+                row["checksum"] = "@checksum".into();
+            }
+        }
         restore_indexed_mtimes(&instance.connection, &step["files"], start);
         if !selected {
             continue;
@@ -948,7 +963,7 @@ fn first_difference(expected: &str, actual: &str) -> String {
 /// `\Collator` in the languages of the backend.
 #[test]
 fn collates_like_icu() {
-    let fixture = fixture();
+    let fixture = fixture("backend-files.json");
     let mut failures = Vec::new();
     for case in fixture["environment"]["collations"].as_array().unwrap() {
         let locale = case["locale"].as_str().unwrap();
@@ -985,7 +1000,17 @@ fn collates_like_icu() {
 
 #[test]
 fn replays_recorded_requests() {
-    let fixture = fixture();
+    replay("backend-files.json");
+}
+
+/// Recorded with `SvgFilesOracleTest.php`.
+#[test]
+fn replays_svg_files() {
+    replay("svg-files.json");
+}
+
+fn replay(name: &str) {
+    let fixture = fixture(name);
     let environment = &fixture["environment"];
     let filter = std::env::var("SCENARIO").ok();
     let limit = std::env::var("STEPS")

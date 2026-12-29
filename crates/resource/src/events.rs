@@ -11,8 +11,11 @@ use crate::processing::repository as processed_files;
 use crate::values::{int_at, string_at};
 use crate::{Error, Fal, index};
 
-fn sanitize_svg() -> Error {
-    Error::unsupported("sanitizing SVG files (SvgSanitizer)")
+/// `SvgSanitizer::sanitizeContent()`.
+fn sanitize_svg(contents: &[u8]) -> Result<Vec<u8>, Error> {
+    let sanitized = typo3_svg::sanitize_content(contents, false, false);
+    let sanitized = sanitized.map_err(|what| Error::unsupported(what.0))?;
+    Ok(sanitized.into_bytes())
 }
 
 /// `FlushCacheTagForFile`/`FlushCacheTagForFolder` with `frontend.cache.autoTagging`.
@@ -44,7 +47,18 @@ fn flush_tags(fal: &Fal, tags: Vec<String>) {
 /// `BeforeFileAddedEvent`: `SvgEventListener::beforeFileAdded()`.
 pub fn before_file_added(fal: &Fal, local_path: &str) -> Result<(), Error> {
     if crate::mime::is_svg_path(fal, local_path)? {
-        return Err(sanitize_svg());
+        let Ok(contents) = fal.fs().read(local_path) else {
+            return Ok(());
+        };
+        let sanitized = sanitize_svg(&contents)?;
+        if sanitized != contents {
+            // The original goes on with a warning and the file as it is
+            fal.fs().write(local_path, &sanitized).map_err(|error| {
+                Error::unsupported(format!(
+                    "sanitizing {local_path}, which is read-only ({error})"
+                ))
+            })?;
+        }
     }
     Ok(())
 }
@@ -55,9 +69,12 @@ pub fn before_file_replaced(fal: &Fal, local_path: &str) -> Result<(), Error> {
 }
 
 /// `AfterFileContentsSetEvent`: `SvgEventListener::afterFileContentsSet()`, cache tags.
-pub fn after_file_contents_set(fal: &Fal, file: &AnyFile, _contents: &[u8]) -> Result<(), Error> {
+pub fn after_file_contents_set(fal: &Fal, file: &AnyFile, contents: &[u8]) -> Result<(), Error> {
     if crate::mime::is_svg_file(fal, file)? {
-        return Err(sanitize_svg());
+        let sanitized = sanitize_svg(contents)?;
+        if sanitized != contents {
+            file.storage().set_file_contents(fal, file, &sanitized)?;
+        }
     }
     flush_files(fal, [file.uid()]);
     Ok(())
