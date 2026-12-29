@@ -417,13 +417,19 @@ fn text_mime_type(data: &[u8]) -> Result<String, Error> {
         };
     }
     if text.starts_with("<?xml") {
-        let after = text.find("?>").map_or("", |position| &text[position..]);
-        if after.chars().take(420).collect::<String>().contains("<svg") {
-            return Ok("image/svg+xml".into());
-        }
-        return Ok("text/xml".into());
+        let is_svg = data
+            .windows(4)
+            .skip(19)
+            .take(4097)
+            .any(|part| part == b"<svg");
+        return Ok(if is_svg { "image/svg+xml" } else { "text/xml" }.into());
     }
-    if text.trim_start().starts_with("<svg") {
+    let mut doctypes = lower.match_indices("<!doctype");
+    let is_svg_doctype = doctypes.any(|(position, doctype)| {
+        let name = &lower[position + doctype.len()..];
+        name.starts_with(|c: char| c.is_ascii_whitespace()) && name.trim_start().starts_with("svg")
+    });
+    if text.starts_with("<svg") || is_svg_doctype {
         return Ok("image/svg+xml".into());
     }
     const HTML: [&str; 14] = [

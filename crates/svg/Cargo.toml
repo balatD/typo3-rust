@@ -1,0 +1,15 @@
+[package]
+name = "typo3-svg"
+description = "SVG sanitizer ported from enshrined/svg-sanitize 1.1.1 (GPL-2.0-or-later) with the XML parser and serializer of libxml2 it relies on, and TYPO3's SvgDocument services"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+regex = "1"
+stacker = "0.1"
+typo3-php = { path = "../php" }
+
+[dev-dependencies]
+serde_json = "1"
+sha1 = "0.10"

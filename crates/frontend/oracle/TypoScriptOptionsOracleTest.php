@@ -138,6 +138,10 @@ final class TypoScriptOptionsOracleTest extends FrontendLoginOracleTest
             'value and missing file' => ['renderMode = inline', 'src = fileadmin/missing.svg', 'value.field = title', 'stdWrap.wrap = <b>|</b>'],
             'no value' => ['renderMode = inline', 'value = 0', 'stdWrap.wrap = <b>|</b>'],
             'other mode' => ['renderMode = other', 'src = ' . $file],
+            'inline' => ['renderMode = inline', 'src = ' . $file],
+            'inline with size' => ['renderMode = inline', 'src = ' . $file, 'width = 50', 'height = 1.5', 'stdWrap.wrap = <b>|</b>'],
+            'inline icon' => ['renderMode = inline', 'src = EXT:core/Resources/Public/Images/typo3_orange.svg', 'value = <g/>'],
+            'inline file that is no svg' => ['renderMode = inline', 'src = fileadmin/readme.txt', 'value = <g/>'],
         ] as $name => $options) {
             yield 'svg: ' . $name => self::page(['page.10 = SVG', ...array_map(static fn(string $line): string => 'page.10.' . $line, $options)]);
         }

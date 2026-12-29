@@ -36,8 +36,7 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Frontend
 - Mail spools, and mail services other than SMTP and sendmail
-- GIFBUILDER, and files in the SVG content object with `renderMode = inline`, because the SVG sanitizer is not
-  ported
+- GIFBUILDER
 - Dates in languages (`stdWrap.formattedDate`, `strftime`, `pattern` of `f:format.date`): names of months and days for
   the languages TYPO3 has translations for, names of time zones for UTC and Europe. Other languages have numeric dates
   only. `strftime` uses the language of the page; TYPO3 needs its locale on the server for that
@@ -59,7 +58,7 @@ status 501 ("Not supported by the Rust port yet").
 - Return addresses with a scheme (`https://…`); local ones work
 
 ### Files
-- Uploading SVG files, because the SVG sanitizer is not ported
+- SVG files in encodings other than UTF-8, UTF-16, ISO-8859-1 and ASCII: they cannot be uploaded
 - Storage drivers other than the local one
 
 ### Forms (EXT:form)

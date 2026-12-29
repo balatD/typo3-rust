@@ -25,7 +25,7 @@ use std::fmt;
 
 /// Runs a recursive step with enough stack: markup nests as deep as PHP's heap-allocated frames
 /// allow.
-pub(crate) fn with_stack<R>(f: impl FnOnce() -> R) -> R {
+pub fn with_stack<R>(f: impl FnOnce() -> R) -> R {
     stacker::maybe_grow(64 * 1024, 4 * 1024 * 1024, f)
 }
 

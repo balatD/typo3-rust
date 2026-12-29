@@ -25,6 +25,7 @@ typo3-database = { path = "../database" }
 typo3-datahandler = { path = "../datahandler", optional = true }
 typo3-html = { path = "../html", optional = true }
 typo3-php = { path = "../php" }
+typo3-svg = { path = "../svg" }
 xxhash-rust = { version = "0.8", features = ["xxh3"] }
 
 [dev-dependencies]

@@ -4,7 +4,6 @@
 mod factory;
 mod provider;
 mod registry;
-mod svg;
 
 use std::cell::RefCell;
 
@@ -13,6 +12,7 @@ pub use provider::IconProvider;
 pub use registry::{IconConfiguration, IconOptions, IconRegistry};
 
 use crate::php::{hsc, implode_attributes};
+use typo3_svg::{SvgDocument, SvgError};
 
 /// `IconSize`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -173,16 +173,14 @@ impl Icon {
             match &self.inline {
                 Some(InlineMarkup::Markup(markup)) => return Ok(markup.clone()),
                 Some(InlineMarkup::SanitizedSvg(file)) => {
-                    let Ok(contents) = std::fs::read_to_string(file) else {
+                    let Ok(contents) = std::fs::read(file) else {
                         return Ok(String::new());
                     };
-                    return svg::inline_markup(&contents).ok_or_else(|| {
-                        crate::unsupported(format!(
-                            "inline markup of the SVG icon \"{}\" ({}) needs the SVG sanitizer",
-                            self.identifier,
-                            file.display()
-                        ))
-                    });
+                    return match SvgDocument::from_string_and_sanitize(&contents, false) {
+                        Ok(document) => Ok(document.to_inline_markup()),
+                        Err(SvgError::Invalid(_)) => Ok(String::new()),
+                        Err(SvgError::Unsupported(what)) => Err(crate::unsupported(what.0)),
+                    };
                 }
                 None => {}
             }

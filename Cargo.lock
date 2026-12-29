@@ -3235,6 +3235,7 @@ dependencies = [
  "typo3-routing",
  "typo3-schema",
  "typo3-site",
+ "typo3-svg",
  "typo3-typoscript",
  "zip",
 ]
@@ -3537,6 +3538,7 @@ dependencies = [
  "typo3-resource",
  "typo3-routing",
  "typo3-site",
+ "typo3-svg",
 ]
 
 [[package]]
@@ -3604,6 +3606,7 @@ dependencies = [
  "typo3-resource",
  "typo3-routing",
  "typo3-site",
+ "typo3-svg",
  "typo3-typoscript",
  "unicode-properties",
 ]
@@ -3619,6 +3622,7 @@ dependencies = [
  "typo3-datahandler",
  "typo3-html-sanitizer",
  "typo3-php",
+ "typo3-svg",
 ]
 
 [[package]]
@@ -3807,6 +3811,7 @@ dependencies = [
  "typo3-datahandler",
  "typo3-html",
  "typo3-php",
+ "typo3-svg",
  "xxhash-rust",
 ]
 
@@ -3948,6 +3953,17 @@ dependencies = [
  "tempfile",
  "typo3-core",
  "typo3-typoscript",
+]
+
+[[package]]
+name = "typo3-svg"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde_json",
+ "sha1",
+ "stacker",
+ "typo3-php",
 ]
 
 [[package]]

@@ -314,7 +314,6 @@ fn html_processing_matches_upstream() {
     let cases = fixture["cases"].as_array().unwrap();
     let mut failures = Vec::new();
     let mut unsupported = 0;
-    let mut svg = 0;
     for case in cases {
         let kind = case["kind"].as_str().unwrap();
         let args = case["args"].as_array().unwrap();
@@ -327,11 +326,6 @@ fn html_processing_matches_upstream() {
             }
             (Err(Error::Unsupported(_)), _, Some(expected)) if environment_error(expected) => {
                 unsupported += 1;
-                true
-            }
-            // `<svg>` goes through enshrined/svg-sanitize upstream, which is not ported
-            (Err(Error::Unsupported(what)), _, _) if what.contains("SvgSanitizer") => {
-                svg += 1;
                 true
             }
             _ => false,
@@ -354,7 +348,7 @@ fn html_processing_matches_upstream() {
         }
     }
     eprintln!(
-        "{} cases, {unsupported} unsupported in both, {svg} with <svg> unsupported in the port",
+        "{} cases, {unsupported} unsupported in both",
         cases.len()
     );
     assert!(
@@ -369,4 +363,29 @@ fn html_processing_matches_upstream() {
             .collect::<Vec<_>>()
             .join("\n\n")
     );
+}
+
+/// Recorded by `oracle/SvgInHtmlOracleTest.php`.
+#[test]
+fn sanitizes_svg_in_html() {
+    let recorded: Vec<(String, String)> =
+        serde_json::from_str(include_str!("fixtures/svg.json")).unwrap();
+    let factory =
+        SanitizerBuilderFactory::with_default_presets(context(&"http://localhost".into()));
+    let sanitizer = factory.build("default").unwrap().build().unwrap();
+    let mut failures = Vec::new();
+    for (html, expected) in &recorded {
+        match sanitizer.sanitize(html.as_bytes(), None) {
+            Ok(actual) if actual == expected.as_bytes() => {}
+            Ok(actual) => failures.push(format!(
+                "{html}\n  expected {expected}\n  actual   {}",
+                String::from_utf8_lossy(&actual)
+            )),
+            Err(error) => failures.push(format!("{html}\n  expected {expected}\n  {error:?}")),
+        }
+    }
+    let count = failures.len();
+    failures.sort_by_key(String::len);
+    failures.truncate(12);
+    assert_eq!(count, 0, "{}", failures.join("\n"));
 }

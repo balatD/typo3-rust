@@ -1,8 +1,7 @@
 //! Local stand-ins for TYPO3 ViewHelpers that `typo3-fluid-typo3` does not provide yet,
 //! registered over its unsupported stubs. Remove once the ViewHelper port has them:
 //!
-//! - `TYPO3\CMS\Backend\ViewHelpers\LoginLogoViewHelper` (with the SVG handling of
-//!   `SvgDocumentFactory`/`SvgDocumentService` and enshrined/svg-sanitize for plain SVGs).
+//! - `TYPO3\CMS\Backend\ViewHelpers\LoginLogoViewHelper`.
 //! - `TYPO3\CMS\Fluid\ViewHelpers\ImageViewHelper` and `Uri\ImageViewHelper` of FAL files in
 //!   backend templates ([`image`]).
 //! - `TYPO3\CMS\Fluid\ViewHelpers\Sanitize\HtmlViewHelper` ([`sanitize`]).
@@ -14,8 +13,6 @@ pub(crate) mod icon_for_resource;
 pub(crate) mod image;
 pub(crate) mod sanitize;
 pub(crate) mod transform;
-mod svg;
-mod svg_lists;
 
 use std::rc::Rc;
 
@@ -23,6 +20,7 @@ use typo3_fluid::view_helper::ArgumentDefinitions;
 use typo3_fluid::{Invocation, ViewHelper, ViewHelperRegistry};
 use typo3_page_renderer::{SystemResources, UriGenerationOptions};
 use typo3_php::Value;
+use typo3_svg::{SvgDocument, SvgError};
 
 /// `LoginLogoViewHelper`, rendering a logo resolved beforehand.
 pub(crate) struct LoginLogo {
@@ -67,11 +65,14 @@ impl LoginLogo {
             _ => false,
         };
         if is_svg && let Ok(contents) = resources.contents(&logo) {
-            match svg::inline_logo(&String::from_utf8_lossy(&contents)) {
-                Ok(markup) => return Ok(markup),
-                Err(svg::SvgError::Invalid) => {}
-                Err(svg::SvgError::Unsupported(what)) => {
-                    return Err(crate::Error::unsupported(what));
+            match SvgDocument::from_string_and_sanitize(&contents, true) {
+                Ok(mut document) => {
+                    document.root_mut().set_attribute("aria-hidden", "true");
+                    return Ok(document.to_inline_markup());
+                }
+                Err(SvgError::Invalid(_)) => {}
+                Err(SvgError::Unsupported(what)) => {
+                    return Err(crate::Error::unsupported(what.0));
                 }
             }
         }

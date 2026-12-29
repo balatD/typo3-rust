@@ -50,8 +50,10 @@ require_once __DIR__ . '/../../schema/oracle/StoredSchema.php';
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/BackendFilesOracleTest.php
  */
-final class BackendFilesOracleTest extends FunctionalTestCase
+class BackendFilesOracleTest extends FunctionalTestCase
 {
+    protected const FIXTURE = 'backend-files.json';
+
     use SiteBasedTestTrait;
 
     protected const LANGUAGE_PRESETS = [
@@ -701,7 +703,7 @@ final class BackendFilesOracleTest extends FunctionalTestCase
         );
         $root = rtrim(ORIGINAL_ROOT, '/');
         $json = str_replace([Environment::getProjectPath(), $root], ['/instance', '/repository'], $json);
-        file_put_contents(__DIR__ . '/../tests/fixtures/backend-files.json', $json . "\n");
+        file_put_contents(__DIR__ . '/../tests/fixtures/' . static::FIXTURE, $json . "\n");
     }
 
     private static function httpResponses(): array
@@ -977,7 +979,7 @@ final class BackendFilesOracleTest extends FunctionalTestCase
      * `modification_date` of files written by a request the time of the request) are replaced
      * by markers.
      */
-    private function observedTables(): array
+    protected function observedTables(): array
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $tables = [];
