@@ -11,11 +11,13 @@ mod functions;
 mod matcher;
 pub mod objects;
 mod php;
+mod provider;
 mod resolver;
 pub mod utility;
 
 pub use exception::Exception;
 pub use functions::FORM_PROPERTY;
 pub use matcher::{ConditionMatcher, routing_evaluator, site_evaluator};
+pub use provider::{ConditionProvider, ConditionProviders, SiteOfPage};
 pub use resolver::{Environment, Resolver};
-pub use {typo3_php, typo3_site};
+pub use {typo3_expression_language::ExpressionFunction, typo3_php, typo3_site};

@@ -29,6 +29,7 @@ fn environment(application_context: &str) -> Environment {
             workspace: WorkspaceAspect::default(),
             language: LanguageAspect::default(),
         })),
+        extensions: Vec::new(),
     }
 }
 

@@ -43,7 +43,7 @@ pub(crate) fn create(ctx: &Context<'_>, user: &BackendUser) -> Result<(Array, Ve
             failure = Some(error);
             typo3_typoscript::Error {
                 code: 0,
-                message: "",
+                message: "".into(),
             }
         })?;
         reports.extend(report);
@@ -207,4 +207,6 @@ fn environment(ctx: &Context<'_>, user: &BackendUser) -> Environment {
         ctx.packages.active.iter().map(|p| p.key.clone()).collect(),
         Rc::new(Aspect::new(aspects)),
     )
+    // There is neither a page nor a site
+    .with_extensions(ctx.events, Rc::new(|_| None))
 }

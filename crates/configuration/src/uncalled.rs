@@ -55,6 +55,12 @@ impl Registration {
         hooks.any(|hook| self.kind == hook_kind(DATA_HANDLER, hook))
     }
 
+    /// Whether the class is a hook of the page renderer, which an extension can bring in Rust.
+    pub fn is_page_renderer_hook(&self) -> bool {
+        let mut hooks = PAGE_RENDERER_HOOKS.iter();
+        hooks.any(|hook| self.kind == hook_kind(PAGE_RENDERER, hook))
+    }
+
     /// Whether the entry is the class of a scheduler task.
     pub fn is_scheduler_task(&self) -> bool {
         self.kind == "scheduler task"
@@ -93,8 +99,25 @@ pub fn data_handler_hooks(conf: &Array) -> Vec<(&'static str, Vec<String>)> {
 
 /// The user functions `SC_OPTIONS` registers for the hook `generateMetaTags`, in this order.
 pub fn meta_tag_hooks(conf: &Array) -> Vec<String> {
-    let area = "TYPO3\\CMS\\Frontend\\Page\\PageGenerator";
-    let hooks = crate::array::at(conf, &["SC_OPTIONS", area, "generateMetaTags"]);
+    user_functions(
+        conf,
+        "TYPO3\\CMS\\Frontend\\Page\\PageGenerator",
+        "generateMetaTags",
+    )
+}
+
+const PAGE_RENDERER: &str = "t3lib/class.t3lib_pagerenderer.php";
+
+/// The hooks of the page renderer that can be Rust code.
+pub const PAGE_RENDERER_HOOKS: [&str; 2] = ["render-preProcess", "render-postProcess"];
+
+/// The user functions of [`PAGE_RENDERER_HOOKS`].
+pub fn page_renderer_hooks(conf: &Array) -> [Vec<String>; 2] {
+    PAGE_RENDERER_HOOKS.map(|hook| user_functions(conf, PAGE_RENDERER, hook))
+}
+
+fn user_functions(conf: &Array, area: &str, hook: &str) -> Vec<String> {
+    let hooks = crate::array::at(conf, &["SC_OPTIONS", area, hook]);
     let hooks = hooks.and_then(Value::as_array).into_iter();
     let functions = hooks.flat_map(Array::values).filter_map(Value::as_str);
     functions.map(str::to_string).collect()

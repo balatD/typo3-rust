@@ -230,6 +230,7 @@ pub fn assemble_parts(
         tasks.insert("DB".into(), json!({"TableMapping": mapping}));
     }
     let meta_tag_hooks: Vec<String> = uncalled::meta_tag_hooks(&conf);
+    let page_renderer_hooks = uncalled::page_renderer_hooks(&conf);
     let evaluations = typo3_configuration::array::at(&conf, &["SC_OPTIONS", "tce", "formevals"]);
     let evaluations = evaluations.map_or_else(|| json!({}), to_json);
     require_encryption_key(&conf, &config_path)?;
@@ -328,6 +329,9 @@ pub fn assemble_parts(
     });
     if !tasks.is_empty() {
         environment["taskConfiguration"] = tasks.into();
+    }
+    if page_renderer_hooks.iter().any(|hooks| !hooks.is_empty()) {
+        environment["pageRendererHooks"] = json!(page_renderer_hooks);
     }
     if !holders.is_empty() {
         environment["holders"] = holders.into();

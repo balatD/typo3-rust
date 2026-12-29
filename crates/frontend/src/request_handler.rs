@@ -15,7 +15,7 @@ use crate::bridge::{
     typoscript_to_php,
 };
 use crate::event::{ModifyHrefLangTagsEvent, listener_error};
-use crate::extension::{HrefLangGenerator, PageTitleProvider};
+use crate::extension::{Hooks, HrefLangGenerator, PageTitleProvider};
 use crate::http::Response;
 use crate::middleware::csp;
 use crate::page_cache::{CacheLifetimeCalculator, CachedPage};
@@ -391,9 +391,15 @@ impl Handler<'_, '_> {
                 .render_page_with_uncached_objects(&self.substitution_hash)
                 .map_err(page_renderer_error);
         }
-        page_renderer
-            .render(&self.resource_request())
-            .map_err(page_renderer_error)
+        let request = self.resource_request();
+        let mut hooks = Hooks {
+            registered: self.scope.instance.extbase().page_renderer_hooks.clone(),
+            request: &mut self.render,
+            failure: None,
+        };
+        let content = page_renderer.render_with(&request, &mut hooks);
+        hooks.failure.map_or(Ok(()), Err)?;
+        content.map_err(page_renderer_error)
     }
 
     /// `calculateNonCachedElements()`.
@@ -404,13 +410,20 @@ impl Handler<'_, '_> {
         let content = {
             let mut page_renderer = self.scope.page_renderer.borrow_mut();
             page_renderer.set_title(&title);
-            page_renderer
+            let mut hooks = Hooks {
+                registered: self.scope.instance.extbase().page_renderer_hooks.clone(),
+                request: &mut self.render,
+                failure: None,
+            };
+            let content = page_renderer
                 .render_java_script_and_css_for_processing_of_uncached_content_objects(
                     &request,
                     &content,
                     &self.substitution_hash,
-                )
-                .map_err(page_renderer_error)?
+                    &mut hooks,
+                );
+            hooks.failure.map_or(Ok(()), Err)?;
+            content.map_err(page_renderer_error)?
         };
         self.recursively_replace_int_placeholders(content)
     }

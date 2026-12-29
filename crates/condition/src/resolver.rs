@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use typo3_core::event::Events;
 use typo3_expression_language::ExpressionLanguage;
 use typo3_php::standard::array_replace_recursive;
 use typo3_php::{Array, Key, Value};
@@ -11,6 +12,7 @@ use typo3_php::{Array, Key, Value};
 use crate::Exception;
 use crate::functions::{Env, FunctionProvider, functions};
 use crate::objects::{Context, Features, PlainObject};
+use crate::provider::{ConditionProvider, SiteOfPage};
 
 /// What the providers read from the running instance: globals, `Environment`, the package
 /// manager and the `Context` singleton.
@@ -30,6 +32,8 @@ pub struct Environment {
     /// The keys of the active packages, in loading order.
     pub packages: Vec<String>,
     pub context: Rc<Context>,
+    /// What extensions with Rust code add.
+    pub extensions: Vec<ConditionProvider>,
 }
 
 /// `Typo3Version::VERSION` and `BRANCH` of the ported release.
@@ -64,7 +68,17 @@ impl Environment {
                 .collect(),
             packages,
             context,
+            extensions: Vec::new(),
         }
+    }
+
+    /// Adds what the extensions of the instance have. A failure ends the request.
+    pub fn with_extensions(mut self, events: &Events, site_of_page: SiteOfPage) -> Self {
+        match crate::provider::of_extensions(events, site_of_page) {
+            Ok(providers) => self.extensions = providers,
+            Err(error) => events.report(error),
+        }
+        self
     }
 }
 
@@ -191,6 +205,13 @@ impl Resolver {
                 }
             }
             general = array_replace_recursive(&general, &provider.variables(environment));
+        }
+        let own = environment.extensions.iter();
+        for provider in own.filter(|provider| provider.context == context) {
+            for function in &provider.functions {
+                language.add_function(function.clone());
+            }
+            general = array_replace_recursive(&general, &provider.variables);
         }
         Self {
             language,

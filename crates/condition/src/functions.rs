@@ -205,7 +205,7 @@ fn getter_name(argument: &Value) -> Result<String, Error> {
 fn getter_function(
     variable_name: &'static str,
     class: &'static str,
-) -> impl Fn(&Array, Vec<Value>) -> Result<Value, Error> + Send + Sync + 'static {
+) -> impl Fn(&Array, Vec<Value>) -> Result<Value, Error> + 'static {
     move |variables, arguments| {
         expect(TYPO3_CLOSURE, &arguments, 1, false)?;
         let Value::Object(object) = variable(variables, variable_name) else {

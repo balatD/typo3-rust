@@ -294,6 +294,7 @@ fn condition_environment(conditions: &Value) -> ConditionEnvironment {
             .map(string)
             .collect(),
         context: Rc::new(ConditionContext::new(aspects)),
+        extensions: Vec::new(),
     }
 }
 

@@ -785,7 +785,10 @@ fn run_page_case(setup: &Setup, case: &Json) -> Json {
                 step = "render2";
                 let html = renderer
                     .render_java_script_and_css_for_processing_of_uncached_content_objects(
-                        &request, &cached, HASH,
+                        &request,
+                        &cached,
+                        HASH,
+                        &mut typo3_page_renderer::NoHooks,
                     )?;
                 result.insert("html2".into(), html.into());
             }

@@ -26,8 +26,9 @@ pub use error::{Error, Result};
 pub use javascript::{ImportMap, ImportMaps, JavaScriptModuleInstruction, JavaScriptRenderer};
 pub use meta_tag::{MetaTagManager, MetaTagManagerRegistry};
 pub use page_renderer::{
-    BackendSettings, CssOptions, DocType, FileArgument, JsOptions, LabelLoader, Locale,
-    PageRenderer, PageRendererState,
+    BackendSettings, CssEntry, CssOptions, DocType, FileArgument, InlineEntry, JsEntry, JsOptions,
+    LabelLoader, Locale, NoHooks, PageAssets, PageRenderer, PageRendererState, RenderHooks,
+    RenderedAssets,
 };
 pub use page_title::PageTitleProviderManager;
 pub use resource::{

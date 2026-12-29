@@ -4,6 +4,7 @@ use std::any::{Any, TypeId};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
+use typo3_condition::{ConditionProvider, ConditionProviders, SiteOfPage};
 use typo3_core::Tca;
 use typo3_core::event::{CoreEvent, CoreListener, Events};
 use typo3_database::Connection;
@@ -273,6 +274,18 @@ impl Extension {
         self.core_event_listeners
             .push((E::CLASS.to_owned(), Rc::new(listener)));
         self
+    }
+
+    /// Functions and variables for conditions, as a class in `Configuration/ExpressionLanguage.php` has
+    /// them. They are asked for when conditions are evaluated.
+    pub fn condition_provider(
+        self,
+        provider: impl Fn(&SiteOfPage) -> ConditionProvider + 'static,
+    ) -> Self {
+        self.listen_to_core(move |event: &mut ConditionProviders, _| {
+            event.providers.push(provider(&event.site_of_page));
+            Ok(())
+        })
     }
 
     /// The `target` of backend routes: "Vendor\\Class::method", or "Vendor\\Class" for `__invoke()`.

@@ -11,12 +11,12 @@ mod node;
 mod operators;
 mod parser;
 
-use std::sync::Arc;
+use std::rc::Rc;
 
 use indexmap::IndexMap;
 
-pub(crate) use typo3_php::{compare, error, php, regex};
 pub use typo3_php::{Array, Error, Key, Level, Object, Value, Warning};
+pub(crate) use typo3_php::{compare, error, php, regex};
 
 use error::Warnings;
 use evaluate::Evaluator;
@@ -28,23 +28,23 @@ pub const IGNORE_UNKNOWN_VARIABLES: u32 = 1;
 pub const IGNORE_UNKNOWN_FUNCTIONS: u32 = 2;
 
 /// The evaluator of an expression function. It receives all variables and the arguments.
-pub type FunctionEvaluator = dyn Fn(&Array, Vec<Value>) -> Result<Value, Error> + Send + Sync;
+pub type FunctionEvaluator = dyn Fn(&Array, Vec<Value>) -> Result<Value, Error>;
 
 /// A function callable from expressions, like Symfony's `ExpressionFunction` without a compiler.
 #[derive(Clone)]
 pub struct ExpressionFunction {
     name: String,
-    evaluator: Arc<FunctionEvaluator>,
+    evaluator: Rc<FunctionEvaluator>,
 }
 
 impl ExpressionFunction {
     pub fn new(
         name: impl Into<String>,
-        evaluator: impl Fn(&Array, Vec<Value>) -> Result<Value, Error> + Send + Sync + 'static,
+        evaluator: impl Fn(&Array, Vec<Value>) -> Result<Value, Error> + 'static,
     ) -> Self {
         Self {
             name: name.into(),
-            evaluator: Arc::new(evaluator),
+            evaluator: Rc::new(evaluator),
         }
     }
 }
@@ -60,7 +60,7 @@ enum Function {
     Min,
     Max,
     Enum,
-    Custom(Arc<FunctionEvaluator>),
+    Custom(Rc<FunctionEvaluator>),
 }
 
 /// `ExpressionLanguage`: registered functions plus parsing and evaluation.

@@ -223,26 +223,62 @@ impl Default for CssOptions {
 }
 
 #[derive(Debug, Clone)]
-struct JsEntry {
-    file: String,
-    footer: bool,
-    options: JsOptions,
-    mime_type: String,
+pub struct JsEntry {
+    pub file: String,
+    pub footer: bool,
+    pub options: JsOptions,
+    pub mime_type: String,
 }
 
 #[derive(Debug, Clone)]
-struct CssEntry {
-    file: String,
-    options: CssOptions,
+pub struct CssEntry {
+    pub file: String,
+    pub options: CssOptions,
 }
 
 #[derive(Debug, Clone)]
-struct InlineEntry {
-    code: String,
-    footer: bool,
-    force_on_top: bool,
-    csp: bool,
+pub struct InlineEntry {
+    pub code: String,
+    pub footer: bool,
+    pub force_on_top: bool,
+    pub csp: bool,
 }
+
+/// `$params` of the hook `render-preProcess`: what is included, by its key.
+pub struct PageAssets<'s> {
+    pub js_libs: &'s mut IndexMap<String, JsEntry>,
+    pub js_files: &'s mut IndexMap<String, JsEntry>,
+    pub css_libs: &'s mut IndexMap<String, CssEntry>,
+    pub css_files: &'s mut IndexMap<String, CssEntry>,
+    pub header_data: &'s mut Vec<String>,
+    pub footer_data: &'s mut Vec<String>,
+    pub js_inline: &'s mut IndexMap<String, InlineEntry>,
+    pub css_inline: &'s mut IndexMap<String, InlineEntry>,
+}
+
+/// `$params` of the hook `render-postProcess` that extensions use: the rendered tags.
+pub struct RenderedAssets<'s> {
+    pub js_libs: &'s mut String,
+    pub js_files: &'s mut String,
+    pub js_footer_libs: &'s mut String,
+    pub js_footer_files: &'s mut String,
+    pub css_libs: &'s mut String,
+    pub css_files: &'s mut String,
+    pub js_inline: &'s mut String,
+    pub css_inline: &'s mut String,
+    pub js_footer_inline: &'s mut String,
+    pub header_data: &'s mut Vec<String>,
+    pub footer_data: &'s mut Vec<String>,
+}
+
+/// The hooks of `t3lib/class.t3lib_pagerenderer.php`.
+pub trait RenderHooks {
+    fn pre_process(&mut self, _: &mut PageAssets<'_>) {}
+    fn post_process(&mut self, _: &mut RenderedAssets<'_>) {}
+}
+
+pub struct NoHooks;
+impl RenderHooks for NoHooks {}
 
 #[derive(Debug, Clone)]
 struct LabelFile {
@@ -877,8 +913,17 @@ impl PageRenderer {
 
     /// `render()`/`renderFrontendPage()`: the complete page; resets the renderer afterwards.
     pub fn render(&mut self, request: &Request) -> Result<String> {
+        self.render_with(request, &mut NoHooks)
+    }
+
+    /// [`Self::render`] with hooks.
+    pub fn render_with(
+        &mut self,
+        request: &Request,
+        hooks: &mut dyn RenderHooks,
+    ) -> Result<String> {
         self.prepare_rendering();
-        let parts = self.render_java_script_and_css(request)?;
+        let parts = self.render_java_script_and_css(request, hooks)?;
         let meta = self.meta_tags.render(self.state.doc_type)?.join(LF);
         let markers = self.markers(Some(parts), meta);
         let template = self.template()?;
@@ -920,10 +965,11 @@ impl PageRenderer {
         request: &Request,
         cached_page_content: &str,
         substitute_hash: &str,
+        hooks: &mut dyn RenderHooks,
     ) -> Result<String> {
         self.prepare_rendering();
         self.state.body_content = cached_page_content.into();
-        let parts = self.render_java_script_and_css(request)?;
+        let parts = self.render_java_script_and_css(request, hooks)?;
         let title = self.title_markup();
         let meta = self.meta_tags.render(self.state.doc_type)?.join(LF);
         let replacements = [
@@ -1085,7 +1131,21 @@ impl PageRenderer {
             .unwrap_or_default())
     }
 
-    fn render_java_script_and_css(&mut self, request: &Request) -> Result<Parts> {
+    fn render_java_script_and_css(
+        &mut self,
+        request: &Request,
+        hooks: &mut dyn RenderHooks,
+    ) -> Result<Parts> {
+        hooks.pre_process(&mut PageAssets {
+            js_libs: &mut self.state.js_libs,
+            js_files: &mut self.state.js_files,
+            css_libs: &mut self.state.css_libs,
+            css_files: &mut self.state.css_files,
+            header_data: &mut self.state.header_data,
+            footer_data: &mut self.state.footer_data,
+            js_inline: &mut self.state.js_inline,
+            css_inline: &mut self.state.css_inline,
+        });
         let main = self.render_main_java_script_libraries(request)?;
         let mut css_libs = self.render_css(true, request)?;
         let mut css_files = self.render_css(false, request)?;
@@ -1122,6 +1182,19 @@ impl PageRenderer {
             &ending_slash,
             self.nonce.as_mut(),
         )?);
+        hooks.post_process(&mut RenderedAssets {
+            js_libs: &mut js_libs,
+            js_files: &mut js_files,
+            js_footer_libs: &mut js_footer_libs,
+            js_footer_files: &mut js_footer_files,
+            css_libs: &mut css_libs,
+            css_files: &mut css_files,
+            js_inline: &mut js_inline,
+            css_inline: &mut css_inline,
+            js_footer_inline: &mut js_footer_inline,
+            header_data: &mut self.state.header_data,
+            footer_data: &mut self.state.footer_data,
+        });
         Ok(Parts {
             js_libs,
             js_files,

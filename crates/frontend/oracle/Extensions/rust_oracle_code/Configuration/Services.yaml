@@ -1,0 +1,12 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+
+  TYPO3\CMS\RustOracleCode\:
+    resource: '../Classes/*'
+
+  TYPO3\CMS\RustOracleCode\NotesProcessor:
+    tags:
+      - { name: 'data.processor', identifier: 'oracle-notes' }

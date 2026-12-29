@@ -151,6 +151,9 @@ extension and look for the message "Automatic TCA migration done during bootstra
 | Event listeners | `core_event_listener` or `event_listener`, see [below](#events), for the events marked as possible in the output of `convert`; what a listener does with the TCA belongs in `Overrides/` |
 | Hooks of the DataHandler (`processDatamapClass`, `processCmdmapClass`, `checkModifyAccessList`, `clearCachePostProc`) | `data_handler_hook`, see [below](#hooks-of-the-datahandler) |
 | `userFunc`, `itemsProcFunc` | `user_functions`, `items_processors` |
+| Data processors | `data_processor`, see [below](#data-processors) |
+| Functions and variables for conditions (`Configuration/ExpressionLanguage.php`) | `condition_provider`, see [below](#functions-and-variables-for-conditions) |
+| `render-preProcess` and `render-postProcess` of the page renderer | `page_renderer_pre_process`, `page_renderer_post_process`, see [below](#hooks-of-the-page-renderer) |
 | Page title providers (`config.pageTitleProviders`), providers of XML sitemaps (EXT:seo) | `page_title_provider`, `sitemap_provider`, see [below](#titles-and-sitemaps) |
 | Own field evaluations (`formevals`) | `evaluation`, for `evaluateFieldValue()`, and `evaluation_script` for `returnFieldJS()` |
 | Previews in the page module (`previewRenderer`) | `preview_renderer`, for the content below the header |
@@ -340,6 +343,60 @@ pub fn deny_closed_pages(
 - **As in TYPO3, an event covers only its own place**, so test the page you want to protect.
   `RecordAccessGrantedEvent` is asked for the pages above the requested one, not for the page itself. The example
   above does not hide the page in menus, for which there is `FilterMenuItemsEvent`.
+
+### Data processors
+
+A processor has the class name of the PHP code, and the `identifier` of its tag `data.processor`. It works in
+FLUIDTEMPLATE, PAGEVIEW and inside of other processors:
+
+```rust
+use typo3_frontend::extension::{DataProcessing, FrontendExtension};
+
+fn notes(renderer: &mut ContentObjectRenderer<'_>, conf: &DataProcessing<'_>, mut data: Array) -> Result<Array, Error> {
+    if !conf.applies(renderer)? {
+        return Ok(data);
+    }
+    // stdWrap for `as`, "notes" without it
+    let name = conf.text(renderer, "as", "notes")?;
+    data.insert(name.as_str(), "text");
+    Ok(data)
+}
+
+Extension::new("book_list").data_processor("Vendor\\BookList\\DataProcessing\\Notes", Some("book-notes"), notes)
+```
+
+`conf.processor` is the TypoScript of the processor, `conf.content_object` that of the object it is in.
+
+### Functions and variables for conditions
+
+What a class in `Configuration/ExpressionLanguage.php` adds, for the same context (`typoscript` in TypoScript and
+TSconfig):
+
+```rust
+Extension::new("book_list").condition_provider(|site_of_page| {
+    let site_of_page = site_of_page.clone();
+    ConditionProvider::new("typoscript")
+        .variable("shop", 1.into())
+        .function("isShop", move |variables, arguments| Ok(true.into()))
+})
+```
+
+`site_of_page` finds the site of a page. In the TSconfig of a user there is neither a page nor a site. An error of a
+function ends the request, as in PHP.
+
+### Hooks of the page renderer
+
+`render-preProcess` changes which files a page includes, `render-postProcess` the rendered tags. `ext_localconf.yaml`
+registers the function in the list of PHP; both run in the frontend only:
+
+```rust
+Extension::new("book_list").page_renderer_pre_process("Vendor\\BookList\\Hooks\\Assets->add", |renderer, assets| {
+    assets.header_data.push("<!-- books -->".into());
+    Ok(())
+})
+```
+
+A hook without Rust code is left out, and `typo3-rust check` names it on each page.
 
 ### Hooks of the DataHandler
 

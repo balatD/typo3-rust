@@ -6,6 +6,8 @@ use std::cell::RefCell;
 
 use typo3_authentication::security::{HashService, SecurityAspect};
 use typo3_authentication::{BackendUser, Context, Database, Error};
+use typo3_condition::{ConditionProvider, ConditionProviders};
+use typo3_core::event::CoreEvent;
 use typo3_core::{Environment, Events, Package, PackageManager, Tca};
 use typo3_database::Connection;
 use typo3_php::{Array, Key, Value};
@@ -16,6 +18,15 @@ fn ts_config(
     source: &str,
     is_admin: bool,
     functions: Option<&str>,
+) -> Result<(String, usize), Error> {
+    ts_config_with(source, is_admin, functions, &Events::default())
+}
+
+fn ts_config_with(
+    source: &str,
+    is_admin: bool,
+    functions: Option<&str>,
+    events: &Events,
 ) -> Result<(String, usize), Error> {
     let root = std::env::temp_dir().join(format!(
         "t3-tsconfig-{}-{:?}",
@@ -67,7 +78,7 @@ fn ts_config(
         log_ip: String::new(),
         security: &RefCell::new(SecurityAspect::default()),
         form_protection_token: &RefCell::default(),
-        events: &Events::default(),
+        events,
     };
     let mut user = BackendUser::new(&context);
     let record = [
@@ -123,6 +134,33 @@ fn functions_of_extensions_are_not_guessed() {
     // Other conditions work as ever
     let source = "[backend.user.userId == 7 && getenv(\"OWN_VARIABLE\") == \"set\"]\na = 1\n[end]";
     assert_eq!(ts_config(source, false, functions), Ok(("1".into(), 0)));
+}
+
+/// A function with Rust code is no longer unknown; another one of the same extension still is.
+#[test]
+fn functions_in_rust_are_known() {
+    let listener = |event: &mut dyn std::any::Any| {
+        let event: &mut ConditionProviders = event.downcast_mut().unwrap();
+        // There is no page, and so no site
+        assert!((event.site_of_page)(1).is_none());
+        let provider = ConditionProvider::new("typoscript")
+            .function("isIntern", |_, _| Ok(true.into()))
+            .variable("intern", 1.into());
+        // Not for conditions in TypoScript
+        let other = ConditionProvider::new("site").function("isOther", |_, _| Ok(true.into()));
+        event.providers.extend([provider, other]);
+        Ok(())
+    };
+    let class = ConditionProviders::CLASS.to_string();
+    let events = Events::new([(class, std::rc::Rc::new(listener) as _)]);
+    let result = |condition: &str| {
+        let source = format!("[{condition}]\na = then\n[else]\na = else\n[end]");
+        ts_config_with(&source, false, Some("ExpressionLanguage.yaml"), &events)
+    };
+    for condition in ["isIntern()", "intern == 1", "isIntern() && intern == 1"] {
+        assert_eq!(result(condition), Ok(("then".into(), 0)), "{condition}");
+    }
+    assert!(result("isOther()").is_err());
 }
 
 #[test]

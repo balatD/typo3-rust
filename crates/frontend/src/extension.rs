@@ -8,11 +8,13 @@ use typo3_fluid::TemplateView;
 use typo3_fluid_typo3::TemplatePathsArray;
 use typo3_fluid_typo3::resource::{FalProvider, Resource};
 use typo3_page::Record;
+use typo3_page_renderer::RenderHooks;
+pub use typo3_page_renderer::{PageAssets, RenderedAssets};
 use typo3_php::Array as PhpArray;
 use typo3_typoscript::TypoScriptArray;
 
 use crate::event::ModifyHrefLangTagsEvent;
-use crate::{Array, ContentObjectRenderer, Error};
+use crate::{Array, ContentObjectRenderer, Error, LEFT_OUT, Request};
 
 pub use crate::bridge::{php_float, php_int, php_string, typoscript_to_php};
 pub use crate::event::listener_error;
@@ -30,6 +32,122 @@ pub(crate) struct PageTitleProvider {
 }
 
 pub(crate) struct HrefLangGenerator(pub Box<HrefLangTags>);
+
+type Process = dyn Fn(
+    &mut ContentObjectRenderer<'_>,
+    &DataProcessing<'_>,
+    PhpArray,
+) -> Result<PhpArray, Error>;
+
+pub(crate) struct DataProcessor {
+    pub class: String,
+    pub identifier: Option<String>,
+    pub process: Box<Process>,
+}
+
+/// The TypoScript a data processor gets.
+pub struct DataProcessing<'c> {
+    /// `$contentObjectConfiguration`: that of the content object, or of the processor above.
+    pub content_object: &'c TypoScriptArray,
+    /// `$processorConfiguration`: its own.
+    pub processor: &'c TypoScriptArray,
+}
+
+impl DataProcessing<'_> {
+    /// Whether `if.` lets the processor run.
+    pub fn applies(&self, renderer: &mut ContentObjectRenderer<'_>) -> Result<bool, Error> {
+        crate::data_processing::applies(renderer, self.processor)
+    }
+
+    /// `$cObj->stdWrapValue($name, $processorConfiguration, $default)` as string.
+    pub fn text(
+        &self,
+        renderer: &mut ContentObjectRenderer<'_>,
+        name: &str,
+        default: &str,
+    ) -> Result<String, Error> {
+        let value = renderer.std_wrap_value(name, self.processor, crate::Value::from(default))?;
+        Ok(value.to_php_string())
+    }
+}
+
+type PreProcess = dyn Fn(&mut ContentObjectRenderer<'_>, &mut PageAssets<'_>) -> Result<(), Error>;
+type PostProcess =
+    dyn Fn(&mut ContentObjectRenderer<'_>, &mut RenderedAssets<'_>) -> Result<(), Error>;
+
+pub(crate) struct PreProcessHook {
+    pub function: String,
+    pub run: Box<PreProcess>,
+}
+
+pub(crate) struct PostProcessHook {
+    pub function: String,
+    pub run: Box<PostProcess>,
+}
+
+/// The functions of an extension for the hooks of the page renderer.
+pub fn page_renderer_hooks(extension: &Extension) -> impl Iterator<Item = &str> {
+    let before = extension.provided::<PreProcessHook>();
+    let after = extension.provided::<PostProcessHook>();
+    let before = before.map(|hook| hook.function.as_str());
+    before.chain(after.map(|hook| hook.function.as_str()))
+}
+
+/// Runs the hooks `SC_OPTIONS` registers, in this order, for a request.
+pub(crate) struct Hooks<'r> {
+    pub request: &'r mut Request,
+    pub registered: [Vec<String>; 2],
+    /// The first error ends the request.
+    pub failure: Option<Error>,
+}
+
+impl Hooks<'_> {
+    fn run<H: 'static>(
+        &mut self,
+        kind: usize,
+        name: &str,
+        mut call: impl FnMut(&H, &mut ContentObjectRenderer<'_>) -> Result<(), Error>,
+        function: impl Fn(&H) -> &str,
+    ) {
+        for registered in &self.registered[kind] {
+            let mut renderer = ContentObjectRenderer::new(self.request);
+            let result = renderer.provided::<H>().and_then(|hooks| {
+                let registered = registered.trim_start_matches('\\');
+                match hooks.iter().find(|hook| function(hook) == registered) {
+                    Some(hook) => call(hook, &mut renderer),
+                    None => {
+                        let what = format!("{LEFT_OUT}the hook {name}: {registered}");
+                        renderer.report(what);
+                        Ok(())
+                    }
+                }
+            });
+            if let Err(error) = result {
+                self.failure.get_or_insert(error);
+            }
+        }
+    }
+}
+
+impl RenderHooks for Hooks<'_> {
+    fn pre_process(&mut self, assets: &mut PageAssets<'_>) {
+        self.run(
+            0,
+            "render-preProcess",
+            |hook: &PreProcessHook, renderer| (hook.run)(renderer, assets),
+            |hook| &hook.function,
+        );
+    }
+
+    fn post_process(&mut self, assets: &mut RenderedAssets<'_>) {
+        self.run(
+            1,
+            "render-postProcess",
+            |hook: &PostProcessHook, renderer| (hook.run)(renderer, assets),
+            |hook| &hook.function,
+        );
+    }
+}
 
 /// The parts of an extension that render pages.
 pub trait FrontendExtension {
@@ -49,6 +167,36 @@ pub trait FrontendExtension {
             &mut ContentObjectRenderer<'_>,
             &mut ModifyHrefLangTagsEvent,
         ) -> Result<(), Error>
+        + 'static,
+    ) -> Self;
+
+    /// `process()` of a class that implements `DataProcessorInterface`, with the `identifier` of its
+    /// tag `data.processor`.
+    fn data_processor(
+        self,
+        class: &str,
+        identifier: Option<&str>,
+        process: impl Fn(
+            &mut ContentObjectRenderer<'_>,
+            &DataProcessing<'_>,
+            PhpArray,
+        ) -> Result<PhpArray, Error>
+        + 'static,
+    ) -> Self;
+
+    /// A function of the hook `render-preProcess` of the page renderer, "Vendor\\Class->method". It
+    /// changes what is included before it is rendered. The page renderer itself is in use meanwhile.
+    fn page_renderer_pre_process(
+        self,
+        function: &str,
+        run: impl Fn(&mut ContentObjectRenderer<'_>, &mut PageAssets<'_>) -> Result<(), Error> + 'static,
+    ) -> Self;
+
+    /// A function of the hook `render-postProcess`, which changes the rendered tags.
+    fn page_renderer_post_process(
+        self,
+        function: &str,
+        run: impl Fn(&mut ContentObjectRenderer<'_>, &mut RenderedAssets<'_>) -> Result<(), Error>
         + 'static,
     ) -> Self;
 }
@@ -74,6 +222,47 @@ impl FrontendExtension for Extension {
         + 'static,
     ) -> Self {
         self.provide(HrefLangGenerator(Box::new(generate)))
+    }
+
+    fn data_processor(
+        self,
+        class: &str,
+        identifier: Option<&str>,
+        process: impl Fn(
+            &mut ContentObjectRenderer<'_>,
+            &DataProcessing<'_>,
+            PhpArray,
+        ) -> Result<PhpArray, Error>
+        + 'static,
+    ) -> Self {
+        self.provide(DataProcessor {
+            class: class.trim_start_matches('\\').to_string(),
+            identifier: identifier.map(str::to_string),
+            process: Box::new(process),
+        })
+    }
+
+    fn page_renderer_pre_process(
+        self,
+        function: &str,
+        run: impl Fn(&mut ContentObjectRenderer<'_>, &mut PageAssets<'_>) -> Result<(), Error> + 'static,
+    ) -> Self {
+        self.provide(PreProcessHook {
+            function: function.trim_start_matches('\\').to_string(),
+            run: Box::new(run),
+        })
+    }
+
+    fn page_renderer_post_process(
+        self,
+        function: &str,
+        run: impl Fn(&mut ContentObjectRenderer<'_>, &mut RenderedAssets<'_>) -> Result<(), Error>
+        + 'static,
+    ) -> Self {
+        self.provide(PostProcessHook {
+            function: function.trim_start_matches('\\').to_string(),
+            run: Box::new(run),
+        })
     }
 }
 

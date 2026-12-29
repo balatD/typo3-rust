@@ -52,6 +52,8 @@ pub struct ExtbaseSettings {
     pub middlewares: Vec<(String, String)>,
     /// The user functions of the hook `generateMetaTags`, as `SC_OPTIONS` registers them.
     pub meta_tag_hooks: Vec<String>,
+    /// Those of `render-preProcess` and `render-postProcess` of the page renderer.
+    pub page_renderer_hooks: [Vec<String>; 2],
 }
 
 impl ExtbaseSettings {
@@ -68,6 +70,7 @@ impl ExtbaseSettings {
             data_handler_hooks: DataHandlerHooks::default(),
             middlewares: Vec::new(),
             meta_tag_hooks: Vec::new(),
+            page_renderer_hooks: Default::default(),
         }
     }
 

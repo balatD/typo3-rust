@@ -9,7 +9,7 @@ use typo3_condition::objects::{
     Aspects, Context, DateTimeAspect, LanguageAspect, NormalizedParams, Request, RequestWrapper,
     SiteObject, UserAspect, VisibilityAspect, WorkspaceAspect, record,
 };
-use typo3_condition::{ConditionMatcher, Environment};
+use typo3_condition::{ConditionMatcher, Environment, SiteOfPage};
 use typo3_core::PackageManager;
 use typo3_page::{FallbackEntry, OverlayType, Record};
 use typo3_php::datetime::{DateTime, default_timezone};
@@ -120,6 +120,24 @@ pub fn request_environment(
         &instance.packages,
         context(page, backend_user, frontend_user),
     )
+    .with_extensions(&instance.events, site_of_page(instance))
+}
+
+/// `SiteFinder::getSiteByPageId()` for the functions of extensions.
+fn site_of_page(instance: &Instance) -> SiteOfPage {
+    let (connection, sites) = (instance.connection.clone(), instance.sites().clone());
+    Rc::new(move |page_id| {
+        let mut root_line = Vec::new();
+        let mut uid = page_id;
+        while uid > 0 && !root_line.contains(&uid) {
+            root_line.push(uid);
+            let sql = "SELECT pid FROM pages WHERE uid = :uid AND deleted = 0";
+            let rows = connection.fetch_all(sql, &[(":uid".to_string(), uid.into())]);
+            uid = rows.ok()?.first()?["pid"].as_int();
+        }
+        let site = sites.by_page_id(page_id, &root_line).ok()?;
+        Some(Rc::new(site.clone()))
+    })
 }
 
 /// The `frontend.user` aspect: the groups of the context and the user.

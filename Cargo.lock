@@ -3340,6 +3340,7 @@ version = "0.2.0"
 dependencies = [
  "indexmap",
  "serde_json",
+ "typo3-core",
  "typo3-expression-language",
  "typo3-page",
  "typo3-php",
@@ -3464,6 +3465,7 @@ dependencies = [
  "sha2 0.10.9",
  "typo3-authentication",
  "typo3-backend-utility",
+ "typo3-condition",
  "typo3-console",
  "typo3-core",
  "typo3-database",

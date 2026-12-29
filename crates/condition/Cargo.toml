@@ -7,6 +7,7 @@ version.workspace = true
 
 [dependencies]
 indexmap = "2"
+typo3-core = { path = "../core" }
 typo3-expression-language = { path = "../expression-language" }
 typo3-page = { path = "../page" }
 typo3-php = { path = "../php" }

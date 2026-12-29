@@ -199,6 +199,7 @@ fn environment(oracle: &Json, json: &Json) -> Environment {
             .map(|package| package.as_str().unwrap().to_string())
             .collect(),
         context: Rc::new(Context::new(aspects)),
+        extensions: Vec::new(),
     }
 }
 

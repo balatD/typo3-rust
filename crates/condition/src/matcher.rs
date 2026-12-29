@@ -290,7 +290,7 @@ impl ConditionMatcher {
             self.match_condition(expression)
                 .map_err(|error| typo3_typoscript::Error {
                     code: u64::try_from(error.code).unwrap_or(0),
-                    message: "TypoScript condition could not be evaluated",
+                    message: error.message.into(),
                 })
         }
     }

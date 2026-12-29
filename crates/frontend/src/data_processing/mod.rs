@@ -12,6 +12,7 @@ use typo3_php::{Array as PhpArray, Key, Value as PhpValue};
 use typo3_typoscript::TypoScriptArray;
 
 use crate::bridge::php_array;
+use crate::extension::{DataProcessing, DataProcessor};
 use crate::renderer::{ContentObjectRenderer, conf_array};
 use crate::{Error, Value};
 
@@ -45,6 +46,22 @@ pub(crate) fn process(
         (_, "FilesProcessor") | ("files", _) => "files",
         (_, "GalleryProcessor") | ("gallery", _) => "gallery",
         _ => {
+            let is_meant = |processor: &DataProcessor| {
+                processor.identifier.as_deref() == Some(name)
+                    || processor.class.eq_ignore_ascii_case(class)
+            };
+            let own = renderer.provided::<DataProcessor>()?;
+            if let Some(own) = own.iter().rev().find(|own| is_meant(own)) {
+                if name.starts_with('\\') {
+                    let message = format!("$className \"{name}\" must not start with a backslash.");
+                    return Err(Error::exception(1420281366, message));
+                }
+                let configuration = DataProcessing {
+                    content_object: content_object_configuration,
+                    processor: configuration,
+                };
+                return (own.process)(renderer, &configuration, data);
+            }
             if name.contains('\\') {
                 return Err(Error::unsupported(format!("the data processor {name}")));
             }
@@ -54,7 +71,6 @@ pub(crate) fn process(
             ));
         }
     };
-    let _ = content_object_configuration;
     match identifier {
         "record-transformation" => record_transformation(renderer, configuration, data),
         "split" => split(renderer, configuration, data),

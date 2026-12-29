@@ -23,8 +23,8 @@ mod run;
 pub mod session;
 pub mod testing;
 
-pub use run::{Options, is_packaged, run};
 use run::binary_directory;
+pub use run::{Options, is_packaged, run};
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -227,10 +227,16 @@ fn uncalled(environment: &Json, registration: &Registration) -> Result<Vec<Regis
     let extensions = registration.extensions.iter();
     let providers = extensions.flat_map(Extension::form_data_provider_classes);
     let providers: Vec<&str> = providers.collect();
+    let extensions = registration.extensions.iter();
+    let functions = extensions.flat_map(typo3_frontend::extension::page_renderer_hooks);
+    let page_renderer: Vec<&str> = functions
+        .filter_map(|function| function.split("->").next())
+        .collect();
     uncalled.retain(|entry| {
         let classes = match entry {
             entry if entry.is_data_handler_hook() => &hooks,
             entry if entry.is_frontend_middleware() => &middlewares,
+            entry if entry.is_page_renderer_hook() => &page_renderer,
             entry if entry.is_form_node() => &nodes,
             entry if entry.is_scheduler_task() => &tasks,
             entry if entry.is_form_data_provider() => &providers,
@@ -405,7 +411,11 @@ fn boot(
     instance.skips_unsupported_content = environment["skipUnsupportedContent"] == true;
     if instance.skips_unsupported_content {
         let registry = instance.extbase().registry.clone();
-        left_out::report(&left_out::find(environment, &instance.connection, &registry)?);
+        left_out::report(&left_out::find(
+            environment,
+            &instance.connection,
+            &registry,
+        )?);
     }
     let backend = Backend::boot(&instance, backend)
         .map_err(|error| Error(format!("backend does not boot: {error}")))?;

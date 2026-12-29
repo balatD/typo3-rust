@@ -60,7 +60,7 @@ fn exception(class: &str, code: i64, message: &str) -> Error {
 }
 
 fn typoscript_error(error: typo3_typoscript::Error) -> Error {
-    exception("RuntimeException", error.code as i64, error.message)
+    exception("RuntimeException", error.code as i64, &error.message)
 }
 
 /// An argument of the wrong type under strict types.

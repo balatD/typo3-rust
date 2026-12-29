@@ -9,6 +9,7 @@ pub mod page_ts_config;
 pub mod sys_template_repository;
 pub mod tokenizer;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 pub use ast::{ArrayValue, Ast, NodeId, TypoScriptArray};
@@ -19,12 +20,15 @@ pub use frontend::{FrontendTypoScript, FrontendTypoScriptFactory};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     pub code: u64,
-    pub message: &'static str,
+    pub message: Cow<'static, str>,
 }
 
 impl Error {
     pub(crate) const fn new(code: u64, message: &'static str) -> Self {
-        Self { code, message }
+        Self {
+            code,
+            message: Cow::Borrowed(message),
+        }
     }
 }
 

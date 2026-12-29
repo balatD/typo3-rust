@@ -234,6 +234,8 @@ pub fn extbase(
         }
     }
     let hooks = environment["metaTagHooks"].as_array().into_iter().flatten();
+    settings.page_renderer_hooks =
+        serde_json::from_value(environment["pageRendererHooks"].clone()).unwrap_or_default();
     settings.meta_tag_hooks = hooks.filter_map(Json::as_str).map(str::to_string).collect();
     let registry = settings.registry.clone();
     let hooks = |list: &str| {
