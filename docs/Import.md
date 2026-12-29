@@ -103,7 +103,8 @@ Its PHP configuration becomes YAML, as with [`convert`](Extensions.md#converting
 - **Hooks that keep records together**, such as those of b13/container: while the extension has no Rust code, the
   server refuses to copy, move, delete, restore or translate an element that others belong to, and says why. Editing
   works, and so do all commands for whole pages. This is known from a column in which a record names another one of its
-  table. The report names every other hook of this kind as "protects data", because nobody can tell what it does.
+  table, such as `tx_container_parent`, also when the registration of the hook could not be read. The report names every
+  other hook of this kind as "protects data", because nobody can tell what it does.
 - Content Blocks are not read. Files of a library in `vendor/` that a template names have to be copied.
 - Files that start with a dot, `vendor/`, `node_modules/`, keys and links that leave the extension are not copied.
 - A site set whose extension is missing is taken out of the site, because the site would not answer otherwise.

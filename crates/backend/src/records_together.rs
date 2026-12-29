@@ -1,11 +1,13 @@
 //! Extensions such as b13/container keep records together in hooks of the command map. Without their
-//! Rust code a command would leave the records behind that belong to another, so it is refused.
+//! Rust code a command would leave the records behind that belong to another, so it is refused. The
+//! column in which a record names the other one is enough to know, also when no hook was found.
 
 use std::rc::Rc;
 
 use serde_json::Value as Json;
 use typo3_datahandler::log::{action, error};
 use typo3_datahandler::{DataHandlerHook, Error, HookContext, State};
+use typo3_extbase::Registry;
 use typo3_php::{Array, Key, Value};
 
 /// A column in which a record names the one it belongs to.
@@ -17,26 +19,27 @@ struct Holder {
 
 struct Guard(Vec<Holder>);
 
-/// The guard for the hooks without Rust code of a snapshot, `None` when it has nothing to do.
-pub(crate) fn guard(
-    environment: &Json,
-    has_code: impl Fn(&str) -> bool,
-) -> Option<Rc<dyn DataHandlerHook>> {
-    let mut holders: Vec<Holder> = Vec::new();
-    for registration in crate::snapshot::uncalled(environment).unwrap_or_default() {
-        if has_code(&registration.class) {
-            continue;
-        }
-        for (table, column) in registration.holds {
-            let is_known = |holder: &Holder| holder.table == table && holder.column == column;
-            if !holders.iter().any(is_known) {
-                let extension = registration.extension.clone();
-                holders.push(Holder {
-                    extension,
-                    table,
-                    column,
-                });
-            }
+/// The guard for the extensions of a snapshot, `None` when it has nothing to do. An extension keeps its
+/// records together itself when its hooks for commands are Rust code. One whose hooks are not known
+/// does when it has any Rust code.
+pub(crate) fn guard(environment: &Json, registry: &Registry) -> Option<Rc<dyn DataHandlerHook>> {
+    let registrations = crate::snapshot::uncalled(environment).unwrap_or_default();
+    let mut holders = Vec::new();
+    for (extension, columns) in crate::snapshot::holders(environment) {
+        let hooks = registrations.iter().filter(|entry| entry.may_hold());
+        let mut hooks = hooks
+            .filter(|entry| entry.extension == extension)
+            .peekable();
+        let has_code = match hooks.peek() {
+            Some(_) => hooks.all(|hook| registry.data_handler_hook(&hook.class).is_some()),
+            None => registry.extension_keys().contains(&extension),
+        };
+        if !has_code {
+            holders.extend(columns.into_iter().map(|(table, column)| Holder {
+                extension: extension.clone(),
+                table,
+                column,
+            }));
         }
     }
     (!holders.is_empty()).then(|| Rc::new(Guard(holders)) as Rc<dyn DataHandlerHook>)

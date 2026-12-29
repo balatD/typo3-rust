@@ -1,7 +1,7 @@
 //! Instances from a JSON snapshot of a PHP instance, as the oracles and the demo instance
 //! record it: packages, TCA, `TYPO3_CONF_VARS`, paths and backend data.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use serde_json::Value as Json;
@@ -184,17 +184,27 @@ pub fn configurations(
 /// What extensions register and no Rust code calls, `None` in a recording of PHP.
 pub fn uncalled(environment: &Json) -> Option<Vec<Registration>> {
     let registrations = environment["uncalled"].as_array()?.iter();
-    Some(
-        registrations
-            .map(|registration| Registration {
-                extension: string(&registration["extension"]),
-                kind: string(&registration["kind"]),
-                class: string(&registration["class"]),
-                is_check: registration["isCheck"].as_bool().unwrap_or(true),
-                holds: serde_json::from_value(registration["holds"].clone()).unwrap_or_default(),
-            })
-            .collect(),
-    )
+    let holders = holders(environment);
+    let registrations = registrations.map(|registration| {
+        let mut registration = Registration {
+            extension: string(&registration["extension"]),
+            kind: string(&registration["kind"]),
+            class: string(&registration["class"]),
+            is_check: registration["isCheck"].as_bool().unwrap_or(true),
+            holds: Vec::new(),
+        };
+        if registration.may_hold() {
+            let columns = holders.get(&registration.extension);
+            registration.holds = columns.cloned().unwrap_or_default();
+        }
+        registration
+    });
+    Some(registrations.collect())
+}
+
+/// Table and column, by extension, in which a record names the one it belongs to.
+pub fn holders(environment: &Json) -> BTreeMap<String, Vec<(String, String)>> {
+    serde_json::from_value(environment["holders"].clone()).unwrap_or_default()
 }
 
 /// The extensions and plugin registrations of a snapshot for [`Instance::set_extbase`].
@@ -244,9 +254,7 @@ pub fn extbase(
     };
     let mut cmdmap: Vec<_> = hooks("processCmdmapClass");
     // It sees the commands the others leave
-    cmdmap.extend(crate::records_together::guard(environment, |class| {
-        registry.data_handler_hook(class).is_some()
-    }));
+    cmdmap.extend(crate::records_together::guard(environment, &registry));
     settings.data_handler_hooks = typo3_extbase::DataHandlerHooks {
         instance,
         datamap: hooks("processDatamapClass"),

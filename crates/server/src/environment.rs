@@ -270,17 +270,19 @@ pub fn assemble_parts(
     let uncalled: Vec<Json> = uncalled
         .iter()
         .map(|registration| {
-            let mut entry = json!({
+            json!({
                 "extension": registration.extension,
                 "kind": registration.kind,
                 "class": registration.class,
                 "isCheck": registration.is_check,
-            });
-            if registration.may_hold() {
-                entry["holds"] = json!(holding_columns(&tca, &registration.extension));
-            }
-            entry
+            })
         })
+        .collect();
+    let holders: Map<String, Json> = packages
+        .iter()
+        .map(|package| (package.key.clone(), holding_columns(&tca, &package.key)))
+        .filter(|(_, columns)| !columns.is_empty())
+        .map(|(key, columns)| (key, json!(columns)))
         .collect();
     let modules = modules(packages, &paths)?;
     let mut routes = php_array(&merge::routes(packages).map_err(failed)?);
@@ -326,6 +328,9 @@ pub fn assemble_parts(
     });
     if !tasks.is_empty() {
         environment["taskConfiguration"] = tasks.into();
+    }
+    if !holders.is_empty() {
+        environment["holders"] = holders.into();
     }
     if skips_unsupported_content(&conf)? {
         environment["skipUnsupportedContent"] = true.into();

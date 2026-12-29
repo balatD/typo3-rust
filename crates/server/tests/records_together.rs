@@ -111,14 +111,25 @@ impl Site {
                 .collect();
             format!("cmd{path}={value}")
         });
-        let body = body.collect::<Vec<_>>().join("&");
-        let site = LocalInstance::boot(&self.config).unwrap();
-        let session = site.log_in("admin", "localhost").unwrap();
-        let url = session.url("tce_db", "").unwrap();
-        let response = site.request(&session.request(&url, Some(body)));
-        assert!(response.status < 400, "{}", response.body);
+        self.post("tce_db", "", body.collect::<Vec<_>>().join("&"));
         let new = log().into_iter().skip(before);
         new.map(|row| row["details"].as_string()).collect()
+    }
+
+    /// A form of the backend, sent as the administrator.
+    fn post(&self, route: &str, query: &str, body: String) -> String {
+        let site = LocalInstance::boot(&self.config).unwrap();
+        let session = site.log_in("admin", "localhost").unwrap();
+        let url = session.url(route, query).unwrap();
+        let response = site.request(&session.request(&url, Some(body)));
+        assert!(response.status < 400, "{}", response.body);
+        response.body
+    }
+
+    fn deleted(&self) -> Vec<i64> {
+        let rows = self.rows().into_iter();
+        let rows = rows.filter(|row| row["deleted"].as_int() == 1);
+        rows.map(|row| row["uid"].as_int()).collect()
     }
 }
 
@@ -186,19 +197,14 @@ fn commands_that_tear_records_apart_are_refused() {
 
 #[test]
 fn everything_else_is_done() {
-    let deleted = |site: &Site| -> Vec<i64> {
-        let rows = site.rows().into_iter();
-        let rows = rows.filter(|row| row["deleted"].as_int() == 1);
-        rows.map(|row| row["uid"].as_int()).collect()
-    };
     let site = Site::new(|_| {});
     // A refused command does not stop the others
     let log = site.run(&["tt_content:10:delete=1", "tt_content:20:delete=1"]);
     assert_eq!(log.len(), 1, "{log:?}");
-    assert_eq!(deleted(&site), [20, 50, 51]);
+    assert_eq!(site.deleted(), [20, 50, 51]);
     assert!(site.run(&["tt_content:51:undelete=1"]).is_empty());
     assert!(site.run(&["tt_content:50:undelete=1"]).is_empty());
-    assert_eq!(deleted(&site), [20]);
+    assert_eq!(site.deleted(), [20]);
     let count = site.rows().len();
     assert!(site.run(&["tt_content:30:copy=3"]).is_empty());
     assert_eq!(site.rows().len(), count + 1);
@@ -209,7 +215,7 @@ fn everything_else_is_done() {
     assert!(
         [10, 11, 12, 41]
             .iter()
-            .all(|uid| deleted(&site).contains(uid))
+            .all(|uid| site.deleted().contains(uid))
     );
 }
 
@@ -239,7 +245,7 @@ fn pages_take_the_records_along() {
     assert!(left.all(|row| row["deleted"].as_int() == 1), "{rows:?}");
 }
 
-/// With the hook in Rust nothing is refused any more.
+/// With the hook in Rust nothing is refused any more; other code of the extension does not change it.
 #[test]
 fn the_guard_ends_with_the_rust_code() {
     let site = Site::new(|registration| {
@@ -247,6 +253,24 @@ fn the_guard_ends_with_the_rust_code() {
         registration.extensions.push(hook);
     });
     assert!(site.run(&["tt_content:10:delete=1"]).is_empty());
+    let other = Site::new(|registration| registration.extensions.push(Extension::new("my_box")));
+    assert_eq!(other.run(&["tt_content:10:delete=1"]).len(), 1);
+}
+
+/// The column is enough when the registration of the hook is missing.
+#[test]
+fn the_guard_does_not_need_the_hook() {
+    let without_hook = |register| {
+        let site = Site::new(register);
+        std::fs::remove_file(site.config.extensions.join("my_box/ext_localconf.yaml")).unwrap();
+        site.run(&["tt_content:10:delete=1"]).len()
+    };
+    assert_eq!(without_hook(|_| {}), 1);
+    // Who wrote its Rust code knows what it needs
+    let register = |registration: &mut Registration| {
+        registration.extensions.push(Extension::new("my_box"));
+    };
+    assert_eq!(without_hook(register), 0);
 }
 
 #[test]

@@ -295,7 +295,7 @@ fn report(
         for entry in &file.unfinished {
             if entry.source.contains("processCmdmapClass") {
                 let detail = format!(
-                    "hooks for copying, moving and deleting are left out. The server does not know them and refuses nothing because of them: {MAY_HOLD}"
+                    "hooks for copying, moving and deleting are left out. The server does not know them: {MAY_HOLD}"
                 );
                 let finding = finding(Severity::Unsupported, package, detail)
                     .action("Register them in ext_localconf.yaml, see docs/Extensions.md.");
@@ -694,23 +694,18 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
         // One after the other. One that needs another waits for it.
         waiting.extend(next.into_iter().rev().map(|key| vec![key]));
     }
-    let registrations = typo3_backend::snapshot::uncalled(&environment).unwrap_or_default();
-    for registration in registrations {
-        let holds = registration.holds.iter().map(|(table, _)| table.as_str());
-        let tables = holds.collect::<BTreeSet<_>>();
-        if !tables.is_empty() && active.contains(&registration.extension) {
-            let tables = tables.into_iter().collect::<Vec<_>>().join(", ");
-            let detail = format!(
-                "{} keeps records of {tables} together. Editors can change them, but not copy, move, delete or translate those that belong together. Whole pages can be copied, moved and deleted",
-                short(&registration.class)
-            );
-            findings.push(Finding::new(
-                Area::Extensions,
-                Severity::Unsupported,
-                registration.extension,
-                detail,
-            ));
-        }
+    for (extension, columns) in typo3_backend::snapshot::holders(&environment) {
+        let tables: BTreeSet<&str> = columns.iter().map(|(table, _)| table.as_str()).collect();
+        let tables = tables.into_iter().collect::<Vec<_>>().join(", ");
+        let detail = format!(
+            "it keeps records of {tables} together. Editors can change them, but not copy, move, delete or translate those that belong together. Whole pages can be copied, moved and deleted"
+        );
+        findings.push(Finding::new(
+            Area::Extensions,
+            Severity::Unsupported,
+            extension,
+            detail,
+        ));
     }
     write_project(target, &active)?;
     let keys = [system, active].concat();

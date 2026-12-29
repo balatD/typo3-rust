@@ -513,20 +513,25 @@ fn a_hook_that_keeps_records_together_is_named() {
     case.extension("other", "", &[("ext_localconf.php", &other)]);
     let list = "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processCmdmapClass']";
     let unread = format!("<?php\n{list} = \\Acme\\Hooks::all();");
-    case.extension("unread", "", &[("ext_localconf.php", &unread)]);
+    let column = column.replace("tx_mybox_", "tx_unread_");
+    case.extension(
+        "unread",
+        "",
+        &[
+            ("ext_localconf.php", &unread),
+            ("Configuration/TCA/Overrides/tt_content.php", &column),
+        ],
+    );
     let findings = case.import(false);
     let unread = details(&findings, "unread", Severity::Unsupported).join("\n");
-    assert!(
-        unread.contains("refuses nothing because of them"),
-        "{unread}"
-    );
+    assert!(unread.contains("The server does not know them"), "{unread}");
     for key in ["my_box", "other"] {
         let details = details(&findings, key, Severity::Unsupported).join("\n");
         assert!(
             details.contains("It protects data: it may keep"),
             "{details}"
         );
-        let is_known = details.contains("keeps records of tt_content together");
+        let is_known = details.contains("it keeps records of tt_content together");
         assert_eq!(is_known, key == "my_box", "{details}");
     }
 }
