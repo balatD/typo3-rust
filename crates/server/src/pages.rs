@@ -146,8 +146,12 @@ impl fmt::Display for Summary {
         }
         write!(f, ".")?;
         if self.need_login > 0 {
-            let count = verb(self.need_login, "was", "were");
-            write!(f, " {count} not checked, because of a login.")?;
+            let count = verb(
+                self.need_login,
+                "was not checked: it needs a login",
+                "were not checked: they need a login",
+            );
+            write!(f, " {count}.")?;
         }
         if self.redirects > 0 {
             let count = verb(self.redirects, "is a redirect", "are redirects");
@@ -192,7 +196,9 @@ impl Report {
                 cause.elements += usize::from(is_left_out(text));
                 if seen.insert(text) {
                     cause.pages += 1;
-                    cause.in_original += usize::from(page.fails_in_original);
+                    // What is left out is there in the original
+                    let is_same = page.fails_in_original && !text.contains(IS_LEFT_OUT);
+                    cause.in_original += usize::from(is_same);
                     cause.links += if page.status >= 400 { page.links } else { 0 };
                     if cause.examples.len() < 5 {
                         cause.examples.push(index);

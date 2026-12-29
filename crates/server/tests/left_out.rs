@@ -494,7 +494,7 @@ fn all_pages_are_checked() {
     assert_eq!(summaries.len(), 1);
     assert_eq!(
         summaries[0].to_string(),
-        "of 7 pages, 3 are complete, 1 works with something left out, and 1 does not work. 2 were not checked, because of a login."
+        "of 7 pages, 3 are complete, 1 works with something left out, and 1 does not work. 2 were not checked: they need a login."
     );
     assert_eq!((rows("fe_sessions"), rows("sys_log")), before);
 
@@ -646,7 +646,10 @@ fn a_redirect_to_the_login_is_a_login() {
 #[test]
 fn errors_of_the_original_are_named() {
     use std::io::{Read, Write};
-    let site = Site::new(true, &[("gone", "x")]);
+    let site = Site::new(true, &[("gone", "x"), ("half", "x")]);
+    let sql = "UPDATE sys_template SET config = config || '
+config.pageTitleProviders.own.provider = Vendor\\Title'";
+    connection(&site.directory).execute_batch(sql).unwrap();
     for (original, expected) in [(None, 0), (Some(500), 1), (Some(503), 0), (Some(200), 0)] {
         let server = original.map(|status| {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -674,7 +677,11 @@ fn errors_of_the_original_are_named() {
         let summary = &report.summaries()[0];
         assert_eq!(summary.broken, 1, "{report:?}");
         assert_eq!(summary.broken_in_original, expected, "{original:?}");
-        assert_eq!(report.causes()[0].in_original, expected);
+        for cause in report.causes() {
+            let is_left_out = cause.text.contains("left out");
+            let expected = if is_left_out { 0 } else { expected };
+            assert_eq!(cause.in_original, expected, "{cause:?}");
+        }
         let has_sentence = summary.to_string().contains("in the original");
         assert_eq!(has_sentence, expected > 0, "{summary}");
     }
