@@ -95,7 +95,7 @@ pub struct Page {
 
 impl Page {
     fn is_incomplete(&self) -> bool {
-        self.status < 400 && self.causes.iter().any(|cause| cause.contains(IS_LEFT_OUT))
+        self.status < 400 && self.causes.iter().any(|cause| is_missing(cause))
     }
 }
 
@@ -197,7 +197,7 @@ impl Report {
                 if seen.insert(text) {
                     cause.pages += 1;
                     // What is left out is there in the original
-                    let is_same = page.fails_in_original && !text.contains(IS_LEFT_OUT);
+                    let is_same = page.fails_in_original && !is_missing(text);
                     cause.in_original += usize::from(is_same);
                     cause.links += if page.status >= 400 { page.links } else { 0 };
                     if cause.examples.len() < 5 {
@@ -216,7 +216,7 @@ impl Report {
         causes
     }
 
-    /// Pages that work, but lack something. They are not cached.
+    /// Pages that work, but lack something.
     pub fn incomplete(&self) -> usize {
         self.pages
             .iter()
@@ -253,6 +253,14 @@ impl Report {
 const IS_LEFT_OUT: &str = " is left out";
 /// How a cause about an element that is left out starts.
 const NOT_SHOWN: &str = "Content is left out, ";
+
+/// A condition with a function an extension has in PHP never matches.
+const CONDITION: &str = "TypoScript condition [";
+
+/// Whether something of the page is not there, which is no error of the page itself.
+fn is_missing(cause: &str) -> bool {
+    cause.contains(IS_LEFT_OUT) || cause.starts_with(CONDITION)
+}
 
 fn is_left_out(cause: &str) -> bool {
     cause.starts_with(NOT_SHOWN)
@@ -830,7 +838,11 @@ mod tests {
 
     #[test]
     fn what_is_left_out_is_no_error_of_the_original() {
-        let texts = ["Status 404", "The page title provider A is left out"];
+        let texts = [
+            "Status 404",
+            "The page title provider A is left out",
+            "TypoScript condition [isShop()] could not be parsed: The function",
+        ];
         let page = Page {
             site: "main".into(),
             page: Some(1),
@@ -854,7 +866,8 @@ mod tests {
         let found = causes
             .iter()
             .map(|cause| (cause.text.as_str(), cause.in_original));
-        assert_eq!(found.collect::<Vec<_>>(), [(texts[1], 0), (texts[0], 1)]);
+        let expected = [(texts[1], 0), (texts[2], 0), (texts[0], 1)];
+        assert_eq!(found.collect::<Vec<_>>(), expected);
     }
 
     #[test]

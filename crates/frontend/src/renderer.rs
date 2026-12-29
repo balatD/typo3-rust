@@ -885,7 +885,7 @@ impl<'r> ContentObjectRenderer<'r> {
         match self.request.user_functions.get(name) {
             Some(function) => function(self, content, conf),
             None => {
-                self.report(format!("Left out: the user function {name}"));
+                self.report(format!("{}the user function {name}", crate::LEFT_OUT));
                 Ok(content)
             }
         }

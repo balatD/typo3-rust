@@ -679,3 +679,23 @@ fn errors_of_the_original_are_named() {
         assert_eq!(has_sentence, expected > 0, "{summary}");
     }
 }
+
+/// A page with a condition or a function that only PHP has works, but lacks something.
+#[test]
+fn conditions_and_functions_in_php_leave_something_out() {
+    for change in [
+        "\n[isShop()]\npage.30 = TEXT\n[global]",
+        "\npage.30 = USER\npage.30.userFunc = Vendor\\Unknown->render",
+    ] {
+        let site = Site::new(true, &[("text", "x")]);
+        let sql = format!("UPDATE sys_template SET config = config || '{change}'");
+        connection(&site.directory).execute_batch(&sql).unwrap();
+        let limit = Options {
+            limit: 1,
+            ..Options::default()
+        };
+        let report = check(&site.config, &limit, &|_| {}).unwrap();
+        let summary = &report.summaries()[0];
+        assert_eq!((summary.incomplete, summary.broken), (1, 0), "{report:?}");
+    }
+}
