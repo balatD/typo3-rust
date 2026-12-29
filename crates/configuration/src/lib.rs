@@ -16,6 +16,7 @@ pub mod localconf;
 pub mod merge;
 mod operation;
 pub mod packages;
+pub mod php;
 pub mod settings;
 mod site;
 pub mod system;
