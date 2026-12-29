@@ -1326,6 +1326,24 @@ impl Handler<'_, '_> {
                     .set("Content-Language", vec![language.locale.name().to_string()]);
             }
         }
+        let instance = self.scope.instance;
+        let is_debug = ts_truthy(&config, "debug") || instance.fe_flag("debug");
+        if is_debug && self.request.cached_page.is_some() {
+            let identifier = &self.request.page_cache_identifier;
+            let (generated, end) = instance.page_cache.times(identifier).unwrap_or_default();
+            let format = format!(
+                "{} {}",
+                instance.sys_string("ddmmyy"),
+                instance.sys_string("hhmm")
+            );
+            let date = |time| crate::php::date::date(&format, time, true);
+            let message = format!(
+                "Cached page generated {}. Expires {}",
+                date(generated),
+                date(end)
+            );
+            response.headers.set("X-TYPO3-Debug-Cache", vec![message]);
+        }
         let page_parts = &self.render.page_parts;
         response.status = page_parts.response_status.unwrap_or(200);
         for (name, values) in &page_parts.response_headers {

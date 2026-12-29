@@ -861,6 +861,10 @@ pub fn run_scenario(
                         let header = ("X-Oracle-Delayed", vec!["1".into()]);
                         response.headers.set(header.0, header.1);
                     }
+                    let parse_time = response.headers.line("X-TYPO3-Parsetime");
+                    if !matches!(parse_time.as_str(), "" | "0ms") {
+                        response = response.with_header("X-TYPO3-Parsetime", "time");
+                    }
                     browser.update(&response.headers.get("Set-Cookie"));
                     let headers = |headers: Vec<(String, Vec<String>)>| -> serde_json::Map<_, _> {
                         headers

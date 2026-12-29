@@ -43,9 +43,12 @@ impl HttpClient for OtherServer {
             "empty" => answer(204, html, ""),
             "headers" => {
                 let mut seen = format!(r#"{{"method":"GET","uri":"{}""#, url.replace('/', "\\/"));
-                for (name, value) in headers {
-                    let value = value.replace('/', "\\/");
-                    seen.push_str(&format!(r#","{name}":["{value}"]"#));
+                for name in ["Content-Type", "Requested-By"] {
+                    let value = headers.iter().find(|(header, _)| *header == name);
+                    let value = value.map_or(String::new(), |(_, value)| {
+                        format!("\"{}\"", value.replace('/', "\\/"))
+                    });
+                    seen.push_str(&format!(r#","{name}":[{value}]"#));
                 }
                 answer(
                     200,
@@ -168,7 +171,32 @@ fn addresses_of_own_pages_are_answered_without_a_request() {
         assert!(response.body.contains(message), "{source}");
     }
     let error = answer(&handler("https://external.example/ok"), missing).unwrap_err();
-    assert!(error.to_string().contains("error pages of other servers"));
+    assert!(error.to_string().contains("requests to other servers"));
+}
+
+/// A page as static route is requested like any other address. The recording has no server for it.
+#[test]
+fn pages_as_static_routes_are_answered_inside() {
+    let routes = |source: &str| {
+        format!("  []\nroutes:\n  - {{route: my-route, type: uri, source: '{source}'}}\n")
+    };
+    let address = "http://website.local/my-route";
+    let response = answer(&routes("t3://page?uid=40"), address).unwrap();
+    let headers: Vec<_> = response.headers.all().keys().collect();
+    assert_eq!(response.status, 200);
+    assert_eq!(headers, ["Content-Type"]);
+    assert!(response.body.contains("Nothing here"));
+    let response = answer(&routes("t3://page?uid=40&type=98"), address).unwrap();
+    assert!(
+        response.body.contains("</time>Not found\n"),
+        "{}",
+        response.body
+    );
+    let error = answer(&routes("t3://page?uid=43"), address).unwrap_err();
+    assert!(
+        error.to_string().contains("/members-error?type=0"),
+        "{error}"
+    );
 }
 
 /// Neither the host of the request nor another scheme, port or name makes an address the own one.
@@ -207,7 +235,7 @@ fn only_configured_addresses_are_the_own_ones() {
         let error = answer_of(base, &handler, request).unwrap_err();
         let error = error.to_string();
         assert!(
-            error.contains("error pages of other servers"),
+            error.contains("requests to other servers"),
             "{source}: {error}"
         );
     }
@@ -253,4 +281,10 @@ fn a_class_without_rust_code_is_named_and_leaves_the_other_handlers() {
     let response = answer(handlers, "http://website.local/members").unwrap();
     assert_eq!(response.status, 403);
     assert!(response.body.contains("Log in to see this"));
+}
+
+/// Recorded with `StaticRoutesOracleTest.php`.
+#[test]
+fn replays_static_routes() {
+    common::replay_on_all("static-routes.json", differences);
 }

@@ -1,13 +1,19 @@
 //! `SiteResolver`, `SiteBaseRedirectResolver` and `StaticRouteResolver`.
 
+use typo3_php::Key;
+use typo3_routing::php::parse_str;
+use typo3_routing::{PageRouter, RouteTarget, UriType};
 use typo3_site::Site;
 use typo3_site::value::Value;
 
 use crate::application::Next;
+use crate::bridge::{php_int, php_string};
 use crate::error_controller::{self, reasons};
+use crate::fal::fal_error;
 use crate::http::Response;
 use crate::pipeline::{FrontendRequest, Scope, SiteRoute};
-use crate::{Error, routing};
+use crate::request_handler::page_renderer_error;
+use crate::{Error, error_handler, routing};
 
 /// `SiteResolver`.
 pub(super) fn site_resolver<'a>(
@@ -114,9 +120,9 @@ pub(super) fn base_redirect_resolver<'a>(
     next(request)
 }
 
-/// `StaticRouteResolver`: routes of type "staticText"; "uri" and "asset" are not ported.
+/// `StaticRouteResolver`.
 pub(super) fn static_route_resolver<'a>(
-    _scope: &Scope<'a>,
+    scope: &Scope<'a>,
     request: FrontendRequest<'a>,
     next: Next<'_, 'a>,
 ) -> Result<Response, Error> {
@@ -167,12 +173,138 @@ pub(super) fn static_route_resolver<'a>(
                 "A static route of type \"staticText\" must have a content defined.",
             )),
         },
-        route_type @ ("uri" | "asset") => Err(Error::unsupported(format!(
-            "static route of type \"{route_type}\""
-        ))),
+        "uri" => {
+            let source = route.get("source").map(Value::to_php_string);
+            uri_route(scope, &request, site, &source.unwrap_or_default())
+        }
+        "asset" => {
+            let asset = route.get("asset").map(Value::to_php_string);
+            asset_route(scope, &request, &asset.unwrap_or_default())
+        }
         _ => Err(Error::exception(
             1537348083,
             "Can only handle static file configurations with type uri, staticText or asset",
         )),
     }
+}
+
+/// `resolveByType()` for "uri": the content of a page, an address or a file.
+fn uri_route(
+    scope: &Scope<'_>,
+    request: &FrontendRequest<'_>,
+    site: &Site,
+    source: &str,
+) -> Result<Response, Error> {
+    let details = error_handler::resolve_link(scope, request, source)?;
+    let detail = |name: &str| {
+        details
+            .get(&Key::from(name))
+            .filter(|value| !value.is_null())
+    };
+    let text = |name: &str| detail(name).map(php_string);
+    let address = match text("type").as_deref() {
+        Some("url") => text("url").unwrap_or_default(),
+        Some("page") => {
+            let mut parameters = parse_str(&text("parameters").unwrap_or_default());
+            let page_type = text("pagetype").unwrap_or_else(|| "0".into());
+            parameters.insert("type", Value::String(page_type));
+            let page = RouteTarget::PageId(detail("pageuid").map_or(0, php_int));
+            let context = scope.context.borrow().clone();
+            let address = routing::with_environment(scope, |environment| {
+                let language = request.language.as_ref();
+                PageRouter::new(environment, site, context)?.generate_uri(
+                    &page,
+                    &parameters,
+                    language,
+                    "",
+                    UriType::AbsoluteUrl,
+                )
+            });
+            match address {
+                Ok(address) => address.to_string(),
+                Err(error) if error.class.ends_with("\\InvalidRouteArgumentsException") => {
+                    let headers = [("Content-Type", "text/plain")];
+                    return Ok(Response::html("Invalid route", 404, &headers));
+                }
+                Err(error) => return Err(routing::error(error)),
+            }
+        }
+        Some("file") => {
+            let Some(typo3_php::Value::Array(file)) = detail("file") else {
+                let message = "TYPO3\\CMS\\Frontend\\Middleware\\StaticRouteResolver::getFromFile(): Argument #1 ($file) must be of type TYPO3\\CMS\\Core\\Resource\\File, null given";
+                return Err(Error::type_error(message));
+            };
+            let uid = file.get(&Key::from("uid")).map_or(0, php_int);
+            let request = error_handler::content_object_request(scope, request);
+            let services = request.services.as_ref().expect("a request has services");
+            let files = services.fal(&request)?;
+            let fal = files.get();
+            let file = typo3_resource::factory::get_file_object(&fal, uid, None);
+            let file = file.map_err(fal_error)?;
+            let content = file.contents(&fal).map_err(fal_error)?;
+            let content_type = file.mime_type(&fal).map_err(fal_error)?;
+            return Ok(content_response(content, vec![content_type]));
+        }
+        _ => {
+            let message = "Can only handle URIs of type page, url or file.";
+            return Err(Error::exception(1537348076, message));
+        }
+    };
+    let answer = error_handler::fetch(scope, &address, &[])?
+        .map_err(|problem| Error::exception(0, format!("{address}: {problem}")))?;
+    if answer.status >= 400 {
+        let message = format!("{address} answers with status {}", answer.status);
+        return Err(Error::exception(answer.status.into(), message));
+    }
+    Ok(match answer.status {
+        200 => content_response(answer.body, answer.content_type),
+        _ => content_response(Vec::new(), vec!["text/plain; charset=utf-8".into()]),
+    })
+}
+
+/// `resolveByType()` for "asset": a file of an extension or a storage.
+fn asset_route(
+    scope: &Scope<'_>,
+    request: &FrontendRequest<'_>,
+    asset: &str,
+) -> Result<Response, Error> {
+    if matches!(asset, "" | "0") {
+        return Err(Error::exception(
+            1721134959,
+            "A static route of type \"asset\" must have an asset defined.",
+        ));
+    }
+    let request = error_handler::content_object_request(scope, request);
+    let services = request.services.as_ref().expect("a request has services");
+    let files = services.fal(&request)?;
+    let resources = &services.resources;
+    resources.set_stored_files(files.clone());
+    let resource = resources.create_resource(asset).map_err(|_| {
+        Error::exception(1721134960, format!("Could not resolve asset \"{asset}\""))
+    })?;
+    if !resource.is_system_resource() {
+        let message =
+            format!("The asset \"{asset}\" (resolved to \"{resource}\") is not a system resource.");
+        return Err(Error::exception(1758785685, message));
+    }
+    let path = resources.file_path(&resource).map_err(|error| {
+        let message = format!(
+            "Referenced system resource \"{asset}\" (resolved as \"{resource}\") does not exist, or is not a file"
+        );
+        Error::exception(error.code.max(0) as u64, message)
+    })?;
+    let content = resources.contents(&resource).map_err(page_renderer_error)?;
+    let content_type = typo3_resource::mime::file_info_mime_type(&files.get(), &path, "");
+    let content_type = content_type.map_err(fal_error)?.unwrap_or_default();
+    Ok(content_response(content, vec![content_type]))
+}
+
+fn content_response(content: Vec<u8>, content_type: Vec<String>) -> Response {
+    let mut response = Response::new(200);
+    response.headers.set("Content-Type", content_type);
+    match String::from_utf8(content) {
+        Ok(content) => response.body = content,
+        Err(error) => response.binary_body = Some(error.into_bytes()),
+    }
+    response
 }
