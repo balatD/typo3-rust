@@ -10,6 +10,7 @@ mod dev;
 mod doctor;
 mod engine;
 mod help;
+mod import;
 mod inspect;
 mod itself;
 mod make;

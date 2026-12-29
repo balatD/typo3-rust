@@ -12,7 +12,8 @@ const GROUPS: [(&str, &[&str]); 5] = [
     (
         "Projects",
         &[
-            "new", "list", "start", "stop", "restart", "open", "logs", "add", "remove", "demo",
+            "new", "import", "list", "start", "stop", "restart", "open", "logs", "add", "remove",
+            "demo",
         ],
     ),
     ("Development", &["dev", "make", "test", "convert"]),
