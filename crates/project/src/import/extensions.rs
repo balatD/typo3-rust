@@ -293,6 +293,15 @@ fn report(
             continue;
         }
         for entry in &file.unfinished {
+            if entry.source.contains("processCmdmapClass") {
+                let detail = format!(
+                    "hooks for copying, moving and deleting are left out. The server does not know them and refuses nothing because of them: {MAY_HOLD}"
+                );
+                let finding = finding(Severity::Unsupported, package, detail)
+                    .action("Register them in ext_localconf.yaml, see docs/Extensions.md.");
+                findings.push(finding.protection().place(&path, entry.line));
+                continue;
+            }
             // Such as the features that switch the policy on
             if entry
                 .source

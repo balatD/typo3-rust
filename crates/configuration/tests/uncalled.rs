@@ -223,7 +223,7 @@ fn the_extension_that_registered_a_class_is_named() {
     let expected = [
         format!("first: {DATAMAP}: My\\Hook{MISSING}"),
         format!("second: {DATAMAP}: My\\Hook{MISSING}"),
-        format!("first: {cmdmap}: My\\Cmd{MISSING}"),
+        format!("first: {cmdmap}: My\\Cmd{MISSING}. Protects data: {MAY_HOLD}"),
         format!("first: hook accessLevelCheck (setup): My\\Level{MISSING}"),
         format!("first: file filter: My\\Filter{MISSING}"),
         format!("first: service of type auth: My\\Auth{MISSING}"),

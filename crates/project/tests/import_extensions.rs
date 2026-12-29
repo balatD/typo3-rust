@@ -511,7 +511,15 @@ fn a_hook_that_keeps_records_together_is_named() {
         ],
     );
     case.extension("other", "", &[("ext_localconf.php", &other)]);
+    let list = "$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processCmdmapClass']";
+    let unread = format!("<?php\n{list} = array_merge([\\Acme\\A::class], {list} ?? []);");
+    case.extension("unread", "", &[("ext_localconf.php", &unread)]);
     let findings = case.import(false);
+    let unread = details(&findings, "unread", Severity::Unsupported).join("\n");
+    assert!(
+        unread.contains("refuses nothing because of them"),
+        "{unread}"
+    );
     for key in ["my_box", "other"] {
         let details = details(&findings, key, Severity::Unsupported).join("\n");
         assert!(
