@@ -48,8 +48,17 @@ struct Case {
     root: TempDir,
 }
 
+/// The lock of an instance lies in the directory of the tool, which is not that of the user here.
+static HOME: std::sync::LazyLock<TempDir> = std::sync::LazyLock::new(|| {
+    let home = TempDir::new().unwrap();
+    // SAFETY: once, before the first test does anything
+    unsafe { std::env::set_var("TYPO3_RUST_HOME", home.path()) };
+    home
+});
+
 impl Case {
     fn new() -> Self {
+        std::sync::LazyLock::force(&HOME);
         let root = TempDir::new().unwrap();
         copy(&fixtures().join("classic"), &root.path().join("old"));
         Self { root }
@@ -646,6 +655,22 @@ fn nothing_outside_of_the_project_is_read() {
         assert!(!new.join("fileadmin").join(name).exists(), "{name}");
     }
     assert!(!new.join("typo3conf/sites/other").exists());
+    let findings = serde_json::to_string(&imported.findings).unwrap();
+    assert!(!findings.contains("OUTSIDE"), "{findings}");
+
+    // Neither the settings nor the list of extensions
+    for name in [
+        "typo3conf/system/settings.php",
+        "typo3conf/PackageStates.php",
+    ] {
+        let case = Case::new();
+        let file = case.old().join(name);
+        let moved = case.root.path().join("moved.php");
+        std::fs::rename(&file, &moved).unwrap();
+        std::os::unix::fs::symlink(&moved, &file).unwrap();
+        let error = message(case.import(|_| ()));
+        assert!(error.contains("leads out of the project"), "{error}");
+    }
 }
 
 #[test]

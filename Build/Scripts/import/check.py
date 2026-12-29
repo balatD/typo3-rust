@@ -129,7 +129,6 @@ def paths(name):
         else:
             slugs = [row[0] for row in query("import_" + name, sql)]
         found += ["/styleguide-demo-193" + slug for slug in slugs]
-        found += ["/styleguide-demo-193/da" + slug for slug in slugs]
     unique = dict.fromkeys(found)
     return [path for path in unique if not re.search(r"\.(css|js|png|jpg|svg|ico)$", path)]
 

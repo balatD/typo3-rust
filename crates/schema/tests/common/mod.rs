@@ -268,7 +268,7 @@ pub fn on_each_server(test: impl Fn(ServerDatabase) + Sync) {
     assert!(failed.is_empty(), "failed on {}", failed.join(", "));
 }
 
-fn server_database(server: &'static services::Server) -> ServerDatabase {
+pub fn server_database(server: &'static services::Server) -> ServerDatabase {
     let database = server.create();
     let connection = database.connect();
     let oracle = fixture(&format!("migrations.{}.json", server.system));
