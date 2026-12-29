@@ -1,4 +1,5 @@
-//! Conditions in the user TSconfig with functions an extension adds in PHP. The recording of the
+//! Conditions in the user TSconfig with functions an extension adds in PHP, and files beside an
+//! extension. The recording of the
 //! original (`crates/backend/tests/user_ts_config.rs`) has everything the core knows.
 
 use std::cell::RefCell;
@@ -10,6 +11,7 @@ use typo3_database::Connection;
 use typo3_php::{Array, Key, Value};
 
 /// The TSconfig `a` of a user, and what is reported. `functions` is the file an extension has.
+/// A source that begins with "EXT:" is an included file.
 fn ts_config(
     source: &str,
     is_admin: bool,
@@ -20,11 +22,13 @@ fn ts_config(
         std::process::id(),
         std::thread::current().id()
     ));
-    let directory = root.join("Configuration");
+    let directory = root.join("own/Configuration");
     std::fs::create_dir_all(&directory).unwrap();
     if let Some(functions) = functions {
         std::fs::write(directory.join(functions), "typoscript").unwrap();
     }
+    std::fs::write(root.join("own/inside.tsconfig"), "a = inside").unwrap();
+    std::fs::write(root.join("outside.tsconfig"), "a = outside").unwrap();
     let packages = PackageManager {
         active: vec![Package {
             key: "own".into(),
@@ -36,7 +40,7 @@ fn ts_config(
     let environment = Environment {
         project_path: "/instance".into(),
         public_path: "/instance".into(),
-        mounts: vec![("/instance/own/".into(), root.clone())],
+        mounts: vec![("/instance/".into(), root.clone())],
         ..Environment::default()
     };
     let connection = Connection::open_in_memory().unwrap();
@@ -69,7 +73,13 @@ fn ts_config(
     let record = [
         ("uid", Value::Int(7)),
         ("admin", Value::Int(is_admin.into())),
-        ("TSconfig", source.into()),
+        (
+            match source.starts_with("EXT:") {
+                true => "tsconfig_includes",
+                false => "TSconfig",
+            },
+            source.into(),
+        ),
     ];
     user.user = Some(record.into_iter().collect());
     let result = user.ts_config(&context);
@@ -113,4 +123,16 @@ fn functions_of_extensions_are_not_guessed() {
     // Other conditions work as ever
     let source = "[backend.user.userId == 7 && getenv(\"OWN_VARIABLE\") == \"set\"]\na = 1\n[end]";
     assert_eq!(ts_config(source, false, functions), Ok(("1".into(), 0)));
+}
+
+#[test]
+fn included_files_are_in_their_extension() {
+    let included = |path: &str| ts_config(path, false, None).unwrap().0;
+    assert_eq!(included("EXT:own/inside.tsconfig"), "inside");
+    assert_eq!(
+        included("EXT:own/Configuration/../inside.tsconfig"),
+        "inside"
+    );
+    assert_eq!(included("EXT:own/../outside.tsconfig"), "");
+    assert_eq!(included("EXT:own/Configuration/../../outside.tsconfig"), "");
 }
