@@ -15,12 +15,15 @@ strsim = "0.11"
 typo3-authentication = { path = "../authentication" }
 typo3-backend = { path = "../backend" }
 typo3-configuration = { path = "../configuration" }
+typo3-csp = { path = "../csp" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-php = { path = "../php" }
+typo3-resource = { path = "../resource" }
 typo3-schema = { path = "../schema" }
 typo3-server = { path = "../server" }
 typo3-site = { path = "../site" }
 
 [dev-dependencies]
+regex = "1"
 tempfile = "3"

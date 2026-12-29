@@ -126,6 +126,7 @@ impl<'a> Scope<'a> {
             packages: &instance.packages,
             tca: &instance.tca,
             application_context: &instance.application_context,
+            env: &instance.env,
             exec_time: self.globals.exec_time,
             now: self.globals.now,
             remote_address,

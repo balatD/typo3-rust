@@ -11,8 +11,8 @@ Rust version.
 1. Put the extension into the project and its directory into the list `extensions` of
    `typo3-rust.json`. Commit or copy it first, so that the user can compare.
 
-2. Translate the configuration. This needs Docker and is the only command that runs PHP code of the
-   extension, without network and without writing:
+2. Translate the configuration. Rust code reads it. Only for what that does not understand, PHP code of
+   the extension runs in Docker, without network and without writing:
 
    ```bash
    typo3-rust convert packages/my_shop

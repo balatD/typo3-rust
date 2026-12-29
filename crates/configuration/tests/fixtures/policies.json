@@ -1,0 +1,313 @@
+{
+    "adminpanel": {
+        "frontend": {
+            "mutations": [
+                {
+                    "mode": "extend",
+                    "directive": "style-src-attr",
+                    "sources": [
+                        "'unsafe-inline'"
+                    ]
+                }
+            ]
+        }
+    },
+    "backend": {
+        "backend": {
+            "mutations": [
+                {
+                    "mode": "extend",
+                    "directive": "default-src",
+                    "sources": [
+                        "'self'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "script-src",
+                    "sources": [
+                        "'nonce-proxy'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "style-src",
+                    "sources": [
+                        "'unsafe-inline'"
+                    ]
+                },
+                {
+                    "mode": "set",
+                    "directive": "style-src-attr",
+                    "sources": [
+                        "'unsafe-inline'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "img-src",
+                    "sources": [
+                        "data:"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "frame-src",
+                    "sources": [
+                        "'self'"
+                    ]
+                },
+                {
+                    "mode": "set",
+                    "directive": "base-uri",
+                    "sources": [
+                        "'none'"
+                    ]
+                },
+                {
+                    "mode": "set",
+                    "directive": "object-src",
+                    "sources": [
+                        "'none'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "frame-src",
+                    "sources": [
+                        "*.youtube-nocookie.com",
+                        "*.youtube.com",
+                        "*.vimeo.com"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "img-src",
+                    "sources": [
+                        "*.ytimg.com",
+                        "*.vimeocdn.com"
+                    ]
+                }
+            ]
+        }
+    },
+    "extensionmanager": {
+        "backend": {
+            "mutations": [
+                {
+                    "mode": "extend",
+                    "directive": "img-src",
+                    "sources": [
+                        "https://extensions.typo3.org"
+                    ]
+                }
+            ]
+        }
+    },
+    "frontend": {
+        "frontend": {
+            "mutations": [
+                {
+                    "mode": "extend",
+                    "directive": "default-src",
+                    "sources": [
+                        "'self'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "script-src",
+                    "sources": [
+                        "'nonce-proxy'"
+                    ]
+                },
+                {
+                    "mode": "set",
+                    "directive": "style-src-attr",
+                    "sources": [
+                        "'unsafe-inline'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "img-src",
+                    "sources": [
+                        "data:"
+                    ]
+                },
+                {
+                    "mode": "set",
+                    "directive": "base-uri",
+                    "sources": [
+                        "'self'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "frame-src",
+                    "sources": [
+                        "*.youtube-nocookie.com",
+                        "*.youtube.com",
+                        "*.vimeo.com"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "img-src",
+                    "sources": [
+                        "*.ytimg.com",
+                        "*.vimeocdn.com"
+                    ]
+                }
+            ]
+        }
+    },
+    "indexed_search": {
+        "frontend": {
+            "mutations": [
+                {
+                    "mode": "extend",
+                    "directive": "script-src",
+                    "sources": [
+                        "'nonce-proxy'"
+                    ]
+                }
+            ]
+        }
+    },
+    "test_reader": {
+        "frontend": {
+            "mutations": [
+                {
+                    "mode": "set",
+                    "directive": "default-src",
+                    "sources": [
+                        "'self'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "img-src",
+                    "sources": [
+                        "data:",
+                        "https:",
+                        "https://*.example.com",
+                        "*.example.org",
+                        "cdn.example.org/path/"
+                    ]
+                },
+                {
+                    "mode": "append",
+                    "directive": "script-src",
+                    "sources": [
+                        "'nonce-proxy'",
+                        "'strict-dynamic'"
+                    ]
+                },
+                {
+                    "mode": "reduce",
+                    "directive": "script-src",
+                    "sources": [
+                        "'unsafe-inline'"
+                    ]
+                },
+                {
+                    "mode": "remove",
+                    "directive": "media-src",
+                    "sources": []
+                },
+                {
+                    "mode": "inherit-once",
+                    "directive": "font-src",
+                    "sources": []
+                },
+                {
+                    "mode": "set",
+                    "directive": "object-src",
+                    "sources": [
+                        "'none'"
+                    ]
+                }
+            ]
+        },
+        "frontend.main": {
+            "mutations": [
+                {
+                    "mode": "extend",
+                    "directive": "frame-src",
+                    "sources": [
+                        "mailto:"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "style-src-elem",
+                    "sources": [
+                        "'sha256-YjaKGiklmzC6wjXA513HAMmzus8VE61XCOT+SmwNZWA='",
+                        "'sha512-MQ+GU7dZupYdGKR4rnYv512Qckm77S7sdS45i1ttM4kmfjvXRssKn2A5MduX0LjqpWjJMsX7CpsqiaYx0XSM8A=='",
+                        "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='",
+                        "'hash-proxy-{\"type\":\"sha384\",\"urls\":[\"https://a.example/a.css\",\"https://a.example/b.css\"]}'",
+                        "'hash-proxy-{\"type\":\"sha256\",\"resources\":[\"EXT:core/Resources/Public/JavaScript/Contrib/es-module-shims.js\"]}'"
+                    ]
+                }
+            ]
+        },
+        "backend": {
+            "mutations": []
+        },
+        "frontend.other": {
+            "mutations": [
+                {
+                    "mode": "set",
+                    "directive": "default-src",
+                    "sources": [
+                        "'self'"
+                    ]
+                },
+                {
+                    "mode": "extend",
+                    "directive": "img-src",
+                    "sources": [
+                        "data:",
+                        "https:",
+                        "https://*.example.com",
+                        "*.example.org",
+                        "cdn.example.org/path/"
+                    ]
+                },
+                {
+                    "mode": "append",
+                    "directive": "script-src",
+                    "sources": [
+                        "'nonce-proxy'",
+                        "'strict-dynamic'"
+                    ]
+                },
+                {
+                    "mode": "reduce",
+                    "directive": "script-src",
+                    "sources": [
+                        "'unsafe-inline'"
+                    ]
+                },
+                {
+                    "mode": "remove",
+                    "directive": "media-src",
+                    "sources": []
+                },
+                {
+                    "mode": "inherit-once",
+                    "directive": "font-src",
+                    "sources": []
+                },
+                {
+                    "mode": "set",
+                    "directive": "object-src",
+                    "sources": [
+                        "'none'"
+                    ]
+                }
+            ]
+        }
+    }
+}

@@ -43,27 +43,34 @@ pub struct New {
     /// Only create the project
     #[arg(long)]
     no_start: bool,
+    #[command(flatten)]
+    server: ServerOptions,
+}
+
+/// Where a new project keeps its database.
+#[derive(Args, Default)]
+pub struct ServerOptions {
     /// The database: a file of SQLite in the project (default), or a server
     #[arg(long, value_enum)]
-    database: Option<Database>,
+    pub database: Option<Database>,
     /// The host of the database server (default: 127.0.0.1)
     #[arg(long)]
-    database_host: Option<String>,
+    pub database_host: Option<String>,
     /// The port of the database server (default: 3306, PostgreSQL 5432)
     #[arg(long)]
-    database_port: Option<u16>,
+    pub database_port: Option<u16>,
     /// The name of the database (default: from the directory); it is created when it is missing
     #[arg(long)]
-    database_name: Option<String>,
+    pub database_name: Option<String>,
     /// The user of the database server (default: root, PostgreSQL postgres)
     #[arg(long)]
-    database_user: Option<String>,
+    pub database_user: Option<String>,
     /// The environment variable with the password of that user (default: TYPO3_DB_PASSWORD)
     #[arg(long)]
-    database_password_env: Option<String>,
+    pub database_password_env: Option<String>,
     /// Use a database that has tables: what TYPO3 needs is added, nothing is removed
     #[arg(long)]
-    database_with_tables: bool,
+    pub database_with_tables: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -262,31 +269,7 @@ fn options(new: New, repository: &Path) -> Result<Plan, Error> {
         true => Some(password_from_input()?),
         false => None,
     };
-    let database = match system(new.database) {
-        None => None,
-        Some(system) => {
-            let server = Server {
-                system,
-                host: new.database_host.unwrap_or_else(|| "127.0.0.1".into()),
-                port: new.database_port.unwrap_or(system.default_port()),
-                name: new.database_name.unwrap_or_else(|| default_key(&directory)),
-                user: new
-                    .database_user
-                    .unwrap_or_else(|| system.default_user().into()),
-                password: Password::Environment(
-                    new.database_password_env
-                        .unwrap_or_else(|| PASSWORD_VARIABLE.into()),
-                ),
-            };
-            let found = prepare(&server.parameters()?)?;
-            if let Found::Tables(tables) = &found
-                && !new.database_with_tables
-            {
-                return Err(has_tables(&server, tables));
-            }
-            Some((server, found))
-        }
-    };
+    let database = new.server.prepare(&directory)?;
     Ok(Plan {
         directory,
         title,
@@ -297,6 +280,48 @@ fn options(new: New, repository: &Path) -> Result<Plan, Error> {
         start: !new.no_start,
         database,
     })
+}
+
+impl ServerOptions {
+    /// The server the options name; `None` is the file of SQLite.
+    pub fn server(&self, directory: &Path) -> Option<Server> {
+        let system = system(self.database)?;
+        Some(Server {
+            system,
+            host: self
+                .database_host
+                .clone()
+                .unwrap_or_else(|| "127.0.0.1".into()),
+            port: self.database_port.unwrap_or(system.default_port()),
+            name: self
+                .database_name
+                .clone()
+                .unwrap_or_else(|| default_key(directory)),
+            user: self
+                .database_user
+                .clone()
+                .unwrap_or_else(|| system.default_user().into()),
+            password: Password::Environment(
+                self.database_password_env
+                    .clone()
+                    .unwrap_or_else(|| PASSWORD_VARIABLE.into()),
+            ),
+        })
+    }
+
+    /// The server, checked, with its database, which is created when it is missing.
+    pub fn prepare(&self, directory: &Path) -> Result<Option<(Server, Found)>, Error> {
+        let Some(server) = self.server(directory) else {
+            return Ok(None);
+        };
+        let found = prepare(&server.parameters()?)?;
+        if let Found::Tables(tables) = &found
+            && !self.database_with_tables
+        {
+            return Err(has_tables(&server, tables));
+        }
+        Ok(Some((server, found)))
+    }
 }
 
 fn system(database: Option<Database>) -> Option<System> {
@@ -323,7 +348,7 @@ fn has_tables(server: &Server, tables: &[String]) -> Error {
 
 /// The questions about a database server. The password is asked for when its variable is not
 /// set; it then counts for this run, and the server needs the variable when it starts again.
-fn database_questions(new: &New, directory: &Path) -> Result<Option<(Server, Found)>, Error> {
+pub fn server_questions(new: &ServerOptions, directory: &Path) -> Result<Option<Server>, Error> {
     let database = match new.database {
         Some(database) => database,
         None => ask::choice("Which database?")?,
@@ -387,13 +412,22 @@ fn database_questions(new: &New, directory: &Path) -> Result<Option<(Server, Fou
             Password::Environment(variable)
         }
     };
-    let server = Server {
+    Ok(Some(Server {
         system,
         host,
         port,
         name,
         user,
         password,
+    }))
+}
+
+fn database_questions(
+    new: &ServerOptions,
+    directory: &Path,
+) -> Result<Option<(Server, Found)>, Error> {
+    let Some(server) = server_questions(new, directory)? else {
+        return Ok(None);
     };
     let found = prepare(&server.parameters()?)?;
     if let Found::Tables(tables) = &found
@@ -504,7 +538,7 @@ fn wizard(new: New, repository: &Path, _session: ask::Session) -> Result<Plan, E
             (!password.is_empty()).then_some(password)
         }
     };
-    let database = database_questions(&new, &directory)?;
+    let database = database_questions(&new.server, &directory)?;
     ask::outro("Here we go")?;
     Ok(Plan {
         directory,
@@ -529,7 +563,7 @@ fn check_port(text: &str) -> Result<u16, Error> {
 
 /// A port of another project is refused here, before anything is created: the list of
 /// projects would refuse it at the end.
-fn check_reserved(port: u16) -> Result<(), Error> {
+pub fn check_reserved(port: u16) -> Result<(), Error> {
     let projects = projects::list()?;
     match projects
         .iter()
@@ -545,7 +579,7 @@ fn check_reserved(port: u16) -> Result<(), Error> {
 }
 
 /// "~/" as the shell reads it.
-fn expand(path: &str) -> PathBuf {
+pub fn expand(path: &str) -> PathBuf {
     match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
         (Some(rest), Some(home)) => Path::new(&home).join(rest),
         _ => path.into(),
@@ -553,7 +587,7 @@ fn expand(path: &str) -> PathBuf {
 }
 
 /// What does not belong into a repository: secrets, data and what the tool writes itself.
-const IGNORED: &str = "\
+pub const IGNORED: &str = "\
 /build/
 /package/
 /package.tar.gz

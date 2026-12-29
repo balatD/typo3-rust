@@ -58,6 +58,8 @@ fn renderer_of_extension(
     let registry = &controller.shell.scope.instance.extbase().registry;
     match registry.preview_renderer(&renderer) {
         Some(renderer) => Ok(Some(renderer)),
+        // The standard one shows at least the header
+        None if controller.shell.scope.instance.skips_unsupported_content => Ok(None),
         None => Err(Error::unsupported(format!(
             "the preview renderer {renderer}"
         ))),
@@ -113,7 +115,25 @@ pub(crate) fn preview(controller: &Controller<'_, '_, '_>, item: &Item) -> Resul
             )
         ));
     }
+    let content = left_out(controller, item) + &content;
     Ok(wrap(&header, &content))
+}
+
+/// `SERVER.skipUnsupportedContent`: says that visitors do not see the element.
+fn left_out(controller: &Controller<'_, '_, '_>, item: &Item) -> String {
+    let instance = &controller.shell.scope.instance;
+    let missing = instance.left_out_controllers(&item.record_type());
+    if item.record.table != "tt_content" || missing.is_empty() {
+        return String::new();
+    }
+    let text = format!(
+        "Not shown to visitors: {} has no Rust code",
+        missing.join(", ")
+    );
+    format!(
+        "<p><span class=\"badge badge-warning\">{}</span></p>",
+        htmlspecialchars(&text)
+    )
 }
 
 /// `wrapPageModulePreview()`.

@@ -5,12 +5,7 @@ declare(strict_types=1);
 namespace TYPO3\CMS\RustOracle\Configuration;
 
 use PHPUnit\Framework\Attributes\Test;
-use Psr\EventDispatcher\EventDispatcherInterface;
-use TYPO3\CMS\Core\Cache\Frontend\PhpFrontend;
-use TYPO3\CMS\Core\Configuration\Tca\TcaFactory;
 use TYPO3\CMS\Core\Core\Environment;
-use TYPO3\CMS\Core\Package\PackageManager;
-use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
 
 require_once __DIR__ . '/AbstractExtensionSetsTestCase.php';
 
@@ -67,7 +62,7 @@ final class ConversionOracleTest extends AbstractExtensionSetsTestCase
                     'settings' => (object)$settings,
                     'env' => (object)$env,
                     'conf' => array_map($this->store(...), $this->changed($globals['TYPO3_CONF_VARS'], $this->load(array_diff($keys, ['test_conversion']), $settings, '')['TYPO3_CONF_VARS'])),
-                    'tca' => array_map($this->store(...), $this->tca($keys, $globals['TYPO3_CONF_VARS'])),
+                    'tca' => array_map($this->store(...), $this->tca($keys, $globals['TYPO3_CONF_VARS'], ['pages', 'tt_content', 'tx_testconversion_item'])),
                 ];
             }
         }
@@ -77,38 +72,5 @@ final class ConversionOracleTest extends AbstractExtensionSetsTestCase
             'cases' => $recorded,
             'parts' => $this->parts,
         ], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
-    }
-
-    /**
-     * The groups the extension changes.
-     */
-    private function changed(array $conf, array $without): array
-    {
-        return array_filter($conf, static fn(mixed $value, string $group): bool => $value !== ($without[$group] ?? null), ARRAY_FILTER_USE_BOTH);
-    }
-
-    /**
-     * The final TCA of the tables the extension changes.
-     */
-    private function tca(array $keys, array $confVars): array
-    {
-        $GLOBALS['TYPO3_CONF_VARS'] = $confVars;
-        $packageManager = $this->packageManager($keys);
-        $original = $this->get(PackageManager::class);
-        ExtensionManagementUtility::setPackageManager($packageManager);
-        // Its TCA is outdated on purpose
-        set_error_handler(static fn(int $level): bool => $level === E_USER_DEPRECATED);
-        try {
-            $dispatcher = $this->createStub(EventDispatcherInterface::class);
-            $dispatcher->method('dispatch')->willReturnArgument(0);
-            $tca = (new TcaFactory($packageManager, $dispatcher, $this->createStub(PhpFrontend::class)))->create();
-        } finally {
-            restore_error_handler();
-            ExtensionManagementUtility::setPackageManager($original);
-        }
-        array_walk_recursive($tca, static function (mixed &$value): void {
-            $value = $value instanceof \BackedEnum ? $value->value : $value;
-        });
-        return array_intersect_key($tca, ['pages' => true, 'tt_content' => true, 'tx_testconversion_item' => true]);
     }
 }

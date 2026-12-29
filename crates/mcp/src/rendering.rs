@@ -2,6 +2,7 @@
 
 use serde_json::{Value as Json, json};
 use typo3_project::{Error, Project};
+use typo3_server::html::{element, text_of};
 use typo3_server::local::LocalInstance;
 
 use crate::arguments::Arguments;
@@ -118,84 +119,6 @@ fn describe(page: &Answer, arguments: &Arguments) -> Json {
     answer
 }
 
-fn element(html: &str, name: &str) -> Option<String> {
-    let start = html.find(&format!("<{name}>"))? + name.len() + 2;
-    let end = start + html[start..].find(&format!("</{name}>"))?;
-    Some(decoded(html[start..end].trim()))
-}
-
-fn decoded(text: &str) -> String {
-    [
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&quot;", "\""),
-        ("&#039;", "'"),
-        ("&nbsp;", " "),
-        ("&amp;", "&"),
-    ]
-    .iter()
-    .fold(text.to_string(), |text, (from, to)| text.replace(from, to))
-}
-
-/// The text of the body, one line for each block, links with their address.
-fn text_of(html: &str) -> String {
-    let html = html.find("<body").map_or(html, |start| &html[start..]);
-    let mut text = String::new();
-    let mut rest = html;
-    while let Some(start) = rest.find('<') {
-        text += &decoded(
-            &rest[..start]
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" "),
-        );
-        rest = &rest[start..];
-        let skipped = [
-            ("<!--", "-->"),
-            ("<script", "</script>"),
-            ("<style", "</style>"),
-        ];
-        let end = match skipped.iter().find(|(name, _)| rest.starts_with(name)) {
-            Some((_, end)) => rest.find(end).map(|at| at + end.len()),
-            None => rest.find('>').map(|at| at + 1),
-        };
-        let Some(end) = end else { break };
-        let tag = rest[1..end].trim_start_matches('/');
-        let name = tag
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .next()
-            .unwrap_or_default();
-        let is_inline = [
-            "a", "b", "i", "strong", "em", "span", "small", "code", "sub", "sup",
-        ];
-        text.push(if is_inline.contains(&name) { ' ' } else { '\n' });
-        if name == "a"
-            && let Some(address) = tag
-                .split("href=\"")
-                .nth(1)
-                .and_then(|rest| rest.split('"').next())
-        {
-            text += &format!("[{}] ", decoded(address));
-        }
-        if name == "img"
-            && let Some(alternative) = tag
-                .split("alt=\"")
-                .nth(1)
-                .and_then(|rest| rest.split('"').next())
-        {
-            text += &format!("(image: {})", decoded(alternative));
-        }
-        rest = &rest[end..];
-    }
-    let lines = text
-        .lines()
-        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "));
-    lines
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,15 +145,5 @@ mod tests {
         ] {
             assert!(check_path(path).is_err(), "{path}");
         }
-    }
-
-    #[test]
-    fn text_of_a_page() {
-        let html = "<html><head><title>A &amp; B</title><style>x</style></head><body class=\"a\"><!-- no --><h1>Hello</h1>\n<p>Some <strong>bold</strong> <a class=\"b\" href=\"/x?a=1&amp;b=2\">link</a></p><script>alert(1)</script><img src=\"a\" alt=\"A dog\"></body></html>";
-        assert_eq!(element(html, "title").unwrap(), "A & B");
-        assert_eq!(
-            text_of(html),
-            "Hello\nSome bold [/x?a=1&b=2] link\n(image: A dog)"
-        );
     }
 }

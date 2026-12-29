@@ -68,6 +68,7 @@ mod preview;
 mod qr_code;
 mod record_history;
 mod record_list;
+mod records_together;
 mod reports;
 pub mod routing;
 mod shell;

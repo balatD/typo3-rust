@@ -22,8 +22,10 @@ pub mod security;
 mod service;
 pub mod session;
 pub mod user;
+mod user_ts_config;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
 use typo3_core::{Environment, Events, PackageManager, Tca};
 use typo3_php::{Array, Value};
@@ -117,6 +119,7 @@ impl std::error::Error for Error {}
 
 /// What the authentication reads of the instance and the current request: the configuration
 /// (`TYPO3_CONF_VARS`), the database, the clock and the request-scoped security state.
+#[derive(Clone)]
 pub struct Context<'a> {
     pub database: Database<'a>,
     /// `$GLOBALS['TYPO3_CONF_VARS']['BE']`.
@@ -131,6 +134,8 @@ pub struct Context<'a> {
     pub tca: &'a Tca,
     /// `Environment::getContext()`.
     pub application_context: &'a str,
+    /// What `getenv()` returns.
+    pub env: &'a HashMap<String, String>,
     /// `$GLOBALS['EXEC_TIME']`.
     pub exec_time: i64,
     /// `time()` while the response is produced.

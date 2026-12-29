@@ -21,8 +21,8 @@ use crate::new::{self, New};
 use crate::screen::center::{self, End};
 use crate::ui::{self, Step};
 use crate::{
-    ask, console, convert, demo, dev, doctor, inspect, package, projects as projects_commands,
-    snapshot,
+    ask, check, console, convert, demo, dev, doctor, import, inspect, package,
+    projects as projects_commands, snapshot,
     user::{self, User},
 };
 
@@ -63,6 +63,8 @@ struct Global {
 enum Command {
     /// Create a project: empty site, demo or Camino, with an extension if you like
     New(#[command(flatten)] New),
+    /// Make a project from an existing one of TYPO3 (PHP), which stays as it is
+    Import(#[command(flatten)] import::Import),
     /// Show all projects with their state and address
     List,
     /// Start a project in the background
@@ -155,6 +157,8 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Request every page of the site and say what does not work, grouped by cause
+    Check(#[command(flatten)] check::Check),
     /// Save the site: database, settings and files; restore it later
     Snapshot(#[command(flatten)] snapshot::Arguments),
     /// Create the instance, or bring its extensions and database up to date
@@ -179,10 +183,13 @@ enum Command {
         instance: Option<PathBuf>,
     },
     /// List the console commands of the extensions, or run one
-    #[command(name = "command", after_help = "\
+    #[command(
+        name = "command",
+        after_help = "\
 typo3-rust command                                  all commands
 typo3-rust command <name> --help                    the arguments of a command
-typo3-rust --project <directory> command <name>     for another project")]
+typo3-rust --project <directory> command <name>     for another project"
+    )]
     Console {
         /// The name of the command and its arguments
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -208,7 +215,7 @@ typo3-rust --project <directory> command <name>     for another project")]
     /// Create a demo with content
     Demo {
         name: demo::Name,
-        /// The new directory (default: var/<name>-instance of the checkout)
+        /// The new directory (default: <name>-instance in the directory of the tool, or in var/ of a checkout)
         #[arg(value_hint = ValueHint::DirPath)]
         directory: Option<PathBuf>,
         /// The port on 127.0.0.1 (default: the next free one)
@@ -392,6 +399,7 @@ pub fn run(cli: Cli) -> Result<(), Error> {
         Command::Make { make } => make::run(make, &context),
         Command::NewExtension { directory } => make::run(Some(Make::sample(&directory)), &context),
         Command::New(new) => new::run(new, &context),
+        Command::Import(arguments) => import::run(arguments, &context),
         Command::List => projects_commands::list(),
         Command::Start {
             project,
@@ -449,6 +457,7 @@ pub fn run(cli: Cli) -> Result<(), Error> {
                 force,
             )?)
         }
+        Command::Check(arguments) => check::run(arguments, &context),
         Command::Snapshot(arguments) => snapshot::run(arguments, &context),
         Command::Update { instance } => update(&context.project(instance.as_deref())?),
         Command::User { user } => user::run(user, &context),
@@ -480,15 +489,21 @@ pub fn run(cli: Cli) -> Result<(), Error> {
                     "Remove it first, or choose another directory with `--output`. It may hold the data of a running instance.",
                 ));
             }
-            let step = Step::start("Building the server");
-            let binary = project.build(Binary::Site, !debug, &|event| match event {
-                Event::Compiling { name, done, total } => {
-                    step.update(&format!("{} `{name}`", ui::bar(done, total)));
-                }
-                Event::Note { text } => ui::note(&text),
-                _ => {}
-            })?;
-            step.done("Built the server");
+            // Without own Rust code this program is the server, unless it is a slow debug build
+            let binary = if !project.has_code() && (debug || !cfg!(debug_assertions)) {
+                std::env::current_exe().map_err(|error| Error::new(error.to_string()))?
+            } else {
+                let step = Step::start("Building the server");
+                let binary = project.build(Binary::Site, !debug, &|event| match event {
+                    Event::Compiling { name, done, total } => {
+                        step.update(&format!("{} `{name}`", ui::bar(done, total)));
+                    }
+                    Event::Note { text } => ui::note(&text),
+                    _ => {}
+                })?;
+                step.done("Built the server");
+                binary
+            };
             Ok(package::write(&project, &binary, &output)?)
         }
         Command::Demo {

@@ -1,5 +1,6 @@
 //! `SiteResolver`, `SiteBaseRedirectResolver` and `StaticRouteResolver`.
 
+use typo3_page_renderer::SystemResources;
 use typo3_php::Key;
 use typo3_routing::php::parse_str;
 use typo3_routing::{PageRouter, RouteTarget, UriType};
@@ -277,8 +278,16 @@ fn asset_route(
     let request = error_handler::content_object_request(scope, request);
     let services = request.services.as_ref().expect("a request has services");
     let files = services.fal(&request)?;
-    let resources = &services.resources;
-    resources.set_stored_files(files.clone());
+    let (path, content) = services
+        .resources
+        .with_stored_files(files.clone(), || asset_file(&services.resources, asset))?;
+    let content_type = typo3_resource::mime::file_info_mime_type(&files.get(), &path, "");
+    let content_type = content_type.map_err(fal_error)?.unwrap_or_default();
+    Ok(content_response(content, vec![content_type]))
+}
+
+/// Path and content of the file of an "asset" route.
+fn asset_file(resources: &SystemResources, asset: &str) -> Result<(String, Vec<u8>), Error> {
     let resource = resources.create_resource(asset).map_err(|_| {
         Error::exception(1721134960, format!("Could not resolve asset \"{asset}\""))
     })?;
@@ -294,9 +303,7 @@ fn asset_route(
         Error::exception(error.code.max(0) as u64, message)
     })?;
     let content = resources.contents(&resource).map_err(page_renderer_error)?;
-    let content_type = typo3_resource::mime::file_info_mime_type(&files.get(), &path, "");
-    let content_type = content_type.map_err(fal_error)?.unwrap_or_default();
-    Ok(content_response(content, vec![content_type]))
+    Ok((path, content))
 }
 
 fn content_response(content: Vec<u8>, content_type: Vec<String>) -> Response {

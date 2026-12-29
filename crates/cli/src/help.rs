@@ -12,14 +12,15 @@ const GROUPS: [(&str, &[&str]); 5] = [
     (
         "Projects",
         &[
-            "new", "list", "start", "stop", "restart", "open", "logs", "add", "remove", "demo",
+            "new", "import", "list", "start", "stop", "restart", "open", "logs", "add", "remove",
+            "demo",
         ],
     ),
     ("Development", &["dev", "make", "test", "convert"]),
     (
         "Site",
         &[
-            "snapshot", "user", "command", "routes", "config", "update", "package", "serve",
+            "check", "snapshot", "user", "command", "routes", "config", "update", "package", "serve",
         ],
     ),
     ("AI assistants", &["ai", "mcp"]),

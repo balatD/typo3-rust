@@ -156,14 +156,17 @@ pub fn open_file(directory: &Path) -> Result<Connection, String> {
 
 /// The tables the active extensions need.
 fn tables(environment: &Json, connection: &Connection) -> Result<Vec<Table>, String> {
+    // Types, table options and the names of indexes are those of the system.
+    let target = Target::of(connection).map_err(database_error)?;
+    expected_tables(environment, &target)
+}
+
+pub(crate) fn expected_tables(environment: &Json, target: &Target) -> Result<Vec<Table>, String> {
     let definition =
         tables_definition(&environment_packages(environment), &environment["confVars"])
             .map_err(database_error)?;
     let tca = Tca::new(environment["tca"].as_object().cloned().unwrap_or_default());
-    // Types, table options and the names of indexes are those of the system.
-    let target = Target::of(connection).map_err(database_error)?;
-    expected_tables_for(&create_table_statements(&definition), &tca, &target)
-        .map_err(database_error)
+    expected_tables_for(&create_table_statements(&definition), &tca, target).map_err(database_error)
 }
 
 /// Adds what is missing in the database. One with content is copied before.

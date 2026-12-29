@@ -42,6 +42,7 @@ fn with_user(change: impl Fn(&mut serde_json::Value), test: impl Fn(&mut UserPro
         packages: &PackageManager::default(),
         tca: &tca,
         application_context: "Production",
+        env: &Default::default(),
         exec_time: NOW,
         now: NOW,
         remote_address: "",

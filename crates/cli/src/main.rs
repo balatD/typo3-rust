@@ -2,6 +2,7 @@
 
 mod ai;
 mod ask;
+mod check;
 mod command;
 mod console;
 mod convert;
@@ -10,6 +11,7 @@ mod dev;
 mod doctor;
 mod engine;
 mod help;
+mod import;
 mod inspect;
 mod itself;
 mod make;
@@ -27,12 +29,17 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches};
 use clap_complete::CompleteEnv;
 
+/// The allocator of musl, which a release for Linux is linked with, is slow.
+#[cfg(target_os = "linux")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// The variable with which the scripts of `typo3-rust completions` ask for completions.
 pub const COMPLETE: &str = "TYPO3_RUST_COMPLETE";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if is_server(&arguments) {
+    if is_server(&arguments) || typo3_server::is_packaged() {
         return typo3_server::run(arguments, |_| {});
     }
     if let Some((first, rest)) = arguments.split_first()

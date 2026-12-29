@@ -93,8 +93,11 @@ only listed. A running project follows changes of the list.
 
 ## Converting an extension
 
-`typo3-rust convert` translates the PHP configuration of an existing extension to YAML. It is the only
-command that runs its PHP code, in Docker, without network and with all directories read-only.
+`typo3-rust convert` translates the PHP configuration of an existing extension to YAML. Rust code reads the files
+and runs nothing, which is enough for a usual sitepackage. Of 37 public extensions it reads 243 of 324 files completely, more
+than the converter in PHP alone did (202). Only two things need Docker: files with something the Rust code does
+not understand, whose classes then run in a container without network and with all directories read-only, and
+outdated TCA, which the migration of TYPO3 changes. Without Docker the command says what is missing.
 
 ```bash
 typo3-rust convert packages/my_shop            # writes the YAML files next to the PHP files
@@ -112,12 +115,15 @@ What it does with the files:
 | Files that return data | the values, with class constants and enum cases |
 | `Configuration/TCA/*.php` | the same, with values of `TYPO3_CONF_VARS` as `$get`. Outdated TCA is migrated as TYPO3 v14 does it, and each change is printed |
 | `TCA/Overrides/`, `SiteConfiguration/Overrides/`, `ext_localconf.php` | a list of [operations](Configuration.md#operations) |
-| `ContentSecurityPolicies.php` | a message: write the YAML file by hand |
+| `ContentSecurityPolicies.php` | the mutations by scope, as a whole or not at all: a policy without one of its rules is another one |
 | `Services.php`, `ext_tables.php`, `ext_emconf.php` | a message: not used |
 
 It translates assignments, `.=`, `??=`, `[] =`, `unset()`, `array_replace_recursive()`, the methods of
 `ExtensionManagementUtility` and `ExtensionUtility` that have an operation, conditions, loops over fixed
 lists, and variables and functions that only structure the file. Comments are not copied.
+
+It also knows `getMajorVersion()` and `version_compare()` (as TYPO3 14.3.13), the settings of an extension in a
+variable, `addPiFlexFormValue()`, and constants and enums of classes that are written as values.
 
 **It never guesses.** Any other statement is printed with its line and marked in the YAML file:
 

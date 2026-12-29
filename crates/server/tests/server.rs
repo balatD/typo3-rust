@@ -299,6 +299,81 @@ fn configuration_and_database_are_never_served() {
 }
 
 #[test]
+fn only_public_storages_are_served() {
+    let (directory, config) = instance();
+    let write = |path: &str, content: &str| {
+        let path = directory.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    };
+    let database = directory.path().join("database.sqlite");
+    let database = typo3_database::Connection::open(&database.to_string_lossy()).unwrap();
+    for (path, path_type, is_public, is_online) in [
+        ("media/", "relative", 1, 1),
+        ("media/deep/", "relative", 1, 1),
+        ("private/", "relative", 0, 1),
+        ("offline/", "relative", 1, 0),
+        ("absolute/", "absolute", 1, 1),
+        ("typo3conf/", "relative", 1, 1),
+        ("TYPO3CONF/sites/", "relative", 1, 1),
+        ("up/../typo3conf/", "relative", 1, 1),
+        ("../", "relative", 1, 1),
+        ("/", "relative", 1, 1),
+        ("snapshots/", "relative", 1, 1),
+    ] {
+        let xml = typo3_resource::flexform::local_driver_configuration_xml(path, path_type, true);
+        let row = [
+            ("name", typo3_database::Value::from(path)),
+            ("driver", "Local".into()),
+            ("configuration", xml.as_str().into()),
+            ("is_public", typo3_database::Value::Int(is_public)),
+            ("is_online", typo3_database::Value::Int(is_online)),
+        ];
+        let row = row.map(|(name, value)| (name.to_string(), value));
+        database
+            .insert("sys_file_storage", &row.into_iter().collect())
+            .unwrap();
+    }
+    drop(database);
+    for name in [
+        "media",
+        "media/deep",
+        "private",
+        "offline",
+        "absolute",
+        "typo3conf",
+        "typo3conf/sites",
+        "up",
+        "snapshots",
+    ] {
+        write(&format!("{name}/a.txt"), "CONTENT");
+    }
+    write("a.txt", "CONTENT");
+    write("media/.htpasswd-test", "CONTENT");
+    write("media/.hidden/a.txt", "CONTENT");
+    let (_runtime, port) = start(config);
+    for (path, is_served) in [
+        ("/media/a.txt", true),
+        ("/media/deep/a.txt", true),
+        ("/media/.htpasswd-test", false),
+        ("/media/%2ehtpasswd-test", false),
+        ("/media/.hidden/a.txt", false),
+        ("/media/../private/a.txt", false),
+        ("/private/a.txt", false),
+        ("/offline/a.txt", false),
+        ("/absolute/a.txt", false),
+        ("/typo3conf/a.txt", false),
+        ("/TYPO3CONF/sites/a.txt", false),
+        ("/typo3conf/sites/a.txt", false),
+        ("/up/../typo3conf/a.txt", false),
+        ("/snapshots/a.txt", false),
+        ("/a.txt", false),
+    ] {
+        assert_eq!(get(port, path).2.contains("CONTENT"), is_served, "{path}");
+    }
+}
+
+#[test]
 fn a_larger_request_is_refused() {
     use std::io::{Read, Write};
     let (directory, config) = instance();

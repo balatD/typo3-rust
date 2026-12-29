@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Configuration;
 
+use Psr\EventDispatcher\EventDispatcherInterface;
 use TYPO3\CMS\Core\Cache\Frontend\PhpFrontend;
 use TYPO3\CMS\Core\Configuration\ConfigurationManager;
 use TYPO3\CMS\Core\Configuration\Extension\ExtLocalconfFactory;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Configuration\Tca\TcaFactory;
 use TYPO3\CMS\Core\EventDispatcher\ListenerProvider;
 use TYPO3\CMS\Core\Package\PackageManager;
 use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
@@ -177,5 +179,38 @@ abstract class AbstractExtensionSetsTestCase extends FunctionalTestCase
         }
         sort($result);
         return $result;
+    }
+
+    /**
+     * The groups the extension changes.
+     */
+    protected function changed(array $conf, array $without): array
+    {
+        return array_filter($conf, static fn(mixed $value, string $group): bool => $value !== ($without[$group] ?? null), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * The final TCA of some tables.
+     */
+    protected function tca(array $keys, array $confVars, array $tables): array
+    {
+        $GLOBALS['TYPO3_CONF_VARS'] = $confVars;
+        $packageManager = $this->packageManager($keys);
+        $original = $this->get(PackageManager::class);
+        ExtensionManagementUtility::setPackageManager($packageManager);
+        // Its TCA is outdated on purpose
+        set_error_handler(static fn(int $level): bool => $level === E_USER_DEPRECATED);
+        try {
+            $dispatcher = $this->createStub(EventDispatcherInterface::class);
+            $dispatcher->method('dispatch')->willReturnArgument(0);
+            $tca = (new TcaFactory($packageManager, $dispatcher, $this->createStub(PhpFrontend::class)))->create();
+        } finally {
+            restore_error_handler();
+            ExtensionManagementUtility::setPackageManager($original);
+        }
+        array_walk_recursive($tca, static function (mixed &$value): void {
+            $value = $value instanceof \BackedEnum ? $value->value : $value;
+        });
+        return array_intersect_key($tca, array_flip($tables));
     }
 }

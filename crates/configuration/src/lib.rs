@@ -15,7 +15,9 @@ pub mod listeners;
 pub mod localconf;
 pub mod merge;
 mod operation;
+mod outdated;
 pub mod packages;
+pub mod php;
 pub mod settings;
 mod site;
 pub mod system;
@@ -25,6 +27,7 @@ pub mod uncalled;
 pub use file::{list, load};
 pub use json::{from_json, yaml_has_value};
 pub use operation::{Context, evaluate, run};
+pub use outdated::outdated;
 pub use site::site_tca;
 
 /// What the configuration of the extensions is computed from.

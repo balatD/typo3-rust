@@ -107,18 +107,19 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         ),
     };
     let services = handler.render.services.clone();
-    if let Some(services) = &services
-        && services.fal_settings.is_some()
-    {
-        let files = services.fal(&handler.render)?;
-        services.resources.set_stored_files(files);
-    }
     let localization = scope.instance.fluid()?.localization.clone();
     scope
         .page_renderer
         .borrow_mut()
         .set_label_loader(std::rc::Rc::new(crate::fluid::Labels { localization }));
-    let mut response = handler.respond();
+    let mut response = match &services {
+        Some(services) if services.fal_settings.is_some() => {
+            let files = services.fal(&handler.render)?;
+            let resources = &services.resources;
+            resources.with_stored_files(files, || handler.respond())
+        }
+        _ => handler.respond(),
+    };
     let Some(services) = services else {
         return response;
     };
@@ -1089,9 +1090,9 @@ impl Handler<'_, '_> {
         let functions = self.scope.instance.user_functions();
         for name in &self.scope.instance.extbase().meta_tag_hooks {
             let Some(function) = functions.get(name.trim_start_matches('\\')) else {
-                return Err(Error::unsupported(format!(
-                    "the PHP code of the hook generateMetaTags: {name}"
-                )));
+                let what = format!("the PHP code of the hook generateMetaTags: {name}");
+                self.renderer().leave_out(what)?;
+                continue;
             };
             function(&mut self.renderer(), Value::Null, &TypoScriptArray::new())?;
         }
@@ -1148,9 +1149,10 @@ impl Handler<'_, '_> {
         let mut providers = extbase.registry.provided::<PageTitleProvider>();
         match providers.find(|provider| provider.class.eq_ignore_ascii_case(class)) {
             Some(provider) => (provider.title)(&mut self.renderer()).map(Some),
-            None => Err(Error::unsupported(format!(
-                "the page title provider {class}"
-            ))),
+            None => {
+                let what = format!("the page title provider {class}");
+                self.renderer().leave_out(what).map(|()| None)
+            }
         }
     }
 
@@ -1626,11 +1628,27 @@ pub(crate) fn content_object_request(
         services: Some(std::rc::Rc::new(crate::services::Services {
             policy_mutations: scope.policy_mutations.clone(),
             server_request: Some(request.server.clone()),
+            left_out: instance
+                .skips_unsupported_content
+                .then(|| crate::left_out::LeftOut::new(sees_page(scope, information))),
             original_uri: request.original_uri.as_ref().map(ToString::to_string),
             ..services(scope, request, information, titles)
         })),
         ..Request::default()
     }
+}
+
+/// Whether the backend user of the request may see the page in the backend.
+fn sees_page(scope: &Scope<'_>, information: &PageInformation) -> bool {
+    let user = scope.backend_user.borrow();
+    let user = user.as_ref().filter(|user| user.is_logged_in());
+    user.is_some_and(|user| {
+        let page = typo3_condition::objects::record(&information.page_record);
+        let show = typo3_authentication::Permission::PAGE_SHOW;
+        // Also outside of the web mounts there is no access
+        user.does_user_have_access(&scope.auth(""), &page, show)
+            .unwrap_or(false)
+    })
 }
 
 /// The services content rendering uses, from the instance and the request.

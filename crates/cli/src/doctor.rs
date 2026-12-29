@@ -10,7 +10,7 @@ use typo3_project::database::check_version;
 use typo3_project::project::Project;
 use typo3_project::projects::{self, Entry};
 use typo3_project::update::{database_error, differences, open};
-use typo3_project::{Error, control, port};
+use typo3_project::{Error, control, is_checkout, port};
 use typo3_server::environment::load_environment;
 
 use crate::command::{Context, VERSION};
@@ -140,8 +140,14 @@ fn version(program: &str, argument: &str) -> Option<String> {
 pub fn machine(context: &Context) -> Vec<Check> {
     let mut checks = vec![good("Tool", format!("typo3-rust {VERSION}"))];
     checks.push(match context.repository() {
-        Ok(repository) => good("Checkout", repository.display().to_string()),
-        Err(error) => failure("Checkout", error),
+        Ok(repository) => {
+            let name = match is_checkout(&repository) {
+                true => "Checkout",
+                false => "Installation",
+            };
+            good(name, repository.display().to_string())
+        }
+        Err(error) => failure("Installation", error),
     });
     checks.push(match version("cargo", "--version") {
         Some(version) => good("Rust", version),
@@ -170,8 +176,8 @@ pub fn machine(context: &Context) -> Vec<Check> {
         None => problem(
             "Docker",
             Verdict::Warning,
-            "Docker is missing. Only `typo3-rust convert` needs it.",
-            "Install it if you want to convert PHP extensions.",
+            "Docker is missing. `typo3-rust convert` and `import` need it for some PHP extensions.",
+            "Install it if one of them asks for it.",
         ),
     });
     checks.extend(list());
@@ -262,6 +268,7 @@ pub fn project(project: &Project) -> Vec<Check> {
         ),
     });
     checks.extend(database(project));
+    checks.extend(left_out(project));
     checks.push(match project.check() {
         Ok(None) => {
             let count = project.packages.len();
@@ -271,6 +278,37 @@ pub fn project(project: &Project) -> Vec<Check> {
         Err(error) => failure("Extensions", error),
     });
     checks
+}
+
+/// What `SERVER.skipUnsupportedContent` hides from the visitors.
+fn left_out(project: &Project) -> Option<Check> {
+    let environment = load_environment(&project.config()).ok()?;
+    let connection = open(project).ok()?;
+    let found = typo3_server::left_out::left_out(&project.config(), &environment, &connection);
+    let next = "`typo3-rust check` names each element. Remove SERVER.skipUnsupportedContent when nothing is missing.";
+    let text = match found {
+        Ok(None) => return None,
+        Ok(Some(_)) if project.has_code() => {
+            "Content that needs PHP code is left out. The log says how much at each start.".into()
+        }
+        Ok(Some(found)) if found.is_empty() => {
+            return Some(problem(
+                "Content",
+                Verdict::Warning,
+                "SERVER.skipUnsupportedContent is on, and no plugin lacks its Rust code.",
+                next,
+            ));
+        }
+        Ok(Some(found)) => {
+            let found: Vec<String> = found.iter().map(ToString::to_string).collect();
+            format!(
+                "Visitors do not see content without Rust code: {}.",
+                found.join(", ")
+            )
+        }
+        Err(error) => error.to_string(),
+    };
+    Some(problem("Content", Verdict::Warning, text, next))
 }
 
 /// The file of SQLite is checked for damage. Of a server: its version, character set, SQL

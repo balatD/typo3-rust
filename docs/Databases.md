@@ -14,8 +14,8 @@ The tool creates the database when it is missing, and the settings only name the
 password. [Console](Console.md#on-a-database-server) has all options, [Settings](#settings) the
 configuration by hand.
 
-**Missing:** the import of an existing TYPO3 project. The sections below describe how it works and what
-is tested.
+[Import](Import.md) takes the content of an existing TYPO3 project, also from one system to another. The
+sections below describe how databases work here and what is tested.
 
 ## Principles
 
@@ -175,7 +175,7 @@ PostgreSQL 10 and 18.
 | Tests | services, recordings per system, parallel suites |
 | Sessions, caches, locks | what TYPO3 stores in the database and how it behaves with several requests |
 | Console | `new --database`, `update`, snapshots, `doctor`, `package`, assistants read in a read-only transaction |
-| Import | an existing TYPO3 project: database, files, sites, settings; follows after the parts above |
+| Import | an existing TYPO3 project: database, files, sites, settings, see [Import](Import.md) |
 
 ## Connection and SQL
 
@@ -204,7 +204,8 @@ Everything else is an error that names the setting: `persistent`, `ssl_capath`, 
 
 - **TLS** is done by rustls, at least TLS 1.2. PostgreSQL follows `sslmode` of libpq: `disable`, `prefer`
   (the default: TLS when the server has it, unchecked), `require`, `verify-ca` and `verify-full`, which
-  alone checks the name. Without `sslrootcert` the authorities of the operating system count. MariaDB and
+  alone checks the name. Without `sslrootcert` the authorities of the operating system count (Debian and Ubuntu:
+  the package `ca-certificates`). MariaDB and
   MySQL use TLS when one of the `ssl_*` settings is there and check authority and name unless the option
   says no; without `ssl_ca` the authorities of Mozilla count.
 - **Passwords:** PostgreSQL logs in with SCRAM-SHA-256 and requires the proof of the server, or with md5

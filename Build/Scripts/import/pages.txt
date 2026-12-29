@@ -1,0 +1,16 @@
+home /
+texts /texts
+below /texts/a-page-below
+files /files
+login /login
+contact /contact
+members /members-only
+shortcut /shortcut
+external /elsewhere
+hidden /hidden-page
+missing /nope
+redirect /old
+sitemap /sitemap.xml
+german /de/
+german-texts /de/translate-to-deutsch-texts-links
+german-files /de/translate-to-deutsch-files

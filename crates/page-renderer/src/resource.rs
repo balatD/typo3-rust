@@ -387,9 +387,13 @@ fn is_integer_string(s: &str) -> bool {
 }
 
 impl SystemResources {
-    /// The files paths below `fileadmin/` and identifiers of files lead to from now on.
-    pub fn set_stored_files(&self, files: Rc<dyn StoredFiles>) {
-        self.files.0.replace(Some(files));
+    /// The files paths below `fileadmin/` and identifiers of files lead to while `run` runs.
+    /// They refer to the instance and to a visitor, so they must not stay.
+    pub fn with_stored_files<T>(&self, files: Rc<dyn StoredFiles>, run: impl FnOnce() -> T) -> T {
+        let before = self.files.0.replace(Some(files));
+        let result = run();
+        self.files.0.replace(before);
+        result
     }
 
     fn stored_files(&self) -> Option<Rc<dyn StoredFiles>> {

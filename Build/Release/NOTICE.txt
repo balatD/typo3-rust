@@ -1,0 +1,33 @@
+TYPO3 Rust, version @VERSION@
+=============================
+
+An experimental port of TYPO3 CMS 14.3.13 to Rust. It is no official TYPO3 project. TYPO3 is a
+trademark of the TYPO3 Association.
+
+Source code
+    The source of this version is the tag v@VERSION@ (commit @COMMIT@) of
+    https://github.com/balatD/typo3-rust
+    With the crates of crates.io that its Cargo.lock names, it is the complete corresponding source
+    of the program typo3-rust. docs/Building.md there explains how to build it.
+
+The program typo3-rust
+    GPL-3.0-or-later (GPL-3.0.txt). It is made of
+    - the port, GPL-2.0-or-later like TYPO3 (LICENSE.txt), copyright (c) 1999-2026 by Kasper Skårhøj
+      and the TYPO3 contributors, and the contributors of TYPO3 Rust
+    - crates/fluid, a port of typo3fluid/fluid, LGPL-3.0-or-later (LGPL-3.0.txt)
+    - crates/html-sanitizer, a port of typo3/html-sanitizer and masterminds/html5, MIT
+      (crates/html-sanitizer/LICENSE)
+    - crates/console and ports of Symfony components (ExpressionLanguage, YAML, Routing, Mime), MIT,
+      copyright (c) 2004-present Fabien Potencier; the texts are in vendor/symfony/*/LICENSE
+    - the crates, the C libraries and the standard library of Rust in THIRD-PARTY-LICENSES.txt and
+      RUST-LIBRARY-LICENSES.html. Some are under Apache-2.0 alone, which fits to version 3 of the GPL
+      but not to version 2.
+
+TYPO3, typo3/sysext
+    GPL-2.0-or-later, the unchanged files of TYPO3 14.3.13 without its tests and TypeScript sources.
+    The JavaScript libraries, fonts and icons in it keep their own licenses, which are in the files
+    or beside them.
+
+PHP packages, vendor
+    They run only in a container for `typo3-rust convert`. Each has its license in its directory:
+@PHP@

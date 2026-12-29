@@ -1,0 +1,20 @@
+page = PAGE
+page {
+  10 = HMENU
+  10.1 = TMENU
+  10.1.expAll = 1
+  10.1.NO.wrapItemAndSub = <li>|</li>
+  10.2 < .10.1
+  20 = HMENU
+  20.special = language
+  20.special.value = 0,1
+  20.1 = TMENU
+  20.1.NO.stdWrap.cObject = TEXT
+  20.1.NO.stdWrap.cObject.value = English || Deutsch
+  30 < styles.content.get
+}
+config.recordLinks.category {
+  typolink.parameter.data = leveluid:0
+  typolink.additionalParams.data = field:uid
+  typolink.additionalParams.wrap = &category=|
+}

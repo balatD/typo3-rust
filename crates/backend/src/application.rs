@@ -254,7 +254,10 @@ impl<'i> Application<'i> {
             module_data: None,
             page_context: None,
         };
-        let response = middleware::dispatch(&scope, request);
+        let mut response = middleware::dispatch(&scope, request);
+        if let (Ok(response), Some(user)) = (&mut response, &*scope.user.borrow()) {
+            response.problems.extend_from_slice(user.ts_config_reports());
+        }
         *global_user.borrow_mut() = scope.user.take();
         // A listener failed where its error could not be returned
         match self.instance.events.take_failure() {

@@ -16,14 +16,9 @@ use typo3_php::datetime::{DateTime, default_timezone};
 use typo3_php::{Array, Value};
 
 use crate::Error;
-use crate::bridge::php_path;
 use crate::http::ServerRequest;
 use crate::instance::Instance;
 use crate::pipeline::FrontendRequest;
-
-/// `Typo3Version::VERSION` and `BRANCH` of the ported release.
-const VERSION: &str = "14.3.13";
-const BRANCH: &str = "14.3";
 
 pub(crate) fn environment(
     application_context: &str,
@@ -32,30 +27,13 @@ pub(crate) fn environment(
     packages: &PackageManager,
     context: Rc<Context>,
 ) -> Environment {
-    let mut variables: Vec<(&String, &String)> = env.iter().collect();
-    variables.sort();
-    Environment {
-        application_context: application_context.to_string(),
-        version: VERSION.to_string(),
-        branch: BRANCH.to_string(),
-        dev_ip_mask: php_path(system, &["devIPmask"])
-            .map(crate::bridge::php_string)
-            .unwrap_or_default(),
-        features: match php_path(system, &["features"]) {
-            Some(Value::Array(features)) => features.clone(),
-            _ => Array::new(),
-        },
-        env: variables
-            .into_iter()
-            .map(|(key, value)| (key.as_str(), value.as_str()))
-            .collect(),
-        packages: packages
-            .active
-            .iter()
-            .map(|package| package.key.clone())
-            .collect(),
+    Environment::new(
+        application_context,
+        system,
+        env,
+        packages.active.iter().map(|p| p.key.clone()).collect(),
         context,
-    }
+    )
 }
 
 fn anonymous_frontend_user() -> UserAspect {
@@ -171,33 +149,9 @@ fn frontend_user_aspect(
 
 /// The `backend.user` aspect (`UserAspect` of a `BackendUserAuthentication`).
 pub(crate) fn backend_user_aspect(user: Option<&typo3_authentication::BackendUser>) -> UserAspect {
-    let Some(user) = user.filter(|user| user.is_logged_in()) else {
-        return UserAspect::default();
-    };
-    UserAspect {
-        id: user.user_id().unwrap_or(0),
-        username: user
-            .user_field("username")
-            .map(crate::bridge::php_string)
-            .unwrap_or_default(),
-        is_logged_in: true,
-        is_admin: user.is_admin(),
-        group_ids: user
-            .user_groups_uid
-            .iter()
-            .map(|id| Value::Int(*id))
-            .collect(),
-        group_names: user
-            .user_groups
-            .values()
-            .map(|group| {
-                group
-                    .get(&typo3_php::Key::from("title"))
-                    .map(crate::bridge::php_string)
-                    .unwrap_or_default()
-            })
-            .collect(),
-        is_user_or_group_set: true,
+    match user.filter(|user| user.is_logged_in()) {
+        Some(user) => user.aspect(),
+        None => UserAspect::default(),
     }
 }
 

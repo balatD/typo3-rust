@@ -19,7 +19,12 @@ pub struct Registration {
     pub class: String,
     /// Whether registrations of this kind take part in permissions, so that a check may be missing.
     pub is_check: bool,
+    /// Table and column, in which a record names the one the extension keeps it together with.
+    pub holds: Vec<(String, String)>,
 }
+
+/// What nobody can tell from the registration of a hook in the command map.
+pub const MAY_HOLD: &str = "it may keep records together: do not copy, move, delete or translate records the extension works with until it has Rust code";
 
 /// The hooks of the DataHandler that can be Rust code.
 pub const DATA_HANDLER_HOOKS: [&str; 4] = [
@@ -33,6 +38,11 @@ const FORM_NODE: &str = "FormEngine node";
 const FORM_DATA_PROVIDER: &str = "form data provider";
 
 impl Registration {
+    /// Whether the class may protect data, as it takes part in copying, moving and deleting.
+    pub fn may_hold(&self) -> bool {
+        self.is_check && self.kind == hook_kind(DATA_HANDLER, "processCmdmapClass")
+    }
+
     /// Whether the class is a middleware of the frontend, which an extension can bring in Rust.
     pub fn is_frontend_middleware(&self) -> bool {
         self.kind == "middleware (frontend)"
@@ -98,6 +108,15 @@ impl fmt::Display for Registration {
         write!(f, "{}: {}: {}", self.extension, self.kind, self.class)?;
         if self.is_check {
             f.write_str(": this check does not take place")?;
+        }
+        if self.may_hold() {
+            write!(f, ". Protects data: {MAY_HOLD}")?;
+        }
+        if !self.holds.is_empty() {
+            let mut tables: Vec<&str> = self.holds.iter().map(|(table, _)| &**table).collect();
+            tables.dedup();
+            let tables = tables.join(", ");
+            write!(f, " (refused for records of {tables} that belong together)")?;
         }
         Ok(())
     }
@@ -347,6 +366,7 @@ impl Found {
             kind: self.kind.clone(),
             class: self.class.clone(),
             is_check: self.is_check,
+            holds: Vec::new(),
         }
     }
 }

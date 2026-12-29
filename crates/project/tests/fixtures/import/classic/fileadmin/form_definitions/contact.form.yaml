@@ -1,0 +1,15 @@
+type: Form
+identifier: contact
+label: Contact
+prototypeName: standard
+renderables:
+  - type: Page
+    identifier: page-1
+    label: ''
+    renderables:
+      - { type: Text, identifier: name, label: Name, validators: [{ identifier: NotEmpty }] }
+      - { type: Email, identifier: email, label: 'E-mail' }
+      - { type: Textarea, identifier: message, label: Message }
+finishers:
+  - identifier: Confirmation
+    options: { message: 'Thank you.' }

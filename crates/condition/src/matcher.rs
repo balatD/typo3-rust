@@ -239,24 +239,37 @@ impl ConditionMatcher {
     /// unsubstituted constants and syntax errors do not match, runtime exceptions become
     /// exception 1731486757, other errors pass.
     pub fn match_condition(&self, expression: &str) -> Result<bool, Exception> {
+        let (verdict, report) = self.verdict(expression)?;
+        // The original only writes a notice about constants, which its log leaves out
+        if let Some(problem) = report.filter(|report| report.contains("] could not be parsed: ")) {
+            let mut problems = self.problems.borrow_mut();
+            if !problems.contains(&problem) {
+                problems.push(problem);
+            }
+        }
+        Ok(verdict)
+    }
+
+    /// [`Self::match_condition()`] with what the original logs when a condition does not match
+    /// because nobody can read it.
+    pub fn verdict(&self, expression: &str) -> Result<(bool, Option<String>), Exception> {
         if matches!(
             pcre::preg_match(br"/{\$(.[^}]*)}/", expression.as_bytes()),
             Ok(Some(_))
         ) {
-            return Ok(false);
+            let report = format!(
+                "TypoScript condition [{expression}] contains a constant that could not be substituted and is considered not matching."
+            );
+            return Ok((false, Some(report)));
         }
         match self.resolver.evaluate(expression) {
-            Ok(value) => Ok(value.to_bool()),
+            Ok(value) => Ok((value.to_bool(), None)),
             Err(error) if error.is_syntax_error() => {
-                let problem = format!(
+                let report = format!(
                     "TypoScript condition [{expression}] could not be parsed: {}",
                     error.message
                 );
-                let mut problems = self.problems.borrow_mut();
-                if !problems.contains(&problem) {
-                    problems.push(problem);
-                }
-                Ok(false)
+                Ok((false, Some(report)))
             }
             Err(error) if error.is_runtime_exception() => Err(Exception::new(
                 "RuntimeException",

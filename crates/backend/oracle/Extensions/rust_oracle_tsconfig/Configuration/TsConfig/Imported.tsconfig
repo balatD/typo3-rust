@@ -1,0 +1,5 @@
+oracle.imported = 1
+[2 in backend.user.userGroupIds]
+    oracle.imported.inGroup2 = 1
+    @import './Many/*.tsconfig'
+[end]

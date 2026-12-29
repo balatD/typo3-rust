@@ -71,6 +71,8 @@ An instance has its settings next to its sites, in `typo3conf/system/`:
   would take the zone of its `php.ini`: set it when you move a site here. An unknown name is an error.
 - `TYPO3_CONTEXT` in the environment sets the application context, `Production` without it.
 - `SERVER.maxRequestSize` is the [size of requests](Development.md#the-size-of-requests).
+- `SERVER.skipUnsupportedContent` leaves out [content that needs PHP code](Import.md#content-that-needs-php-code), for the time
+  after an import. Without it such a page answers with status 501.
 
 ```yaml
 # settings.yaml
@@ -90,7 +92,8 @@ EXTENSIONS: {backend: {loginLogo: 'EXT:my_site/Resources/Public/logo.svg'}}
 The settings in `MAIL` are those of TYPO3: `transport` is `smtp`, `sendmail`, `mbox`, `null` or `dsn`
 with `smtp://`, `smtps://`, `sendmail://` or `null://`. Spools, other schemes and own classes are not supported.
 
-- Certificates are checked against those of the operating system. `transport_smtp_stream_options` takes
+- Certificates are checked against those of the operating system. Small images of Debian and Ubuntu have none until
+  the package `ca-certificates` is installed; Alpine has them. `transport_smtp_stream_options` takes
   `verify_peer`, `verify_peer_name`, `peer_name` and `cafile` below `ssl`. TLS 1.2 is the minimum, and the name
   has to be a subject alternative name of the certificate.
 - As in TYPO3, `transport_smtp_encrypt: true` or port 465 encrypts from the start. Otherwise the connection is
@@ -287,6 +290,7 @@ order.
 | `uncalled.rs` | the registrations of extensions that are never called |
 | `listeners.rs` | the lists of events with the original and the Rust code; `converted.rs` compares the listeners found with those of the container |
 | `upstream_tests.rs` | the calls the upstream unit tests make, and more, with their results |
+| `php.rs` | what the Rust code reads from PHP files with the values of PHP and the output of the converter: 222 files with data, 222 with tables or operations, the listeners of all system extensions; which TCA is outdated with the upstream tests of `TcaMigration` |
 | `converted.rs` | the TCA and `TYPO3_CONF_VARS` from the output of `typo3-rust convert`: for the system extensions, where it translates 81 of 85 overrides and 20 of 23 `ext_localconf.php` completely, and for an extension with PHP in many forms |
 | `operations.rs` | the format described here, and its errors |
 | `packages.rs` | versions and loading order for directories of extensions |
@@ -298,6 +302,9 @@ Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/LocalconfOracl
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/InstanceOracleTest.php
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/PackageOrderOracleTest.php
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/ConversionOracleTest.php
+Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/ReaderOracleTest.php
+Build/Scripts/rustOracle.sh configuration migrations
+PHP_IMAGE=ghcr.io/typo3/core-testing-php82:1.15 Build/Scripts/rustOracle.sh configuration policies
 Build/Scripts/rustOracle.sh configuration upstream_tests
 Build/Scripts/rustOracle.sh configuration converted
 cargo test -p typo3-configuration

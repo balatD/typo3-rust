@@ -191,6 +191,7 @@ pub fn uncalled(environment: &Json) -> Option<Vec<Registration>> {
                 kind: string(&registration["kind"]),
                 class: string(&registration["class"]),
                 is_check: registration["isCheck"].as_bool().unwrap_or(true),
+                holds: serde_json::from_value(registration["holds"].clone()).unwrap_or_default(),
             })
             .collect(),
     )
@@ -223,10 +224,7 @@ pub fn extbase(
         }
     }
     let hooks = environment["metaTagHooks"].as_array().into_iter().flatten();
-    settings.meta_tag_hooks = hooks
-        .filter_map(Json::as_str)
-        .map(str::to_string)
-        .collect();
+    settings.meta_tag_hooks = hooks.filter_map(Json::as_str).map(str::to_string).collect();
     let registry = settings.registry.clone();
     let hooks = |list: &str| {
         let classes = environment["dataHandlerHooks"][list].as_array();
@@ -244,10 +242,15 @@ pub fn extbase(
         extensions: section("EXTENSIONS"),
         registry: Some(registry.clone()),
     };
+    let mut cmdmap: Vec<_> = hooks("processCmdmapClass");
+    // It sees the commands the others leave
+    cmdmap.extend(crate::records_together::guard(environment, |class| {
+        registry.data_handler_hook(class).is_some()
+    }));
     settings.data_handler_hooks = typo3_extbase::DataHandlerHooks {
         instance,
         datamap: hooks("processDatamapClass"),
-        cmdmap: hooks("processCmdmapClass"),
+        cmdmap,
         access_list: hooks("checkModifyAccessList"),
         clear_cache: hooks("clearCachePostProc"),
         evaluations: registry
