@@ -161,6 +161,33 @@ pub fn assemble_with(config: &Config, keys: &[String]) -> Result<Json, Error> {
     Ok(assemble_parts(config, keys)?.0)
 }
 
+/// The columns of an extension in which a record names one other record of its table, such as
+/// `tx_container_parent`. Pages are left out: DataHandler copies and deletes what is on them.
+fn holding_columns(tca: &Json, extension: &str) -> Vec<(String, String)> {
+    let prefix = format!("tx_{}_", extension.replace('_', "").to_lowercase());
+    let mut found = Vec::new();
+    for (table, definition) in tca.as_object().into_iter().flatten() {
+        let columns = definition["columns"].as_object();
+        for (name, column) in columns.into_iter().flatten() {
+            let config = &column["config"];
+            let refers = |key: &str| config[key].as_str() == Some(table);
+            let is_single = config["renderType"] == "selectSingle"
+                || config["maxitems"] == 1
+                || config["maxitems"] == "1";
+            let is_relation = config["MM"].is_null()
+                && match config["type"].as_str() {
+                    Some("select") => refers("foreign_table"),
+                    Some("group") => refers("allowed"),
+                    _ => false,
+                };
+            if table != "pages" && name.starts_with(&prefix) && is_relation && is_single {
+                found.push((table.clone(), name.clone()));
+            }
+        }
+    }
+    found
+}
+
 /// The environment, and beside it the database of the settings: its credentials are no part
 /// of what the environment hands on.
 pub fn assemble_parts(
@@ -187,18 +214,7 @@ pub fn assemble_parts(
     })
     .map_err(failed)?;
     localconf.check_authentication_services().map_err(failed)?;
-    let uncalled: Vec<Json> = uncalled::registrations(packages, &localconf)
-        .map_err(failed)?
-        .iter()
-        .map(|registration| {
-            json!({
-                "extension": registration.extension,
-                "kind": registration.kind,
-                "class": registration.class,
-                "isCheck": registration.is_check,
-            })
-        })
-        .collect();
+    let uncalled = uncalled::registrations(packages, &localconf).map_err(failed)?;
     let hooks: Map<String, Json> = uncalled::data_handler_hooks(&localconf.conf)
         .into_iter()
         .map(|(hook, classes)| (hook.to_string(), classes.into()))
@@ -250,6 +266,22 @@ pub fn assemble_parts(
         })
         .collect::<Result<Vec<_>, Error>>()?;
 
+    let tca = to_json(&tca::create(instance).map_err(failed)?.into());
+    let uncalled: Vec<Json> = uncalled
+        .iter()
+        .map(|registration| {
+            let mut entry = json!({
+                "extension": registration.extension,
+                "kind": registration.kind,
+                "class": registration.class,
+                "isCheck": registration.is_check,
+            });
+            if registration.may_hold() {
+                entry["holds"] = json!(holding_columns(&tca, &registration.extension));
+            }
+            entry
+        })
+        .collect();
     let modules = modules(packages, &paths)?;
     let mut routes = php_array(&merge::routes(packages).map_err(failed)?);
     ModuleRegistry::new(&configurations_from_array(&php_array(&modules)))
@@ -279,7 +311,7 @@ pub fn assemble_parts(
         "modules": to_json(&modules.into()),
         "backendIconsCacheIdentifier": identifier.backend_icons(),
         "javaScriptLanguageDomainCacheIdentifier": identifier.javascript_language_domain(),
-        "tca": to_json(&tca::create(instance).map_err(failed)?.into()),
+        "tca": tca,
         "siteTca": to_json(&site_tca(instance).map_err(failed)?.into()),
         "confVars": conf_vars(&conf),
         "codeEditor": to_json(&merge::code_editor(packages).map_err(failed)?.into()),

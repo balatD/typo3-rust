@@ -40,6 +40,7 @@ final class TypoScriptOptionsOracleTest extends FrontendLoginOracleTest
         yield from self::svgScenarios();
         yield from self::labelScenarios();
         yield from self::assetScenarios();
+        yield from self::dateScenarios();
     }
 
     private static function page(array $lines, array $sql = [], array $steps = []): array
@@ -172,6 +173,33 @@ final class TypoScriptOptionsOracleTest extends FrontendLoginOracleTest
         yield 'assets of a template: empty' => self::page($template('<f:section name="HeaderAssets"> </f:section><f:section name="FooterAssets">0</f:section>Body'));
         yield 'assets of a template: twice' => self::page([...$template($header . 'Body'), 'page.20 < page.10']);
         yield 'assets of a template: uncached' => self::page([...$template($header . $footer . 'Body'), 'page.20 = COA_INT', 'page.20.10 < page.10', 'page.10 >']);
+    }
+
+    private static function dateScenarios(): \Generator
+    {
+        $steps = [self::get_('/'), self::get_('/de/public', ['time' => 1])];
+        foreach (['' => 'UTC', 'Europe/Berlin' => 'Berlin', 'Europe/London' => 'London'] as $zone => $name) {
+            $lines = [];
+            foreach ([
+                "value = 1733300000\nformattedDate = LONG", "value = 1720000000\nformattedDate = FULL", "value = 1720000000\nformattedDate = LONGDATE\nformattedDate.locale = fr-FR",
+                "value = 2024-12-24 18:00\nformattedDate = mediumdate", "value =\nformattedDate = d. MMMM y, HH:mm", "value = 0\nformattedDate = shorttime",
+                "value = 1733300000\nformattedDate = 1", "value = 1733300000\nformattedDate = LLLL ''yy' x'\nformattedDate.locale = de_AT.UTF-8", "value = 1733300000\nformattedDate.locale = cs",
+                "value = 1733300000\nformattedDate = EEEE\nformattedDate.locale.field = title", "value = 1733300000\nstrftime = %A, %d. %B %Y ä %e %U", "value = 1733300000\nstrftime = %H:%M %Z\nstrftime.GMT = 1",
+                "value = 1733300000\nstrftime = %c | %x | %X", "value = -1\nformattedDate = medium",
+            ] as $index => $date) {
+                array_push($lines, 'page.' . (10 + $index) . ' = TEXT', 'page.' . (10 + $index) . '.wrap = [|]');
+                foreach (explode("\n", $date) as $line) {
+                    $lines[] = 'page.' . (10 + $index) . '.' . $line;
+                }
+            }
+            array_push(
+                $lines,
+                'page.90 = FLUIDTEMPLATE',
+                'page.90.template = TEXT',
+                'page.90.template.value = <f:format.date pattern="EEEE, d. MMMM y">1720000000</f:format.date>|<f:format.date pattern="LONG" locale="pl-PL">2024-12-24 18:00</f:format.date>|<f:format.date pattern="full" locale="sv" date="1733300000"/>|<f:format.date format="%A %d. %B ä %c">1720000000</f:format.date>|<f:format.date format="%a %b %x %X" locale="it">@1720000000</f:format.date>',
+            );
+            yield 'dates: ' . $name => [$steps, ['SYS' => ['phpTimeZone' => $zone]], [...self::EMPTY_PAGE, ...$lines], []];
+        }
     }
 
     protected function setUp(): void

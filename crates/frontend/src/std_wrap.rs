@@ -4,6 +4,8 @@ use std::collections::HashSet;
 
 use indexmap::IndexMap;
 use typo3_core::php::trim;
+use typo3_fluid_typo3::icu;
+use typo3_php::datetime::{DateTime, TimeZone, default_timezone};
 use typo3_typoscript::{ArrayValue, TypoScriptArray};
 
 use crate::php;
@@ -602,8 +604,13 @@ impl<'r> ContentObjectRenderer<'r> {
                 } else {
                     value.to_php_string()
                 };
-                let formatted =
-                    php::date::strftime(&format, timestamp, &self.request.system_locale)?;
+                let zone = match properties.is_some_and(|p| conf_truthy(p, "GMT")) {
+                    true => TimeZone::Utc,
+                    false => default_timezone(),
+                };
+                let date = DateTime::new(timestamp, zone);
+                let locale = &self.request.system_locale;
+                let formatted = icu::strftime(&format, date, locale).map_err(date_error)?;
                 let charset = prop("charset");
                 if charset.truthy() {
                     let converted = convert_to_utf8(
@@ -619,7 +626,30 @@ impl<'r> ContentObjectRenderer<'r> {
                     Value::String(formatted)
                 }
             }
-            "formattedDate" => return Err(Error::unsupported("stdWrap.formattedDate needs ICU")),
+            "formattedDate" => {
+                let format = match value.is_null() {
+                    true => "LONG".to_string(),
+                    false => value.to_php_string(),
+                };
+                let request = &self.request;
+                let language = request.language.as_ref();
+                let language =
+                    language.or(request.site.as_ref().map(|site| &site.default_language));
+                let locale = match prop("locale") {
+                    Value::Null => language.map(|language| language.locale.name.clone()),
+                    locale => Some(locale.to_php_string()),
+                };
+                let locale = locale.unwrap_or_default();
+                let text = content.to_php_string();
+                let now = self.request.exec_time;
+                let timestamp = match text.as_str() {
+                    "" | "0" => now,
+                    _ if utility::can_be_interpreted_as_integer(&content) => content.to_int(),
+                    text => typo3_fluid_typo3::date::strtotime(text, now).map_err(date_error)?,
+                };
+                let date = DateTime::new(timestamp, default_timezone());
+                Value::String(icu::format(&format, date, &locale).map_err(date_error)?)
+            }
             "age" => {
                 let seconds = self.request.exec_time.wrapping_sub(content.to_int());
                 Value::String(self.calc_age(seconds, value))
@@ -1128,12 +1158,6 @@ impl<'r> ContentObjectRenderer<'r> {
                     .collect(),
             ),
         };
-        let locale = &self.request.system_locale;
-        if !(locale.is_empty() || locale == "C" || locale == "POSIX" || locale.starts_with("en")) {
-            return Err(Error::unsupported(format!(
-                "formatSize() decimal point of locale \"{locale}\""
-            )));
-        }
         let size = size.max(0) as f64;
         let base_f = base as f64;
         let mut multiplier = (if size != 0.0 { size.ln() } else { 0.0 } / base_f.ln()).floor();
@@ -1175,6 +1199,13 @@ fn string_argument(value: &Value, function: &str) -> Result<String, Error> {
 }
 
 /// `(string)$content === '' ? $GLOBALS['EXEC_TIME'] : (int)$content`.
+fn date_error(error: typo3_fluid_typo3::Exception) -> Error {
+    match typo3_fluid_typo3::is_unsupported(&error) {
+        true => Error::Unsupported(error.message),
+        false => Error::exception(error.code.unsigned_abs(), error.message),
+    }
+}
+
 fn timestamp_of(content: &Value, exec_time: i64) -> i64 {
     if content.to_php_string().is_empty() {
         exec_time

@@ -6,6 +6,7 @@ pub mod context;
 pub mod cropper;
 pub mod date;
 pub mod icon;
+pub mod icu;
 pub mod link;
 pub mod messaging;
 pub mod php;

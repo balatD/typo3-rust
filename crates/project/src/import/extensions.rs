@@ -1,12 +1,13 @@
 //! The extensions of the project: they are copied with their configuration in YAML. PHP code stays
 //! behind, and every part of it that TYPO3 would call is a finding.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value as Json, json};
 use typo3_configuration::listeners;
 use typo3_configuration::php::scan::Purpose;
+use typo3_configuration::uncalled::MAY_HOLD;
 use typo3_configuration::{Array, Value, yaml_has_value};
 use typo3_core::Environment;
 use typo3_csp::PackageMutations;
@@ -218,16 +219,23 @@ fn report(
             false,
         ));
     }
-    let mut kinds: BTreeMap<(bool, String), Vec<String>> = BTreeMap::new();
+    let mut kinds: BTreeMap<(bool, bool, String), Vec<String>> = BTreeMap::new();
     for registration in conversion.registrations() {
-        let key = (!registration.is_check, registration.kind);
+        let key = (
+            !registration.is_check,
+            registration.may_hold(),
+            registration.kind,
+        );
         kinds.entry(key).or_default().push(registration.class);
     }
-    for ((is_harmless, kind), classes) in kinds {
+    for ((is_harmless, may_hold, kind), classes) in kinds {
         let list = names(classes.iter().map(|class| short(class)));
         let mut text = format!("{kind}: {list}");
         if !is_harmless {
             text += ". It can refuse something: this check does not take place";
+        }
+        if may_hold {
+            text += &format!(". It protects data: {MAY_HOLD}");
         }
         code.push((text, rust, !is_harmless));
     }
@@ -625,12 +633,17 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
     let mut waiting = vec![taken];
     let mut delayed: Vec<String> = Vec::new();
     let mut attempts = 0;
+    let mut environment = Json::Null;
     while let Some(next) = waiting.pop() {
         let mut keys = active.clone();
         keys.extend(next.iter().cloned());
-        let Err(error) = load(target, &system, &keys) else {
-            active = keys;
-            continue;
+        let error = match load(target, &system, &keys) {
+            Ok(loaded) => {
+                active = keys;
+                environment = loaded;
+                continue;
+            }
+            Err(error) => error,
         };
         if attempts < ATTEMPTS
             && let Some((key, file)) = broken_file(&error, &next, &target.packages)
@@ -671,6 +684,24 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
         }
         // One after the other. One that needs another waits for it.
         waiting.extend(next.into_iter().rev().map(|key| vec![key]));
+    }
+    let registrations = typo3_backend::snapshot::uncalled(&environment).unwrap_or_default();
+    for registration in registrations {
+        let holds = registration.holds.iter().map(|(table, _)| table.as_str());
+        let tables = holds.collect::<BTreeSet<_>>();
+        if !tables.is_empty() && active.contains(&registration.extension) {
+            let tables = tables.into_iter().collect::<Vec<_>>().join(", ");
+            let detail = format!(
+                "{} keeps records of {tables} together. Editors can change them, but not copy, move, delete or translate those that belong together. Whole pages can be copied, moved and deleted",
+                short(&registration.class)
+            );
+            findings.push(Finding::new(
+                Area::Extensions,
+                Severity::Unsupported,
+                registration.extension,
+                detail,
+            ));
+        }
     }
     write_project(target, &active)?;
     let keys = [system, active].concat();
@@ -764,7 +795,7 @@ fn write_project(target: &Target, keys: &[String]) -> Result<(), String> {
 }
 
 /// Computes the configuration as the server does at its start.
-fn load(target: &Target, system: &[String], keys: &[String]) -> Result<(), String> {
+fn load(target: &Target, system: &[String], keys: &[String]) -> Result<Json, String> {
     write_project(target, keys)?;
     let project = Project::load(&target.directory, None, target.repository.clone())?;
     project.link_extensions()?;
@@ -773,5 +804,5 @@ fn load(target: &Target, system: &[String], keys: &[String]) -> Result<(), Strin
     // The server reads them when it starts
     let packages = environment_packages(&environment).active;
     PackageMutations::load(&Environment::default(), &packages).map_err(text)?;
-    Ok(())
+    Ok(environment)
 }
