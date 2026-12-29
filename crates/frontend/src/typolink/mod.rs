@@ -3,7 +3,7 @@
 //! `typo3/sysext/frontend/Classes/Typolink`.
 
 pub(crate) mod link_vars;
-mod page;
+pub(crate) mod page;
 mod record;
 
 use indexmap::IndexMap;

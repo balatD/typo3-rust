@@ -29,6 +29,8 @@ pub struct HttpRequest {
     pub normalized_params: Array,
     /// `getUploadedFiles()`, see [`uploaded_files`](crate::property::file_upload::uploaded_files).
     pub uploaded_files: Array,
+    /// The address of the `originalRequest` attribute: the request an error page answers.
+    pub original_uri: Option<String>,
 }
 
 /// A response that ends the request (`PropagateResponseException`).

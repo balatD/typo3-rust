@@ -125,26 +125,31 @@ impl<'i> Application<'i> {
         globals: RequestGlobals,
     ) -> Result<Response, Error> {
         typo3_php::datetime::set_default_timezone(self.instance.timezone);
-        let context = Context {
-            date: DateTimeAspect {
-                timestamp: globals.exec_time,
-            },
-            frontend_user: UserAspect {
-                group_ids: vec![0, -1],
-            },
-            events: self.instance.events.clone(),
-            ..Context::default()
-        };
+        let scope = Scope::new(self.instance, globals)?;
+        let mut response = dispatch(&scope, &self.stack(), FrontendRequest::new(request));
+        if let Ok(response) = &mut response {
+            response.problems.extend(scope.reports.take());
+        }
+        // A listener failed where its error could not be returned
+        match self.instance.events.take_failure() {
+            Some(error) => Err(listener_error(error)),
+            None => response,
+        }
+    }
+}
+
+impl<'a> Scope<'a> {
+    fn new(instance: &'a Instance, globals: RequestGlobals) -> Result<Self, Error> {
         let page_renderer = PageRenderer::new(
-            self.instance.resources.clone(),
+            instance.resources.clone(),
             Rc::new(Vec::new()),
-            MetaTagManagerRegistry::with_default_managers(self.instance.packages.is_active("seo")),
+            MetaTagManagerRegistry::with_default_managers(instance.packages.is_active("seo")),
         )
         .map_err(crate::page_renderer_error)?;
-        let scope = Scope {
-            instance: self.instance,
+        Ok(Scope {
+            instance,
+            context: RefCell::new(initial_context(instance, &globals)),
             globals,
-            context: RefCell::new(context),
             cache_instruction: Default::default(),
             cache_collector: Default::default(),
             cache_entry: RefCell::new(None),
@@ -159,16 +164,50 @@ impl<'i> Application<'i> {
             reports: RefCell::default(),
             replaces_cacheable_page: Cell::new(false),
             policy_mutations: Default::default(),
-        };
-        let mut response = dispatch(&scope, &self.stack(), FrontendRequest::new(request));
-        if let Ok(response) = &mut response {
-            response.problems.extend(scope.reports.take());
-        }
-        // A listener failed where its error could not be returned
-        match self.instance.events.take_failure() {
-            Some(error) => Err(listener_error(error)),
-            None => response,
-        }
+        })
+    }
+}
+
+/// `Application::handle()` for the request of an error page, which the original runs with the services
+/// of the request it answers: a new `Context` apart from the aspects `initializeContext()` leaves, and
+/// the page renderer after `reset()`.
+pub(crate) fn sub_request<'a>(
+    scope: &Scope<'a>,
+    request: FrontendRequest<'a>,
+) -> Result<Response, Error> {
+    scope.page_renderer.borrow_mut().reset();
+    let context = Context {
+        language: scope.context.borrow().language.clone(),
+        ..initial_context(scope.instance, &scope.globals)
+    };
+    let inner = Scope {
+        context: RefCell::new(context),
+        cache_instruction: scope.cache_instruction.clone(),
+        page_renderer: scope.page_renderer.clone(),
+        security: scope.security.clone(),
+        preview: scope.preview.clone(),
+        policy_mutations: scope.policy_mutations.clone(),
+        ..Scope::new(scope.instance, scope.globals.clone())?
+    };
+    let stack = Application::new(scope.instance).stack();
+    let mut response = dispatch(&inner, &stack, request)?;
+    let mut reports = scope.reports.borrow_mut();
+    reports.append(&mut response.problems);
+    reports.extend(inner.reports.take());
+    Ok(response)
+}
+
+/// `initializeContext()`.
+fn initial_context(instance: &Instance, globals: &RequestGlobals) -> Context {
+    Context {
+        date: DateTimeAspect {
+            timestamp: globals.exec_time,
+        },
+        frontend_user: UserAspect {
+            group_ids: vec![0, -1],
+        },
+        events: instance.events.clone(),
+        ..Context::default()
     }
 }
 

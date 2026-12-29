@@ -62,6 +62,8 @@ pub struct Services {
     pub(crate) ignores_mount_point: Cell<bool>,
     /// The request as events have it; `None` outside of the request pipeline.
     pub server_request: Option<crate::ServerRequest>,
+    /// The address of the request an error page answers (`originalRequest`).
+    pub(crate) original_uri: Option<String>,
     pub resources: Rc<SystemResources>,
     pub page_renderer: Rc<RefCell<PageRenderer>>,
     pub page_titles: Rc<RefCell<PageTitleProviderManager>>,
@@ -138,6 +140,7 @@ impl Services {
             policy_mutations: Rc::default(),
             ignores_mount_point: Cell::default(),
             server_request: None,
+            original_uri: None,
             resources: instance.resources.clone(),
             page_renderer: request.page_renderer,
             page_titles: request.page_titles,
