@@ -125,6 +125,35 @@ pub struct ResultMessage {
     pub arguments: Vec<String>,
 }
 
+impl ResultMessage {
+    /// `LabelBag::compile()`.
+    pub fn compile(&self, translate: &dyn Fn(&str) -> String) -> String {
+        let label = match translate(&self.label) {
+            label if label.is_empty() => self.label.clone(),
+            label => label,
+        };
+        let arguments: Vec<typo3_php::Value> = self
+            .arguments
+            .iter()
+            .map(|argument| argument.as_str().into())
+            .collect();
+        let message = typo3_php::format::sprintf(
+            label.as_bytes(),
+            &arguments,
+            typo3_php::format::FormatArguments::Array,
+            &mut typo3_php::Warnings(&mut Vec::new()),
+        );
+        match message {
+            Ok(message) => String::from_utf8_lossy(&message).into_owned(),
+            Err(_) => format!(
+                "Error: could not translate key \"{}\" and {} argument(s)!",
+                self.label,
+                arguments.len()
+            ),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     /// An exception with its class and upstream code.

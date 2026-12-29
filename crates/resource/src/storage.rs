@@ -1613,6 +1613,9 @@ impl ResourceStorage {
             file: file.clone(),
             content: contents.to_vec(),
         })?;
+        if self.listeners.get() {
+            events::check_contents(fal, file, contents)?;
+        }
         let result = self
             .driver()
             .set_file_contents(fal, &file.identifier(), contents)?;

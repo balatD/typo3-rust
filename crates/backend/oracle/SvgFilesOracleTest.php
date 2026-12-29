@@ -42,7 +42,6 @@ final class SvgFilesOracleTest extends BackendFilesOracleTest
             'https://localhost/typo3/file/commit?token={token:/typo3/file/commit}',
             ['headers' => ['Referer' => 'https://localhost/typo3/main'], 'body' => ['data' => $data]],
         ];
-        // Files that are refused are left out: Rust has no messages for them yet
         foreach (parent::scenarios() as $name => $scenario) {
             if ($name !== 'admin') {
                 continue;
@@ -60,6 +59,23 @@ final class SvgFilesOracleTest extends BackendFilesOracleTest
                 $commit(['editfile' => [['data' => $clean, 'target' => '1:/user_upload/clean.svg']]]),
                 $commit(['editfile' => [['data' => '<svg', 'target' => '1:/user_upload/clean.svg']]]),
                 $commit(['newfile' => [['data' => 'new.svg', 'target' => '1:/user_upload/']]]),
+                // Refused files with their messages
+                $upload('no-markup.svg', 'just text', 'text/plain'),
+                $upload('hidden.txt', $hostile, 'text/plain'),
+                $upload('hidden.png', $hostile, 'image/png'),
+                $upload('program.exe', "just text\n", 'text/plain'),
+                $upload('unknown', "just text\n", 'text/plain'),
+                $upload('script.php', "<?php echo 1;\n", 'application/x-php'),
+                $upload('clean.svg', 'just text', 'text/plain', 'replace'),
+                // The limit is that of php.ini: 2 MB
+                $ajax(
+                    '/file/process',
+                    ['data' => ['upload' => [['data' => '1', 'target' => '1:/user_upload/']]]],
+                    ['upload_1' => ['name' => 'large.txt', 'type' => 'text/plain', 'content' => "text\n", 'size' => 2097152]],
+                ),
+                $ajax('/resource/rename', ['identifier' => '1:/user_upload/notes.txt', 'resourceName' => 'notes.svg']),
+                $ajax('/resource/rename', ['identifier' => '1:/user_upload/notes.txt', 'resourceName' => 'notes.exe']),
+                $commit(['rename' => [['data' => '1:/user_upload/notes.txt', 'target' => 'notes.png']]]),
                 $ajax('/file/process', ['data' => ['copy' => [['data' => '1:/user_upload/hostile.svg', 'target' => '1:/user_upload/sub/']]]]),
             ]];
         }

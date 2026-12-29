@@ -192,10 +192,18 @@ impl<'u> ExtendedFileUtility<'u> {
     }
 
     /// `addEvaluationResultHintsToFlashMessageQueue()`.
-    fn result_hints(&self, _error: &Error) -> Result<(), Error> {
-        Err(Error::unsupported(
-            "the hints of a ResultException (LabelBag::compile())",
-        ))
+    fn result_hints(&self, error: &Error) -> Result<(), Error> {
+        let (Error::Result { messages, .. }, true) = (error, self.fal.is_backend_request()) else {
+            return Ok(());
+        };
+        let translate = self.fal.translate.as_ref().ok_or_else(|| {
+            Error::unsupported("the messages of file commands without LanguageService")
+        })?;
+        for message in messages {
+            let message = message.compile(&|label| translate(label));
+            self.add_flash_message(message, String::new(), severity::ERROR);
+        }
+        Ok(())
     }
 
     /// `processData()`.

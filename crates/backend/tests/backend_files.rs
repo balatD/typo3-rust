@@ -1041,3 +1041,41 @@ fn replay(name: &str) {
         failures.join("\n\n")
     );
 }
+
+/// TYPO3 can clean SVG files in every encoding of libxml2. Those this port cannot read are refused, and nothing of
+/// them stays, not even of a file that is edited.
+#[test]
+fn svg_files_that_cannot_be_cleaned_are_refused() {
+    let mut fixture = fixture("svg-files.json");
+    let svg = "<?xml version=\"1.0\" encoding=\"windows-1252\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><script/></svg>";
+    let mut scenario = fixture["scenarios"]["svg files"].take();
+    let steps = scenario["steps"].as_array_mut().unwrap();
+    let edits =
+        |step: &&mut Json| !step["request"]["template"]["body"]["data"]["editfile"].is_null();
+    let edited = steps.iter_mut().find(edits).unwrap();
+    edited["request"]["template"]["body"]["data"]["editfile"][0]["data"] = svg.into();
+    let mut edited = edited.take();
+    edited["request"]["body"] = Json::Null;
+    steps[5]["request"]["files"]["upload_1"]["content"] = svg.into();
+    steps[5]["request"]["files"]["upload_1"]["size"] = svg.len().into();
+    steps.truncate(6);
+    steps.push(edited);
+    let environment = &fixture["environment"];
+    let differences = run_scenario(environment, &fixture["http"], "svg files", &scenario, 9);
+    let has = |step: usize, what: &str| {
+        let step = format!("svg files #{step} ");
+        differences
+            .iter()
+            .any(|difference| difference.starts_with(&step) && difference.contains(what))
+    };
+    assert!(
+        has(5, "cannot be sanitized: SVG documents in windows-1252"),
+        "{differences:#?}"
+    );
+    assert!(!has(5, "not supported by the Rust port") && !has(6, "not supported by the Rust port"));
+    // The edited file keeps the clean content of its upload
+    let clean = "fileadmin/user_upload/clean.svg";
+    let clean = &scenario["steps"][5]["files"][clean]["sha1"];
+    let kept = format!("\"sha1\": String({clean})");
+    assert!(has(6, &kept), "{differences:#?}");
+}

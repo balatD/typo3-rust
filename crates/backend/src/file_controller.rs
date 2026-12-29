@@ -631,6 +631,24 @@ pub(crate) fn replace_resource_action(
     )
 }
 
+/// `renderResultException()`: the message of the exception with those in it.
+fn rendered_result(shell: &Shell<'_, '_>, error: typo3_resource::Error) -> Error {
+    let typo3_resource::Error::Result {
+        code,
+        message,
+        messages,
+    } = error
+    else {
+        return fal_error(error);
+    };
+    let messages: Vec<String> = messages
+        .iter()
+        .map(|message| message.compile(&|label| shell.sl(label).unwrap_or_default()))
+        .collect();
+    let message = format!("{message}: {}", messages.join(" | "));
+    Error::exception(class::RESULT, code, message)
+}
+
 /// `LinkController::resourceAction()` (`link_resource`): the link to a file or folder the user
 /// selects in the link browser.
 pub(crate) fn link_resource_action(
@@ -851,7 +869,7 @@ pub(crate) fn rename_resource_action(
             }
             FileOrFolder::File(AnyFile::File(file)) => FileOrFolder::File(
                 file.rename(&fal.fal, &name, DuplicationBehavior::Rename)
-                    .map_err(fal_error)?,
+                    .map_err(|error| rendered_result(&shell, error))?,
             ),
             FileOrFolder::File(AnyFile::Processed(_)) => unreachable!("checked above"),
         };
@@ -918,9 +936,9 @@ pub(crate) fn rename_resource_action(
             };
             response_data(&shell, &fal, false, &message, None, None)
         }
-        Err(Error::Exception { class, .. }) if class == typo3_resource::class::RESULT => Err(
-            Error::unsupported("rendering a ResultException of renaming a resource"),
-        ),
+        Err(Error::Exception { message, .. }) => {
+            response_data(&shell, &fal, false, &message, None, None)
+        }
         Err(error) => Err(error),
     }
 }
