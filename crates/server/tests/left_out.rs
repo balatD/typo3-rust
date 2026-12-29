@@ -40,9 +40,8 @@ tt_content.half.10 = LOAD_REGISTER
 tt_content.half.10.leak = leaked-register
 tt_content.half.20 = USER
 tt_content.half.20.userFunc = Vendor\Test->changes
-tt_content.half.30 = SVG
-tt_content.half.30.renderMode = inline
-tt_content.half.30.src = EXT:core/Resources/Public/Icons/Extension.svg
+tt_content.half.30 = IMAGE
+tt_content.half.30.file = GIFBUILDER
 tt_content.box = COA
 tt_content.box.10 = TEXT
 tt_content.box.10.value = <div class=box>
@@ -51,9 +50,8 @@ tt_content.box.20.tables = tt_content
 tt_content.box.20.source.field = records
 tt_content.box.30 = TEXT
 tt_content.box.30.value = </div>
-tt_content.default = SVG
-tt_content.default.renderMode = inline
-tt_content.default.src = EXT:core/Resources/Public/Icons/Extension.svg
+tt_content.default = IMAGE
+tt_content.default.file = GIFBUILDER
 tt_content.oops = USER
 tt_content.oops.userFunc = Vendor\Test->oops
 tt_content.gone = USER
@@ -486,9 +484,7 @@ fn all_pages_are_checked() {
         .collect();
     assert_eq!(texts.len(), 2, "{texts:?}");
     assert!(
-        texts.iter().any(|(text, pages, elements)| {
-            text.starts_with("Content is left out, half: the file") && (*pages, *elements) == (1, 2)
-        }),
+        texts.contains(&("Content is left out, half: GIFBUILDER", 1, 2)),
         "{texts:?}"
     );
     assert!(
