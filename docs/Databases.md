@@ -74,7 +74,9 @@ Recorded on all six servers and replayed there with `TYPO3_RUST_TEST_DATABASES`:
 | Suite | Test |
 |---|---|
 | Frontend: content elements, menus, links | `typo3-frontend`, `content_rendering` |
-| Frontend: logins, sessions, page cache | `typo3-frontend`, `frontend_login` |
+| Frontend: files of extensions and storages, options of TypoScript | `typo3-frontend`, `extension_files` |
+| Frontend: error pages, pages of type Link and Shortcut, static routes, route enhancers | `typo3-frontend`, `error_pages`, one scenario of the enhancers without MariaDB and MySQL |
+| Frontend: logins, sessions, page cache, menus with restricted pages | `typo3-frontend`, `frontend_login` |
 | Backend: login | `typo3-backend`, `backend_login` |
 | Backend: page and list module | `typo3-backend`, `backend_modules` |
 | Backend: form engine | `typo3-backend`, `form_engine` |
@@ -97,14 +99,14 @@ end as replays without a recording on a server. By the name of their oracle:
 
 | Crate | Not compared on servers |
 |---|---|
-| `backend` | AccessListeners, BackendAccess, BackendActions, BackendExtbase, BackendFiles, BackendGaps, BackendShell, Bookmarks, Camino, Csp, FormEngineFiles, FormEngineStyleguide, LinkBrowser, LiveSearchListeners, LoginListeners, Mfa, PasswordReset, PolicyListeners, RecordPages, RecordTools, SiteConfiguration, StatusReport, SudoMode, TypoScriptModules, UserRecords, UserSettings |
+| `backend` | AccessListeners, BackendAccess, BackendActions, BackendExtbase, BackendFiles, BackendGaps, BackendShell, Bookmarks, Camino, Csp, FormEngineFiles, FormEngineStyleguide, LinkBrowser, LiveSearchListeners, LoginListeners, Mfa, PasswordReset, PolicyListeners, RecordPages, RecordTools, SiteConfiguration, StatusReport, SudoMode, SvgFiles, TypoScriptModules, UserRecords, UserSettings |
 | `belog` | Belog |
 | `beuser` | BeuserDebug, InitiatePasswordReset, SwitchUser |
 | `extbase` | Mvc, Persistence, Property, Validation |
 | `felogin` | Felogin |
 | `fluid-typo3` | FluidTypo3 |
 | `form` | FormFrontend, FormSubmission |
-| `frontend` | Camino, ContentObjectRenderer, EidAndLinks, FrontendExtbase, FrontendLoginStorage, PageRendering |
+| `frontend` | Camino, ContentObjectRenderer, Debug, EidAndLinks, FrontendExtbase, FrontendLoginStorage, PageRendering |
 | `page` | Page |
 | `resource` | ImageProcessing, Resource |
 | `routing` | Routing |
