@@ -786,6 +786,16 @@ pub(crate) fn introspect(connection: &Connection, target: &Target) -> Result<Cur
     })
 }
 
+/// The columns of the type `YEAR`, which Doctrine takes for dates, with their tables.
+pub(crate) fn year_columns(connection: &Connection) -> Result<Vec<(String, String)>, Error> {
+    let rows = connection.fetch_all(
+        "SELECT TABLE_NAME AS table_name, COLUMN_NAME AS field FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND DATA_TYPE = 'year'",
+        &[],
+    )?;
+    let names = |row: &Row| (row["table_name"].as_string(), row["field"].as_string());
+    Ok(rows.iter().map(names).collect())
+}
+
 /// `SHOW CREATE TABLE` of every table, then of every view.
 pub(crate) fn stored_schema(connection: &Connection) -> Result<Vec<String>, Error> {
     let rows = connection.fetch_all(
