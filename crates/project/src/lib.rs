@@ -7,6 +7,7 @@ pub mod dump;
 mod error;
 pub mod event;
 pub mod files;
+pub mod import;
 pub mod port;
 pub mod project;
 pub mod projects;
