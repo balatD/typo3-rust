@@ -9,13 +9,13 @@ declare(strict_types=1);
  * Usage: php convert.php <directory of the extension> [<directory of an extension it needs> …]
  */
 
-use TYPO3\CMS\Core\Configuration\Tca\TcaMigration;
 use TYPO3\RustConverter\Kind;
 use TYPO3\RustConverter\Listeners;
 use TYPO3\RustConverter\Translator;
 use TYPO3\RustConverter\YamlWriter;
 
 require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/migration.php';
 
 // Nothing the classes of the extension print may end up in the result
 ob_start();
@@ -63,34 +63,6 @@ function registerClasses(string $directory): array
         }
     });
     return array_values(array_unique($own));
-}
-
-/**
- * `TcaMigration` with `$get` and `$if` replaced by strings in the meantime.
- *
- * @return array{0: array, 1: string[]} The TCA and the messages
- */
-function migrate(array $tca): array
-{
-    $dynamic = [];
-    $replace = static function (mixed $value) use (&$replace, &$dynamic): mixed {
-        if (!is_array($value)) {
-            return $value;
-        }
-        if (isset($value['$get']) || isset($value['$if'])) {
-            $dynamic[] = $value;
-            return "\0" . array_key_last($dynamic) . "\0";
-        }
-        return array_map($replace, $value);
-    };
-    $restore = static function (mixed $value) use (&$restore, &$dynamic): mixed {
-        if (is_array($value)) {
-            return array_map($restore, $value);
-        }
-        return is_string($value) && preg_match('/^\0(\d+)\0$/', $value, $match) === 1 ? $dynamic[(int)$match[1]] : $value;
-    };
-    $result = (new TcaMigration())->migrate($replace($tca));
-    return [$restore($result->getTca()), $result->getMessages()];
 }
 
 /**
@@ -186,7 +158,8 @@ foreach ($isTranslated as $name => $kind) {
 if ($tables !== []) {
     try {
         [$migrated, $migrations] = migrate($tables);
-        foreach ($migrated as $table => $definition) {
+        // The migration can add tables of others
+        foreach (array_intersect_key($migrated, $tables) as $table => $definition) {
             $values['Configuration/TCA/' . $table] = $definition;
         }
         foreach (array_diff_key($tables, $migrated) as $table => $_) {

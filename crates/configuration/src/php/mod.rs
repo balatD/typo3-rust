@@ -11,11 +11,14 @@ mod function;
 mod lexer;
 mod method;
 pub mod parser;
+pub mod scan;
 mod translator;
 mod value;
+mod writer;
 
 pub use classes::Classes;
 pub use translator::{Kind, Translation, Unfinished, constant_expression, translate};
+pub use writer::write;
 
 /// The largest file that is read.
 const SIZE: usize = 4 * 1024 * 1024;

@@ -2,13 +2,21 @@
 //! it does not understand.
 
 mod common;
+#[path = "common/recordings.rs"]
+mod recordings;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use common::{difference, json};
+use common::{difference, json, package};
 use serde_json::Value as Json;
-use typo3_configuration::Value;
-use typo3_configuration::php::{Classes, Kind, Translation, read_array, read_settings, translate};
+use typo3_configuration::localconf::{Site, create};
+use typo3_configuration::php::scan::{Purpose, scan};
+use typo3_configuration::php::{
+    Classes, Kind, Translation, read_array, read_settings, translate, write,
+};
+use typo3_configuration::{Instance, TimeZone, Value, outdated, tca};
+use typo3_core::PackageManager;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -79,18 +87,181 @@ fn other_files_equal_the_output_of_the_converter() {
                 assert_eq!(lines(&actual), [3], "a syntax error");
                 continue;
             }
+            // The reader has a counterpart for one more method
+            let is_understood = |entry: &&str| entry.contains("::addPiFlexFormValue(");
+            let more = unfinished.iter().position(is_understood);
+            let mut unfinished = unfinished;
+            more.map(|index| unfinished.remove(index));
             assert_eq!(found, unfinished, "{key}/{path}");
+            if more.is_some() {
+                continue;
+            }
             let expected = file["yaml"].as_str().unwrap();
             let expected = typo3_site::yaml::parse(expected, false).unwrap();
             // Outdated TCA is migrated by the converter
             if name != "Configuration/TCA/tx_testconversion_item" {
                 let difference = difference(&actual.value, &expected);
                 assert_eq!(difference, None, "{key}/{path}");
+                let yaml = write(&actual.value, true);
+                let expected = file["yaml"].as_str().unwrap();
+                for (line, expected) in yaml.lines().zip(expected.lines()) {
+                    assert_eq!(line, expected, "{key}/{path}");
+                }
+                assert_eq!(yaml.len(), expected.len(), "{key}/{path}");
             }
             count += 1;
         }
     }
-    assert_eq!(count, 223);
+    assert_eq!(count, 222);
+}
+
+/// A site with the extension `test_reader` as it was recorded, from files read without PHP.
+#[test]
+fn an_extension_only_the_reader_understands_equals_the_original() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/reader.json")).unwrap();
+    let part = |hash: &Json| json(&recording["parts"][hash.as_str().unwrap()]);
+    let root = tempfile::tempdir().unwrap();
+    let source = test_extension("test_reader");
+    std::fs::create_dir_all(root.path().join("Configuration/TCA/Overrides")).unwrap();
+    let template = "ext_conf_template.txt";
+    std::fs::copy(source.join(template), root.path().join(template)).unwrap();
+    for name in ["ext_localconf", "Configuration/TCA/Overrides/tt_content"] {
+        let php = std::fs::read(source.join(format!("{name}.php"))).unwrap();
+        let translation = translate(&php, Kind::of(name).unwrap(), &Classes::default());
+        assert_eq!(translation.unfinished, [], "{name}");
+        assert_eq!(
+            translation.lines.len(),
+            translation.value.as_array().unwrap().len()
+        );
+        let yaml = typo3_site::yaml_dump::dump(&translation.value, true);
+        std::fs::write(root.path().join(format!("{name}.yaml")), yaml).unwrap();
+    }
+    let cases = recording["cases"].as_object().unwrap();
+    assert_eq!(cases.len(), 3);
+    for (name, case) in cases {
+        let keys = case["packages"].as_array().unwrap().iter();
+        let keys = keys.map(|key| key.as_str().unwrap());
+        let active = keys.map(|key| match key {
+            "test_reader" => package(key, &format!("{}/", root.path().display())),
+            key => package(key, &recordings::sysext(key)),
+        });
+        let packages = PackageManager {
+            active: active.collect(),
+        };
+        let config = tempfile::tempdir().unwrap();
+        std::fs::create_dir(config.path().join("system")).unwrap();
+        let settings = typo3_site::yaml_dump::dump(&json(&case["settings"]), false);
+        std::fs::write(config.path().join("system/settings.yaml"), settings).unwrap();
+        let (env, context) = (HashMap::new(), recording["context"].as_str().unwrap());
+        let conf = create(Site {
+            packages: &packages,
+            config_path: config.path().to_str().unwrap(),
+            context,
+            env: &env,
+            now: 0,
+        });
+        let conf = conf.unwrap_or_else(|error| panic!("{name}: {error}")).conf;
+        for (group, hash) in case["conf"].as_object().into_iter().flatten() {
+            let actual = conf.get(group.as_str()).cloned().unwrap_or(Value::Null);
+            assert_eq!(difference(&actual, &part(hash)), None, "{name}: {group}");
+        }
+        let tca = tca::create(Instance {
+            packages: &packages,
+            conf: &conf,
+            now: 0,
+            timezone: TimeZone::Utc,
+            locales: &[],
+            env: &env,
+            context,
+        });
+        let tca = tca.unwrap_or_else(|error| panic!("{name}: {error}"));
+        for (table, hash) in case["tca"].as_object().into_iter().flatten() {
+            let actual = tca.get(table.as_str()).cloned().unwrap_or(Value::Null);
+            assert_eq!(difference(&actual, &part(hash)), None, "{name}: {table}");
+        }
+    }
+}
+
+#[test]
+fn event_listeners_are_those_the_converter_finds() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/converted.json")).unwrap();
+    let classes = classes();
+    let mut count = 0;
+    for (key, extension) in recording.as_object().unwrap() {
+        let directory = match key.starts_with("test_") {
+            true => test_extension(key),
+            false => repository().join("typo3/sysext").join(key),
+        };
+        let code = scan(key, &directory, &classes);
+        let found: Vec<Json> = code
+            .listeners
+            .iter()
+            .map(|listener| {
+                serde_json::json!({
+                    "event": listener.event, "class": listener.class, "method": listener.method,
+                    "before": listener.before, "after": listener.after,
+                })
+            })
+            .collect();
+        assert_eq!(Json::Array(found), extension["listeners"], "{key}");
+        count += code.listeners.len();
+    }
+    assert!(count > 130, "{count}");
+    let code = scan("x", &test_extension("test_conversion_unfinished"), &classes);
+    let expected = [
+        "Classes/Syntax.php: not checked for event listeners: line 3: ",
+        "Classes/Broken.php:9: an event listener that is not in the list: no event for ",
+        "Classes/Broken.php:12: an event listener that is not in the list: ",
+        "Configuration/Services.yaml does not exist",
+    ];
+    assert_eq!(code.notes.len(), expected.len(), "{:#?}", code.notes);
+    for (note, expected) in code.notes.iter().zip(expected) {
+        assert!(note.starts_with(expected), "{note}");
+    }
+}
+
+#[test]
+fn classes_are_found_by_their_purpose() {
+    let classes = classes();
+    let sysext = repository().join("typo3/sysext");
+    let count = |key: &str, purpose: Purpose| {
+        let code = scan(key, &sysext.join(key), &classes);
+        let found = code.classes.iter().filter(|class| class.purpose == purpose);
+        found.count()
+    };
+    assert!(count("fluid", Purpose::ViewHelper) > 60);
+    assert!(count("frontend", Purpose::DataProcessor) > 8);
+    assert!(count("frontend", Purpose::Middleware) > 10);
+    assert_eq!(count("scheduler", Purpose::Command), 3);
+    assert!(count("felogin", Purpose::Controller) >= 2);
+}
+
+/// Everything the upstream migration changes or complains about is found.
+#[test]
+fn outdated_tca_is_found() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/migrations.json")).unwrap();
+    let mut others = 0;
+    for case in recording.as_array().unwrap() {
+        let tables = json(&case["tca"]);
+        let found = outdated(tables.as_array().unwrap());
+        if case["isOutdated"] == true {
+            assert_ne!(found, [""; 0], "{}", case["tca"]);
+        } else {
+            others += usize::from(found.is_empty());
+        }
+    }
+    // Two of the other eight have an option without effect
+    assert_eq!(others, 6);
+    // The converter agrees that these are up to date
+    let files: Json = serde_json::from_str(include_str!("fixtures/files.json")).unwrap();
+    let mut tables = typo3_configuration::Array::new();
+    for (file, value) in files.as_object().unwrap() {
+        if let Some((_, table)) = file.split_once("/Configuration/TCA/") {
+            tables.insert(table, json(value));
+        }
+    }
+    assert_eq!(tables.len(), 104);
+    assert_eq!(outdated(&tables), [""; 0]);
 }
 
 fn error(source: &str) -> String {
