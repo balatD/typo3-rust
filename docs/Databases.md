@@ -204,7 +204,8 @@ Everything else is an error that names the setting: `persistent`, `ssl_capath`, 
 
 - **TLS** is done by rustls, at least TLS 1.2. PostgreSQL follows `sslmode` of libpq: `disable`, `prefer`
   (the default: TLS when the server has it, unchecked), `require`, `verify-ca` and `verify-full`, which
-  alone checks the name. Without `sslrootcert` the authorities of the operating system count. MariaDB and
+  alone checks the name. Without `sslrootcert` the authorities of the operating system count (Debian and Ubuntu:
+  the package `ca-certificates`). MariaDB and
   MySQL use TLS when one of the `ssl_*` settings is there and check authority and name unless the option
   says no; without `ssl_ca` the authorities of Mozilla count.
 - **Passwords:** PostgreSQL logs in with SCRAM-SHA-256 and requires the proof of the server, or with md5
