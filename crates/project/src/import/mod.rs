@@ -32,8 +32,9 @@ pub enum Mode {
     Classic,
 }
 
-/// The project that was found. All paths are canonical and inside of `root`.
-#[derive(Debug, Clone)]
+/// The project that was found. All paths are canonical and inside of `root`. It has no `Debug`,
+/// because the settings have passwords.
+#[derive(Clone)]
 pub struct Found {
     pub root: PathBuf,
     pub mode: Mode,
