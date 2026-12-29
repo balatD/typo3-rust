@@ -31,6 +31,6 @@ pub use page_renderer::{
 };
 pub use page_title::PageTitleProviderManager;
 pub use resource::{
-    Package, Request, Resource, ResourceDefinition, SystemResources, UriGenerationOptions,
-    UrlConfig,
+    FilesOfRequest, Package, Request, Resource, ResourceDefinition, StoredFile, StoredFiles,
+    SystemResources, UriGenerationOptions, UrlConfig,
 };

@@ -253,6 +253,7 @@ fn resources(setup: &Setup, case: &Json) -> SystemResources {
             mtimes: setup.mtimes.clone(),
         },
         packages: setup.packages.clone(),
+        files: Default::default(),
         storages: setup.environment["storages"]
             .as_array()
             .expect("storages")

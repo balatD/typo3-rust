@@ -25,6 +25,12 @@ status 501 ("Not supported by the Rust port yet").
 - Mail spools, and mail services other than SMTP and sendmail
 - GIFBUILDER and the SVG content object
 - Error handlers of a site in PHP, other than the three classes of the core
+- A site with the base `/` and an address of its own as error page, such as `https://my-site/404`: the server cannot
+  know that the address is its own, handles one request at a time and waits for itself, up to 30 seconds. Use the page
+  (`t3://page?uid=…`) or give the site a base with its host
+- PHP functions of extensions in `userFunc`, `preUserFunc` and `postUserFunc`: the page shows no content of them. The
+  function is named in the log and among the problems of the page, also for TypoScript conditions with functions or
+  variables of an extension, which never match
 - Website users with an active MFA provider cannot log in; TYPO3 has no second step for them either
 
 ### Backend

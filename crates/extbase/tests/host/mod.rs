@@ -214,6 +214,7 @@ fn fluid(environment: &Environment, packages: &PackageManager, tca: &Rc<Tca>) ->
     let resources = Rc::new(SystemResources {
         environment: environment.clone(),
         packages: Vec::new(),
+        files: Default::default(),
         storages: Vec::new(),
         fileadmin_dir: "fileadmin/".into(),
         version_number_in_filename: typo3_page_renderer::resource::VersionNumberInFilename {

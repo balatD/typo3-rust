@@ -144,7 +144,9 @@ pub(super) fn typoscript(
         context: &instance.typoscript_context,
         based_on: &based_on,
     };
-    factory
+    let typoscript = factory
         .create(&rows, site.as_ref(), page_type, &mut matcher.evaluator())
-        .map_err(|error| Error::exception(error.code, error.message))
+        .map_err(|error| Error::exception(error.code, error.message));
+    scope.reports.borrow_mut().extend(matcher.take_problems());
+    typoscript
 }

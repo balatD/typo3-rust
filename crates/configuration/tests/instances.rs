@@ -344,6 +344,7 @@ fn import_maps() {
         let resources = typo3_page_renderer::SystemResources {
             environment,
             packages,
+            files: Default::default(),
             storages: Vec::new(),
             fileadmin_dir: "fileadmin/".into(),
             version_number_in_filename: VersionNumberInFilename {
