@@ -90,9 +90,7 @@ pub fn retrieve_file_or_folder_object(
             return get_object_from_combined_identifier(fal, &input).map(Some);
         }
         if prefix == "EXT" {
-            return Err(Error::unsupported(format!(
-                "files of extensions in the fallback storage (\"{input}\")"
-            )));
+            return get_file_of_extension(fal, &input).map(|file| file.map(FileOrFolder::File));
         }
         return Ok(None);
     }
@@ -110,6 +108,35 @@ pub fn retrieve_file_or_folder_object(
         )));
     }
     Ok(None)
+}
+
+/// The file of an "EXT:" path in the fallback storage, whose identifiers are public URLs.
+fn get_file_of_extension(fal: &Fal, input: &str) -> Result<Option<AnyFile>, Error> {
+    let extension_url = fal.extension_url.as_ref().ok_or_else(|| {
+        Error::unsupported(format!(
+            "files of extensions without packages of the host (\"{input}\")"
+        ))
+    })?;
+    let path = extension_url(input).map_err(|_| {
+        Error::exception(
+            class::RESOURCE_DOES_NOT_EXIST,
+            1633777536,
+            format!(
+                "Tried to access a private resource file \"{input}\" from fallback compatibility storage. This storage only handles public files."
+            ),
+        )
+    })?;
+    if !fal
+        .environment
+        .file_exists(&format!("{}{path}", fal.public_path()))
+    {
+        return Err(Error::exception(
+            class::RESOURCE_DOES_NOT_EXIST,
+            1760532790,
+            format!("File \"{input}\" does not exist in fallback compatibility storage."),
+        ));
+    }
+    get_file_object_from_combined_identifier(fal, &path)
 }
 
 /// `getFolderObjectFromCombinedIdentifier()`.

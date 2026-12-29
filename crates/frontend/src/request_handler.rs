@@ -1471,6 +1471,7 @@ pub(crate) fn content_object_request(
     information: &PageInformation,
     titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
 ) -> Request {
+    crate::fal::set_clock(scope.globals.now);
     let instance = scope.instance;
     let root_line: crate::Array = information
         .root_line

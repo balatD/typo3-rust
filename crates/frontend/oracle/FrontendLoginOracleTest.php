@@ -87,6 +87,9 @@ class FrontendLoginOracleTest extends FunctionalTestCase
 
     private const PASSWORD = 'password';
 
+    /** What the last response has to contain. */
+    protected string $expected = '';
+
     private static array $environment = [];
     private static array $scenarios = [];
     private static array $hashes = [];
@@ -655,6 +658,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
     protected function tearDown(): void
     {
         @unlink($this->additionalConfigurationFile());
+        GeneralUtility::rmdir($this->instancePath . '/typo3conf/sites', true);
         parent::tearDown();
     }
 
@@ -665,8 +669,9 @@ class FrontendLoginOracleTest extends FunctionalTestCase
 
     #[DataProvider('scenarios')]
     #[Test]
-    public function record(array $steps, array $configuration = [], array $typoScript = [], array $sql = []): void
+    public function record(array $steps, array $configuration = [], array $typoScript = [], array $sql = [], array $sites = [], string $expected = ''): void
     {
+        $this->expected = $expected;
         $this->importFixtures();
         $this->writeSiteConfiguration(
             'oracle',
@@ -676,6 +681,10 @@ class FrontendLoginOracleTest extends FunctionalTestCase
                 $this->buildLanguageConfiguration('DE', '/de/', ['EN']),
             ],
         );
+        $defaultSites = $this->siteFiles();
+        foreach ($sites as $identifier => $site) {
+            $this->writeSiteConfiguration($identifier, ...$site);
+        }
         GeneralUtility::rmdir($this->instancePath . '/fileadmin', true);
         GeneralUtility::mkdir_deep($this->instancePath . '/fileadmin');
         file_put_contents($this->instancePath . '/fileadmin/readme.txt', 'Read me');
@@ -697,7 +706,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         $connection->update('fe_users', ['password' => self::$hashes[1]], ['username' => 'hashed']);
         $database = $this->databaseContents();
         if (self::$environment === []) {
-            self::$environment = ['database' => $database, 'sites' => $this->siteFiles()] + $this->environment();
+            self::$environment = ['database' => $database, 'sites' => $defaultSites] + $this->environment();
         }
         self::assertSame(self::$environment['database'], $database);
         if ($typoScript !== []) {
@@ -782,7 +791,7 @@ class FrontendLoginOracleTest extends FunctionalTestCase
             'configuration' => $configuration,
             'sql' => $sql,
             'steps' => $recorded,
-        ] + $this->providedFiles();
+        ] + ($sites === [] ? [] : ['sites' => $this->siteFiles()]) + $this->providedFiles();
         self::assertTrue(true);
     }
 

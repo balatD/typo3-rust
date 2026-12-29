@@ -402,6 +402,9 @@ fn link_service(shell: &Shell<'_, '_>) -> Result<typo3_html::link_service::LinkS
     resources.user = crate::fal::user_data(shell)?;
     resources.clock = crate::fal::clock;
     resources.case_sensitive_file_system = scope.backend.configuration.case_sensitive_file_system;
+    resources.extension_url = Some(typo3_frontend::extension_url(
+        scope.backend.resources.clone(),
+    ));
     resources.request = Some(typo3_resource::Request {
         application: typo3_resource::ApplicationType::Backend,
         entry_script_url: format!("{}index.php", shell.request.normalized_params.site_url),

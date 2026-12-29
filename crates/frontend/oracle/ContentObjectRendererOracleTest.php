@@ -1870,7 +1870,10 @@ final class ContentObjectRendererOracleTest extends FunctionalTestCase
             'long' => str_repeat('äbc&<x> ', 300), 'empty' => '', 'nested' => ['a' => ['b' => ['c' => ['d' => ['e' => ['f' => ['g' => ['h' => 'deep']]]]]]], 'list' => [1, 2.5, -0.0, 1e20]],
             'bools' => [true, false, null], 'emptyArray' => [], 'one' => ['x'],
         ]];
-        foreach (['file:current:uid', 'path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'asset:foo.css', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'tsfe:fe_user|uid'] as $key) {
+        foreach (['path:EXT:frontend/Resources/Public/Icons/Extension.svg', 'path:foo.css', 'asset:foo.css'] as $key) {
+            yield ['name' => 'getData ' . $key, 'call' => 'getData', 'key' => $key];
+        }
+        foreach (['file:current:uid', 'request:routing', 'session:foo', 'LLL:EXT:core/foo.xlf:bar', 'debug:register', 'tsfe:fe_user|uid'] as $key) {
             yield ['name' => 'getData unsupported ' . $key, 'call' => 'getData', 'key' => $key, 'unsupported' => $key !== 'file:current:uid'];
         }
     }

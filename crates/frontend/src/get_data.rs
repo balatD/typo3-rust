@@ -125,7 +125,11 @@ impl<'r> ContentObjectRenderer<'r> {
             }
             "field" => result = get_global(&key, field_array),
             "file" => result = self.file_data_key(&key)?,
-            "asset" | "path" => return Err(Error::unsupported(format!("getData {kind}:"))),
+            "asset" | "path" => {
+                result = self
+                    .resource_uri(&key, kind == "asset")?
+                    .map_or(Value::Null, Value::String);
+            }
             "parameters" => result = self.parameters.get(&key).cloned().unwrap_or(Value::Null),
             "register" => {
                 result = if key == "SYS_LASTCHANGED" {

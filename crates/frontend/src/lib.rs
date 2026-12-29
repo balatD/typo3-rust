@@ -91,6 +91,7 @@ pub use request::{
     RegisterStack, Request, Site, SiteLanguage, UserFunction, UserFunctions,
 };
 pub(crate) use request_handler::page_renderer_error;
+pub use resources::extension_url;
 pub use services::{PageDetails, RequestServices, Services};
 pub use typo3_typoscript::{ArrayValue, TypoScriptArray};
 pub use typolink::LinkResult;
