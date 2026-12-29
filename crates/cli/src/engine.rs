@@ -69,6 +69,7 @@ fn classify(root: Root, path: &Path) -> Option<Change> {
             | "json"
             | "txt"
             | "css"
+            | "scss"
             | "js"
             | "svg"
             | "png"
@@ -822,6 +823,7 @@ mod tests {
                 Some(Site),
             ),
             (Root::Package, "Resources/Public/Css/site.css", Some(Site)),
+            (Root::Package, "Resources/Public/Scss/_a.scss", Some(Site)),
             (
                 Root::Package,
                 "Resources/Public/JavaScript/site.js",

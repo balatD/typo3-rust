@@ -42,7 +42,7 @@ pub fn main() -> Option<ExitCode> {
     }
     let answer = || -> Result<(), String> {
         let job = serde_json::from_reader(std::io::stdin()).map_err(|error| error.to_string())?;
-        let output = with_stack(job)?;
+        let output = with_stack(job, |file| eprintln!("{}", file.display()))?;
         let answer = serde_json::to_vec(&output).map_err(|error| error.to_string())?;
         let mut stdout = std::io::stdout();
         stdout.write_all(&answer).map_err(|error| error.to_string())
@@ -53,33 +53,39 @@ pub fn main() -> Option<ExitCode> {
     })
 }
 
-fn with_stack(job: Job) -> Result<Output, String> {
+fn with_stack(job: Job, report: fn(&Path)) -> Result<Output, String> {
     let thread = std::thread::Builder::new().stack_size(STACK);
-    let thread = thread.spawn(move || compile(&job));
+    let thread = thread.spawn(move || compile(&job, report));
     let thread = thread.map_err(|error| error.to_string())?;
     thread.join().map_err(|_| "the compiler failed".to_string())
 }
 
 /// Compiles in the other process, and stops it after the limit.
 pub fn run(job: Job) -> Output {
+    let mut files = Vec::new();
     let result = match PROGRAM.get() {
-        None => with_stack(job),
-        Some(program) => start(program, &job, LIMITS),
+        None => with_stack(job, |_| {}),
+        Some(program) => start(program, &job, LIMITS, &mut files),
     };
     result.unwrap_or_else(|error| Output {
         css: Err(error),
-        files: Vec::new(),
+        files,
     })
 }
 
-fn start(program: &Path, job: &Job, limits: Limits) -> Result<Output, String> {
+fn start(
+    program: &Path,
+    job: &Job,
+    limits: Limits,
+    files: &mut Vec<PathBuf>,
+) -> Result<Output, String> {
     let text = |error: std::io::Error| format!("the compiler cannot be started: {error}");
     let mut child = Command::new(program)
         .env_clear()
         .env(VARIABLE, "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .map_err(text)?;
     let input = serde_json::to_vec(job).map_err(|error| error.to_string())?;
@@ -95,6 +101,13 @@ fn start(program: &Path, job: &Job, limits: Limits) -> Result<Output, String> {
             let _ = sender.send(answer);
         });
     }
+    let names = child.stderr.take().map(|stderr| {
+        std::thread::spawn(move || {
+            let mut names = Vec::new();
+            let _ = stderr.take(MAXIMUM_ANSWER).read_to_end(&mut names);
+            names
+        })
+    });
     let begin = Instant::now();
     let answer = loop {
         match receiver.recv_timeout(INTERVAL.min(limits.time)) {
@@ -116,6 +129,16 @@ fn start(program: &Path, job: &Job, limits: Limits) -> Result<Output, String> {
     };
     let _ = child.kill();
     let _ = child.wait();
+    let names = names
+        .and_then(|names| names.join().ok())
+        .unwrap_or_default();
+    let names = String::from_utf8_lossy(&names);
+    files.extend(
+        names
+            .lines()
+            .map(PathBuf::from)
+            .filter(|file| file.is_absolute()),
+    );
     let answer = answer?;
     serde_json::from_slice(&answer)
         .map_err(|_| "the compiler stopped, the stylesheet may call itself without end".into())
@@ -159,14 +182,17 @@ mod tests {
             variables: Vec::new(),
         };
         let run = |script: &str| {
-            std::fs::write(&program, format!("#!/bin/sh\n{script}\n")).unwrap();
+            std::fs::write(&program, format!("#!/bin/sh\necho /b.scss >&2\n{script}\n")).unwrap();
             let permissions = std::fs::Permissions::from_mode(0o755);
             std::fs::set_permissions(&program, permissions).unwrap();
             let limits = Limits {
                 time: Duration::from_secs(1),
                 memory: 64 * 1024 * 1024,
             };
-            start(&program, &job, limits).unwrap_err()
+            let mut files = Vec::new();
+            let error = start(&program, &job, limits, &mut files).unwrap_err();
+            assert_eq!(files, [PathBuf::from("/b.scss")]);
+            error
         };
         let begin = Instant::now();
         assert!(run("exec /bin/sleep 20").contains("not ready after 1 seconds"));

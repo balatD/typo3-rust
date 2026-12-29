@@ -36,12 +36,14 @@ pub struct Output {
 /// scssphp leaves out null among the arguments of `transition()`, so that the default of the mixin applies.
 const FORM_CHECK: (&str, &str) = ("form-check-transition", "$transition-base");
 
-pub fn compile(job: &Job) -> Output {
+/// `report` gets each file before its content is compiled.
+pub fn compile(job: &Job, report: fn(&Path)) -> Output {
     let mut variables = job.variables.clone();
     if !variables.iter().any(|(name, _)| name == FORM_CHECK.0) {
         variables.push((FORM_CHECK.0.into(), FORM_CHECK.1.into()));
     }
     let files = Files {
+        report,
         lazy: variables
             .iter()
             .filter(|(name, value)| is_name(name) && is_lazy(value))
@@ -172,6 +174,7 @@ fn quoted(text: &str) -> String {
 
 #[derive(Debug)]
 struct Files<'j> {
+    report: fn(&Path),
     lazy: Vec<&'j (String, String)>,
     packages: &'j [(String, PathBuf)],
     /// Their directories without links.
@@ -291,6 +294,7 @@ impl Files<'_> {
         let source = std::fs::read_to_string(&file)?;
         let mut read = self.read.borrow_mut();
         if !read.contains(&file) {
+            (self.report)(&file);
             read.push(file);
         }
         Ok(self.with_values(source))
@@ -318,13 +322,14 @@ mod tests {
         fn compile(&self, variables: &[(&str, &str)]) -> Output {
             let directory = |key: &str| (key.to_string(), self.0.path().join(key));
             let variables = variables.iter();
-            compile(&Job {
+            let job = Job {
                 file: self.0.path().join("one/main.scss"),
                 packages: vec![directory("one"), directory("two")],
                 variables: variables
                     .map(|(name, value)| (name.to_string(), value.to_string()))
                     .collect(),
-            })
+            };
+            compile(&job, |_| {})
         }
     }
 
