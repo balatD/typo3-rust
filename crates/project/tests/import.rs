@@ -1209,6 +1209,66 @@ fn tables_of_extensions_are_removed_after_a_failure() {
     });
 }
 
+/// A project whose database is a file of SQLite with a write-ahead log: what is only in the log
+/// is read, too, and nothing beside the file changes.
+#[test]
+fn a_database_with_a_log_is_read_from_a_copy() {
+    let first = Case::new();
+    first
+        .import(|_| ())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let case = Case::new();
+    std::fs::create_dir_all(case.old().join("var/sqlite")).unwrap();
+    let file = case.old().join("var/sqlite/cms.sqlite");
+    std::fs::copy(
+        first.new_directory().join("instance/database.sqlite"),
+        &file,
+    )
+    .unwrap();
+    let settings = "typo3conf/system/settings.php";
+    let source = std::fs::read_to_string(case.old().join(settings)).unwrap();
+    // The path is the one in the container
+    let source = source.replace(
+        "'driver' => 'mysqli'",
+        "'driver' => 'pdo_sqlite', 'path' => '/app/var/sqlite/cms.sqlite'",
+    );
+    case.write(settings, source);
+    let live = |options: &mut Options| options.dump = None;
+
+    let before = state(&case.old());
+    case.import(live).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(state(&case.old()), before);
+    assert_eq!(
+        rows(&case.database(), "tx_legacy_items", "uid"),
+        [["7"], ["4000"]]
+    );
+    std::fs::remove_dir_all(case.new_directory()).unwrap();
+
+    let writer = Connection::open(&file.to_string_lossy()).unwrap();
+    writer
+        .execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; INSERT INTO tx_legacy_items (uid, title) VALUES (5000, 'only in the log')")
+        .unwrap();
+    let before = state(&case.old());
+    let imported = case.import(live).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(state(&case.old()), before);
+    assert_eq!(
+        rows(&case.database(), "tx_legacy_items", "uid"),
+        [["7"], ["4000"], ["5000"]]
+    );
+    let place = find(&imported.findings, "var/sqlite/cms.sqlite");
+    assert!(
+        place.detail.contains("/app/var/sqlite/cms.sqlite"),
+        "{}",
+        place.detail
+    );
+
+    std::fs::remove_dir_all(case.new_directory()).unwrap();
+    drop(writer);
+    case.write("var/sqlite/cms.sqlite", "no database");
+    let error = message(case.import(live));
+    assert!(error.contains("is no database of SQLite"), "{error}");
+}
+
 /// What an interrupted import left is only removed from the database it wrote into.
 #[test]
 fn another_database_is_not_cleaned() {

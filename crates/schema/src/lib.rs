@@ -21,7 +21,9 @@ pub use expected::{expected_tables, expected_tables_for};
 pub use migrator::{Change, Difference, Pending, Plan, plan, stored_schema, update};
 pub use platform::{Target, create_statements};
 pub use table::{Column, Index, Table, Type};
-pub use transfer::{StoredTable, create_table, measure, stored_tables, table_from_statement};
+pub use transfer::{
+    StoredTable, create_table, is_dump_housekeeping, measure, stored_tables, table_from_statement,
+};
 pub use typo3_database::Error;
 
 /// An error for SQL or a database this port does not support.

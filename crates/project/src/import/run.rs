@@ -753,40 +753,4 @@ mod tests {
         drop(work);
         assert!(!path.exists());
     }
-
-    #[test]
-    fn a_database_with_a_log_is_read_from_a_copy() {
-        let work = Temporary::new().unwrap();
-        let file = work.0.join("a.sqlite");
-        let open = || Connection::open(&file.to_string_lossy()).unwrap();
-        open()
-            .execute_batch("CREATE TABLE pages (uid INT); INSERT INTO pages VALUES (1)")
-            .unwrap();
-        assert!(!has_write_ahead_log(&file).unwrap());
-        let writer = open();
-        writer
-            .execute_batch(
-                "PRAGMA journal_mode = WAL; INSERT INTO pages VALUES (2); PRAGMA wal_autocheckpoint = 0; INSERT INTO pages VALUES (3)",
-            )
-            .unwrap();
-        assert!(has_write_ahead_log(&file).unwrap());
-        let files = || {
-            let mut files: Vec<_> = std::fs::read_dir(&work.0)
-                .unwrap()
-                .map(|entry| entry.unwrap().path())
-                .map(|path| (std::fs::read(&path).unwrap(), path))
-                .collect();
-            files.sort();
-            files
-        };
-        let before = files();
-        let mut creates = |_: &str| Ok(());
-        let mut load = Load::new(None, SchemaTarget::sqlite(), Vec::new(), &mut creates).unwrap();
-        read_file(&ConnectionParameters::sqlite(&file), &mut load).unwrap();
-        assert_eq!(load.copied[0].rows, 3);
-        assert!(files() == before);
-
-        std::fs::write(work.0.join("b"), "text").unwrap();
-        assert!(has_write_ahead_log(&work.0.join("b")).is_err());
-    }
 }
