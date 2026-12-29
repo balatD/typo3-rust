@@ -489,3 +489,36 @@ fn a_missing_policy_is_a_missing_protection() {
     assert_eq!(protections, ["calculated", "switch", "invalid", "circle"]);
     case.boots();
 }
+
+/// A hook of the command map can keep records together; the report says what editors cannot do.
+#[test]
+fn a_hook_that_keeps_records_together_is_named() {
+    let mut case = Case::new();
+    let hook = |class: &str| {
+        format!(
+            "<?php\n$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processCmdmapClass'][] = \\Acme\\{class}::class;"
+        )
+    };
+    let column = "<?php
+\\TYPO3\\CMS\\Core\\Utility\\ExtensionManagementUtility::addTCAcolumns('tt_content', ['tx_mybox_parent' => ['config' => ['type' => 'select', 'renderType' => 'selectSingle', 'foreign_table' => 'tt_content']]]);";
+    let (known, other) = (hook("Holds"), hook("Other"));
+    case.extension(
+        "my_box",
+        "",
+        &[
+            ("ext_localconf.php", &known),
+            ("Configuration/TCA/Overrides/tt_content.php", column),
+        ],
+    );
+    case.extension("other", "", &[("ext_localconf.php", &other)]);
+    let findings = case.import(false);
+    for key in ["my_box", "other"] {
+        let details = details(&findings, key, Severity::Unsupported).join("\n");
+        assert!(
+            details.contains("It protects data: it may keep"),
+            "{details}"
+        );
+        let is_known = details.contains("keeps records of tt_content together");
+        assert_eq!(is_known, key == "my_box", "{details}");
+    }
+}

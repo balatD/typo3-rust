@@ -9,7 +9,7 @@ use std::path::Path;
 use common::package;
 use recordings::{sysext, with_files};
 use tempfile::TempDir;
-use typo3_configuration::uncalled::{IMPLEMENTED, registrations, registrations_of};
+use typo3_configuration::uncalled::{IMPLEMENTED, MAY_HOLD, registrations, registrations_of};
 use typo3_configuration::{Value, load};
 use typo3_core::{Package, PackageManager};
 
@@ -40,10 +40,7 @@ fn found(packages: &PackageManager, files: &[(&str, &str)]) -> Vec<String> {
 #[test]
 fn system_extensions_report_what_is_missing() {
     let found = found(&all(), &[]);
-    let checks: Vec<&str> = found
-        .iter()
-        .filter_map(|line| line.strip_suffix(": this check does not take place"))
-        .collect();
+    let checks: Vec<&str> = found.iter().filter_map(|line| check(line)).collect();
     let datamap = "hook processDatamapClass (t3lib/class.t3lib_tcemain.php)";
     let cmdmap = "hook processCmdmapClass (t3lib/class.t3lib_tcemain.php)";
     let expected = [
@@ -162,6 +159,16 @@ const SECOND: &str = r"
 const DATAMAP: &str = "hook processDatamapClass (t3lib/class.t3lib_tcemain.php)";
 const MISSING: &str = ": this check does not take place";
 
+/// The registration of a check without what is said about it: hooks of the command map can also keep
+/// records together.
+fn check(line: &str) -> Option<&str> {
+    let line = match line.contains("hook processCmdmapClass (t3lib") {
+        true => line.strip_suffix(&format!(". Protects data: {MAY_HOLD}"))?,
+        false => line,
+    };
+    line.strip_suffix(MISSING)
+}
+
 fn extension(root: &TempDir, key: &str, files: &[(&str, &str)]) -> Package {
     for (name, content) in files {
         let path = root.path().join(key).join(name);
@@ -237,7 +244,7 @@ fn the_extension_that_registered_a_class_is_named() {
     let checks = |lines: &[String]| {
         lines
             .iter()
-            .take_while(|line| line.ends_with(MISSING))
+            .take_while(|line| check(line).is_some())
             .count()
     };
     assert_eq!(checks(&actual), 6);
@@ -312,7 +319,7 @@ fn hooks_that_decide_about_access_are_marked() {
         assert!(
             found
                 .iter()
-                .any(|line| line.contains(r"Vendor\Check") && line.ends_with(MISSING)),
+                .any(|line| line.contains(r"Vendor\Check") && check(line).is_some()),
             "{area} {hook}: {found:?}"
         );
     }

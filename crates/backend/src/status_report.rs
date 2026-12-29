@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use typo3_configuration::uncalled::Registration;
+use typo3_configuration::uncalled::{MAY_HOLD, Registration};
 use typo3_core::path::DEFAULT_FILE_DENY_PATTERN;
 use typo3_core::{Package, PackageManager};
 use typo3_database::{Restrictions, Value as DatabaseValue};
@@ -366,7 +366,10 @@ impl Report<'_, '_, '_> {
                 class,
                 ..
             } = registration;
-            format!("{extension}: {kind}: {class}")
+            match registration.may_hold() {
+                true => format!("{extension}: {kind}: {class}. Protects data: {MAY_HOLD}"),
+                false => format!("{extension}: {kind}: {class}"),
+            }
         });
         Status::new(
             title,
