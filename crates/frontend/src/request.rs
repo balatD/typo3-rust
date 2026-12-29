@@ -230,7 +230,7 @@ pub struct Request {
     pub env: IndexMap<String, String>,
     /// `Environment::getContext()`, e.g. "Production" or "Testing".
     pub application_context: String,
-    /// `setlocale(LC_TIME, 0)`, e.g. "C".
+    /// `setlocale(LC_TIME, 0)`: that of the language, as if the system had all of them.
     pub system_locale: String,
     /// `$GLOBALS['TYPO3_CONF_VARS']['SYS']['localization']['locales']['dependencies']`.
     pub locale_dependencies: IndexMap<String, Vec<String>>,

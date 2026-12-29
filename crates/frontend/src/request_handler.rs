@@ -1610,7 +1610,12 @@ pub(crate) fn content_object_request(
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
         application_context: instance.application_context.clone(),
-        system_locale: "C".to_string(),
+        system_locale: request
+            .language
+            .as_ref()
+            .map(|language| site_language(language).locale.posix)
+            .filter(|locale| !locale.is_empty())
+            .unwrap_or_else(|| "C".into()),
         locale_dependencies: dependencies,
         request_id: scope.globals.request_id.short.clone(),
         nonce: scope.globals.request_id.nonce.clone(),
