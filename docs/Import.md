@@ -15,6 +15,11 @@ what was written and starts again.
 
 At the end a list says what was taken over, what does not work, and what you have to decide.
 
+**How much of a site works depends on its extensions.** PHP code of extensions does not run. Sites with the
+system extensions and their own templates come over almost completely. Sites whose theme or content needs PHP
+do not work well yet: of a site with Bootstrap Package, no page was complete and most failed. With `news` or
+`container`, their content is left out. `--check` names this before anything is written.
+
 ## The database is in DDEV or Docker
 
 Its server usually listens only inside of its network. Export it and import the file:

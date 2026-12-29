@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
-  <img src="https://img.shields.io/badge/progress-~72%25-ffb066" alt="Progress: about 72 percent">
+  <img src="https://img.shields.io/badge/progress-~75%25-ffb066" alt="Progress: about 75 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
   <img src="https://img.shields.io/badge/database-SQLite%20%7C%20MariaDB%20%7C%20MySQL%20%7C%20PostgreSQL-003b57" alt="Databases: SQLite, MariaDB, MySQL, PostgreSQL">
@@ -40,18 +40,18 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 
 ## Progress
 
-**Overall: about 72%**
+**Overall: about 75%**
 
-`█████████████████████████████░░░░░░░░░░░`
+`██████████████████████████████░░░░░░░░░░`
 
 | Area | Progress | Works | Open |
 |---|---|---|---|
-| **Frontend rendering** | `█████████░` 88% | pages, content elements, menus, TypoScript, Fluid, routing, languages, record links, website login, page cache | GIFBUILDER, some content objects |
-| **Files and images** | `█████████░` 90% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo | SVG uploads, remote storage drivers |
+| **Frontend rendering** | `█████████░` 94% | pages, content elements, menus, TypoScript, Fluid, routing with enhancers, languages, record links, error pages, website login, page cache | GIFBUILDER, menus of PHP functions |
+| **Files and images** | `██████████` 95% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo, sanitized SVG | remote storage drivers |
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions, hooks of extensions | workspaces |
 | **Backend** | `██████████` 99% | login with second factor, password reset by mail, page tree, page wizard, Layout, Records and Media modules, users, groups, permissions, user settings, log, page info, preview, sites, TypoScript and Page TSconfig, edit forms with nested records and flex forms, link browser, clipboard, bookmarks, record download, live search, status report, Content Security Policies | details, see [Status](docs/Status.md#backend) |
 | **Extbase and plugins** | `███████░░░` 72% | plugins, modules and backend pages written in Rust: controllers, models, database access, forms, validation, uploads, mails by SMTP, frontend middlewares, FormEngine nodes, console commands, listeners that decide about access; the login plugin with password recovery | form functions and cache backends of extensions |
-| **Setup and configuration** | `█████████░` 90% | new sites, updates of the database and the configuration of all system extensions, without PHP and Docker; converting the configuration of other extensions | Composer installations, an installer in the browser |
+| **Setup and configuration** | `█████████░` 93% | new sites, [import](docs/Import.md) of TYPO3 14 projects, updates of the database and the configuration of all system extensions, without PHP and Docker; converting the configuration of other extensions | Composer installations, an installer in the browser |
 | **System extensions** | `████░░░░░░` 41% | form with its editor, seo with sitemaps, redirects, scheduler, reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate | install, workspaces, search and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
@@ -103,6 +103,7 @@ the way back and how to check where a download comes from.
 |---|---|
 | `typo3-rust` | opens the control center; in an empty directory it offers to create a project |
 | `typo3-rust new` | creates a project: empty, demo or Camino, with an extension or a sitepackage, on SQLite, MariaDB, MySQL or PostgreSQL |
+| `typo3-rust import` | makes a project from one of TYPO3 14 (PHP), which stays as it is, and reports what does not work |
 | `typo3-rust dev` | shows requests live, reloads on changes and rebuilds Rust code |
 | `typo3-rust make` | adds an extension, sitepackage, plugin, backend module or content element |
 | `typo3-rust snapshot` | saves database, settings and files; `snapshot restore` brings them back |
