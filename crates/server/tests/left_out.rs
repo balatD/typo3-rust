@@ -322,7 +322,7 @@ fn a_backend_user_sees_a_note() {
 #[test]
 fn an_editor_without_access_sees_no_note() {
     let site = Site::new(true, &[("half", "x")]);
-    let sql = "INSERT INTO be_users (uid, pid, username, password, admin, workspace_perms, db_mountpoints) VALUES (77, 0, 'reader', 'x', 0, 1, '1')";
+    let sql = "INSERT INTO be_users (uid, pid, username, password, admin, usergroup, db_mountpoints) VALUES (77, 0, 'reader', 'x', 0, '55', '1'); INSERT INTO be_groups (uid, pid, title) VALUES (55, 0, 'Readers')";
     connection(&site.directory).execute_batch(sql).unwrap();
     let instance = site.boot();
     let session = instance.log_in("reader", "localhost").unwrap();
