@@ -1,5 +1,4 @@
-//! Requests every page of an instance as a visitor and says what is wrong, grouped by cause. The
-//! connection to the database cannot write.
+//! Requests every page of an instance as a visitor and says what is wrong, grouped by cause.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
@@ -163,13 +162,14 @@ struct Address {
     is_restricted: bool,
 }
 
-/// Requests the pages; `progress` gets the number of those that are done.
+/// Requests the pages, which may write what a visit writes: without the records of files and processed
+/// images some pages would show errors nobody else sees. `progress` gets the number of those that are done.
 pub fn check(
     config: &Config,
     options: &Options,
     progress: &dyn Fn(usize),
 ) -> Result<Report, Error> {
-    check_instance(&LocalInstance::boot_read_only(config)?, options, progress)
+    check_instance(&LocalInstance::boot(config)?, options, progress)
 }
 
 /// `check()` of a booted instance.

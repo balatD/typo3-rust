@@ -420,7 +420,7 @@ fn the_setting_is_true_or_false() {
     assert!(error.contains("skipUnsupportedContent"), "{error}");
 }
 
-/// `typo3-rust check`: every page with its causes, without a change of the database.
+/// `typo3-rust check`: every page with its causes. No session or entry in the log stays.
 #[test]
 fn all_pages_are_checked() {
     let site = Site::new(

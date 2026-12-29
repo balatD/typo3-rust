@@ -168,6 +168,8 @@ const SECRETS: [&str; 3] = ["typo3rust-import", "mail-password-of-the-test", "$a
 
 #[test]
 fn a_project_with_its_content() {
+    let start = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let start = start.unwrap().as_secs();
     let case = Case::new();
     let before = state(&case.old());
     let imported = case
@@ -277,12 +279,7 @@ fn a_project_with_its_content() {
     // Ids of rows that are gone stay used
     let next = database.next_identities().unwrap();
     assert!(next.contains(&("tx_legacy_items".into(), 4001)), "{next:?}");
-    for table in [
-        "cache_pages",
-        "be_sessions",
-        "sys_lockedrecords",
-        "sys_file_processedfile",
-    ] {
+    for table in ["cache_pages", "be_sessions", "sys_lockedrecords"] {
         let columns = database.table_column_names(table).unwrap();
         if !columns.is_empty() {
             assert!(
@@ -292,6 +289,10 @@ fn a_project_with_its_content() {
                     .is_empty()
             );
         }
+    }
+    // Only the check of the pages has made some
+    for row in rows(&database, "sys_file_processedfile", "crdate") {
+        assert!(row[0].parse::<u64>().unwrap() >= start, "{row:?}");
     }
     let update = typo3_project::update::differences(
         &Project::load(&case.new_directory(), None, repository()).unwrap(),
