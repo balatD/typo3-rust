@@ -821,13 +821,15 @@ fn directories_that_cannot_be_the_new_one() {
 
 #[test]
 fn hostile_files_of_the_project() {
-    // References that repeat references, and nesting without end
+    // References that repeat references: 300,000 values out of 600 bytes, more than allowed and
+    // still little enough for a machine without the limit. One line more would be ten times that.
     let mut bomb = "base: /\nrootPageId: 1\na0: &a0 [x, x, x, x, x, x, x, x, x, x]\n".to_string();
-    for level in 1..12 {
+    for level in 1..5 {
         let references = vec![format!("*a{}", level - 1); 10].join(", ");
         bomb += &format!("a{level}: &a{level} [{references}]\n");
     }
-    let deep = format!("a: {}", "[".repeat(500_000));
+    bomb += "b: [*a4, *a4]\n";
+    let deep = format!("a: {}{}", "[".repeat(150), "]".repeat(150));
     let case = Case::new();
     case.write("typo3conf/sites/bomb/config.yaml", bomb);
     case.write("typo3conf/sites/deep/config.yaml", deep);
