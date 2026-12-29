@@ -20,6 +20,7 @@ impl<'a> Scope<'a> {
             packages: &self.instance.packages,
             tca: &self.instance.tca,
             application_context: &self.instance.application_context,
+            env: &self.instance.env,
             exec_time: self.globals.exec_time,
             now: self.globals.now,
             remote_address: &self.remote_address,

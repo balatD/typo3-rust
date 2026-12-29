@@ -230,15 +230,30 @@ impl ConditionMatcher {
     /// unsubstituted constants and syntax errors do not match, runtime exceptions become
     /// exception 1731486757, other errors pass.
     pub fn match_condition(&self, expression: &str) -> Result<bool, Exception> {
+        self.verdict(expression).map(|(verdict, _)| verdict)
+    }
+
+    /// [`Self::match_condition()`] with what the original logs when a condition does not match
+    /// because nobody can read it.
+    pub fn verdict(&self, expression: &str) -> Result<(bool, Option<String>), Exception> {
         if matches!(
             pcre::preg_match(br"/{\$(.[^}]*)}/", expression.as_bytes()),
             Ok(Some(_))
         ) {
-            return Ok(false);
+            let report = format!(
+                "TypoScript condition [{expression}] contains a constant that could not be substituted and is considered not matching."
+            );
+            return Ok((false, Some(report)));
         }
         match self.resolver.evaluate(expression) {
-            Ok(value) => Ok(value.to_bool()),
-            Err(error) if error.is_syntax_error() => Ok(false),
+            Ok(value) => Ok((value.to_bool(), None)),
+            Err(error) if error.is_syntax_error() => {
+                let report = format!(
+                    "TypoScript condition [{expression}] could not be parsed: {}",
+                    error.message
+                );
+                Ok((false, Some(report)))
+            }
             Err(error) if error.is_runtime_exception() => Err(Exception::new(
                 "RuntimeException",
                 1731486757,

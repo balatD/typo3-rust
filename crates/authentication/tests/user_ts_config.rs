@@ -1,0 +1,111 @@
+//! Conditions in the user TSconfig with functions an extension adds in PHP. The recording of the
+//! original (`crates/backend/tests/user_ts_config.rs`) has everything the core knows.
+
+use std::cell::RefCell;
+
+use typo3_authentication::security::{HashService, SecurityAspect};
+use typo3_authentication::{BackendUser, Context, Database, Error};
+use typo3_core::{Environment, Events, Package, PackageManager, Tca};
+use typo3_database::Connection;
+use typo3_php::{Array, Key, Value};
+
+/// The TSconfig `a` of a user, and what is reported.
+fn ts_config(source: &str, is_admin: bool, has_functions: bool) -> Result<(String, usize), Error> {
+    let root = std::env::temp_dir().join(format!(
+        "t3-tsconfig-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let directory = root.join("Configuration");
+    std::fs::create_dir_all(&directory).unwrap();
+    let file = directory.join("ExpressionLanguage.php");
+    match has_functions {
+        true => std::fs::write(&file, "<?php return ['typoscript' => [Provider::class]];").unwrap(),
+        false => drop(std::fs::remove_file(&file)),
+    }
+    let packages = PackageManager {
+        active: vec![Package {
+            key: "own".into(),
+            composer_name: None,
+            path: "/instance/own/".into(),
+        }],
+        ..PackageManager::default()
+    };
+    let environment = Environment {
+        project_path: "/instance".into(),
+        public_path: "/instance".into(),
+        mounts: vec![("/instance/own/".into(), root.clone())],
+        ..Environment::default()
+    };
+    let connection = Connection::open_in_memory().unwrap();
+    let (tca, nothing) = (Tca::new(Default::default()), Array::new());
+    let context = Context {
+        database: Database {
+            connection: &connection,
+            tca: &tca,
+        },
+        backend: &nothing,
+        system: &nothing,
+        frontend: &nothing,
+        hash: &HashService {
+            encryption_key: "key".into(),
+        },
+        environment: &environment,
+        packages: &packages,
+        tca: &tca,
+        application_context: "Production",
+        env: &[("OWN_VARIABLE".to_string(), "set".to_string())].into(),
+        exec_time: 1733402096,
+        now: 1733402096,
+        remote_address: "127.0.0.1",
+        log_ip: String::new(),
+        security: &RefCell::new(SecurityAspect::default()),
+        form_protection_token: &RefCell::default(),
+        events: &Events::default(),
+    };
+    let mut user = BackendUser::new(&context);
+    let record = [
+        ("uid", Value::Int(7)),
+        ("admin", Value::Int(is_admin.into())),
+        ("TSconfig", source.into()),
+    ];
+    user.user = Some(record.into_iter().collect());
+    let result = user.ts_config(&context);
+    std::fs::remove_dir_all(&root).unwrap();
+    let value = result?
+        .get(&Key::from("a"))
+        .and_then(|value| value.as_str().map(str::to_string));
+    Ok((value.unwrap_or_default(), user.ts_config_reports().len()))
+}
+
+#[test]
+fn functions_of_extensions_are_not_guessed() {
+    let source = "[isIntern()]\na = then\n[else]\na = else\n[end]";
+    // No extension has functions: TYPO3 itself does not know it, either
+    assert_eq!(ts_config(source, false, false), Ok(("else".into(), 2)));
+    // One has, and only PHP knows whether it is true
+    let error = ts_config(source, false, true).unwrap_err();
+    let Error::Unsupported(what) = error else {
+        panic!("{error}");
+    };
+    assert!(
+        what.contains("extension own") && what.contains("[isIntern()]"),
+        "{what}"
+    );
+    // An administrator can log in to change it
+    assert_eq!(ts_config(source, true, true), Ok(("else".into(), 2)));
+    let source = "[intern == 1]\na = then\n[else]\na = else\n[end]";
+    assert!(ts_config(source, false, true).is_err());
+    // What no function can change is false
+    for condition in ["{$constant}", "1 == ", "(1"] {
+        let source = format!("[{condition}]\na = then\n[else]\na = else\n[end]");
+        assert_eq!(
+            ts_config(&source, false, true),
+            Ok(("else".into(), 2)),
+            "{condition}"
+        );
+    }
+    // Other conditions work as ever
+    let source = "[backend.user.userId == 7 && getenv(\"OWN_VARIABLE\") == \"set\"]\na = 1\n[end]";
+    assert_eq!(ts_config(source, false, true), Ok(("1".into(), 0)));
+}

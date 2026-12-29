@@ -1,11 +1,12 @@
 //! `Resolver`, `ProviderConfigurationLoader` and the variable providers.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use typo3_expression_language::ExpressionLanguage;
 use typo3_php::standard::array_replace_recursive;
-use typo3_php::{Array, Value};
+use typo3_php::{Array, Key, Value};
 
 use crate::Exception;
 use crate::functions::{Env, FunctionProvider, functions};
@@ -29,6 +30,42 @@ pub struct Environment {
     /// The keys of the active packages, in loading order.
     pub packages: Vec<String>,
     pub context: Rc<Context>,
+}
+
+/// `Typo3Version::VERSION` and `BRANCH` of the ported release.
+const VERSION: &str = "14.3.13";
+const BRANCH: &str = "14.3";
+
+impl Environment {
+    /// `system` is `$GLOBALS['TYPO3_CONF_VARS']['SYS']`, `packages` are the keys of the active ones.
+    pub fn new(
+        application_context: &str,
+        system: &Array,
+        env: &HashMap<String, String>,
+        packages: Vec<String>,
+        context: Rc<Context>,
+    ) -> Self {
+        let mut variables: Vec<(&String, &String)> = env.iter().collect();
+        variables.sort();
+        let setting = |name: &str| system.get(&Key::from(name));
+        let dev_ip_mask = setting("devIPmask").and_then(|mask| crate::php::to_string(mask).ok());
+        Self {
+            application_context: application_context.to_string(),
+            version: VERSION.to_string(),
+            branch: BRANCH.to_string(),
+            dev_ip_mask: String::from_utf8_lossy(&dev_ip_mask.unwrap_or_default()).into_owned(),
+            features: match setting("features") {
+                Some(Value::Array(features)) => features.clone(),
+                _ => Array::new(),
+            },
+            env: variables
+                .into_iter()
+                .map(|(key, value)| (key.as_str(), value.as_str()))
+                .collect(),
+            packages,
+            context,
+        }
+    }
 }
 
 /// A class implementing `ProviderInterface`.

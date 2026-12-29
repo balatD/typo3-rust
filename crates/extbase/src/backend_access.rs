@@ -46,6 +46,7 @@ impl Extbase {
             packages: &Default::default(),
             tca: &tca,
             application_context: "",
+            env: &Default::default(),
             exec_time: services.exec_time(),
             now: services.now(),
             remote_address: "",

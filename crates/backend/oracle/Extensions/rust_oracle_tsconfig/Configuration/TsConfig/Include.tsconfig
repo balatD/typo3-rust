@@ -1,0 +1,4 @@
+oracle.include = {$constant}
+[backend.user.isLoggedIn && not backend.user.isAdmin]
+oracle.include.editor = 1
+[end]

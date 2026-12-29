@@ -571,6 +571,7 @@ impl FlashMessageSession for UserSession {
             packages: &self.packages,
             tca: &self.tca,
             application_context: &self.application_context,
+            env: &Default::default(),
             exec_time: self.exec_time,
             now: self.now,
             remote_address: &self.remote_address,

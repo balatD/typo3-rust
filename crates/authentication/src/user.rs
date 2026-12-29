@@ -3,13 +3,14 @@
 //! `fetchGroupData()`, and `writelog()` into `sys_log`.
 
 use indexmap::IndexMap;
+use typo3_condition::objects::UserAspect;
 use typo3_database::{Restriction, Restrictions, Row, Value as DbValue};
 use typo3_php::{Array, Key, Value};
 
 use crate::database::database_error;
 use crate::event::{
-    AfterUserLoggedInEvent, BeforeLoadedUserTsConfigEvent, BeforeRequestTokenProcessedEvent,
-    BeforeUserLogoutEvent, EventRequest, LoginAttemptFailedEvent, User,
+    AfterUserLoggedInEvent, BeforeRequestTokenProcessedEvent, BeforeUserLogoutEvent, EventRequest,
+    LoginAttemptFailedEvent, User,
 };
 use crate::mfa::{Properties, Provider};
 use crate::php::{path, to_int, to_string};
@@ -112,6 +113,7 @@ pub struct BackendUser {
     /// `$this->firstMainGroup`.
     pub first_main_group: i64,
     ts_config: Option<Array>,
+    ts_config_reports: Vec<String>,
 }
 
 pub fn row_to_array(row: &Row) -> Array {
@@ -165,6 +167,7 @@ impl BackendUser {
             group_data: GroupData::default(),
             first_main_group: 0,
             ts_config: None,
+            ts_config_reports: Vec::new(),
         }
     }
 
@@ -197,6 +200,7 @@ impl BackendUser {
             group_data,
             first_main_group,
             ts_config: Some(ts_config),
+            ts_config_reports: Vec::new(),
         }
     }
 
@@ -1290,75 +1294,41 @@ impl BackendUser {
         Ok(())
     }
 
-    /// `getTSConfig()`: the user TSconfig of the packages, groups and user. Conditions and
-    /// includes are not supported.
+    /// `getTSConfig()`: the user TSconfig of the packages, groups and user.
     pub fn ts_config(&mut self, ctx: &Context<'_>) -> Result<Array, Error> {
         if let Some(ts_config) = &self.ts_config {
             return Ok(ts_config.clone());
         }
-        let event = ctx.events.dispatch(|| BeforeLoadedUserTsConfigEvent {
-            ts_config: Vec::new(),
-        })?;
-        let mut sources = event.map_or_else(Vec::new, |event| event.ts_config);
-        for package in &ctx.packages.active {
-            for file in ["Configuration/user.tsconfig", "Configuration/User.tsconfig"] {
-                let path = format!("{}{file}", package.path);
-                if ctx.environment.is_file(&path) {
-                    if let Ok(contents) = std::fs::read_to_string(ctx.environment.real_path(&path))
-                    {
-                        sources.push(contents);
-                    }
-                    break;
-                }
-            }
-        }
-        for uid in &self.user_groups_uid {
-            if let Some(group) = self.user_groups.get(uid) {
-                sources.push(field(group, "TSconfig").map(to_string).unwrap_or_default());
-                if !field(group, "tsconfig_includes")
-                    .map(to_string)
-                    .unwrap_or_default()
-                    .trim()
-                    .is_empty()
-                {
-                    return Err(Error::unsupported("TSconfig includes of backend groups"));
-                }
-            }
-        }
-        sources.push(
-            self.user_field("TSconfig")
+        let (ts_config, reports) = crate::user_ts_config::create(ctx, self)?;
+        self.ts_config_reports = reports;
+        self.ts_config = Some(ts_config.clone());
+        Ok(ts_config)
+    }
+
+    /// What the original logs about conditions in the user TSconfig that nobody can read.
+    pub fn ts_config_reports(&self) -> &[String] {
+        &self.ts_config_reports
+    }
+
+    /// The `backend.user` aspect (`new UserAspect($this)`).
+    pub fn aspect(&self) -> UserAspect {
+        let title = |group: &Array| field(group, "title").map(to_string).unwrap_or_default();
+        UserAspect {
+            id: self.user_id().unwrap_or(0),
+            username: self
+                .user_field("username")
                 .map(to_string)
                 .unwrap_or_default(),
-        );
-        let mut array = Array::new();
-        let mut combined = String::new();
-        for source in sources.iter().filter(|source| !source.trim().is_empty()) {
-            if source.lines().any(|line| {
-                let line = line.trim_start();
-                line.starts_with('[')
-                    || line.starts_with("@import")
-                    || line.starts_with("<INCLUDE_TYPOSCRIPT")
-            }) {
-                return Err(Error::unsupported(
-                    "conditions and imports in user TSconfig",
-                ));
-            }
-            combined.push_str(source);
-            combined.push('\n');
+            is_logged_in: self.is_logged_in(),
+            is_admin: self.is_admin(),
+            group_ids: self
+                .user_groups_uid
+                .iter()
+                .map(|id| Value::Int(*id))
+                .collect(),
+            group_names: self.user_groups.values().map(title).collect(),
+            is_user_or_group_set: true,
         }
-        if !combined.is_empty() {
-            let ast = typo3_typoscript::parse(&combined, &std::collections::HashMap::new())
-                .map_err(|error| {
-                    Error::exception(
-                        "TYPO3\\CMS\\Core\\TypoScript\\Exception",
-                        error.code as i64,
-                        error.message,
-                    )
-                })?;
-            array = typoscript_array(&ast.to_array());
-        }
-        self.ts_config = Some(array.clone());
-        Ok(array)
     }
 
     /// `backendSetUC()`.
@@ -1387,6 +1357,12 @@ impl BackendUser {
                     updated = true;
                 }
             }
+        }
+        // `userTSUpdated`: what the TSconfig forces is stored with the settings of the user
+        let ts_config = self.ts_config(ctx)?;
+        if path(&ts_config, &["setup.", "override."]).is_some_and(Value::to_bool) {
+            self.override_uc(ctx)?;
+            updated = true;
         }
         if updated {
             self.write_uc(ctx)?;

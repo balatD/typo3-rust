@@ -1447,23 +1447,9 @@ pub mod conditions {
             return Ok(());
         };
         let negated = include.kind == IncludeKind::ConditionElse;
-        let verdict = if has_constant(&expression) {
-            negated
-        } else {
-            evaluate(&expression)? != negated
-        };
+        let verdict = evaluate(&expression)? != negated;
         verdicts.insert(expression, verdict);
         include.verdict = verdict;
         Ok(())
-    }
-
-    fn has_constant(expression: &str) -> bool {
-        expression.match_indices("{$").any(|(start, _)| {
-            let after = &expression[start + 2..];
-            after
-                .chars()
-                .next()
-                .is_some_and(|first| after[first.len_utf8()..].contains('}'))
-        })
     }
 }

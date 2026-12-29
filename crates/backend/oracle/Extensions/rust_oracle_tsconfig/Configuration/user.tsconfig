@@ -1,0 +1,8 @@
+// The file of an extension, for all users
+oracle.package = first
+[backend.user.isAdmin]
+    oracle.package.admin = 1
+[else]
+    oracle.package.editor = 1
+[end]
+@import 'EXT:rust_oracle_tsconfig/Configuration/TsConfig/Imported.tsconfig'

@@ -152,6 +152,7 @@ fn with_context<T>(
         packages: &instance.packages,
         tca: &instance.tca,
         application_context: &instance.application_context,
+        env: &instance.env,
         exec_time: time,
         now: time,
         remote_address: ADDRESS,

@@ -19,6 +19,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.10"
 sha2 = "0.10"
 sha3 = "0.10"
+typo3-condition = { path = "../condition" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-php = { path = "../php" }

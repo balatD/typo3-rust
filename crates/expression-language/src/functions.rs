@@ -301,11 +301,30 @@ pub(crate) fn constant(args: &[Value], w: &mut Warnings) -> Result<Value, Error>
     }
     let name = php::string_parameter(&args[0], "constant", 1, "name", w)?;
     lookup_constant(&name).ok_or_else(|| {
+        if is_constant_of_php(&name) {
+            return Error::new(
+                "TYPO3\\CMS\\Rust\\NotPortedException",
+                format!("the PHP constant \"{}\"", String::from_utf8_lossy(&name)),
+            );
+        }
         Error::new(
             Error::ERROR,
             format!("Undefined constant \"{}\"", String::from_utf8_lossy(&name)),
         )
     })
+}
+
+/// Whether PHP or a class has this constant, or may have it: then it is not undefined.
+fn is_constant_of_php(name: &[u8]) -> bool {
+    let has = |part: &[u8]| name.windows(part.len()).any(|window| window == part);
+    let starts = [
+        &b"PHP_"[..],
+        b"E_",
+        b"M_",
+        b"DIRECTORY_SEPARATOR",
+        b"PATH_SEPARATOR",
+    ];
+    has(b"::") || starts.iter().any(|start| name.starts_with(start))
 }
 
 fn lookup_constant(name: &[u8]) -> Option<Value> {

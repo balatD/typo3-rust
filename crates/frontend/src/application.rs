@@ -129,6 +129,9 @@ impl<'i> Application<'i> {
         let mut response = dispatch(&scope, &self.stack(), FrontendRequest::new(request));
         if let Ok(response) = &mut response {
             response.problems.extend(scope.reports.take());
+            if let Some(user) = &*scope.backend_user.borrow() {
+                response.problems.extend_from_slice(user.ts_config_reports());
+            }
         }
         // A listener failed where its error could not be returned
         match self.instance.events.take_failure() {
