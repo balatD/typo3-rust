@@ -111,7 +111,9 @@ impl<'a> Fs<'a> {
     }
 
     pub fn mtime(&self, path: &str) -> Option<i64> {
-        self.metadata(path).ok().map(|m| m.mtime())
+        let metadata = self.metadata(path).ok()?;
+        let recorded = self.environment.mtimes.get(&self.real(path));
+        Some(recorded.map_or_else(|| metadata.mtime(), |mtime| *mtime as i64))
     }
 
     pub fn ctime(&self, path: &str) -> Option<i64> {

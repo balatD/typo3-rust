@@ -622,6 +622,26 @@ fn pages_behind_a_login() {
     }
 }
 
+/// A site that sends visitors to its login form has pages that were not checked, not redirects.
+#[test]
+fn a_redirect_to_the_login_is_a_login() {
+    let site = Site::new(true, &[("text", "x")]);
+    let sql = "INSERT INTO pages (uid, pid, title, slug, doktype, fe_group) VALUES (801, 1, 'Members', '/members', 1, '5'), (802, 1, 'Login', '/login', 1, '')";
+    connection(&site.directory).execute_batch(sql).unwrap();
+    let sites = site.directory.path().join("typo3conf/sites");
+    let directory = std::fs::read_dir(sites).unwrap().next().unwrap().unwrap();
+    let file = directory.path().join("config.yaml");
+    let config = std::fs::read_to_string(&file).unwrap();
+    assert!(!config.contains("errorHandling: ["), "{config}");
+    let handler = "errorHandling:\n  - {errorCode: 403, errorHandler: LoginRedirect, loginRedirectTarget: 't3://page?uid=802', loginRedirectParameter: return_url}\n";
+    std::fs::write(&file, format!("{config}\n{handler}")).unwrap();
+    let report = check(&site.config, &Options::default(), &|_| {}).unwrap();
+    let members = report.pages.iter().find(|page| page.path == "/members");
+    let members = members.unwrap();
+    assert!((300..400).contains(&members.status), "{members:?}");
+    assert_eq!(members.verdict, Verdict::Login);
+}
+
 /// Only a comparison shows that a page fails in the original, too, and only with the same error.
 #[test]
 fn errors_of_the_original_are_named() {

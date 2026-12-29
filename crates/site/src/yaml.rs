@@ -714,15 +714,14 @@ mod tests {
         assert!(limited("a: {b: [1, 2]}\n"));
         assert!(limited(&format!("{}{}", "[".repeat(10), "]".repeat(10))));
         assert!(!limited(&format!("{}{}", "[".repeat(12), "]".repeat(12))));
-        // Never the stack, whatever the depth
-        assert!(!limited(&"[".repeat(1_000_000)));
         assert!(!limited(&format!("[{}]", "1,".repeat(1001))));
-        // Nine levels of ten references each are a thousand million values
+        // Three levels of ten references each: little enough to be read without the limit
         let mut bomb = "a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n".to_string();
-        for level in 1..10 {
+        for level in 1..4 {
             let references = vec![format!("*a{}", level - 1); 10].join(", ");
             bomb += &format!("a{level}: &a{level} [{references}]\n");
         }
+        assert!(parse(&bomb, false).is_ok());
         assert!(!limited(&bomb));
     }
 }

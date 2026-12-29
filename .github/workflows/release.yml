@@ -1,0 +1,199 @@
+# Builds the archives of a release, tries them on each system and leaves a draft for a person to
+# publish. docs/Building.md explains it. Started by hand it only builds and tries them.
+name: Release
+
+on:
+  push:
+    # Only versions of the port. The tags of TYPO3 start with v14 and lower.
+    tags: ['v0.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUST: 1.100.1
+
+jobs:
+  files:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag is the version of Cargo.toml
+        if: github.ref_type == 'tag'
+        run: Build/Scripts/rustRelease.py check-tag "$GITHUB_REF_NAME"
+      - run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - name: Files and licenses
+        run: |
+          Build/Scripts/rustRelease.py files "$RUNNER_TEMP/files" \
+            "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html"
+          tar -cf files.tar -C "$RUNNER_TEMP" files
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files
+          path: files.tar
+          retention-days: 3
+
+  build:
+    name: build ${{ matrix.target }}
+    strategy:
+      matrix:
+        include:
+          - {target: aarch64-apple-darwin, runner: macos-15}
+          - {target: x86_64-apple-darwin, runner: macos-15-intel}
+          - {target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm}
+          - {target: x86_64-unknown-linux-musl, runner: ubuntu-24.04}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+      # rust:1.100-alpine3.23. Linked statically, so that the program runs on every Linux.
+      LINUX: rust@sha256:3157e5819a3f58357087727fe303b55d8a135258d965fc99ad6060f33dd870c3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build on macOS
+        if: runner.os == 'macOS'
+        run: |
+          rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+          Build/Scripts/rustReleaseBuild.sh "$TARGET"
+      - name: Build on Linux
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm --volume "$PWD:/typo3-rust" --workdir /typo3-rust --env TARGET "$LINUX" sh -euc \
+            'apk add --quiet build-base cmake linux-headers perl && Build/Scripts/rustReleaseBuild.sh "$TARGET"'
+      - run: Build/Scripts/rustRelease.py check-program "target/$TARGET/release/typo3-rust"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: program-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/typo3-rust
+          if-no-files-found: error
+          retention-days: 3
+
+  archives:
+    needs: [files, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: parts
+      - name: Archives and checksums
+        run: |
+          mkdir common && tar -xf parts/files/files.tar -C common
+          for program in parts/program-*; do
+            Build/Scripts/rustRelease.py archive common/files "$program/typo3-rust" "${program#parts/program-}" dist
+          done
+          cd dist && sha256sum -- *.tar.gz | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          compression-level: 0
+
+  smoke:
+    name: try ${{ matrix.name }}
+    needs: archives
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: macOS arm64, runner: macos-15}
+          - {name: macOS x86_64, runner: macos-15-intel}
+          - {name: Ubuntu arm64, runner: ubuntu-24.04-arm}
+          - {name: Ubuntu x86_64, runner: ubuntu-24.04}
+          # debian:11 with curl and python3, which its package server does not reliably have any more
+          - {name: Debian 11 x86_64, runner: ubuntu-24.04, image: 'buildpack-deps:bullseye-scm', packages: 'true'}
+          - {name: Alpine arm64, runner: ubuntu-24.04-arm, image: 'alpine:3.23', packages: apk add --quiet curl python3}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      IMAGE: ${{ matrix.image }}
+      PACKAGES: ${{ matrix.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /install.sh
+            /Build/Scripts/rustReleaseSmoke.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Install and use it
+        run: |
+          if [ -z "$IMAGE" ]; then
+            Build/Scripts/rustReleaseSmoke.sh dist
+          else
+            docker run --rm --volume "$PWD:/release:ro" --env PACKAGES "$IMAGE" \
+              sh -euc 'eval "$PACKAGES"; sh /release/Build/Scripts/rustReleaseSmoke.sh /release/dist'
+          fi
+
+  attest:
+    needs: smoke
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Programs of the archives, to verify an installed one
+        run: |
+          for archive in dist/*.tar.gz; do
+            name=$(basename "$archive" .tar.gz)
+            tar -xzf "$archive" "$name/typo3-rust"
+          done
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*
+            typo3-rust-v*/typo3-rust
+
+  draft:
+    needs: attest
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Draft of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "TYPO3 Rust $GITHUB_REF_NAME" --generate-notes

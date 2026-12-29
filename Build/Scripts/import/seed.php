@@ -108,7 +108,8 @@ $more = save([
             'pi_flexform' => ['data' => ['sDEF' => ['lDEF' => [
                 'settings.persistenceIdentifier' => ['vDEF' => $default->getUid() . ':/form_definitions/contact.form.yaml'],
             ]]]]],
-        'NEWloginform' => ['pid' => $ids['NEWlogin'], 'CType' => 'felogin_login', 'header' => 'Log in', 'pages' => (string)$ids['NEWfolder']],
+        'NEWloginform' => ['pid' => $ids['NEWlogin'], 'CType' => 'felogin_login', 'header' => 'Log in',
+            'pi_flexform' => ['data' => ['sDEF' => ['lDEF' => ['settings.pages' => ['vDEF' => (string)$ids['NEWfolder']]]]]]],
         'NEWmembertext' => ['pid' => $ids['NEWmembers'], 'CType' => 'text', 'header' => 'Welcome', 'bodytext' => '<p>For members.</p>'],
         'NEWmissingtext' => ['pid' => $ids['NEWmissing'], 'CType' => 'text', 'header' => 'This page is missing', 'bodytext' => '<p>Sorry.</p>'],
         'NEWimage' => ['pid' => $ids['NEWfiles'], 'CType' => 'textmedia', 'header' => 'A picture', 'bodytext' => '<p>From two storages</p>',
@@ -149,6 +150,23 @@ copy('/seed/setup.typoscript', $site . '/setup.typoscript');
 $pool->getConnectionForTable('sys_template')->delete('sys_template', ['pid' => $root]);
 GeneralUtility::makeInstance(\TYPO3\CMS\Core\Cache\CacheManager::class)->flushCaches();
 $container->get(\TYPO3\CMS\Core\Configuration\SiteConfiguration::class)->resolveAllExistingSites(false);
+
+// Users from before: other hashes than the default, and one with a second factor. TYPO3 stores
+// the hash as it is only without the DataHandler.
+$bcrypt = (new \TYPO3\CMS\Core\Crypto\PasswordHashing\BcryptPasswordHash())->getHashedPassword('Bcrypt.2026x');
+$argon2id = (new \TYPO3\CMS\Core\Crypto\PasswordHashing\Argon2idPasswordHash())->getHashedPassword('Second.2026x');
+$users = $pool->getConnectionForTable('be_users');
+$old = ['pid' => 0, 'admin' => 1, 'disable' => 0, 'options' => 3];
+$users->insert('be_users', $old + ['username' => 'bcrypt', 'password' => $bcrypt]);
+$users->insert('be_users', $old + [
+    'username' => 'second',
+    'password' => $argon2id,
+    'mfa' => json_encode(['totp' => ['secret' => 'JBSWY3DPEHPK3PXP', 'active' => true, 'created' => 1700000000, 'updated' => 1700000000]]),
+]);
+$pool->getConnectionForTable('fe_users')->insert('fe_users', [
+    'pid' => $ids['NEWfolder'], 'username' => 'bcrypt', 'password' => $bcrypt,
+    'usergroup' => (string)$ids['NEWgroup'],
+]);
 
 // Translations of some pages and their content
 $commands = ['pages' => [], 'tt_content' => []];

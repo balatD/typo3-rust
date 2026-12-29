@@ -7,11 +7,11 @@ use std::time::{Duration, UNIX_EPOCH};
 use clap::ValueEnum;
 use serde_json::{Value as Json, json};
 
-use typo3_project::files::{canonical, failed};
+use typo3_project::files::{canonical, copy_directory, failed};
 use typo3_project::project::{Project, read};
 use typo3_project::update::{Admin, create_instance, insert, password_hash};
 
-use typo3_project::{Error, projects};
+use typo3_project::{Error, is_checkout, projects};
 
 use crate::projects as commands;
 use crate::ui::{self, Step};
@@ -25,7 +25,8 @@ pub enum Name {
     Camino,
 }
 
-/// Creates a demo in a directory that is new or empty, `var/<name>-instance` without one.
+/// Creates a demo in a directory that is new or empty. Without one it is `<name>-instance` in
+/// `var/` of the checkout, or in the directory of the installed tool.
 pub fn create(
     name: Name,
     directory: Option<PathBuf>,
@@ -36,11 +37,14 @@ pub fn create(
     if let Some(port) = port {
         typo3_project::port::require_free(port, "typo3-rust demo")?;
     }
-    let directory = directory.unwrap_or_else(|| {
-        repository
-            .join("var")
-            .join(format!("{}-instance", name.text()))
-    });
+    let directory = match directory {
+        Some(directory) => directory,
+        None => match is_checkout(&repository) {
+            true => repository.join("var"),
+            false => typo3_project::home()?,
+        }
+        .join(format!("{}-instance", name.text())),
+    };
     if std::fs::read_dir(&directory).is_ok_and(|mut entries| entries.next().is_some()) {
         return Err(Error::new(format!("{} is not empty.", directory.display()))
             .next("Name a new directory for the demo."));
@@ -98,8 +102,13 @@ pub fn fill(
             let extensions = directory.join("typo3conf/ext");
             std::fs::create_dir_all(&extensions).map_err(failed(&extensions))?;
             let source = canonical(&repository.join("crates/server/demo/Extensions").join(key))?;
-            let link = extensions.join(key);
-            std::os::unix::fs::symlink(source, &link).map_err(failed(&link))?;
+            let target = extensions.join(key);
+            if is_checkout(repository) {
+                std::os::unix::fs::symlink(source, &target).map_err(failed(&target))?;
+            } else {
+                // An update removes the directory
+                copy_directory(&source, &target, &|_| false, &ui::note)?;
+            }
         }
         keys.push(key.to_string());
     }

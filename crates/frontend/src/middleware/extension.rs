@@ -131,7 +131,7 @@ impl Host<'_, '_> {
         let mut rendering = request_handler::content_object_request(
             scope,
             &request,
-            &typoscript,
+            Some(&typoscript),
             &information,
             titles,
         );

@@ -77,12 +77,17 @@ fn resolve_shortcut_page(
 /// The exceptions `resolveShortcutPage()` catches: `PageNotFoundException`,
 /// `LinkedPageNotResolvableException`, `CircularPageReferenceChainException`,
 /// `PageReferenceResolvingReachedIterationLimitException`, `ShortcutTargetPageNotFoundException`.
-fn is_ignored(error: &typo3_page::Error) -> bool {
+pub(crate) fn is_ignored(error: &typo3_page::Error) -> bool {
     matches!(
         error.code,
         1301648167 | 1301648358 | 1301648404 | 1301648328 | 1294587212 | 1761831322 | 1763640566
     )
 }
+
+/// The codes of `RootLineException` and its subclasses.
+const ROOT_LINE_ERRORS: [u64; 6] = [
+    1343462896, 1343464100, 1343464101, 1343464103, 1721913589, 1722118090,
+];
 
 impl ContentObjectRenderer<'_> {
     /// `PageLinkBuilder::buildLink()`; `query_parameters` is `$configuration['queryParameters']`.
@@ -577,11 +582,19 @@ impl ContentObjectRenderer<'_> {
         if pairs.is_empty() {
             return Ok(None);
         }
-        if page
-            .get("_SHORTCUT_ORIGINAL_PAGE_UID")
-            .is_some_and(Field::is_truthy)
-        {
-            return Err(Error::unsupported("mount point parameters of shortcut targets").into());
+        // Not for a shortcut of another site
+        let shortcut = int(page, "_SHORTCUT_ORIGINAL_PAGE_UID");
+        if shortcut != 0 {
+            let site = services
+                .with_routing(|environment| {
+                    let site = environment.find_site_by_page_id(shortcut, "")?;
+                    site.map(|site| site.identifier.clone())
+                })
+                .map_err(routing_error)?;
+            let current = services.site.as_ref().map(|site| &site.identifier);
+            if current != Some(&site) {
+                return Ok(None);
+            }
         }
         Ok(Some(crate::php::rawurlencode(&pairs.join(","))))
     }
@@ -602,12 +615,61 @@ impl ContentObjectRenderer<'_> {
         if self.request.page.id == page_id {
             return Ok(mount_point.clone());
         }
-        if self.request.page.local_root_line.is_empty() {
+        let current: Vec<&crate::Array> = self
+            .request
+            .page
+            .local_root_line
+            .values()
+            .rev()
+            .filter_map(|page| match page {
+                Value::Array(page) => Some(page),
+                _ => None,
+            })
+            .collect();
+        if current.is_empty() {
             return Ok(String::new());
         }
-        Err(Error::unsupported(
-            "the closest mount point of a page other than the current one",
-        ))
+        let target = typo3_page::RootlineUtility::new(
+            page_id,
+            "",
+            &services.connection,
+            &services.tca,
+            services.context.clone(),
+            services.globals,
+        )
+        .and_then(|utility| utility.get());
+        let target = match target {
+            Ok(target) => target,
+            // RootLineException
+            Err(error) if ROOT_LINE_ERRORS.contains(&error.code) => return Ok(String::new()),
+            Err(error) => return Err(page_error(error)),
+        };
+        let value =
+            |page: &crate::Array, field: &str| page.get(field).cloned().unwrap_or(Value::Null);
+        let mut pairs = Vec::new();
+        let mut is_inside = false;
+        for page in &target {
+            for (index, ancestor) in current.iter().enumerate() {
+                if value(ancestor, "_MOUNT_OL").truthy()
+                    && value(ancestor, "uid").to_int() == int(page, "uid")
+                {
+                    is_inside = true;
+                }
+                let pair = value(ancestor, "_MP_PARAM");
+                if is_inside && pair.truthy() {
+                    pairs.insert(0, pair.to_php_string());
+                }
+                // Not at the root of the site, which other branches share
+                if value(ancestor, "pid").to_int() == int(page, "pid") && index + 1 != current.len()
+                {
+                    is_inside = true;
+                }
+            }
+            if is_inside {
+                break;
+            }
+        }
+        Ok(pairs.join(","))
     }
 
     /// `calculateTargetAttribute()`.

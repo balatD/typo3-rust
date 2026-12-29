@@ -499,7 +499,8 @@ fn other_versions_are_only_checked() {
     let file = "typo3/sysext/core/Classes/Information/Typo3Version.php";
     let source = std::fs::read_to_string(case.old().join(file)).unwrap();
     for (version, text) in [
-        ("13.4.22", "only 14 can be taken over"),
+        ("13.4.22", "raise all `typo3/cms-*` to `^14.3`"),
+        ("12.4.40", "one major version after the other"),
         ("15.0.0", "newer than this"),
     ] {
         case.write(file, source.replace("14.3.13", version));
@@ -681,6 +682,50 @@ fn nothing_outside_of_the_project_is_read() {
     }
 }
 
+/// Conditions in the user TSconfig stop every login, those of the admin panel for all users.
+#[test]
+fn everybody_can_log_in_or_is_named() {
+    let case = Case::new();
+    let states = std::fs::read_to_string(case.old().join("typo3conf/PackageStates.php")).unwrap();
+    assert!(states.contains("'adminpanel'"));
+    let imported = case
+        .import(|_| ())
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        find(&imported.findings, "adminpanel").severity,
+        Severity::Unsupported
+    );
+    let site = case.site();
+    for user in ["admin", "editor"] {
+        let session = site.log_in(user, HOST).unwrap();
+        let url = session.url("main", "").unwrap();
+        let response = site.request(&session.request(&url, None));
+        assert_eq!(response.status, 200, "{user}: {}", response.body);
+    }
+
+    let case = Case::new();
+    let rows = "CREATE TABLE `be_users` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `username` varchar(50) NOT NULL DEFAULT '',\n  `TSconfig` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_users` VALUES (1,'plain','options.saveDocNew = 1'),(2,'condition','a = 1\\n  [backend.user.isAdmin]\\nb = 1\\n[end]'),(3,'import','@import \\'EXT:a/b.tsconfig\\'');\nCREATE TABLE `be_groups` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `title` varchar(50) NOT NULL DEFAULT '',\n  `tsconfig_includes` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_groups` VALUES (1,'plain',''),(2,'included','EXT:a/b.tsconfig');\n";
+    let file = dump(&case, rows);
+    let imported = case
+        .import(|options| options.dump = Some(file))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let named: Vec<&str> = imported
+        .findings
+        .0
+        .iter()
+        .map(|f| f.subject.as_str())
+        .filter(|s| s.starts_with("Backend "))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            "Backend user \"condition\"",
+            "Backend user \"import\"",
+            "Backend group \"included\""
+        ]
+    );
+}
+
 /// The rows a project with these storages has.
 fn storages(rows: &[(i64, &str, &str, &str)]) -> String {
     let table = "CREATE TABLE `sys_file_storage` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `name` varchar(255) NOT NULL DEFAULT '',\n  `driver` varchar(255) NOT NULL DEFAULT '',\n  `configuration` text DEFAULT NULL,\n  `is_public` smallint(6) NOT NULL DEFAULT 1,\n  PRIMARY KEY (`uid`)\n);\n";
@@ -822,13 +867,15 @@ fn directories_that_cannot_be_the_new_one() {
 
 #[test]
 fn hostile_files_of_the_project() {
-    // References that repeat references, and nesting without end
+    // References that repeat references: 300,000 values out of 600 bytes, more than allowed and
+    // still little enough for a machine without the limit. One line more would be ten times that.
     let mut bomb = "base: /\nrootPageId: 1\na0: &a0 [x, x, x, x, x, x, x, x, x, x]\n".to_string();
-    for level in 1..12 {
+    for level in 1..5 {
         let references = vec![format!("*a{}", level - 1); 10].join(", ");
         bomb += &format!("a{level}: &a{level} [{references}]\n");
     }
-    let deep = format!("a: {}", "[".repeat(500_000));
+    bomb += "b: [*a4, *a4]\n";
+    let deep = format!("a: {}{}", "[".repeat(150), "]".repeat(150));
     let case = Case::new();
     case.write("typo3conf/sites/bomb/config.yaml", bomb);
     case.write("typo3conf/sites/deep/config.yaml", deep);

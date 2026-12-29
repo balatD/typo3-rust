@@ -43,6 +43,10 @@ pub(crate) struct FrontendRequest<'a> {
     /// The page cache identifier, and the page if it was in the cache.
     pub page_cache_identifier: String,
     pub cached_page: Option<Rc<CachedPage>>,
+    /// The address of the `originalRequest` attribute, which the request of an error page has.
+    pub original_uri: Option<Uri>,
+    /// The error pages this request is part of: status and address.
+    pub error_pages: Vec<(u16, String)>,
 }
 
 impl<'a> FrontendRequest<'a> {
@@ -58,6 +62,8 @@ impl<'a> FrontendRequest<'a> {
             typoscript: None,
             page_cache_identifier: String::new(),
             cached_page: None,
+            original_uri: None,
+            error_pages: Vec::new(),
         }
     }
 

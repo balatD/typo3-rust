@@ -85,7 +85,13 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         request: &request,
         typoscript: &typoscript,
         information: &information,
-        render: content_object_request(scope, &request, &typoscript, &information, titles.clone()),
+        render: content_object_request(
+            scope,
+            &request,
+            Some(&typoscript),
+            &information,
+            titles.clone(),
+        ),
         parts: PageParts {
             http_content_type: "text/html; charset=utf-8".to_string(),
             page_title_cache: IndexMap::new(),
@@ -1468,7 +1474,7 @@ fn strip_int_object_placeholder(content: &str) -> (String, String) {
 pub(crate) fn content_object_request(
     scope: &Scope<'_>,
     request: &FrontendRequest<'_>,
-    typoscript: &FrontendTypoScript,
+    typoscript: Option<&FrontendTypoScript>,
     information: &PageInformation,
     titles: std::rc::Rc<std::cell::RefCell<PageTitleProviderManager>>,
 ) -> Request {
@@ -1531,9 +1537,11 @@ pub(crate) fn content_object_request(
             root_line,
             local_root_line,
         },
-        setup: Some(typoscript.setup_array.clone()),
-        settings: Some(typoscript.settings.to_array()),
-        config: typoscript.config_array.clone(),
+        setup: typoscript.map(|typoscript| typoscript.setup_array.clone()),
+        settings: typoscript.map(|typoscript| typoscript.settings.to_array()),
+        config: typoscript
+            .map(|typoscript| typoscript.config_array.clone())
+            .unwrap_or_default(),
         site,
         language: request.language.as_ref().map(site_language),
         normalized_params: request.normalized_params.clone().unwrap_or_default(),
@@ -1569,6 +1577,7 @@ pub(crate) fn content_object_request(
             left_out: instance
                 .skips_unsupported_content
                 .then(|| crate::left_out::LeftOut::new(sees_page(scope, information))),
+            original_uri: request.original_uri.as_ref().map(ToString::to_string),
             ..services(scope, request, information, titles)
         })),
         ..Request::default()

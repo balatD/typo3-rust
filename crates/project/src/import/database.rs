@@ -16,8 +16,13 @@ const CHUNK_BYTES: usize = 4 << 20;
 
 /// Rows kept of a table the other parts of the import look at.
 const KEPT_ROWS: usize = 10_000;
-/// The storages of files, and the tasks of the scheduler.
-const KEPT: [&str; 2] = ["sys_file_storage", "tx_scheduler_task"];
+/// The storages of files, the tasks of the scheduler, and what decides about the login.
+const KEPT: [&str; 4] = [
+    "sys_file_storage",
+    "tx_scheduler_task",
+    "be_users",
+    "be_groups",
+];
 
 /// Ids named for a value that is different afterwards.
 const EXAMPLES: usize = 5;

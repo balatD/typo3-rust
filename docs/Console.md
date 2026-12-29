@@ -7,19 +7,49 @@ start, stop, watch, save and restore them, and add extensions.
 
 ## Installation
 
-You need git, a C compiler and [Rust](https://rustup.rs). In a checkout of the repository:
-
 ```bash
-./install.sh
+curl -fsSL https://raw.githubusercontent.com/balatD/typo3-rust/main/install.sh | sh
 ```
 
-The script puts a checkout of its own into `~/.typo3-rust/source`, builds it and links the program
-into the first of `~/.local/bin`, `~/bin`, `~/.cargo/bin` and `/usr/local/bin` that is in the `PATH`.
-It uses no sudo and changes no file of the shell; if no directory fits, it prints the line to add.
-The build takes some minutes the first time.
+The script gets the newest release for macOS (Apple silicon, Intel) or Linux (x86_64, aarch64; any
+distribution, the program is linked statically), about 42 MB, and puts it into
+`~/.typo3-rust/versions/<version>`. It needs `curl` or `wget`, and neither Rust nor a C compiler nor git.
+It links the program into the first of `~/.local/bin`, `~/bin`, `~/.cargo/bin` and `/usr/local/bin` that
+is in the `PATH`, uses no sudo and changes no file of the shell; if no directory fits, it prints the
+line to add.
 
-`typo3-rust self update` gets the latest version and builds it. If the build fails, the old version
-stays. Running projects use the new one after `typo3-rust restart <project>`.
+| Command | What it does |
+|---|---|
+| `typo3-rust self update` | installs the newest release; the one before stays, older ones are removed |
+| `typo3-rust self update --previous` | goes back to the version before, and again to the newer one |
+| `sh ~/.typo3-rust/current/install.sh --previous` | the same if the new version does not start at all |
+| `./install.sh --from-source` in a checkout | builds `main` in `~/.typo3-rust/source`; needs git, a C compiler and [Rust](https://rustup.rs). `self update` then builds, too |
+
+- The new version is unpacked and started once beside the old one, then a link changes in one step.
+  If the download breaks off or something is wrong, nothing changes.
+- Running projects use the new version after `typo3-rust restart <project>`.
+- Without a release for the system the script builds from source.
+- **An installation built from source before there were releases** moves to the releases with
+  `self update` or the script. Projects, snapshots and `~/.typo3-rust/source` stay. Delete `source/` only if
+  no project uses it: a demo created with it has links to it, in `typo3conf/ext/` or in `source/var/`.
+- `TYPO3_RUST_HOME` and `TYPO3_RUST_BIN` name other directories for the tool and the link.
+
+Extensions with their own Rust code need Rust and a C compiler. The sources for them are in the release.
+
+### What the checks prove
+
+The script compares the SHA-256 sum of the archive before it unpacks anything. The sum comes from the
+same place as the archive: it finds a broken download, but not a release somebody has manipulated.
+For that there is an attestation of GitHub, which says that the workflow of this repository built the
+file, and from which commit. With the [GitHub CLI](https://cli.github.com), signed in:
+
+```bash
+gh attestation verify ~/.typo3-rust/current/typo3-rust --repo balatD/typo3-rust
+```
+
+This covers the installed program. To check all files before anything runs, download the archive from the
+[releases](https://github.com/balatD/typo3-rust/releases) and verify it the same way. The attestation does
+not say that the code is good, and `curl … | sh` trusts this repository for the script itself.
 
 Without an installation, to work on the port: `cargo build -p typo3-cli`, then `target/debug/typo3-rust`.
 
@@ -227,7 +257,11 @@ A new password ends all sessions of the user.
 |---|---|
 | `projects.json` | name, directory and port of each project |
 | `run/<project>/` | socket, lock and log of the project; the log starts again at 4 MB, the last one is `log.old` |
-| `source/` | the checkout of the installed tool |
+| `versions/<version>/` | an installed release with its files; do not change them, updates remove old versions |
+| `current`, `previous` | links to the version in use and the one before |
+| `source/` | the checkout of a tool that was built from source |
+| `installed-from` | `release` or `source`, for `self update` |
+| `demo-instance/`, `camino-instance/` | demos created without a directory |
 
 If the path is too long for a socket, it is in `/tmp/typo3-rust-<user id>/`, a directory only the user can
 open.

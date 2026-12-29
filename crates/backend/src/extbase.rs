@@ -544,6 +544,7 @@ fn create(
             page_arguments: Array::new(),
             normalized_params: request.normalized_params.to_php_array(),
             uploaded_files: uploaded_files(&scope.globals.uploaded_files),
+            original_uri: None,
         },
         fluid: Rc::new(crate::view::view_factory(shell, services)),
         files: match scope.user.borrow().as_ref() {

@@ -17,6 +17,7 @@ use crate::event::{
 };
 use crate::http::Response;
 use crate::pipeline::{FrontendRequest, PageInformation, Scope};
+use crate::typolink::page::is_ignored;
 
 /// Why no page information was created: the response and the code of a
 /// `PageInformationCreationFailedException`, or an exception.
@@ -225,17 +226,22 @@ fn set_page_and_root_line(
         if doktype == DOKTYPE_LINK {
             information.original_shortcut_page_record = page.clone();
             // Links to anything but a page come back unchanged.
-            page = repository.resolve_link_page(&page, false).map_err(|_| {
-                failed(
-                    1705335066,
-                    error_controller::page_not_found(
-                        scope,
-                        request,
-                        "ID was not an accessible page",
-                        reasons("page"),
-                    ),
-                )
-            })?;
+            page = repository
+                .resolve_link_page(&page, false)
+                .map_err(|error| {
+                    if !is_ignored(&error) {
+                        return error.into();
+                    }
+                    failed(
+                        1705335066,
+                        error_controller::page_not_found(
+                            scope,
+                            request,
+                            "ID was not an accessible page",
+                            reasons("page"),
+                        ),
+                    )
+                })?;
             information.page_record = page.clone();
             id = int(&page, "uid");
             information.id = id;
@@ -245,7 +251,10 @@ fn set_page_and_root_line(
             information.original_shortcut_page_record = page.clone();
             page = repository
                 .resolve_shortcut_page(&page, false)
-                .map_err(|_| {
+                .map_err(|error| {
+                    if !is_ignored(&error) {
+                        return error.into();
+                    }
                     failed(
                         1705335065,
                         error_controller::page_not_found(
@@ -322,11 +331,7 @@ fn root_line_or_throw(
         scope.page_globals(),
     )
     .and_then(|utility| utility.get());
-    let root_line = match root_line {
-        Ok(root_line) => root_line,
-        Err(error) if error.code == 1343462896 => return Err(error.into()),
-        Err(_) => Vec::new(),
-    };
+    let root_line = root_line.unwrap_or_default();
     if !root_line.is_empty() {
         return Ok(root_line);
     }

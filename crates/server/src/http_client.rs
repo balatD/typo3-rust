@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use typo3_resource::online_media::HttpClient;
+use typo3_resource::online_media::{HttpAnswer, HttpClient};
 
 #[derive(Debug)]
 pub struct UreqClient(ureq::Agent);
@@ -29,6 +29,26 @@ impl HttpClient for UreqClient {
             .call()
             .and_then(|mut response| response.body_mut().read_to_vec());
         Ok(body.ok())
+    }
+
+    fn request(&self, url: &str, headers: &[(&str, &str)]) -> Result<HttpAnswer, String> {
+        let request = headers
+            .iter()
+            .fold(self.0.get(url), |request, (name, value)| {
+                request.header(*name, *value)
+            });
+        let mut response = request.call().map_err(|error| error.to_string())?;
+        let content_type = response.headers().get_all("content-type").iter();
+        Ok(HttpAnswer {
+            status: response.status().as_u16(),
+            content_type: content_type
+                .map(|value| String::from_utf8_lossy(value.as_bytes()).into_owned())
+                .collect(),
+            body: response
+                .body_mut()
+                .read_to_vec()
+                .map_err(|error| error.to_string())?,
+        })
     }
 }
 

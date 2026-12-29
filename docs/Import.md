@@ -177,8 +177,21 @@ addresses and no texts of records. Pages are named by their uid.
 ## Other versions
 
 Only TYPO3 14 is imported. The step from an older version changes the database, which TYPO3 itself has to
-do: upgrade a copy of the project, run the upgrade wizards, then import it. `--check` also reads older
-projects as far as possible.
+do. `--check` also reads older projects as far as possible.
+
+From TYPO3 13, in a **copy** of the project with a copy of its database:
+
+```bash
+composer require --with-all-dependencies "typo3/cms-core:^14.3" …   # all typo3/cms-* packages of composer.json
+vendor/bin/typo3 extension:setup
+vendor/bin/typo3 upgrade:run
+typo3-rust import .
+```
+
+If Composer stops in `ClassAliasMapGenerator`, run `composer install` once more. Extensions need a version for
+TYPO3 14. From older versions go one major version after the other. In a project with SQLite `upgrade:run` can
+fail with an error of Doctrine. The import does not notice what a wizard has not done, except tasks of the
+scheduler, which it names.
 
 Tasks of the scheduler from before TYPO3 14 that no wizard has migrated are named; they do not run.
 

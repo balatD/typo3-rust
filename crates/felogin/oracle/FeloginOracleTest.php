@@ -185,6 +185,7 @@ namespace TYPO3\CMS\RustOracle\Frontend {
             yield from self::passwordScenarios();
             yield from self::eventScenarios();
             yield from self::secondSiteScenarios();
+            yield from self::errorPageScenarios();
         }
 
         private static function settings(array $settings): array
@@ -888,6 +889,59 @@ namespace TYPO3\CMS\RustOracle\Frontend {
                     [self::recoveryForm(), self::recover('member'), self::recover('nobody'), self::mailed(), self::change('a'), self::change('Valid-Pass1')],
                     $configuration,
                 ];
+            }
+        }
+
+        /**
+         * The login page is the error page of pages for members, or what their error handler leads to.
+         */
+        private static function errorPageScenarios(): \Generator
+        {
+            $sites = static fn(array $handler): array => [
+                'oracle' => [
+                    ['rootPageId' => 1, 'base' => 'http://website.local/'],
+                    [
+                        ['languageId' => 0, 'title' => 'English', 'navigationTitle' => '', 'base' => '/', 'locale' => 'en_US.UTF8', 'flag' => 'global'],
+                        ['languageId' => 1, 'title' => 'Deutsch', 'navigationTitle' => '', 'base' => '/de/', 'locale' => 'de_DE.UTF8', 'flag' => 'global', 'fallbackType' => 'fallback', 'fallbacks' => '0'],
+                    ],
+                    [['errorCode' => 403] + $handler],
+                ],
+            ];
+            $page = $sites(['errorHandler' => 'Page', 'errorContentSource' => 't3://page?uid=4']);
+            foreach (['referer', 'refererDomains', 'getpost', ''] as $mode) {
+                $settings = self::settings(['redirectMode' => $mode, 'domains' => 'website.local']);
+                yield 'login on the error page, redirect mode "' . $mode . '"' => [[
+                    self::get_('/members'),
+                    self::signIn(path: '/members', body: ['referer' => '{field:referer}']),
+                    self::get_('/members'),
+                    self::signOut([], [], '/members'),
+                ], [], $settings, [], $page];
+            }
+            $settings = self::settings(['redirectMode' => 'referer']);
+            yield 'login with the address of the form on the error page' => [[
+                self::get_('/members', ['server' => ['HTTP_REFERER' => 'http://website.local/public']]),
+                ['url' => 'http://website.local{action}'] + self::signIn(path: '/login', body: ['referer' => '{field:referer}']),
+            ], [], $settings, [], $page];
+            yield 'login refused on the error page' => [[
+                self::get_('/members'),
+                self::signIn(path: '/members', body: ['pass' => 'wrong', 'referer' => '{field:referer}']),
+                self::get_('/premium'),
+            ], [], $settings, [], $page];
+            yield 'addresses of requests in the form on the error page' => [[
+                self::get_('/members?{cHash:id=3&foo=%22%3E%3Cb%3E}'),
+                self::get_('/members?referer=//evil.example/'),
+                self::get_('/members?{cHash:id=3&referer=//evil.example/}'),
+                self::get_('/members?{cHash:id=3&tx_felogin_login[redirectReferrer]=off}'),
+                self::post(['referer' => 'https://evil.example/'], [], '/members'),
+                self::get_('/de/members'),
+            ], [], $settings, [], $page];
+            $redirect = ['errorHandler' => 'LoginRedirect', 'loginRedirectTarget' => 't3://page?uid=4'];
+            foreach (['return_url', 'redirect_url'] as $parameter) {
+                yield 'login after a redirect with ' . $parameter => [[
+                    self::get_('/members'),
+                    self::linked($parameter . '=http://website.local/members'),
+                    self::signIn('member', [$parameter => '{field:redirect_url}']),
+                ], [], self::settings(['redirectMode' => 'getpost']), [], $sites($redirect + ['loginRedirectParameter' => $parameter])];
             }
         }
 

@@ -392,6 +392,7 @@ impl Services {
                     .unwrap_or_default(),
                 normalized_params: request.normalized_params.to_php_array(),
                 uploaded_files: uploaded_files(&request.uploaded_files),
+                original_uri: self.original_uri.clone(),
             },
             remote_address: request.normalized_params.remote_address.clone(),
             now: request.now,

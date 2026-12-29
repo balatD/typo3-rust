@@ -215,7 +215,7 @@ typo3-rust --project <directory> command <name>     for another project"
     /// Create a demo with content
     Demo {
         name: demo::Name,
-        /// The new directory (default: var/<name>-instance of the checkout)
+        /// The new directory (default: <name>-instance in the directory of the tool, or in var/ of a checkout)
         #[arg(value_hint = ValueHint::DirPath)]
         directory: Option<PathBuf>,
         /// The port on 127.0.0.1 (default: the next free one)
@@ -489,15 +489,21 @@ pub fn run(cli: Cli) -> Result<(), Error> {
                     "Remove it first, or choose another directory with `--output`. It may hold the data of a running instance.",
                 ));
             }
-            let step = Step::start("Building the server");
-            let binary = project.build(Binary::Site, !debug, &|event| match event {
-                Event::Compiling { name, done, total } => {
-                    step.update(&format!("{} `{name}`", ui::bar(done, total)));
-                }
-                Event::Note { text } => ui::note(&text),
-                _ => {}
-            })?;
-            step.done("Built the server");
+            // Without own Rust code this program is the server, unless it is a slow debug build
+            let binary = if !project.has_code() && (debug || !cfg!(debug_assertions)) {
+                std::env::current_exe().map_err(|error| Error::new(error.to_string()))?
+            } else {
+                let step = Step::start("Building the server");
+                let binary = project.build(Binary::Site, !debug, &|event| match event {
+                    Event::Compiling { name, done, total } => {
+                        step.update(&format!("{} `{name}`", ui::bar(done, total)));
+                    }
+                    Event::Note { text } => ui::note(&text),
+                    _ => {}
+                })?;
+                step.done("Built the server");
+                binary
+            };
             Ok(package::write(&project, &binary, &output)?)
         }
         Command::Demo {

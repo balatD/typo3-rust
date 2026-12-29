@@ -457,6 +457,9 @@ fn a_missing_policy_is_a_missing_protection() {
         "",
         &[("ext_localconf.php", "<?php\n$GLOBALS['TYPO3_CONF_VARS']['SYS']['features']['security.frontend.enforceContentSecurityPolicy'] = \\Acme\\Settings::isStrict();")],
     );
+    // They need each other, so that none can be loaded
+    case.extension("circle", "\"acme/round\": \"*\"", &[(file, &good)]);
+    case.extension("round", "\"acme/circle\": \"*\"", &[]);
     let findings = case.import(false);
     let policy = case.read(&format!("new/packages/good/{yaml}")).unwrap();
     assert!(
@@ -483,6 +486,6 @@ fn a_missing_policy_is_a_missing_protection() {
             finding.subject.as_str()
         })
         .collect();
-    assert_eq!(protections, ["calculated", "switch", "invalid"]);
+    assert_eq!(protections, ["calculated", "switch", "invalid", "circle"]);
     case.boots();
 }

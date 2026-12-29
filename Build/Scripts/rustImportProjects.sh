@@ -15,6 +15,7 @@
 #   mariadb  Composer, MariaDB      http://127.0.0.1:13421
 #   sqlite   Composer, SQLite       http://127.0.0.1:13422
 #   classic  release archive, MariaDB  http://127.0.0.1:13423
+#   v13      Composer, TYPO3 13.4, SQLite, only when it is named; for the refusal of older versions
 #
 # TYPO3_IMPORT_VERSION is the version of TYPO3, 14.3.13 without it.
 
@@ -39,6 +40,7 @@ port() {
         mariadb) echo 13421 ;;
         sqlite) echo 13422 ;;
         classic) echo 13423 ;;
+        v13) echo 13425 ;;
         *)
             echo "unknown project $1" >&2
             exit 2
@@ -103,10 +105,11 @@ build() {
     if [ "$name" = classic ]; then
         php "$name" sh -c "curl -fsSL https://get.typo3.org/$VERSION -o /tmp/typo3.tar.gz && tar xzf /tmp/typo3.tar.gz --strip-components=1 -C /app"
     else
+        [ "$name" = v13 ] && VERSION=13.4
         php "$name" sh /seed/composer.sh "$VERSION"
     fi
     options="--driver=sqlite"
-    if [ "$name" != sqlite ]; then
+    if [ "$name" != sqlite ] && [ "$name" != v13 ]; then
         sql "CREATE DATABASE import_$name CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
         options="--driver=mysqli --host=$DATABASE --port=3306 --dbname=import_$name --username=root --password=$PASSWORD"
     fi
@@ -159,7 +162,7 @@ case "$command" in
             port "$name" >/dev/null
             docker rm -f "$PREFIX$name" >/dev/null 2>&1 || true
             if [ "$command" = remove ]; then
-                if [ "$name" != sqlite ]; then sql "DROP DATABASE IF EXISTS import_$name" >/dev/null 2>&1 || true; fi
+                if [ "$name" != sqlite ] && [ "$name" != v13 ]; then sql "DROP DATABASE IF EXISTS import_$name" >/dev/null 2>&1 || true; fi
                 rm -rf "${PROJECTS:?}/$name"
             fi
         done
