@@ -63,6 +63,7 @@ final class UserTsConfigOracleTest extends BackendModulesOracleTest
         'context.getPropertyFromAspect("backend.user", "isAdmin")',
         'context.getPropertyFromAspect("backend.user", "username") == "editor"',
         'context.getPropertyFromAspect("backend.user", "groupNames") == []',
+        'context.getPropertyFromAspect("backend.user", "groupNames") == ["Editors"]',
         'context.getPropertyFromAspect("backend.user", "none")',
         'context.getPropertyFromAspect("none", "id")',
         'context.getPropertyFromAspect("none", "id", 5) == 5',

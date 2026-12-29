@@ -699,7 +699,20 @@ fn everybody_can_log_in_or_is_named() {
         let url = session.url("main", "").unwrap();
         let response = site.request(&session.request(&url, None));
         assert_eq!(response.status, 200, "{user}: {}", response.body);
+        assert_eq!(response.problems, Vec::<String>::new());
     }
+    // A condition nobody can read is in the log of the server
+    let query = "UPDATE be_users SET TSconfig = '[unknown()]' WHERE username = 'editor'";
+    case.database().execute_batch(query).unwrap();
+    let site = case.site();
+    let session = site.log_in("editor", HOST).unwrap();
+    let response = site.request(&session.request(&session.url("main", "").unwrap(), None));
+    assert_eq!(response.status, 200);
+    assert!(
+        response.problems[0].starts_with("TypoScript condition [unknown()] could not be parsed: "),
+        "{:?}",
+        response.problems
+    );
 
     let rows = "CREATE TABLE `be_users` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `username` varchar(50) NOT NULL DEFAULT '',\n  `TSconfig` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_users` VALUES (1,'plain','options.saveDocNew = 1'),(2,'condition','a = 1\\n  [isIntern()]\\nb = 1\\n[end]'),(3,'import','@import \\'EXT:a/b.tsconfig\\'');\nCREATE TABLE `be_groups` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `title` varchar(50) NOT NULL DEFAULT '',\n  `TSconfig` text DEFAULT NULL,\n  PRIMARY KEY (`uid`)\n);\nINSERT INTO `be_groups` VALUES (1,'plain',''),(2,'group','[isIntern()]\\nb = 1\\n[end]');\n";
     for has_functions in [false, true] {
