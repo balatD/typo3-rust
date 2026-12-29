@@ -19,6 +19,14 @@ struct Holder {
 
 struct Guard(Vec<Holder>);
 
+/// In every refusal.
+const REASON: &str = "which keeps them together, has no Rust code.";
+
+/// Whether the guard has refused a command of this run.
+pub(crate) fn has_refused(state: &State) -> bool {
+    state.error_log.iter().any(|error| error.contains(REASON))
+}
+
 /// The guard for the extensions of a snapshot, `None` when it has nothing to do. An extension keeps its
 /// records together itself when its hooks for commands are Rust code. One whose hooks are not known
 /// does when it has any Rust code.
@@ -71,7 +79,7 @@ impl DataHandlerHook for Guard {
                     };
                     let extension = &holder.extension;
                     let message = format!(
-                        "Not {verb}: {reason}, and the extension {extension}, which keeps them together, has no Rust code.{}",
+                        "Not {verb}: {reason}, and the extension {extension}, {REASON}{}",
                         match command.as_str() {
                             "delete" | "discard" => " Delete those first.",
                             "undelete" => " Restore those first.",

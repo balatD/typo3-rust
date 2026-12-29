@@ -1133,6 +1133,7 @@ fn roll_back_changes(
         }
     }
     let mut correlation = None;
+    let mut is_refused = false;
     let moves_pages = get(&commands, "pages").is_some();
     if !commands.is_empty() {
         correlation = Some(with_data_handler(shell, |data_handler| {
@@ -1141,8 +1142,13 @@ fn roll_back_changes(
                 .start(Array::new(), commands)
                 .map_err(data_handler_error)?;
             data_handler.process_cmdmap().map_err(data_handler_error)?;
+            is_refused = crate::records_together::has_refused(&data_handler.state);
             Ok(data_handler.correlation_id().clone())
         })?);
+        // TYPO3 shows no errors here, but knows no commands that are refused for this reason
+        if is_refused {
+            crate::data_handler::print_log_error_messages(shell)?;
+        }
     }
     let mut changes_pages = false;
     if !differences.old_data.is_empty() {

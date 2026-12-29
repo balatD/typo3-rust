@@ -126,6 +126,20 @@ impl Site {
         response.body
     }
 
+    /// Takes the last change of an element back in its history.
+    fn roll_back(&self, uid: i64) -> String {
+        let sql = format!(
+            "SELECT MAX(uid) AS uid FROM sys_history WHERE tablename = 'tt_content' AND recuid = {uid}"
+        );
+        let entry = connection(&self.directory).fetch_all(&sql, &[]).unwrap()[0]["uid"].as_int();
+        let query = format!("&element=tt_content%3A{uid}&historyEntry={entry}");
+        self.post(
+            "record_history",
+            &query,
+            format!("rollbackFields=tt_content%3A{uid}"),
+        )
+    }
+
     fn deleted(&self) -> Vec<i64> {
         let rows = self.rows().into_iter();
         let rows = rows.filter(|row| row["deleted"].as_int() == 1);
@@ -217,6 +231,34 @@ fn everything_else_is_done() {
             .iter()
             .all(|uid| site.deleted().contains(uid))
     );
+}
+
+/// The history restores and deletes with the same commands.
+#[test]
+fn the_history_does_not_tear_records_apart() {
+    let site = Site::new(|_| {});
+    let all = [10, 11, 12, 41].map(|uid| format!("tt_content:{uid}:delete=1"));
+    assert!(site.run(&all.each_ref().map(String::as_str)).is_empty());
+    let deleted = site.deleted();
+    let refused = "Not restored: 3 other records belong to this one";
+    assert!(site.roll_back(10).contains(refused));
+    assert_eq!(site.deleted(), deleted);
+    for uid in [11, 12, 41, 10] {
+        assert!(!site.roll_back(uid).contains("Not restored"), "{uid}");
+    }
+    // TYPO3 deletes the translation with the record, but does not restore it
+    assert_eq!(site.deleted(), [40, 50, 51]);
+
+    // Back to the place before
+    assert!(site.run(&["tt_content:20:move=3"]).is_empty());
+    let sql = "UPDATE tt_content SET tx_mybox_parent = 20 WHERE uid = 30";
+    connection(&site.directory).execute_batch(sql).unwrap();
+    let rows = site.rows();
+    assert!(
+        site.roll_back(20)
+            .contains("Not moved: 1 other record belongs to this one")
+    );
+    assert_eq!(site.rows(), rows);
 }
 
 /// The reason why commands for pages are not refused.
