@@ -146,6 +146,8 @@ fn a_sitepackage_is_taken_over_without_docker() {
             (".env", "SECRET=1"),
             ("Resources/Private/server.key", "SECRET"),
             ("node_modules/a.js", "x"),
+            ("vendor/acme/a.php", "x"),
+            ("Resources/Public/scss/vendor/_a.scss", "a {}"),
             ("ext_emconf.php", "<?php $EM_CONF[$_EXTKEY] = ['version' => '1.2.3'];"),
         ],
     );
@@ -168,14 +170,15 @@ fn a_sitepackage_is_taken_over_without_docker() {
         "{new}/Configuration/TCA/Overrides/tt_content.yaml"
     ));
     assert!(overrides.unwrap().starts_with("- addRecordType:\n"));
-    assert!(
-        case.read(&format!("{new}/Resources/Public/a.css"))
-            .is_some()
-    );
+    for taken in ["a.css", "scss/vendor/_a.scss"] {
+        let file = format!("{new}/Resources/Public/{taken}");
+        assert!(case.read(&file).is_some(), "{taken}");
+    }
     for left_out in [
         ".env",
         "Resources/Private/server.key",
         "node_modules/a.js",
+        "vendor/acme/a.php",
         "ext_emconf.php",
     ] {
         assert_eq!(case.read(&format!("{new}/{left_out}")), None, "{left_out}");

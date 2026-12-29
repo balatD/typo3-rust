@@ -639,7 +639,7 @@ fn search(directory: &Path, depth: usize, read: &mut dyn FnMut(&Path, &str)) {
         let Ok(kind) = entry.file_type() else {
             continue;
         };
-        if kind.is_dir() && depth < 20 && !is_left_out(&name) {
+        if kind.is_dir() && depth < 20 && !is_left_out(&name) && !(depth == 0 && name == VENDOR) {
             search(&path, depth + 1, read);
         }
         let suffixes = [".typoscript", ".tsconfig", ".html", ".yaml", ".txt"];
@@ -655,11 +655,14 @@ fn search(directory: &Path, depth: usize, read: &mut dyn FnMut(&Path, &str)) {
     }
 }
 
+/// The packages of Composer in an extension. Deeper it is a directory of its assets.
+const VENDOR: &str = "vendor";
+
 /// Whether a file or directory has nothing for the new project, or may have secrets.
 fn is_left_out(name: &str) -> bool {
     let suffixes = [".pem", ".key", ".p12", ".pfx"];
     name.starts_with('.')
-        || ["node_modules", "vendor"].contains(&name)
+        || name == "node_modules"
         || suffixes.iter().any(|suffix| name.ends_with(suffix))
 }
 
@@ -679,7 +682,10 @@ fn take(
         return Err("there are two extensions with this key".into());
     }
     let left_out = std::cell::RefCell::new(0);
-    let skip = |path: &Path| is_left_out(&path.file_name().unwrap_or_default().to_string_lossy());
+    let skip = |path: &Path| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        is_left_out(&name) || path == Path::new(VENDOR)
+    };
     let copied = copy_directory(directory, &new, &skip, &|_| *left_out.borrow_mut() += 1);
     let written = copied.and_then(|()| {
         manifest(package, &new)?;
