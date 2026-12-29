@@ -354,6 +354,39 @@ fn executions_of_several_processes_do_not_get_lost() {
     assert_eq!(rest[0]["serialized_executions"].as_string(), "");
 }
 
+/// Two processes that start and end between reading and writing leave the same value behind: the
+/// execution still has to go.
+#[test]
+fn an_execution_ends_although_the_same_value_is_there_again() {
+    let fixture = module_requests::fixture("scheduler.json");
+    let connection = typo3_database::Connection::open(":memory:").unwrap();
+    for statement in fixture["environment"]["schema"].as_array().unwrap() {
+        connection
+            .execute_batch(statement.as_str().unwrap())
+            .unwrap();
+    }
+    let tca = typo3_core::Tca::from_json(&fixture["environment"]["tca"].to_string()).unwrap();
+    let registry = typo3_extbase::Registry::new([]);
+    let label = |label: &str| label.to_string();
+    let tasks = Tasks::new(&connection, &tca, &registry, None, 1000, &label);
+    connection
+        .execute_batch("INSERT INTO tx_scheduler_task (uid) VALUES (1)")
+        .unwrap();
+    let number = tasks.add_execution(1, true).unwrap();
+    // The first update finds another value
+    connection
+        .execute_batch(
+            "CREATE TABLE misses (count INTEGER); INSERT INTO misses VALUES (1);
+            CREATE TRIGGER miss BEFORE UPDATE ON tx_scheduler_task WHEN (SELECT count FROM misses) > 0
+            BEGIN UPDATE misses SET count = count - 1; SELECT RAISE(IGNORE); END",
+        )
+        .unwrap();
+    tasks.remove_execution(1, number, Some(b"")).unwrap();
+    let rest = "SELECT serialized_executions FROM tx_scheduler_task";
+    let rest = connection.fetch_all(rest, &[]).unwrap();
+    assert_eq!(rest[0]["serialized_executions"].as_string(), "");
+}
+
 #[test]
 fn tasks_are_saved_and_run_like_in_typo3() {
     // The width of the recorded terminal
