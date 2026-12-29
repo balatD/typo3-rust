@@ -1053,8 +1053,13 @@ fn content(connection: &Connection) -> BTreeMap<String, Vec<String>> {
             .unwrap()
             .iter()
             .map(|row| {
+                // The import requests all pages, which makes the pictures again
+                let is_clock = |name: &str| {
+                    table == "sys_file_processedfile" && ["crdate", "tstamp"].contains(&name)
+                };
                 let mut columns: Vec<String> = row
                     .iter()
+                    .filter(|(name, _)| !is_clock(name))
                     .map(|(name, value)| {
                         let text = match value {
                             Value::Null => "NULL".into(),
