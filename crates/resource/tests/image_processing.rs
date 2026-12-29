@@ -865,3 +865,28 @@ fn image_processing_matches_the_recording() {
         problems.join("\n")
     );
 }
+
+/// `ResourceFactoryTest::retrieveFileOrFolderObjectThrowsExceptionFromPrivateExtensionResourceWhenExtensionIsNotPublic()`
+/// as recorded. All places where a visitor could meet this error have their own exception around it, so only
+/// this test sees the code.
+#[test]
+fn private_files_of_extensions_have_the_error_of_the_original() {
+    const NAME: &str = "retrieveFileOrFolderObjectThrowsExceptionFromPrivateExtensionResourceWhenExtensionIsNotPublic";
+    let recorded: Json =
+        serde_json::from_str(include_str!("fixtures/ResourceFactory.json")).expect("JSON");
+    let tests = recorded["tests"].as_array().expect("tests");
+    let recorded = tests
+        .iter()
+        .find(|test| test["name"] == NAME)
+        .expect("test");
+    let expected = &recorded["exception"];
+    let message = expected["message"].as_str().expect("message");
+    let path = message.split('"').nth(1).expect("path");
+    let replay = Replay::new(&recording());
+    let mut fal = replay.fal("GraphicsMagick");
+    fal.extension_url = Some(Rc::new(|_| Err("not public".into())));
+    let error = factory::retrieve_file_or_folder_object(&fal, path).expect_err("private");
+    assert_eq!(error.code(), expected["code"].as_i64().expect("code"));
+    assert_eq!(error.class(), expected["class"].as_str());
+    assert_eq!(error.message(), message);
+}

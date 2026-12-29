@@ -1108,6 +1108,14 @@ impl ViewHelper for UriResource {
                 }
             }
         };
+        // The identifier of an "EXT:" path is a "PKG:" one already
+        let identifier = match identifier.starts_with("EXT:") {
+            true => {
+                let resource = services.resources.create_resource(&identifier);
+                resource.map_err(crate::resource_error)?.to_string()
+            }
+            false => identifier,
+        };
         let resource = if is_object {
             services.resources.create_resource(&identifier)
         } else {

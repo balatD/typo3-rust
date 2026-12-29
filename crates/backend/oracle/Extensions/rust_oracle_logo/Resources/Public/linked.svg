@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="40" onload="alert(1)">
+	<a href="https://evil.example/login" target="_top"><rect width="120" height="40"/><text>Click to log in</text></a>
+	<g><a xlink:href="#top"><circle r="4"/></a><path d="M0 0L9 9"/></g>
+	<script>alert(1)</script>
+	<title>Löwe &amp; Söhne</title>
+</svg>

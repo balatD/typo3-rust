@@ -593,6 +593,13 @@ fn replays_recorded_requests() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// Recorded with `LoginLogoOracleTest.php`.
+#[test]
+fn the_logo_has_no_links() {
+    let recording = include_str!("fixtures/login-logo.json");
+    assert_eq!(differences(&common::recording(recording)), None);
+}
+
 /// What differs in the replay of a recording, as the message of the failure.
 fn differences(fixture: &Json) -> Option<String> {
     let environment = &fixture["environment"];

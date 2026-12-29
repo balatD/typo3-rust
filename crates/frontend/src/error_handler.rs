@@ -418,9 +418,12 @@ pub(crate) fn fetch(
             return Ok(Ok(HttpAnswer {
                 status: response.status,
                 content_type: response.headers.get("Content-Type"),
-                body: response
-                    .binary_body
-                    .unwrap_or_else(|| response.body.into_bytes()),
+                body: match &response.file {
+                    Some(file) => std::fs::read(file).unwrap_or_default(),
+                    None => response
+                        .binary_body
+                        .unwrap_or_else(|| response.body.into_bytes()),
+                },
             }));
         }
         uri = resolve_uri(&uri, parse(&response.headers.line("Location"))?);

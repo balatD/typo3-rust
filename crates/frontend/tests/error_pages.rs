@@ -294,3 +294,9 @@ fn replays_static_routes() {
 fn replays_route_enhancers() {
     common::replay_on_all("route-enhancers.json", differences);
 }
+
+/// Recorded with `MountPointLinksOracleTest.php`.
+#[test]
+fn replays_links_through_mount_points() {
+    common::replay_on_all("mount-point-links.json", differences);
+}
