@@ -42,3 +42,30 @@ fn replays_assets_of_storages() {
 fn replays_options_of_typoscript() {
     common::replay_on_all("typoscript-options.json", differences);
 }
+
+/// The address of a file on this server as error page, which the original asks itself for.
+#[test]
+fn files_of_this_server_are_error_pages() {
+    let mut fixture = common::fixture("protection.json");
+    let mut scenario = fixture["scenarios"]["error page: this server"].take();
+    let steps = scenario["steps"].as_array_mut().unwrap();
+    let address = steps[1]["response"]["headers"]["location"][0].take();
+    steps.truncate(1);
+    // Of another server the original takes nothing but the type
+    let headers = steps[0]["response"]["headers"].as_object_mut().unwrap();
+    headers.retain(|name, _| name == "content-type");
+    let content_type = headers.remove("content-type").unwrap();
+    headers.insert("Content-Type".into(), content_type);
+    let sites = scenario["sites"].to_string();
+    let changed = sites.replace("t3://page?uid=423", address.as_str().unwrap());
+    assert_ne!(sites, changed);
+    scenario["sites"] = serde_json::from_str(&changed).unwrap();
+    fixture["scenarios"] = serde_json::json!({"file": scenario});
+    assert_eq!(differences(&fixture), None);
+}
+
+/// Recorded with `ProtectionOracleTest.php`.
+#[test]
+fn replays_what_is_protected() {
+    common::replay_on_all("protection.json", differences);
+}

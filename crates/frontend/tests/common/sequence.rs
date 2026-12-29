@@ -872,6 +872,9 @@ pub fn run_scenario(
                             .map(|(name, values)| (name, json!(values)))
                             .collect()
                     };
+                    if let Some(file) = &response.file {
+                        response.body = std::fs::read_to_string(file).expect("text file");
+                    }
                     let actual = json!({
                         "status": response.status,
                         "headers": headers(common::actual_headers(&response)),

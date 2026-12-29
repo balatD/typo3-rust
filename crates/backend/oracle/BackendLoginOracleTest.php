@@ -45,8 +45,10 @@ require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/backend/oracle/BackendLoginOracleTest.php
  */
-final class BackendLoginOracleTest extends FunctionalTestCase
+class BackendLoginOracleTest extends FunctionalTestCase
 {
+    protected const FIXTURE = 'backend-login.json';
+
     use \TYPO3\CMS\RustOracle\Schema\DataSetsOfTheSystem;
 
     protected array $configurationToUseInTestInstance = [
@@ -344,7 +346,7 @@ final class BackendLoginOracleTest extends FunctionalTestCase
         );
         $root = rtrim(ORIGINAL_ROOT, '/');
         $json = str_replace([Environment::getProjectPath(), $root], ['/instance', '/repository'], $json);
-        file_put_contents(__DIR__ . '/../tests/fixtures/backend-login.json', $json . "\n");
+        file_put_contents(__DIR__ . '/../tests/fixtures/' . static::FIXTURE, $json . "\n");
     }
 
     /**

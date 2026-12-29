@@ -99,14 +99,14 @@ end as replays without a recording on a server. By the name of their oracle:
 
 | Crate | Not compared on servers |
 |---|---|
-| `backend` | AccessListeners, BackendAccess, BackendActions, BackendExtbase, BackendFiles, BackendGaps, BackendShell, Bookmarks, Camino, Csp, FormEngineFiles, FormEngineStyleguide, LinkBrowser, LiveSearchListeners, LoginListeners, Mfa, PasswordReset, PolicyListeners, RecordPages, RecordTools, SiteConfiguration, StatusReport, SudoMode, SvgFiles, TypoScriptModules, UserRecords, UserSettings |
+| `backend` | AccessListeners, BackendAccess, BackendActions, BackendExtbase, BackendFiles, BackendGaps, BackendShell, Bookmarks, Camino, Csp, FormEngineFiles, FormEngineStyleguide, LinkBrowser, LiveSearchListeners, LoginListeners, LoginLogo, Mfa, PasswordReset, PolicyListeners, RecordPages, RecordTools, SiteConfiguration, StatusReport, SudoMode, SvgFiles, TypoScriptModules, UserRecords, UserSettings |
 | `belog` | Belog |
 | `beuser` | BeuserDebug, InitiatePasswordReset, SwitchUser |
 | `extbase` | Mvc, Persistence, Property, Validation |
 | `felogin` | Felogin |
 | `fluid-typo3` | FluidTypo3 |
 | `form` | FormFrontend, FormSubmission |
-| `frontend` | Camino, ContentObjectRenderer, Debug, EidAndLinks, FrontendExtbase, FrontendLoginStorage, PageRendering |
+| `frontend` | Camino, ContentObjectRenderer, Debug, EidAndLinks, FrontendExtbase, FrontendLoginStorage, MountPointLinks, PageRendering, Protection |
 | `page` | Page |
 | `resource` | ImageProcessing, Resource |
 | `routing` | Routing |
