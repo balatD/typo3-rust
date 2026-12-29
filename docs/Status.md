@@ -35,7 +35,8 @@ status 501 ("Not supported by the Rust port yet").
 
 ### Frontend
 - Mail spools, and mail services other than SMTP and sendmail
-- GIFBUILDER and the SVG content object
+- GIFBUILDER, and files in the SVG content object with `renderMode = inline`, because the SVG sanitizer is not
+  ported
 - Error handlers of a site in PHP, other than the three classes of the core
 - A site with the base `/` and an address of its own as error page, such as `https://my-site/404`: the server cannot
   know that the address is its own, handles one request at a time and waits for itself, up to 30 seconds. Use the page

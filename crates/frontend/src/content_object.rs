@@ -41,6 +41,7 @@ enum ContentObject {
     Image,
     ImgResource,
     ExtbasePlugin,
+    Svg,
 }
 
 impl ContentObject {
@@ -64,9 +65,7 @@ impl ContentObject {
             "IMAGE" => ContentObject::Image,
             "IMG_RESOURCE" => ContentObject::ImgResource,
             "EXTBASEPLUGIN" => ContentObject::ExtbasePlugin,
-            "SVG" => {
-                return Err(Error::unsupported(format!("content object {name}")));
-            }
+            "SVG" => ContentObject::Svg,
             _ => return Ok(None),
         }))
     }
@@ -279,6 +278,7 @@ impl<'r> ContentObjectRenderer<'r> {
             ContentObject::Image => self.render_image(conf),
             ContentObject::ImgResource => self.render_img_resource(conf),
             ContentObject::ExtbasePlugin => self.render_extbase_plugin(conf),
+            ContentObject::Svg => self.render_svg(conf),
         }
     }
 

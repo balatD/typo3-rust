@@ -92,7 +92,7 @@ pub(super) fn prepare_typoscript_frontend_rendering<'a>(
         };
     }
     if crate::bridge::ts_truthy(&typoscript.config_array, "debug") {
-        return Err(Error::unsupported("config.debug (X-TYPO3-Parsetime)"));
+        scope.is_debug.set(true);
     }
     if crate::bridge::ts_truthy(&typoscript.config_array, "no_cache") {
         scope.cache_instruction.disable_cache();

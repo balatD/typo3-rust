@@ -57,3 +57,9 @@ fn replays_logins_sessions_and_the_page_cache() {
 fn replays_logins_with_storage_pages_of_felogin() {
     replay("frontend-login-storage.json");
 }
+
+/// Recorded with `DebugOracleTest.php`.
+#[test]
+fn replays_the_headers_of_debug_mode() {
+    replay("debug.json");
+}

@@ -116,6 +116,9 @@ pub(crate) struct CachedPage {
 
 struct Entry {
     page: Rc<CachedPage>,
+    generated: i64,
+    /// The end of the lifetime, which the backend of the cache limits in `expires`.
+    end: i64,
     tags: Vec<String>,
     expires: i64,
 }
@@ -163,6 +166,13 @@ impl PageCache {
         ))
     }
 
+    /// When the page was generated and when its lifetime ends.
+    pub(crate) fn times(&self, identifier: &str) -> Option<(i64, i64)> {
+        let entries = self.entries.borrow();
+        let entry = entries.get(identifier)?;
+        Some((entry.generated, entry.end))
+    }
+
     /// `set()` with the expiry of `Typo3DatabaseBackend`.
     pub(crate) fn set(
         &self,
@@ -179,6 +189,8 @@ impl PageCache {
             identifier,
             Entry {
                 page: Rc::new(page),
+                generated: exec_time,
+                end: exec_time.saturating_add(collector.resolve_lifetime()),
                 tags: collector.tag_names(),
                 expires,
             },
