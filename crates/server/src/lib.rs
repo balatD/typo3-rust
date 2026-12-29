@@ -47,6 +47,7 @@ use tokio::sync::oneshot;
 use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::items_processor::ItemsProcessor;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals};
+use typo3_bootstrap_package::Support;
 use typo3_configuration::uncalled::Registration as Registered;
 use typo3_database::ConnectionParameters;
 use typo3_extbase::Extension;
@@ -148,6 +149,7 @@ struct Booted {
     max_request_size: usize,
     /// What extensions register and no Rust code calls.
     uncalled: Vec<Registered>,
+    foreign_code: Option<String>,
 }
 
 impl Booted {
@@ -158,10 +160,12 @@ impl Booted {
             .as_u64()
             .map_or(MAX_REQUEST_SIZE, |size| size as usize);
         let uncalled = uncalled(&environment, &registration(config, &environment))?;
+        let foreign_code = foreign_code(&environment);
         let (worker, storages) = start_worker(config.clone(), environment, database)?;
         public_directories.extend(storages);
         Ok(Self {
             uncalled,
+            foreign_code,
             max_request_size,
             worker,
             public_directories,
@@ -257,6 +261,12 @@ fn report_uncalled(uncalled: &[Registered]) {
     }
 }
 
+fn report_foreign_code(text: Option<&str>) {
+    if let Some(text) = text {
+        eprintln!("WARNING: {text}");
+    }
+}
+
 /// An instance that answers requests.
 #[derive(Clone)]
 pub struct Site {
@@ -269,6 +279,7 @@ impl Site {
     pub fn boot(config: Config) -> Result<Self, Error> {
         let booted = Booted::new(&config)?;
         report_uncalled(&booted.uncalled);
+        report_foreign_code(booted.foreign_code.as_deref());
         Ok(Self {
             booted: Arc::new(RwLock::new(booted)),
             config: Arc::new(config),
@@ -282,6 +293,9 @@ impl Site {
         let mut current = self.booted.write().unwrap_or_else(PoisonError::into_inner);
         if booted.uncalled != current.uncalled {
             report_uncalled(&booted.uncalled);
+        }
+        if booted.foreign_code != current.foreign_code {
+            report_foreign_code(booted.foreign_code.as_deref());
         }
         *current = booted;
         Ok(())
@@ -364,7 +378,36 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     if is_active("seo") {
         extensions.push(typo3_seo::extension());
     }
+    if matches!(
+        bootstrap_package(environment),
+        Some(Support::Compared | Support::Similar(_))
+    ) {
+        extensions.push(typo3_bootstrap_package::extension());
+    }
     extensions
+}
+
+/// How the Rust code for the extension bootstrap_package fits to that of the project, `None` without
+/// the extension.
+fn bootstrap_package(environment: &Json) -> Option<Support> {
+    let packages = environment["packages"].as_array()?;
+    let package = packages
+        .iter()
+        .find(|package| package["composerName"] == typo3_bootstrap_package::COMPOSER_NAME)?;
+    let directory = Path::new(package["realPath"].as_str()?);
+    let extension = typo3_configuration::packages::read(directory).ok()??;
+    Some(typo3_bootstrap_package::support(
+        &extension.version,
+        directory,
+    ))
+}
+
+/// What is to say about the Rust code for extensions of others.
+pub fn foreign_code(environment: &Json) -> Option<String> {
+    match bootstrap_package(environment)? {
+        Support::Compared => None,
+        Support::Similar(why) | Support::None(why) => Some(format!("bootstrap_package: {why}")),
+    }
 }
 
 /// Boots the instance from the snapshot.

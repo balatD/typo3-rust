@@ -269,6 +269,16 @@ pub fn project(project: &Project) -> Vec<Check> {
     });
     checks.extend(database(project));
     checks.extend(left_out(project));
+    let environment = load_environment(&project.config()).ok();
+    checks.extend(
+        environment
+            .and_then(|environment| typo3_server::foreign_code(&environment))
+            .map(|text| {
+                let next =
+                    "`typo3-rust check --compare https://…` compares the pages with the original.";
+                problem("Extensions", Verdict::Warning, text, next)
+            }),
+    );
     checks.push(match project.check() {
         Ok(None) => {
             let count = project.packages.len();

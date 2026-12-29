@@ -77,7 +77,7 @@ pub(crate) fn php_value(value: &Value) -> typo3_php::Value {
     }
 }
 
-pub(crate) fn php_array(array: &Array) -> typo3_php::Array {
+pub fn php_array(array: &Array) -> typo3_php::Array {
     let mut result = typo3_php::Array::new();
     for (key, value) in array {
         result.insert(key.as_str(), php_value(value));

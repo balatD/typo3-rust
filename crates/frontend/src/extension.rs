@@ -16,7 +16,7 @@ use typo3_typoscript::TypoScriptArray;
 use crate::event::ModifyHrefLangTagsEvent;
 use crate::{Array, ContentObjectRenderer, Error, LEFT_OUT, Request};
 
-pub use crate::bridge::{php_float, php_int, php_string, typoscript_to_php};
+pub use crate::bridge::{php_array, php_float, php_int, php_string, typoscript_to_php};
 pub use crate::event::listener_error;
 pub use crate::fal::{from_record as record_to_php, to_record as record_from_php};
 pub use crate::instance::key_string;
@@ -85,6 +85,28 @@ pub(crate) struct PostProcessHook {
     pub run: Box<PostProcess>,
 }
 
+/// `FlexFormService::convertFlexFormContentToArray()`.
+pub fn flex_form_content(content: &str) -> Result<PhpArray, Error> {
+    let content = crate::flexform::convert_flex_form_content_to_array(content)?;
+    Ok(crate::bridge::php_array(&content))
+}
+
+/// `CsvUtility::csvToArray()`.
+pub fn csv_to_array(
+    content: &[u8],
+    delimiter: &str,
+    enclosure: &str,
+    maximum_columns: i64,
+) -> Result<PhpArray, Error> {
+    crate::data_processing::csv_to_array(content, delimiter, enclosure, maximum_columns)
+}
+
+/// The data processors of an extension by class.
+pub fn data_processor_classes(extension: &Extension) -> impl Iterator<Item = &str> {
+    let processors = extension.provided::<DataProcessor>();
+    processors.map(|processor| processor.class.as_str())
+}
+
 /// The functions of an extension for the hooks of the page renderer.
 pub fn page_renderer_hooks(extension: &Extension) -> impl Iterator<Item = &str> {
     let before = extension.provided::<PreProcessHook>();
@@ -113,7 +135,7 @@ impl Hooks<'_> {
             let mut renderer = ContentObjectRenderer::new(self.request);
             let result = renderer.provided::<H>().and_then(|hooks| {
                 let registered = registered.trim_start_matches('\\');
-                match hooks.iter().find(|hook| function(hook) == registered) {
+                match hooks.iter().rfind(|hook| function(hook) == registered) {
                     Some(hook) => call(hook, &mut renderer),
                     None => {
                         let what = format!("{LEFT_OUT}the hook {name}: {registered}");
@@ -340,6 +362,21 @@ impl ContentObjectRenderer<'_> {
             Some(typo3_php::Value::Array(menu)) => menu.clone(),
             _ => PhpArray::new(),
         })
+    }
+
+    /// Runs a data processor of the core, such as "files".
+    pub fn process_with(
+        &mut self,
+        processor: &str,
+        configuration: &TypoScriptArray,
+        data: PhpArray,
+    ) -> Result<PhpArray, Error> {
+        crate::data_processing::process(self, processor, configuration, configuration, data)
+    }
+
+    /// The files of the request.
+    pub fn files(&self) -> Result<Rc<dyn FalProvider>, Error> {
+        Ok(self.fal()?)
     }
 
     /// `FileCollector::addFilesFromRelation()`, and the FAL to read the files with.

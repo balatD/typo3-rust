@@ -35,6 +35,7 @@ typo3-redirects = { path = "../redirects" }
 typo3-resource = { path = "../resource" }
 typo3-routing = { path = "../routing" }
 typo3-scheduler = { path = "../scheduler" }
+typo3-bootstrap-package = { path = "../bootstrap-package" }
 typo3-seo = { path = "../seo" }
 typo3-site = { path = "../site" }
 ureq = "3"

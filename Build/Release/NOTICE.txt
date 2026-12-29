@@ -17,6 +17,8 @@ The program typo3-rust
     - crates/fluid, a port of typo3fluid/fluid, LGPL-3.0-or-later (LGPL-3.0.txt)
     - crates/html-sanitizer, a port of typo3/html-sanitizer and masterminds/html5, MIT
       (crates/html-sanitizer/LICENSE)
+    - crates/bootstrap-package, a port of the PHP code of bk2k/bootstrap-package, MIT, copyright (c) 2014
+      Benjamin Kott (crates/bootstrap-package/LICENSE)
     - crates/svg, a port of enshrined/svg-sanitize, GPL-2.0-or-later, copyright (c) Daryll Doyle
     - names, patterns and time zones of dates from ICU 78 and the Unicode CLDR in crates/fluid-typo3,
       Unicode-3.0, copyright (c) 2016-2025 Unicode, Inc.; the text is that of the crates icu_* in

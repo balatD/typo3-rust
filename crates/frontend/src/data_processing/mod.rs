@@ -249,6 +249,18 @@ fn comma_separated_value(
         wrapped(renderer, "fieldDelimiter", configuration, Value::from(","))?.to_php_string();
     let enclosure =
         wrapped(renderer, "fieldEnclosure", configuration, Value::from("\""))?.to_php_string();
+    let table = csv_to_array(value.as_bytes(), &delimiter, &enclosure, maximum)?;
+    data.insert(name.as_str(), PhpValue::Array(table));
+    Ok(data)
+}
+
+/// `CsvUtility::csvToArray()`.
+pub(crate) fn csv_to_array(
+    content: &[u8],
+    delimiter: &str,
+    enclosure: &str,
+    maximum: i64,
+) -> Result<PhpArray, Error> {
     let single = |value: &str, what: &str| -> Result<u8, Error> {
         match value.as_bytes() {
             [byte] => Ok(*byte),
@@ -258,9 +270,9 @@ fn comma_separated_value(
             ))),
         }
     };
-    let delimiter = single(&delimiter, "separator")?;
-    let enclosure = single(&enclosure, "enclosure")?;
-    let rows = typo3_php::csv::fgetcsv_all(value.as_bytes(), delimiter, enclosure, Some(b'\\'));
+    let delimiter = single(delimiter, "separator")?;
+    let enclosure = single(enclosure, "enclosure")?;
+    let rows = typo3_php::csv::fgetcsv_all(content, delimiter, enclosure, Some(b'\\'));
     let line_break = crate::php::preg::Regex::new("|<br */?>|i").expect("valid pattern");
     let mut maximum_cells = 0;
     let mut table: Vec<Vec<Option<String>>> = Vec::new();
@@ -299,8 +311,7 @@ fn comma_separated_value(
         }
         result.push(PhpValue::Array(cells));
     }
-    data.insert(name.as_str(), PhpValue::Array(result));
-    Ok(data)
+    Ok(result)
 }
 
 /// `SiteProcessor`.

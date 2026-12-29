@@ -7,7 +7,7 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use typo3_core::{Environment, PackageManager, Tca};
 use typo3_database::Connection;
-use typo3_fluid::{RenderingContext, TemplatePaths, ViewHelperRegistry};
+use typo3_fluid::{RenderingContext, TemplatePaths, TemplateView, ViewHelperRegistry};
 use typo3_localization::{Locale, Localization};
 use typo3_page_renderer::{
     PageRenderer, PageTitleProviderManager, Request as ResourceRequest, SystemResources, UrlConfig,
@@ -42,6 +42,8 @@ pub struct NormalizedParams {
 #[derive(Debug, Clone, Default)]
 pub struct FrontendTypoScript {
     pub setup: Rc<Array>,
+    /// The constants, with dotted keys.
+    pub settings: Rc<Array>,
     pub config: Rc<Array>,
 }
 
@@ -548,6 +550,24 @@ pub struct ExtbaseAttribute {
 /// The [`ExtbaseAttribute`] of a rendering context with an Extbase request.
 pub fn extbase_of(context: &RenderingContext) -> Option<Rc<ExtbaseAttribute>> {
     context.attribute::<ExtbaseAttribute>()
+}
+
+/// `ViewFactoryInterface::create()` with the request of a rendering context, for a ViewHelper that renders
+/// a template of its own.
+pub fn view_of(context: &RenderingContext, paths: &TemplatePathsArray) -> Result<TemplateView> {
+    let factory = RenderingContextFactory {
+        services: Services::of(context)?,
+        registry: context.view_helper_resolver().registry().clone(),
+    };
+    let request = request_of(context).map(|request| (*request).clone());
+    let view = factory.create(paths, request);
+    if let Some(files) = context.attribute::<crate::resource::Files>() {
+        view.set_attribute(files);
+    }
+    if let Some(extbase) = extbase_of(context) {
+        view.set_attribute(extbase);
+    }
+    Ok(TemplateView::new(Some(view)))
 }
 
 /// The request attribute of a rendering context.

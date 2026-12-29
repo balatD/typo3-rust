@@ -299,6 +299,13 @@ fn view_request(services: &Services, request: &Request) -> typo3_fluid_typo3::Re
                     .map(crate::bridge::typoscript_to_php)
                     .unwrap_or_default(),
             ),
+            settings: Rc::new(
+                request
+                    .settings
+                    .as_ref()
+                    .map(crate::bridge::typoscript_to_php)
+                    .unwrap_or_default(),
+            ),
             config: Rc::new(crate::bridge::typoscript_to_php(&request.config)),
         }),
     }

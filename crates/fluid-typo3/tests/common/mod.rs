@@ -504,6 +504,7 @@ impl Instance {
             module: context["module"].as_str().map(str::to_string),
             typoscript: frontend.then(|| FrontendTypoScript {
                 setup: Rc::new(php_array_of(&context["setup"])),
+                settings: Rc::new(Array::new()),
                 config: Rc::new(Array::new()),
             }),
         })

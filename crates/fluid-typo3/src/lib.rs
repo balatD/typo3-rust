@@ -17,7 +17,7 @@ pub mod view_helpers;
 pub use context::{
     ApplicationType, BackendUriBuilder, BackendUser, Configuration, ContentObjectRenderer,
     FrontendTypoScript, FrontendUser, LinkFactory, LinkResult, NormalizedParams,
-    RenderingContextFactory, Request, Services, TemplatePathsArray,
+    RenderingContextFactory, Request, Services, TemplatePathsArray, view_of,
 };
 
 pub use typo3_fluid::{Exception, Result};

@@ -208,6 +208,10 @@ impl Extension {
         self
     }
 
+    pub fn view_helper_classes(&self) -> impl Iterator<Item = &str> {
+        self.view_helpers.iter().map(|(class, _)| class.as_str())
+    }
+
     /// A listener of an event by class name: one of [`crate::event`] or of another extension. The
     /// listeners of an event run in the order they are registered in. `Unsupported` if the name is
     /// not that of the event the listener takes.

@@ -3301,6 +3301,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "typo3-bootstrap-package"
+version = "0.2.0"
+dependencies = [
+ "regex",
+ "sha2 0.10.9",
+ "tempfile",
+ "typo3-condition",
+ "typo3-extbase",
+ "typo3-fluid",
+ "typo3-fluid-typo3",
+ "typo3-frontend",
+ "typo3-php",
+ "typo3-resource",
+ "typo3-svg",
+]
+
+[[package]]
 name = "typo3-cli"
 version = "0.2.0"
 dependencies = [
@@ -3919,6 +3936,7 @@ dependencies = [
  "typo3-backend",
  "typo3-belog",
  "typo3-beuser",
+ "typo3-bootstrap-package",
  "typo3-condition",
  "typo3-configuration",
  "typo3-console",

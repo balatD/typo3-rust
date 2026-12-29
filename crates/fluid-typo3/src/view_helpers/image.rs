@@ -37,7 +37,7 @@ fn debug_type(value: &Value) -> String {
 }
 
 /// `ImageService::getImage()`.
-pub(crate) fn get_image(
+pub fn get_image(
     fal: &Fal,
     src: &str,
     image: &Value,
@@ -169,7 +169,7 @@ fn t3_file_link(fal: &Fal, link: &str) -> FalResult<Option<AnyFile>> {
 }
 
 /// `ImageService::applyProcessingInstructions()`.
-pub(crate) fn apply_processing_instructions(
+pub fn apply_processing_instructions(
     this: &Invocation,
     fal: &Fal,
     image: &Resource,
@@ -204,7 +204,7 @@ pub(crate) fn apply_processing_instructions(
 }
 
 /// `ImageService::getImageUri()`.
-pub(crate) fn image_uri(
+pub fn image_uri(
     fal: &Fal,
     processed: &Rc<ProcessedFile>,
     absolute: bool,
