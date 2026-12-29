@@ -12,7 +12,8 @@ status 501 ("Not supported by the Rust port yet").
   content of an existing TYPO3 project. [Databases](Databases.md) names what is compared with the original on each system.
 - **One request at a time:** the server handles TYPO3 requests on a single thread.
 - **Cache:** the page cache lives in memory and is empty after a restart.
-- **Extensions:** PHP code does not run, so extensions need a [Rust version](Extensions.md).
+- **Extensions:** PHP code does not run, so extensions need a [Rust version](Extensions.md). `typo3-rust import` takes over
+  their configuration and templates and [names the rest](Import.md#extensions).
 - **Setup:** `typo3-rust new` creates a site. There is no installer in the browser and no
   extension manager.
 - **Composer:** the extensions of an instance come from `typo3conf/system/extensions.yaml`, not from

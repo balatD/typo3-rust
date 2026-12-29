@@ -128,6 +128,14 @@ pub fn tools(allow_write: bool, has_user: bool, has_several_projects: bool) -> V
             ])
             .with(paging()),
         tool("uncalled_registrations", "Registrations without effect", "What extensions register and no Rust code calls, such as hooks and middlewares. Entries \"this check does not take place\" are a security problem.", Run::Project(reading::uncalled)).with(paging()),
+        tool("check_pages", "Check all pages", "Requests every page as a visitor who is not logged in, with the links and sitemaps on them, and groups what does not work by its cause. It can take a minute. A page with content that is left out has status 200 and is only named here.", Run::Project(reading::check_pages))
+            .with([text("site", "Only this site, see sites"), integer("requests", "The most requests (default: 500)", 1)])
+            .with(paging())
+            .content(),
+        tool("import_report", "Report of the import", "What `typo3-rust import` took over from TYPO3 (PHP): findings with area, severity (taken, decision, unsupported, note), what to do, and the place in the original.", Run::Project(reading::import_report))
+            .with([Parameter::choice("severity", "Only these findings", &["taken", "decision", "unsupported", "note"])])
+            .with(paging())
+            .content(),
         tool("docs_search", "Search the documentation", "Finds pages of the documentation of TYPO3 Rust and of TYPO3 with all given words. Search in English.", Run::Search)
             .with([text("query", "One or a few words, such as addRecordType").required(), Parameter::choice("in", "rust: only the documentation of TYPO3 Rust", &["rust"])])
             .with(paging()),

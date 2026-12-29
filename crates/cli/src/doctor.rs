@@ -170,8 +170,8 @@ pub fn machine(context: &Context) -> Vec<Check> {
         None => problem(
             "Docker",
             Verdict::Warning,
-            "Docker is missing. Only `typo3-rust convert` needs it.",
-            "Install it if you want to convert PHP extensions.",
+            "Docker is missing. `typo3-rust convert` and `import` need it for some PHP extensions.",
+            "Install it if one of them asks for it.",
         ),
     });
     checks.extend(list());

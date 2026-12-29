@@ -1581,6 +1581,7 @@ fn sees_page(scope: &Scope<'_>, information: &PageInformation) -> bool {
     user.is_some_and(|user| {
         let page = typo3_condition::objects::record(&information.page_record);
         let show = typo3_authentication::Permission::PAGE_SHOW;
+        // Also outside of the web mounts there is no access
         user.does_user_have_access(&scope.auth(""), &page, show)
             .unwrap_or(false)
     })
