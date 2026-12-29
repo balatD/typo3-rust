@@ -648,6 +648,16 @@ fn counters_move_forward() {
             .set_next_identity("Own table", "uid", 60)
             .unwrap();
         assert!(insert() > 200, "{name}");
+        // Also when the rows are gone
+        let used = next();
+        connection
+            .execute_batch(&format!("DELETE FROM {table}"))
+            .unwrap();
+        connection
+            .set_next_identity("Own table", "uid", 60)
+            .unwrap();
+        assert_eq!(next(), used, "{name}");
+        assert!(insert() > 200, "{name}");
     }
 }
 

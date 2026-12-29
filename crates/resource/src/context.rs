@@ -111,6 +111,10 @@ pub(crate) struct State {
     pub processed_file_rows: HashMap<String, (Vec<Array>, Vec<String>)>,
 }
 
+/// The public URL of a file of an extension ("EXT:…") without prefix and cache busting; the message of a
+/// `SystemResourceException` if it is not public.
+pub type ExtensionUrl = Rc<dyn Fn(&str) -> Result<String, String>>;
+
 pub struct Fal<'a> {
     pub connection: &'a Connection,
     pub tca: &'a Tca,
@@ -151,6 +155,8 @@ pub struct Fal<'a> {
     pub streamed_files: Rc<RefCell<Vec<String>>>,
     /// The listeners of the extensions.
     pub events: typo3_core::Events,
+    /// `SystemResourceFactory` and `SystemResourcePublisher` of the host.
+    pub extension_url: Option<ExtensionUrl>,
     pub(crate) state: RefCell<State>,
 }
 
@@ -211,6 +217,7 @@ impl<'a> Fal<'a> {
             page_caches: None,
             add_cache_tag: None,
             streamed_files: Rc::default(),
+            extension_url: None,
             state: RefCell::new(State::default()),
         }
     }

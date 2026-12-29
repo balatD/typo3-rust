@@ -537,9 +537,15 @@ impl Import<'_> {
             return Ok(());
         }
         project.link_extensions()?;
-        let keys = extension_keys(&project.instance)
+        let mut keys = extension_keys(&project.instance)
             .map_err(text)?
             .unwrap_or_default();
+        // `update` adds those of the project to the list
+        for package in &project.packages {
+            if !keys.contains(&package.key) {
+                keys.push(package.key.clone());
+            }
+        }
         let (environment, parameters) = assemble_parts(&project.config(), &keys).map_err(text)?;
         let connection = connect(&parameters, Duration::ZERO).map_err(text)?;
         let target = SchemaTarget::of(&connection).map_err(message)?;

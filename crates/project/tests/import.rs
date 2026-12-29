@@ -216,6 +216,12 @@ fn a_project_with_its_content() {
     for secret in SECRETS {
         assert!(!text.contains(secret), "{secret}: {text}");
     }
+    assert!(
+        !findings
+            .0
+            .iter()
+            .any(|finding| finding.subject.starts_with("DB"))
+    );
     let place = |subject: &str| {
         let mut places = findings
             .0
@@ -538,7 +544,8 @@ fn a_dump_is_only_read() {
         "INSERT INTO `pages` VALUES (1);",
         "INSERT INTO `pages` VALUES (0x32, 'a');",
         "INSERT INTO `pages` (`uid`, `uid`) VALUES (1, 2);",
-        "INSERT INTO `other` VALUES (1);",
+        "INSERT INTO `other` VALUES (1, 'a');",
+        "INSERT INTO `pages` VALUES (x'32', 'a');",
         "INSERT INTO `pages` VALUES (1, 'a",
         "USE `a`;\nUSE `b`;",
         "SET SQL_MODE='NO_BACKSLASH_ESCAPES';",
@@ -673,6 +680,99 @@ fn nothing_outside_of_the_project_is_read() {
     }
 }
 
+/// The rows a project with these storages has.
+fn storages(rows: &[(i64, &str, &str, &str)]) -> String {
+    let table = "CREATE TABLE `sys_file_storage` (\n  `uid` int(10) unsigned NOT NULL AUTO_INCREMENT,\n  `name` varchar(255) NOT NULL DEFAULT '',\n  `driver` varchar(255) NOT NULL DEFAULT '',\n  `configuration` text DEFAULT NULL,\n  `is_public` smallint(6) NOT NULL DEFAULT 1,\n  PRIMARY KEY (`uid`)\n);\n";
+    let rows = rows.iter().map(|(uid, driver, path, path_type)| {
+        let xml = typo3_resource::flexform::local_driver_configuration_xml(path, path_type, true);
+        format!("INSERT INTO `sys_file_storage` VALUES ({uid},'{path}','{driver}','{xml}',1);\n")
+    });
+    std::iter::once(table.to_string()).chain(rows).collect()
+}
+
+#[test]
+fn storages_of_every_kind() {
+    let case = Case::new();
+    for path in [
+        "fileadmin/_processed_/a.png",
+        "fileadmin/_temp_/a.txt",
+        "fileadmin/deep/b.txt",
+        "typo3temp/c.txt",
+    ] {
+        case.write(path, "content");
+    }
+    let outside = case.root.path().join("beside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("d.txt"), "OUTSIDE").unwrap();
+    let absolute = format!("{}/", outside.display());
+    let statements = storages(&[
+        (1, "Local", "fileadmin/", "relative"),
+        (2, "Local", "fileadmin/deep/", "relative"),
+        // The path the project has in its container
+        (3, "Local", "/var/www/html/media/", "absolute"),
+        (4, "Local", "typo3conf/", "relative"),
+        (5, "Local", "media/../typo3conf/system/", "relative"),
+        (6, "Local", "../old/", "relative"),
+        (7, "Local", "typo3temp/", "relative"),
+        (8, "Local", "../beside/", "relative"),
+        (9, "Local", &absolute, "absolute"),
+        (10, "Local", "/", "absolute"),
+        (11, "AmazonS3", "bucket/", "relative"),
+    ]);
+    let file = dump(&case, &statements);
+    let imported = case
+        .import(|options| options.dump = Some(file))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let instance = case.new_directory().join("instance");
+    let copied: Vec<String> = state(&instance)
+        .into_keys()
+        .filter(|path| path.is_file())
+        .map(|path| path.strip_prefix(&instance).unwrap().display().to_string())
+        .filter(|path| !path.starts_with("typo3conf/") && !path.starts_with("database"))
+        .collect();
+    assert_eq!(
+        copied,
+        [
+            "fileadmin/.htaccess",
+            "fileadmin/Bild_mit_Umlaut_äöü.jpg",
+            "fileadmin/deep/b.txt",
+            "fileadmin/form_definitions/contact.form.yaml",
+            "fileadmin/notes.txt",
+            "fileadmin/user_upload/index.html",
+            "media/picture.png",
+        ]
+    );
+    let of = |name: &str, uid: i64| {
+        let finding = find(
+            &imported.findings,
+            &format!("Storage \"{name}\" (uid {uid})"),
+        );
+        (finding.severity, finding.detail.clone())
+    };
+    for (name, uid) in [
+        ("typo3conf/", 4),
+        ("media/../typo3conf/system/", 5),
+        ("../old/", 6),
+        ("typo3temp/", 7),
+        ("/", 10),
+        ("bucket/", 11),
+    ] {
+        assert_eq!(of(name, uid).0, Severity::Unsupported, "{name}");
+    }
+    for (name, uid) in [("../beside/", 8), (absolute.as_str(), 9)] {
+        let (severity, detail) = of(name, uid);
+        assert_eq!(severity, Severity::Decision, "{name}");
+        assert!(detail.contains("outside of the project"), "{detail}");
+    }
+    let paths = rows(&case.database(), "sys_file_storage", "uid, configuration");
+    assert!(
+        paths[2][1].contains(">media/<") && paths[2][1].contains(">relative<"),
+        "{}",
+        paths[2][1]
+    );
+    assert!(paths[0][1].contains(">fileadmin/<"));
+}
+
 #[test]
 fn a_directory_outside_can_be_allowed() {
     let case = Case::new();
@@ -773,6 +873,79 @@ fn hostile_files_of_the_project() {
     let case = Case::new();
     case.write(settings, original.replace("'encryptionKey'", "'other'"));
     assert!(message(case.import(|_| ())).contains("encryptionKey"));
+}
+
+/// Settings with everything that depends on the environment or is a password.
+#[test]
+fn passwords_and_the_environment() {
+    let settings = "typo3conf/system/settings.php";
+    let original = std::fs::read_to_string(Case::new().old().join(settings)).unwrap();
+    let case = Case::new();
+    let mut changed = original;
+    for (old, new) in [
+        (
+            "'transport' => 'sendmail'",
+            "'transport' => 'smtp', 'dsn' => 'smtp://shop:dsn-secret@mail.example.com:587'",
+        ),
+        (
+            "'transport_smtp_password' => ''",
+            "'transport_smtp_password' => 'smtp-secret'",
+        ),
+        (
+            "'transport_smtp_server' => ''",
+            "'transport_smtp_server' => getenv('IMPORT_TEST_NOT_SET') ?: 'localhost:25'",
+        ),
+        (
+            "'transport_smtp_username' => ''",
+            "'transport_smtp_username' => 'shop'",
+        ),
+    ] {
+        assert!(changed.contains(old), "{old}");
+        changed = changed.replace(old, new);
+    }
+    case.write(settings, changed);
+    let secrets = ["smtp-secret", "dsn-secret"];
+
+    let imported = case
+        .import(|_| ())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let findings = serde_json::to_string(&imported.findings).unwrap();
+    for secret in secrets {
+        assert!(!findings.contains(secret), "{findings}");
+        for (path, (content, ..)) in state(&case.new_directory()) {
+            let text = String::from_utf8_lossy(&content);
+            assert!(!text.contains(secret), "{} has {secret}", path.display());
+        }
+    }
+    for name in [
+        "TYPO3_MAIL_PASSWORD",
+        "TYPO3_MAIL_DSN",
+        "IMPORT_TEST_NOT_SET",
+    ] {
+        assert!(findings.contains(name), "{name}: {findings}");
+    }
+    // It starts without the variables
+    let project = Project::load(&case.new_directory(), None, repository()).unwrap();
+    let mail = typo3_server::environment::load_environment(&project.config()).unwrap();
+    let mail = &mail["confVars"]["MAIL"];
+    assert_eq!(mail["transport_smtp_password"], "");
+    assert_eq!(mail["transport_smtp_server"], "localhost:25");
+    assert_eq!(mail["transport_smtp_username"], "shop");
+
+    std::fs::remove_dir_all(case.new_directory()).unwrap();
+    let imported = case
+        .import(|options| options.keep_passwords = true)
+        .unwrap();
+    let path = case
+        .new_directory()
+        .join("instance/typo3conf/system/settings.yaml");
+    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let yaml = std::fs::read_to_string(path).unwrap();
+    let findings = serde_json::to_string(&imported.findings).unwrap();
+    for secret in secrets {
+        assert!(yaml.contains(secret), "{secret}");
+        assert!(!findings.contains(secret), "{findings}");
+    }
 }
 
 fn server(database: &services::TestDatabase) -> Server {
@@ -994,6 +1167,71 @@ fn a_failed_import_leaves_a_server_as_it_was() {
         }
         case.import(options)
             .unwrap_or_else(|error| panic!("{name}: {error}"));
+    });
+}
+
+/// An extension that was added on the way needs a table more, which goes with the rest.
+#[test]
+fn tables_of_extensions_are_removed_after_a_failure() {
+    on_each_server(|on| {
+        let name = on.name();
+        let database = on.create();
+        let connection = database.connect();
+        let case = Case::new();
+        let package = case.new_directory().join("packages/own");
+        let project = case.new_directory().join("typo3-rust.json");
+        let mut has_table = false;
+        let result = case.import_until(
+            |options| options.server = Some(server(&database)),
+            &mut |step| {
+                if step == "update" {
+                    std::fs::create_dir_all(&package).unwrap();
+                    let composer = r#"{"name": "a/own", "type": "typo3-cms-extension", "version": "1.0.0", "extra": {"typo3/cms": {"extension-key": "own", "Package": {"providesPackages": {}}}}}"#;
+                    std::fs::write(package.join("composer.json"), composer).unwrap();
+                    let sql = "CREATE TABLE tx_own (uid int(11) NOT NULL);";
+                    std::fs::write(package.join("ext_tables.sql"), sql).unwrap();
+                    std::fs::write(&project, r#"{"extensions": ["packages/own"]}"#).unwrap();
+                }
+                if step == "pages" {
+                    has_table = connection.table_names().unwrap().contains(&"tx_own".into());
+                    return Err("Stopped here.".into());
+                }
+                Ok(())
+            },
+        );
+        assert!(message(result).contains("Stopped here."), "{name}");
+        assert!(has_table, "{name}");
+        assert_eq!(
+            connection.table_names().unwrap(),
+            Vec::<String>::new(),
+            "{name}"
+        );
+    });
+}
+
+/// What an interrupted import left is only removed from the database it wrote into.
+#[test]
+fn another_database_is_not_cleaned() {
+    on_each_server(|on| {
+        let name = on.name();
+        let (first, other) = (on.create(), on.create());
+        let case = Case::new();
+        interrupt(&case, "files", |options| {
+            options.server = Some(server(&first))
+        });
+        let connection = other.connect();
+        connection
+            .execute_batch("CREATE TABLE pages (uid INT); INSERT INTO pages VALUES (7)")
+            .unwrap();
+        let error = message(case.import(|options| {
+            options.server = Some(server(&other));
+            options.with_tables = true;
+        }));
+        assert!(
+            error.contains("Name the same database again"),
+            "{name}: {error}"
+        );
+        assert_eq!(rows(&connection, "pages", "uid"), [["7"]], "{name}");
     });
 }
 

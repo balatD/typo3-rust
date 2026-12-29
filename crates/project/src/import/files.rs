@@ -265,17 +265,33 @@ fn storage(
         );
         return None;
     }
+    // Settings, passwords and code are no files of a storage, and a public one would show them
+    let is_private = found.config.starts_with(&real)
+        || real.starts_with(&found.config)
+        || found
+            .vendor
+            .as_ref()
+            .is_some_and(|vendor| real.starts_with(vendor))
+        || real
+            .strip_prefix(&found.web)
+            .ok()
+            .and_then(|path| path.components().next())
+            .is_some_and(|first| {
+                let first = first.as_os_str().to_string_lossy().to_lowercase();
+                RESERVED.contains(&first.as_str())
+            });
+    if is_private {
+        push(
+            Severity::Unsupported,
+            format!("its directory {base_path} has parts of TYPO3 itself, and is not taken over"),
+            "",
+        );
+        return None;
+    }
     // The same place below the web directory, or a name of its own
     let to = candidate
         .strip_prefix(&found.web)
         .ok()
-        .filter(|path| {
-            let first = path.components().next();
-            first.is_some_and(|first| {
-                let first = first.as_os_str().to_string_lossy().to_lowercase();
-                !RESERVED.contains(&first.as_str())
-            })
-        })
         .and_then(Path::to_str)
         .map(str::to_string);
     let is_same = is_relative && to.as_deref() == Some(base_path.trim_matches('/'));

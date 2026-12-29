@@ -940,6 +940,13 @@ impl Connection {
     /// Moves the counter of a table forward, so that ids another database gave to rows that are
     /// gone are not used again. A counter never goes back.
     pub fn set_next_identity(&self, table: &str, column: &str, next: i64) -> Result<(), Error> {
+        let present = self.next_identities()?;
+        if present
+            .iter()
+            .any(|(name, present)| name == table && *present >= next)
+        {
+            return Ok(());
+        }
         let name = [(":table".to_string(), Value::from(table))];
         match self.platform {
             Platform::Sqlite => {
@@ -949,14 +956,12 @@ impl Connection {
                 let used =
                     self.fetch_all("SELECT seq FROM sqlite_sequence WHERE name = :table", &name)?;
                 let sql = match used.first() {
-                    Some(row) if row["seq"].as_int() >= next - 1 => return Ok(()),
                     Some(_) => "UPDATE sqlite_sequence SET seq = :seq WHERE name = :table",
                     None => "INSERT INTO sqlite_sequence (name, seq) VALUES (:table, :seq)",
                 };
                 let [table] = name;
                 self.execute_statement(sql, &[table, (":seq".into(), Value::Int(next - 1))])?;
             }
-            // Both ignore a number below the highest id
             Platform::MariaDb | Platform::MySql => self.execute_batch(&format!(
                 "ALTER TABLE {} AUTO_INCREMENT = {next}",
                 self.quote_identifier(table)
