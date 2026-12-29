@@ -13,7 +13,7 @@ use super::value::{
     is_identical, key_value, mapping, part, path_value, single, to_yaml,
 };
 use super::{Classes, Span, Unsupported, function};
-use crate::array::merge;
+use crate::array::{merge, replace_recursive};
 use crate::packages::TYPO3_VERSION;
 use crate::{Array, Key, Value};
 
@@ -85,10 +85,21 @@ impl Kind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unfinished {
     pub line: usize,
-    /// It may quote the code.
     pub reason: String,
+    /// The part of the code it is about, empty for all of it. It may have secrets.
+    pub quote: String,
     /// The PHP code, which may have secrets.
     pub source: String,
+}
+
+impl Unfinished {
+    /// The reason with the code it is about.
+    pub fn message(&self) -> String {
+        match self.quote.as_str() {
+            "" => self.reason.clone(),
+            quote => format!("{}: {quote}", self.reason),
+        }
+    }
 }
 
 /// The content of a YAML file.
@@ -150,6 +161,7 @@ pub fn translate(bytes: &[u8], kind: Kind, classes: &Classes) -> Translation {
             let unfinished = vec![Unfinished {
                 line: error.line,
                 reason: error.reason,
+                quote: String::new(),
                 source: String::new(),
             }];
             let entry = unfinished_value(&unfinished[0]);
@@ -206,7 +218,7 @@ pub fn constant_expression(expression: &Expression, classes: &Classes) -> Result
 fn unfinished_value(entry: &Unfinished) -> Value {
     mapping([
         ("line", Value::Int(entry.line as i64)),
-        ("reason", entry.reason.as_str().into()),
+        ("reason", entry.message().into()),
         ("source", entry.source.as_str().into()),
     ])
 }
@@ -302,14 +314,15 @@ impl<'a> Translator<'a> {
 
     fn unfinished(&mut self, span: Span, error: Unsupported) -> Value {
         let source_of = |span: Span| self.source.get(span.start..span.end).unwrap_or_default();
-        let mut reason = error.reason;
-        let part = source_of(error.span).lines().next().unwrap_or_default();
-        if error.span != span && !part.trim().is_empty() {
-            reason = format!("{reason}: {}", part.trim());
+        let mut quote = error.quote;
+        if error.span != span {
+            let part = source_of(error.span).lines().next().unwrap_or_default();
+            quote = part.trim().to_string();
         }
         let entry = Unfinished {
             line: span.line,
-            reason,
+            reason: error.reason,
+            quote,
             source: source_of(span).to_string(),
         };
         let mark = unfinished_value(&entry);
@@ -690,7 +703,10 @@ impl<'a> Translator<'a> {
             let count = self.unfinished.len();
             operations.extend(self.statements(body, false));
             if let Some(first) = self.unfinished.get(count) {
-                return Err(Unsupported::new(span, first.reason.clone()));
+                return Err(Unsupported {
+                    quote: first.quote.clone(),
+                    ..Unsupported::new(span, first.reason.clone())
+                });
             }
         }
         Ok(operations)
@@ -1747,4 +1763,40 @@ fn early_return(statement: &Statement) -> Option<&Expression> {
         },
         _ => None,
     }
+}
+
+/// What a list of operations writes, as if it were the configuration.
+pub fn added(operations: &Value) -> Array {
+    let mut result = Array::new();
+    for operation in operations.as_array().into_iter().flat_map(Array::values) {
+        for nested in ["operations", "else"] {
+            if let Some(nested) = operation.get(nested) {
+                replace_recursive(&mut result, &added(nested));
+            }
+        }
+        let argument = |name: &str, key: &str| operation.get(name)?.get(key);
+        let mut changes = Vec::new();
+        if let Some(table) = argument("addTCAcolumns", "table").and_then(as_key)
+            && let Some(columns) = argument("addTCAcolumns", "columnArray")
+        {
+            changes.push((vec![table, "columns".into()], columns));
+        }
+        for name in ["set", "merge", "setIfEmpty"] {
+            if let (Some(Value::Array(path)), Some(value)) =
+                (argument(name, "path"), argument(name, "value"))
+            {
+                changes.push((path.values().filter_map(as_key).collect(), value));
+            }
+        }
+        for (path, value) in changes {
+            let mut value = value.clone();
+            for key in path.into_iter().rev() {
+                value = Value::Array([(key, value)].into_iter().collect());
+            }
+            if let Value::Array(value) = &value {
+                replace_recursive(&mut result, value);
+            }
+        }
+    }
+    result
 }

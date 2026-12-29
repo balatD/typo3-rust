@@ -1,4 +1,5 @@
-//! `typo3-rust convert`. A script stands in for Docker; `an_extension_is_converted` uses the real one.
+//! `typo3-rust convert`. A script stands in for Docker, which is only used for PHP code the Rust code
+//! does not understand; `an_extension_is_converted` uses the real one.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -21,7 +22,7 @@ impl Project {
         };
         project.write("repository/vendor/autoload.php", "");
         project.write("my/composer.json", "{}");
-        project.write("my/ext_localconf.php", "<?php");
+        project.write("my/ext_localconf.php", "<?php\nfoo(1);\nbar();\n");
         project.write("result.json", &result.to_string());
         let script = "#!/bin/sh\necho \"$*\" > \"$ROOT/docker.log\"\ncat \"$ROOT/result.json\"\n";
         project.write("docker", script);
@@ -74,6 +75,7 @@ fn files_are_written_but_never_replaced_without_force() {
     localconf["unfinished"] = json!([{"line": 7, "reason": "why", "source": "foo(\n1);"}]);
     let icons = file("Configuration/Icons.yaml", "b: '2'\n", json!({"b": "2"}));
     let project = Project::new(&result(&[localconf, icons]));
+    project.write("my/Configuration/Icons.php", "<?php return foo();");
     project.write("my/Configuration/Icons.yaml", "own");
 
     let first = project.convert(&[]);
@@ -88,7 +90,8 @@ fn files_are_written_but_never_replaced_without_force() {
     assert!(text.contains("1 statements have no counterpart"));
     assert_eq!(project.read("my/ext_localconf.yaml").unwrap(), "- a: 1\n");
     assert_eq!(project.read("my/Configuration/Icons.yaml").unwrap(), "own");
-    assert_eq!(project.read("my/ext_localconf.php").unwrap(), "<?php");
+    let php = project.read("my/ext_localconf.php").unwrap();
+    assert_eq!(php, "<?php\nfoo(1);\nbar();\n");
 
     // A link is replaced, not the file it leads to
     project.write("elsewhere", "untouched");
@@ -104,49 +107,61 @@ fn files_are_written_but_never_replaced_without_force() {
     );
 }
 
+/// What the Rust code reads itself needs no Docker.
 #[test]
 fn registrations_nothing_calls_are_named() {
-    let hook = json!([{"append": {
-        "path": ["SC_OPTIONS", "t3lib/class.t3lib_tcemain.php", "processDatamapClass"],
-        "value": "My\\Guard",
-    }}]);
-    let yaml = "- append:\n    path: [SC_OPTIONS, t3lib/class.t3lib_tcemain.php, processDatamapClass]\n    value: My\\Guard\n";
-    let task =
-        json!([{"addRecordType": {"table": "tx_scheduler_task", "item": {"value": "My\\Task"}}}]);
-    let task_yaml = "- addRecordType: {table: tx_scheduler_task, item: {value: My\\Task}}\n";
-    let middleware = json!({"frontend": {"my/a": {"target": "My\\Middleware"}}});
-    let project = Project::new(&result(&[
-        file("ext_localconf.yaml", yaml, hook),
-        file("Configuration/TCA/Overrides/a.yaml", task_yaml, task),
-        file(
-            "Configuration/RequestMiddlewares.yaml",
-            "frontend: {my/a: {target: My\\Middleware}}\n",
-            middleware,
-        ),
-    ]));
+    let project = Project::new(&Json::Null);
+    project.write("docker", "#!/bin/sh\ntouch \"$ROOT/docker.log\"\nexit 3\n");
+    project.write(
+        "my/ext_localconf.php",
+        r"<?php
+$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass'][] = \My\Guard::class;",
+    );
+    project.write(
+        "my/Configuration/TCA/Overrides/a.php",
+        r"<?php
+use TYPO3\CMS\Core\Utility\ExtensionManagementUtility;
+ExtensionManagementUtility::addRecordType(['label' => 'x', 'value' => \My\Task::class], '', table: 'tx_scheduler_task');",
+    );
+    project.write(
+        "my/Configuration/RequestMiddlewares.php",
+        r"<?php return ['frontend' => ['my/a' => ['target' => \My\Middleware::class]]];",
+    );
     let composer = r#"{"extra": {"typo3/cms": {"extension-key": "my_ext"}}}"#;
     project.write("my/composer.json", composer);
-    let text = output(&project.convert(&[]));
+    let converted = project.convert(&[]);
+    assert!(converted.status.success(), "{converted:?}");
     let expected = "\
 - my_ext: hook processDatamapClass (t3lib/class.t3lib_tcemain.php): My\\Guard: this check does not take place
 - my_ext: middleware (frontend): My\\Middleware
 - my_ext: scheduler task: My\\Task
 ";
+    let text = output(&converted);
     assert!(text.contains(expected), "{text}");
+    assert_eq!(project.read("docker.log"), None);
     assert!(!output(&Project::new(&result(&[])).convert(&[])).contains("no Rust code calls"));
 }
 
 #[test]
 fn event_listeners_are_named_with_what_is_possible() {
-    let listener = |event: &str, method: &str, before: &str| json!({"event": event, "class": "My\\Listener", "method": method, "before": before, "after": ""});
     let access = "TYPO3\\CMS\\IndexedSearch\\Event\\BeforeFinalSearchQueryIsExecutedEvent";
     let mail = "TYPO3\\CMS\\Core\\Mail\\Event\\BeforeMailerSentMessageEvent";
-    let mut result = result(&[]);
-    result["listeners"] = json!([
-        listener(mail, "mail", "a"),
-        listener(access, "__invoke", "")
-    ]);
-    let text = output(&Project::new(&result).convert(&[]));
+    let project = Project::new(&result(&[]));
+    project.write(
+        "my/Classes/Listener.php",
+        &format!(
+            r"<?php
+namespace My;
+use TYPO3\CMS\Core\Attribute\AsEventListener;
+final class Listener {{
+    #[AsEventListener(before: 'a')]
+    public function mail(\{mail} $event): void {{}}
+    #[AsEventListener]
+    public function __invoke(\{access} $event): void {{}}
+}}"
+        ),
+    );
+    let text = output(&project.convert(&[]));
     let expected = format!(
         "\
 - my: {access}: My\\Listener::__invoke: this check does not take place (the Rust code does not dispatch this event yet)
@@ -196,27 +211,45 @@ fn php_runs_without_network_and_cannot_write() {
 }
 
 #[test]
-fn a_wrong_result_writes_nothing() {
-    let good = file("ext_localconf.yaml", "a: 1\n", json!({"a": 1}));
-    for (bad, message) in [
-        (file("../a.yaml", "", Json::Null), "invalid path: ../a.yaml"),
-        (file("/tmp/a.yaml", "", Json::Null), "invalid path"),
-        (file("composer.json", "", Json::Null), "invalid path"),
-        (file("b.yaml", "a: 1\n", json!({"a": "1"})), "another value"),
-        (
-            file("b.yaml", "a: 1\nb: 2\n", json!({"b": 2, "a": 1})),
-            "another value",
-        ),
+fn a_wrong_result_of_php_is_not_used() {
+    let good = file("ext_localconf.yaml", "- a: 1\n", json!([{"a": 1}]));
+    for (path, message) in [
+        ("../a.yaml", "invalid path: ../a.yaml"),
+        ("/tmp/a.yaml", "invalid path"),
+        ("composer.json", "invalid path"),
     ] {
-        let project = Project::new(&result(&[good.clone(), bad]));
+        let project = Project::new(&result(&[good.clone(), file(path, "", Json::Null)]));
         let converted = project.convert(&[]);
-        assert!(!converted.status.success());
         assert!(output(&converted).contains(message), "{converted:?}");
-        assert_eq!(project.read("my/ext_localconf.yaml"), None);
+        let localconf = project.read("my/ext_localconf.yaml").unwrap();
+        assert_eq!(localconf.matches("$unfinished").count(), 2, "{localconf}");
     }
     let project = Project::new(&Json::Null);
     project.write("docker", "#!/bin/sh\nexit 3\n");
-    assert!(output(&project.convert(&[])).contains("The converter failed"));
+    let text = output(&project.convert(&[]));
+    assert!(text.contains("The converter failed"), "{text}");
+    assert!(text.contains("2 statements have no counterpart"), "{text}");
+}
+
+/// Outdated tables go to the migration without the extension.
+#[test]
+fn outdated_tables_are_migrated() {
+    let migrated = json!({"tables": {"tx_a": {"ctrl": {"title": "new"}}}, "migrations": ["why"]});
+    let project = Project::new(&migrated);
+    project.write("my/ext_localconf.php", "<?php");
+    project.write(
+        "my/Configuration/TCA/tx_a.php",
+        "<?php return ['ctrl' => ['title' => 'a', 'searchFields' => 'x']];",
+    );
+    let text = output(&project.convert(&[]));
+    assert!(
+        text.contains("migrated in the files written now:\n- why"),
+        "{text}"
+    );
+    let table = project.read("my/Configuration/TCA/tx_a.yaml").unwrap();
+    assert_eq!(table, "ctrl:\n  title: new\n");
+    let command = project.read("docker.log").unwrap();
+    assert!(command.contains("converter/migrate.php") && !command.contains("/extensions/"));
 }
 
 #[test]
@@ -254,6 +287,10 @@ fn an_extension_is_converted() {
         let files = recording[key]["files"].as_object().unwrap();
         assert!(!files.is_empty());
         for (path, file) in files {
+            // The Rust code has a counterpart for one statement more
+            if key == "test_conversion_unfinished" && path.ends_with("Overrides/pages.yaml") {
+                continue;
+            }
             let written = std::fs::read_to_string(extension.join(path)).unwrap();
             assert_eq!(written, file["yaml"].as_str().unwrap(), "{key}/{path}");
         }

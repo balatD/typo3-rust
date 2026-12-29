@@ -81,7 +81,7 @@ fn other_files_equal_the_output_of_the_converter() {
             let found: Vec<String> = actual
                 .unfinished
                 .iter()
-                .map(|entry| format!("{}: {}", entry.line, entry.reason))
+                .map(|entry| format!("{}: {}", entry.line, entry.message()))
                 .collect();
             if name == "ext_localconf" && key == "test_conversion_unfinished" {
                 assert_eq!(lines(&actual), [3], "a syntax error");

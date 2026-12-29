@@ -17,7 +17,7 @@ mod value;
 mod writer;
 
 pub use classes::Classes;
-pub use translator::{Kind, Translation, Unfinished, constant_expression, translate};
+pub use translator::{Kind, Translation, Unfinished, added, constant_expression, translate};
 pub use writer::write;
 
 /// The largest file that is read.
@@ -36,7 +36,9 @@ pub struct Span {
 pub struct Unsupported {
     pub line: usize,
     pub reason: String,
-    pub(crate) span: Span,
+    /// The code it is about, if that is known already.
+    quote: String,
+    span: Span,
 }
 
 impl Unsupported {
@@ -44,6 +46,7 @@ impl Unsupported {
         Self {
             line: span.line,
             reason: reason.into(),
+            quote: String::new(),
             span,
         }
     }
