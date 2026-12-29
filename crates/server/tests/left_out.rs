@@ -646,10 +646,7 @@ fn a_redirect_to_the_login_is_a_login() {
 #[test]
 fn errors_of_the_original_are_named() {
     use std::io::{Read, Write};
-    let site = Site::new(true, &[("gone", "x"), ("half", "x")]);
-    let sql = "UPDATE sys_template SET config = config || '
-config.pageTitleProviders.own.provider = Vendor\\Title'";
-    connection(&site.directory).execute_batch(sql).unwrap();
+    let site = Site::new(true, &[("gone", "x")]);
     for (original, expected) in [(None, 0), (Some(500), 1), (Some(503), 0), (Some(200), 0)] {
         let server = original.map(|status| {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -677,11 +674,7 @@ config.pageTitleProviders.own.provider = Vendor\\Title'";
         let summary = &report.summaries()[0];
         assert_eq!(summary.broken, 1, "{report:?}");
         assert_eq!(summary.broken_in_original, expected, "{original:?}");
-        for cause in report.causes() {
-            let is_left_out = cause.text.contains("left out");
-            let expected = if is_left_out { 0 } else { expected };
-            assert_eq!(cause.in_original, expected, "{cause:?}");
-        }
+        assert_eq!(report.causes()[0].in_original, expected);
         let has_sentence = summary.to_string().contains("in the original");
         assert_eq!(has_sentence, expected > 0, "{summary}");
     }

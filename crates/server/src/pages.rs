@@ -829,6 +829,35 @@ mod tests {
     }
 
     #[test]
+    fn what_is_left_out_is_no_error_of_the_original() {
+        let texts = ["Status 404", "The page title provider A is left out"];
+        let page = Page {
+            site: "main".into(),
+            page: Some(1),
+            language: 0,
+            path: "/".into(),
+            status: 404,
+            milliseconds: 1,
+            verdict: Verdict::Problem,
+            causes: texts.map(str::to_string).into(),
+            as_user: false,
+            left_out: Vec::new(),
+            links: 0,
+            fails_in_original: true,
+            differences: Vec::new(),
+        };
+        let report = Report {
+            pages: vec![page],
+            skipped: 0,
+        };
+        let causes = report.causes();
+        let found = causes
+            .iter()
+            .map(|cause| (cause.text.as_str(), cause.in_original));
+        assert_eq!(found.collect::<Vec<_>>(), [(texts[1], 0), (texts[0], 1)]);
+    }
+
+    #[test]
     fn only_links_to_own_pages_are_followed() {
         let origin = ("https".to_string(), "a.example".to_string());
         let origins = HashMap::from([(
