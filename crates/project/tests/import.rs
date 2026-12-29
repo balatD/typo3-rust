@@ -1170,6 +1170,71 @@ fn a_failed_import_leaves_a_server_as_it_was() {
     });
 }
 
+/// An extension that was added on the way needs a table more, which goes with the rest.
+#[test]
+fn tables_of_extensions_are_removed_after_a_failure() {
+    on_each_server(|on| {
+        let name = on.name();
+        let database = on.create();
+        let connection = database.connect();
+        let case = Case::new();
+        let package = case.new_directory().join("packages/own");
+        let project = case.new_directory().join("typo3-rust.json");
+        let mut has_table = false;
+        let result = case.import_until(
+            |options| options.server = Some(server(&database)),
+            &mut |step| {
+                if step == "update" {
+                    std::fs::create_dir_all(&package).unwrap();
+                    let composer = r#"{"name": "a/own", "type": "typo3-cms-extension", "version": "1.0.0", "extra": {"typo3/cms": {"extension-key": "own", "Package": {"providesPackages": {}}}}}"#;
+                    std::fs::write(package.join("composer.json"), composer).unwrap();
+                    let sql = "CREATE TABLE tx_own (uid int(11) NOT NULL);";
+                    std::fs::write(package.join("ext_tables.sql"), sql).unwrap();
+                    std::fs::write(&project, r#"{"extensions": ["packages/own"]}"#).unwrap();
+                }
+                if step == "pages" {
+                    has_table = connection.table_names().unwrap().contains(&"tx_own".into());
+                    return Err("Stopped here.".into());
+                }
+                Ok(())
+            },
+        );
+        assert!(message(result).contains("Stopped here."), "{name}");
+        assert!(has_table, "{name}");
+        assert_eq!(
+            connection.table_names().unwrap(),
+            Vec::<String>::new(),
+            "{name}"
+        );
+    });
+}
+
+/// What an interrupted import left is only removed from the database it wrote into.
+#[test]
+fn another_database_is_not_cleaned() {
+    on_each_server(|on| {
+        let name = on.name();
+        let (first, other) = (on.create(), on.create());
+        let case = Case::new();
+        interrupt(&case, "files", |options| {
+            options.server = Some(server(&first))
+        });
+        let connection = other.connect();
+        connection
+            .execute_batch("CREATE TABLE pages (uid INT); INSERT INTO pages VALUES (7)")
+            .unwrap();
+        let error = message(case.import(|options| {
+            options.server = Some(server(&other));
+            options.with_tables = true;
+        }));
+        assert!(
+            error.contains("Name the same database again"),
+            "{name}: {error}"
+        );
+        assert_eq!(rows(&connection, "pages", "uid"), [["7"]], "{name}");
+    });
+}
+
 #[test]
 fn tables_of_somebody_else_stay() {
     on_each_server(|on| {
