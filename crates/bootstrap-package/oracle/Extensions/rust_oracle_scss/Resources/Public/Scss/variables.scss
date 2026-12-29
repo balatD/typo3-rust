@@ -1,0 +1,17 @@
+$primary: #123456 !default;
+$link: darken($primary, 10%) !default;
+$link-hover: mix(#fff, $primary, 20%) !default;
+$font: "Arial", sans-serif !default;
+$sizes: (small: 1px, large: 2px) !default;
+$enable: true !default;
+$disable: true !default;
+$empty: x !default;
+$google-webfont: none !default;
+@function twice($value) { @return $value * 2; }
+$gap: 4px !default;
+$wide: twice($gap) !default;
+a { color: $primary; &:hover { color: $link-hover; background: $link } }
+b { font-family: $font; width: $wide; content: "#{$empty}"; font: $google-webfont }
+@each $name, $size in $sizes { .s-#{$name} { border-width: $size } }
+@if $enable { .enabled { a: b } } @else { .not-enabled { a: b } }
+@if $disable { .also-enabled { a: b } } @else { .disabled { a: b } }

@@ -4,14 +4,16 @@ use std::cell::Cell;
 use std::sync::LazyLock;
 
 use regex::bytes::Regex;
+use typo3_core::path::get_file_abs_file_name;
+use typo3_core::{Environment, PackageManager};
 use typo3_fluid::{Exception, Invocation, Result};
 use typo3_fluid_typo3::php::{hsc, php_trim};
 use typo3_fluid_typo3::resource::{Resource, files_of, fluid_error};
 use typo3_fluid_typo3::unsupported;
 use typo3_fluid_typo3::view_helpers::{apply_processing_instructions, get_image, image_uri};
 use typo3_php::{Array, Object, Value};
+use typo3_resource::class as fal_class;
 use typo3_resource::error::is_a;
-use typo3_resource::{class as fal_class, factory};
 use typo3_svg::xml::{Document, Save, XmlError};
 
 use crate::class;
@@ -222,10 +224,8 @@ pub fn inline_svg(
     Ok(svg.save(Save::default()))
 }
 
-/// Whether `file` is there, for paths with "EXT:".
-pub fn file_exists(fal: &typo3_resource::Fal, file: &str) -> bool {
-    matches!(
-        factory::retrieve_file_or_folder_object(fal, file),
-        Ok(Some(factory::FileOrFolder::File(_)))
-    )
+/// `file_exists(GeneralUtility::getFileAbsFileName($file))`
+pub fn file_exists(environment: &Environment, packages: &PackageManager, file: &str) -> bool {
+    let file = get_file_abs_file_name(environment, packages, file);
+    !file.is_empty() && environment.real_path(&file).exists()
 }

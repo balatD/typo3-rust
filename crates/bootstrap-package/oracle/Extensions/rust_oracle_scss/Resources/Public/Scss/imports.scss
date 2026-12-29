@@ -1,0 +1,5 @@
+@import "parts/one", "parts/nested/two";
+@import "EXT:rust_oracle_scss/Resources/Public/Scss/parts/three";
+@import "own.css";
+@import url("https://example.com/a.css");
+.main { a: b }

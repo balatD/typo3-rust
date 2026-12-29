@@ -30,7 +30,7 @@ require_once __DIR__ . '/ImageTools.php';
  *
  * Usage: Build/Scripts/rustFunctionalOracle.sh crates/frontend/oracle/ContentRenderingOracleTest.php
  */
-final class ContentRenderingOracleTest extends FunctionalTestCase
+class ContentRenderingOracleTest extends FunctionalTestCase
 {
     use ImageTools;
     use SiteBasedTestTrait;
@@ -46,9 +46,10 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
         'crates/frontend/oracle/Extensions/rust_oracle_content',
     ];
 
-    private const MTIME = 1733300000;
+    protected const FIXTURE = __DIR__ . '/../tests/fixtures/content-rendering.json';
+    protected const MTIME = 1733300000;
     /** The wrappers of the binaries; the configuration of sub requests is read from files. */
-    private const PROCESSOR_PATH = '/tmp/typo3-content-oracle-processor/';
+    protected const PROCESSOR_PATH = '/tmp/typo3-content-oracle-processor/';
 
     protected array $configurationToUseInTestInstance = [
         'GFX' => [
@@ -58,7 +59,7 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
     ];
 
     /** The files of `fileadmin/` in the order they are indexed (sys_file uid 1, 2, …). */
-    private const FILES = [
+    protected const FILES = [
         'images/team.jpg' => 'typo3/sysext/frontend/Tests/Functional/Fixtures/Images/team-t3board10.jpg',
         'images/portrait.jpg' => 'typo3/sysext/frontend/Tests/Functional/Fixtures/Images/kasper-skarhoj1.jpg',
         'images/logo.png' => 'typo3/sysext/frontend/Tests/Functional/Fixtures/Images/typo3-logo.png',
@@ -88,8 +89,8 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
         [111, 11, ['title' => 'Notizen', 'description' => 'Einige Notizen']],
     ];
 
-    private static array $environment = [];
-    private static array $scenarios = [];
+    protected static array $environment = [];
+    protected static array $scenarios = [];
 
     public static function scenarios(): \Generator
     {
@@ -174,13 +175,13 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
         );
         $root = rtrim(ORIGINAL_ROOT, '/');
         $json = str_replace([Environment::getProjectPath(), $root], ['/instance', '/repository'], $json);
-        file_put_contents(__DIR__ . '/../tests/fixtures/content-rendering.json', $json . "\n");
+        file_put_contents(static::FIXTURE, $json . "\n");
     }
 
     /**
      * All non-empty tables without restrictions; cache tables are left out.
      */
-    private function databaseContents(): array
+    protected function databaseContents(): array
     {
         $connection = $this->get(ConnectionPool::class)->getConnectionByName(ConnectionPool::DEFAULT_CONNECTION_NAME);
         $contents = [];
@@ -202,12 +203,12 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
      * The files of `fileadmin/` (copies of repository fixtures or literal contents) with a fixed
      * modification time, their storage and index with the metadata of the default language.
      */
-    private function provideFiles(): void
+    protected function provideFiles(): void
     {
         $root = rtrim(ORIGINAL_ROOT, '/');
         $fileadmin = $this->instancePath . '/fileadmin/';
         GeneralUtility::rmdir($fileadmin, true);
-        foreach (self::FILES as $target => $source) {
+        foreach (static::FILES as $target => $source) {
             GeneralUtility::mkdir_deep(dirname($fileadmin . $target));
             if (is_array($source)) {
                 file_put_contents($fileadmin . $target, $source['content']);
@@ -235,7 +236,7 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
             'is_online' => 1,
             'auto_extract_metadata' => 0,
         ]);
-        foreach (array_keys(self::FILES) as $target) {
+        foreach (array_keys(static::FILES) as $target) {
             $this->get(ResourceFactory::class)->retrieveFileOrFolderObject('fileadmin/' . $target);
         }
         $connection = $this->get(ConnectionPool::class)->getConnectionForTable('sys_file_metadata');
@@ -257,10 +258,10 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
      * The files of `fileadmin/` before the request: repository path or base64 content, and the
      * modification time.
      */
-    private function fileList(): array
+    protected function fileList(): array
     {
         $files = [];
-        foreach (self::FILES as $target => $source) {
+        foreach (static::FILES as $target => $source) {
             $files['fileadmin/' . $target] = is_array($source)
                 ? ['content' => base64_encode($source['content']), 'mtime' => self::MTIME]
                 : ['source' => $source, 'mtime' => self::MTIME];
@@ -268,7 +269,7 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
         return $files;
     }
 
-    private function siteFiles(): array
+    protected function siteFiles(): array
     {
         $files = [];
         $path = $this->instancePath . '/typo3conf/sites/';
@@ -280,7 +281,7 @@ final class ContentRenderingOracleTest extends FunctionalTestCase
         return $files;
     }
 
-    private function environment(): array
+    protected function environment(): array
     {
         $packages = [];
         foreach ($this->get(PackageManager::class)->getActivePackages() as $package) {

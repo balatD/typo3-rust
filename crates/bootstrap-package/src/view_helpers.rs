@@ -23,7 +23,7 @@ use typo3_resource::FileType;
 use typo3_resource::imaging::CropVariantCollection;
 use typo3_resource::{file_repository, online_media};
 
-use crate::icon::{Icon, inline_svg, with_code};
+use crate::icon::{Icon, file_exists, inline_svg, with_code};
 use crate::image_variants::{Options, image_variants};
 use crate::settings::flatten;
 use crate::{as_array, class};
@@ -441,7 +441,12 @@ fn explode(this: &Invocation) -> Result<Value> {
         return Ok(Value::from(""));
     };
     let data = value_to_string(&Value::String(data))?;
-    let items = trim_explode(&text(this, "delimiter")?, &data, false);
+    let delimiter = text(this, "delimiter")?;
+    if delimiter.is_empty() {
+        let message = "explode(): Argument #1 ($separator) cannot be empty";
+        return Err(Exception::new("ValueError", message, 0));
+    }
+    let items = trim_explode(&delimiter, &data, false);
     let items: Array = items.into_iter().map(Value::from).collect();
     add_variable(this, Value::Array(items))
 }
@@ -736,10 +741,23 @@ fn paginate(this: &Invocation) -> Result<Value> {
     let paginator = match (&objects, QueryResult::from_value(&objects)) {
         (_, Some(result)) => Paginator::of_query_result(&result, page, items_per_page),
         (Value::Array(objects), _) => Paginator::of_array(objects, page, items_per_page),
-        _ => {
-            return Err(unsupported(
-                "bk2k:data.paginate for neither a list nor a query result",
+        (Value::Object(object), _) => {
+            let message = format!(
+                "Supplied file object type {} must be QueryResultInterface or be an array.",
+                object.class_name()
+            );
+            return Err(Exception::new(
+                "UnexpectedValueException",
+                message,
+                1623322979,
             ));
+        }
+        (value, _) => {
+            let message = format!(
+                "get_class(): Argument #1 ($object) must be of type object, {} given",
+                typo3_php::php::type_name(value)
+            );
+            return Err(Exception::new("TypeError", message, 0));
         }
     };
     let paginator = paginator?;
@@ -1024,14 +1042,11 @@ fn frame(this: &Invocation) -> Result<Value> {
 
 /// The file of a path, null when there is none.
 fn static_file(this: &Invocation, path: &str) -> Result<Value> {
-    if path.is_empty() {
+    let services = Services::of(&this.rendering_context())?;
+    if !file_exists(&services.environment, &services.packages, path) {
         return Ok(Value::Null);
     }
     let files = files_of(&this.rendering_context())?;
-    let exists = crate::icon::file_exists(&files.fal(), path);
-    if !exists {
-        return Ok(Value::Null);
-    }
     let image = get_image(&files.fal(), path, &Value::Null, false).map_err(fluid_error)?;
     Ok(resource::value(image, files))
 }

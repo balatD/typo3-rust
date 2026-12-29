@@ -1,0 +1,12 @@
+$name: "a";
+.a { background: url("../Images/a.svg") }
+.b { background: url('own.svg') no-repeat }
+.c { background: url(own.svg) }
+.d { background: url("../Images/#{$name}.svg") }
+.e { background: url("missing.png") }
+.f { background: url("/fileadmin/a.png") }
+.g { background: url("https://example.com/a.png") }
+.h { background: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg'%3e%3c/svg%3e") }
+.i { background: url(data:image/png;base64,AAAA) }
+.j { background: url("own.svg#x") }
+.k { background: url("../../../../bootstrap_package/Resources/Public/Images/Icons/none.svg") }

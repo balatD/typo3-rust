@@ -25,4 +25,6 @@ typo3-site = { path = "../site" }
 typo3-svg = { path = "../svg" }
 
 [dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+typo3-database = { path = "../database" }
 tempfile = "3"

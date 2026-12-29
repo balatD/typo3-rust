@@ -63,9 +63,9 @@ fn youtube(url: &str) -> Option<String> {
     let found = ADDRESS.captures(url)?;
     let mut video = found[1].to_string();
     if let Some(parameters) = found.get(2) {
-        let mut parameters = parameters.as_str().chars();
-        parameters.next();
-        video += &format!("?{}", parameters.as_str());
+        // Without the first byte, which may be part of a character
+        let parameters = &parameters.as_str().as_bytes()[1..];
+        video += &format!("?{}", String::from_utf8_lossy(parameters));
     }
     Some(format!("https://www.youtube-nocookie.com/embed/{video}"))
 }

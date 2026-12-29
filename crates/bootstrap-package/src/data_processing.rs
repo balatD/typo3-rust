@@ -7,7 +7,8 @@ use typo3_frontend::extension::{
 };
 use typo3_frontend::{ArrayValue, ContentObjectRenderer, Error, TypoScriptArray};
 use typo3_php::{Array, Key, Value};
-use typo3_resource::{AnyFile, factory};
+use typo3_resource::AnyFile;
+use typo3_resource::factory::{self, FileOrFolder};
 
 use crate::icon::{Icon, file_exists};
 use crate::settings::constants_below;
@@ -63,6 +64,7 @@ fn values(
     };
     let mut values: Vec<(String, String)> = Vec::new();
     for name in list.keys() {
+        check_key(name)?;
         let name = name.strip_suffix('.').unwrap_or(name);
         if values.iter().any(|(known, _)| known == name) {
             continue;
@@ -74,6 +76,17 @@ fn values(
         }
     }
     Ok(values)
+}
+
+/// PHP makes integers of such keys, which `substr()` refuses.
+fn check_key(name: &str) -> Result<(), Error> {
+    match Key::from(name) {
+        Key::String(_) => Ok(()),
+        Key::Int(_) => {
+            let message = "substr(): Argument #1 ($string) must be of type string, int given";
+            Err(Error::Engine(message.into()))
+        }
+    }
 }
 
 fn is_empty(value: &Value) -> bool {
@@ -271,8 +284,9 @@ fn icons(
     let file_field = configuration.text(renderer, "iconFileFieldName", "")?;
     let mut icon = None;
     if !set.is_empty() && !identifier.is_empty() {
-        let files = renderer.files()?;
-        icon = Icon::of_set(&set, &identifier, |file| file_exists(&files.fal(), file));
+        let services = renderer.services()?;
+        let exists = |file: &str| file_exists(&services.environment, &services.packages, file);
+        icon = Icon::of_set(&set, &identifier, exists);
     } else if !file_field.is_empty() {
         let mut references = TypoScriptArray::new();
         references.insert("fieldName".into(), ArrayValue::Value(file_field));
@@ -300,7 +314,8 @@ fn skiplinks(
 ) -> Result<Array, Error> {
     let mut links = Vec::new();
     let entries = array_at(configuration.processor, "entries.");
-    for (_, entry) in entries.into_iter().flatten() {
+    for (name, entry) in entries.into_iter().flatten() {
+        check_key(name)?;
         let ArrayValue::Array(entry) = entry else {
             continue;
         };
@@ -342,21 +357,19 @@ fn static_files(
     }
     let paths = values(renderer, configuration, "files.")?;
     let files = renderer.files()?;
+    let services = renderer.services()?;
     let mut found = Array::new();
     for (name, path) in paths {
-        // For a path that does not exist the original has no entry
-        let resource = factory::retrieve_file_or_folder_object(&files.fal(), &path);
-        let resource = match resource {
-            Ok(Some(factory::FileOrFolder::File(AnyFile::File(file)))) => Resource::File(file),
-            Ok(Some(factory::FileOrFolder::File(AnyFile::Processed(file)))) => {
-                Resource::Processed(file)
-            }
-            Ok(Some(factory::FileOrFolder::Folder(folder))) => Resource::Folder(folder),
-            Ok(None) => continue,
-            Err(error) if error.is(typo3_resource::class::RESOURCE_DOES_NOT_EXIST) => continue,
-            Err(error) => return Err(error.into()),
-        };
-        found.insert(name.as_str(), resource::value(resource, files.clone()));
+        if file_exists(&services.environment, &services.packages, &path) {
+            let resource = factory::retrieve_file_or_folder_object(&files.fal(), &path)?;
+            let resource = resource.map(|resource| match resource {
+                FileOrFolder::File(AnyFile::File(file)) => Resource::File(file),
+                FileOrFolder::File(AnyFile::Processed(file)) => Resource::Processed(file),
+                FileOrFolder::Folder(folder) => Resource::Folder(folder),
+            });
+            let value = resource.map(|resource| resource::value(resource, files.clone()));
+            found.insert(name.as_str(), value.unwrap_or(Value::Null));
+        }
     }
     let name = text_or(renderer, configuration, "as", "staticFiles")?;
     data.insert(name.as_str(), found);
