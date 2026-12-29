@@ -394,13 +394,16 @@ impl Releases {
     }
 }
 
+/// The version of this tool.
+const FIRST: &str = concat!("v", env!("CARGO_PKG_VERSION"));
+
 #[test]
 fn releases_are_installed_updated_and_taken_back() {
     let releases = Releases::new();
     // The first version is this tool itself
-    let files = releases.files("v0.1.0");
+    let files = releases.files(FIRST);
     std::fs::copy(TOOL, files.join("typo3-rust")).unwrap();
-    releases.publish("v0.1.0", &[]);
+    releases.publish(FIRST, &[]);
     let output = releases.install(&[]);
     assert!(output.status.success(), "{output:?}");
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -408,7 +411,7 @@ fn releases_are_installed_updated_and_taken_back() {
         text.contains("same place as the archive") && text.contains("gh attestation verify"),
         "{text}"
     );
-    assert_eq!(releases.state(), (vec!["v0.1.0".into()], "0.1.0".into()));
+    assert_eq!(releases.state(), (vec![FIRST.into()], FIRST[1..].into()));
     assert!(!releases.machine.path("cargo.log").exists());
 
     let (is_good, result) = releases.update(&[]);
@@ -435,29 +438,29 @@ fn releases_are_installed_updated_and_taken_back() {
         .iter()
         .find(|check| check["name"] == "Installation")
         .unwrap();
-    let version = releases.machine.path("user/tool/versions/v0.1.0");
+    let version = releases.machine.path(&format!("user/tool/versions/{FIRST}"));
     assert_eq!(files["text"], version.to_string_lossy().as_ref());
 
-    releases.files("v0.2.0");
-    releases.publish("v0.2.0", &[]);
+    releases.files("v99.1.0");
+    releases.publish("v99.1.0", &[]);
     let (is_good, result) = releases.update(&[]);
     assert!(is_good, "{result}");
-    assert_eq!(result["version"], "v0.2.0");
-    assert_eq!(result["before"], "v0.1.0");
-    let both = vec!["v0.1.0".to_string(), "v0.2.0".to_string()];
-    assert_eq!(releases.state(), (both.clone(), "0.2.0".into()));
+    assert_eq!(result["version"], "v99.1.0");
+    assert_eq!(result["before"], FIRST);
+    let both = vec![FIRST.to_string(), "v99.1.0".to_string()];
+    assert_eq!(releases.state(), (both.clone(), "99.1.0".into()));
 
     // Back and forth
     assert!(releases.install(&["--previous"]).status.success());
-    assert_eq!(releases.state(), (both.clone(), "0.1.0".into()));
+    assert_eq!(releases.state(), (both.clone(), FIRST[1..].into()));
     let (is_good, result) = releases.update(&["--previous"]);
-    assert!(is_good && result["version"] == "v0.2.0", "{result}");
-    assert_eq!(releases.state(), (both, "0.2.0".into()));
+    assert!(is_good && result["version"] == "v99.1.0", "{result}");
+    assert_eq!(releases.state(), (both, "99.1.0".into()));
 
     // The third version removes the first, unless a server still runs from it
-    releases.files("v0.3.0");
-    releases.publish("v0.3.0", &[]);
-    let old = releases.machine.path("user/tool/versions/v0.1.0/");
+    releases.files("v99.2.0");
+    releases.publish("v99.2.0", &[]);
+    let old = releases.machine.path(&format!("user/tool/versions/{FIRST}/"));
     let mut server = Command::new("sh")
         .args(["-c", "read line", "server"])
         .arg(&old)
@@ -465,13 +468,13 @@ fn releases_are_installed_updated_and_taken_back() {
         .spawn()
         .unwrap();
     assert!(releases.install(&[]).status.success());
-    assert_eq!(releases.state().0, ["v0.1.0", "v0.2.0", "v0.3.0"]);
+    assert_eq!(releases.state().0, [FIRST, "v99.1.0", "v99.2.0"]);
     drop(server.stdin.take());
     server.wait().unwrap();
     assert!(releases.install(&[]).status.success());
     assert_eq!(
         releases.state(),
-        (vec!["v0.2.0".into(), "v0.3.0".into()], "0.3.0".into())
+        (vec!["v99.1.0".into(), "v99.2.0".into()], "99.2.0".into())
     );
 }
 
