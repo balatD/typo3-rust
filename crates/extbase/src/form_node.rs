@@ -82,6 +82,9 @@ pub trait FormHost {
     /// `wrapWithFieldsetAndLegend()` of elements.
     fn fieldset(&self, data: &Array, inner_html: &str) -> Result<String>;
 
+    /// `FormEngineUtility::getIconHtml()` with the same alternative text and title.
+    fn icon_html(&self, icon: &str, title: &str) -> Result<String>;
+
     /// `StringUtility::getUniqueId()`.
     fn unique_id(&self, prefix: &str) -> String;
 

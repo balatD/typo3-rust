@@ -34,7 +34,7 @@ pub mod view_helpers;
 pub use backend_access::link_service;
 pub use container::Extbase;
 pub use exception::{Error, Exception, Result, is_php_error};
-pub use extension::{
+pub use extension::{ItemsField, 
     AuthorizationCallback, ContentPreview, CoreServices, CoreTypeConstructor, EventListener,
     Extension, PreviewRenderer, Registry, ValueClass, ViewHelperFactory, hook_services,
 };

@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use typo3_extbase::ItemsField;
 use typo3_extbase::{Error, Extbase, Extension, Result};
 use typo3_fluid_typo3::php::get;
 use typo3_php::array::ArrayPath;
@@ -46,7 +47,7 @@ fn item(label: &str, value: &str) -> Array {
 
 /// `getTaskTypesForTcaItems()`: adds the classes in `SC_OPTIONS/scheduler/tasks` to the types of the TCA,
 /// by group and label.
-fn task_types(extbase: &Rc<Extbase>, _: &Array, items: Array) -> Result<Array> {
+fn task_types(extbase: &Rc<Extbase>, _: &ItemsField<'_>, items: Array) -> Result<Array> {
     let fluid = extbase.services().fluid();
     let language = fluid.services().backend_language_service();
     let options = options(extbase);
@@ -103,7 +104,7 @@ fn table_items(extbase: &Extbase, class: &str, field: &str, mut items: Array) ->
 }
 
 /// `getOptimizableTables()`: those of MariaDB and MySQL.
-fn optimizable_tables(extbase: &Rc<Extbase>, _: &Array, mut items: Array) -> Result<Array> {
+fn optimizable_tables(extbase: &Rc<Extbase>, _: &ItemsField<'_>, mut items: Array) -> Result<Array> {
     let configuration = extbase.services().configuration_variables();
     let mapping = configuration.at(&["DB", "TableMapping"]);
     if mapping.is_some_and(Value::to_bool) {
@@ -117,7 +118,7 @@ fn optimizable_tables(extbase: &Rc<Extbase>, _: &Array, mut items: Array) -> Res
 }
 
 /// `getRegisteredBackends()`.
-fn cache_backends(extbase: &Rc<Extbase>, _: &Array, mut items: Array) -> Result<Array> {
+fn cache_backends(extbase: &Rc<Extbase>, _: &ItemsField<'_>, mut items: Array) -> Result<Array> {
     let configuration = extbase.services().configuration_variables();
     let caches = configuration.array_at(&["SYS", "caching", "cacheConfigurations"]);
     let mut backends = Vec::new();

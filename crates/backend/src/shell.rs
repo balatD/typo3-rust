@@ -133,6 +133,9 @@ impl<'s, 'a> Shell<'s, 'a> {
         context.hooks.items_processor = Some(Box::new(|table, field, row, items| {
             crate::items_processors::process(self, table, field, row, items)
         }));
+        context.hooks.record_label = Some(Box::new(|function, table, row| {
+            crate::items_processors::label_of_extension(self, function, table, row)
+        }));
         context.hooks.page_ts_config = Some(Box::new(|page_id, root_line, page, overrides| {
             typo3_frontend::backend_page_ts_config(
                 self.scope.instance,

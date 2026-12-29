@@ -8,7 +8,7 @@ use typo3_core::path::get_file_abs_file_name;
 use typo3_core::{Environment, PackageManager};
 use typo3_fluid::{Exception, Invocation, Result};
 use typo3_fluid_typo3::php::{hsc, php_trim};
-use typo3_fluid_typo3::resource::{Resource, files_of, fluid_error};
+use typo3_fluid_typo3::resource::{FalProvider, Resource, files_of, fluid_error};
 use typo3_fluid_typo3::unsupported;
 use typo3_fluid_typo3::view_helpers::{apply_processing_instructions, get_image, image_uri};
 use typo3_php::{Array, Object, Value};
@@ -19,7 +19,7 @@ use typo3_svg::xml::{Document, Save, XmlError};
 use crate::class;
 
 /// The icon sets of `GlyphiconsProvider` and `IoniconsProvider`.
-const SETS: [&str; 2] = [
+pub const SETS: [&str; 2] = [
     "EXT:bootstrap_package/Resources/Public/Images/Icons/Glyphicons/",
     "EXT:bootstrap_package/Resources/Public/Images/Icons/Ionicons/",
 ];
@@ -80,9 +80,10 @@ impl Icon {
 
     pub fn render(&self, this: &Invocation) -> Result<String> {
         let (width, height) = (self.width.get(), self.height.get());
+        let files = files_of(&this.rendering_context())?;
         let Source::File(file) = &self.source else {
             return inline_svg(
-                this,
+                &*files,
                 &self.identifier,
                 &Value::Null,
                 Some(width),
@@ -92,11 +93,10 @@ impl Icon {
         };
         let codes = [1628773040, 1628773041, 1628773042, 1628773043];
         let render = || {
-            let files = files_of(&this.rendering_context())?;
             let fal = files.fal();
             let image = get_image(&fal, "", file, false).map_err(fluid_error)?;
             if image.extension() == "svg" {
-                return inline_svg(this, "", file, Some(width), Some(height), "");
+                return inline_svg(&*files, "", file, Some(width), Some(height), "");
             }
             let instructions: Array = [
                 ("width", Value::from(format!("{width}c"))),
@@ -177,7 +177,7 @@ impl Icon {
 
 /// `SvgUtility::getInlineSvg()`.
 pub fn inline_svg(
-    this: &Invocation,
+    files: &dyn FalProvider,
     source: &str,
     image: &Value,
     width: Option<i64>,
@@ -190,7 +190,6 @@ pub fn inline_svg(
     }
     let codes = [1530601100, 1530601101, 1530601102, 1530601103];
     let content = || {
-        let files = files_of(&this.rendering_context())?;
         let fal = files.fal();
         let image = get_image(&fal, source, image, false).map_err(fluid_error)?;
         if image.extension() != "svg" {

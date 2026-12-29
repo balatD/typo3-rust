@@ -193,6 +193,11 @@ impl FormHost for Host<'_, '_, '_, '_> {
         html.map_err(to_extbase_error)
     }
 
+    fn icon_html(&self, icon: &str, title: &str) -> typo3_extbase::Result<String> {
+        let html = self.engine.select_icon_html(icon, title);
+        html.map_err(to_extbase_error)
+    }
+
     fn unique_id(&self, prefix: &str) -> String {
         unique_id(prefix)
     }

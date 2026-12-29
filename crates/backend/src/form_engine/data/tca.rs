@@ -756,7 +756,16 @@ impl FormEngine<'_, '_, '_> {
         }
         if r.isset(&["processedTca", "ctrl", "label_userFunc"]) {
             let function = r.string(&["processedTca", "ctrl", "label_userFunc"]);
-            let title = self.site_record_title(&function, r)?.ok_or_else(|| {
+            let title = match self.site_record_title(&function, r)? {
+                Some(title) => Some(title),
+                None => crate::items_processors::label_of_extension(
+                    self.shell,
+                    &function,
+                    &r.table(),
+                    &r.array(&["databaseRow"]),
+                )?,
+            };
+            let title = title.ok_or_else(|| {
                 Error::unsupported(format!("the label user function {function} in FormEngine"))
             })?;
             r.set(&["recordTitle"], title);

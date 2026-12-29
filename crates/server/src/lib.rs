@@ -47,6 +47,7 @@ use tokio::sync::oneshot;
 use typo3_backend::http::{IncomingRequest, server_request};
 use typo3_backend::items_processor::ItemsProcessor;
 use typo3_backend::{Backend, CoreApplication, RequestGlobals};
+pub use typo3_bootstrap_package as bootstrap_package;
 use typo3_bootstrap_package::Support;
 use typo3_configuration::uncalled::Registration as Registered;
 use typo3_database::ConnectionParameters;
@@ -384,7 +385,7 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
     if is_active("seo") {
         extensions.push(typo3_seo::extension());
     }
-    if let Some((directory, version)) = bootstrap_package(environment)
+    if let Some((directory, version)) = find_bootstrap_package(environment)
         && !matches!(
             typo3_bootstrap_package::support(&version, &directory),
             Support::None(_)
@@ -396,7 +397,7 @@ fn system_extensions(environment: &Json) -> Vec<Extension> {
 }
 
 /// The directory and version of the extension bootstrap_package.
-fn bootstrap_package(environment: &Json) -> Option<(PathBuf, String)> {
+fn find_bootstrap_package(environment: &Json) -> Option<(PathBuf, String)> {
     let packages = environment["packages"].as_array()?;
     let package = packages
         .iter()
@@ -408,7 +409,7 @@ fn bootstrap_package(environment: &Json) -> Option<(PathBuf, String)> {
 
 /// What is to say about the Rust code for extensions of others.
 pub fn foreign_code(environment: &Json) -> Vec<String> {
-    let Some((directory, version)) = bootstrap_package(environment) else {
+    let Some((directory, version)) = find_bootstrap_package(environment) else {
         return Vec::new();
     };
     let support = match typo3_bootstrap_package::support(&version, &directory) {

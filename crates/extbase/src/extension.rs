@@ -61,8 +61,19 @@ pub type AuthorizationCallback = Rc<dyn Fn(&ActionContext, &ActionArguments) -> 
 /// Creates the object of a core type from the value of a field.
 pub type CoreTypeConstructor = Rc<dyn Fn(&Value) -> Result<Value>>;
 
-/// An `itemsProcFunc`: the items of a field from its `config` and the items so far.
-pub type ItemsProcessor = Rc<dyn Fn(&Rc<Extbase>, &Array, Array) -> Result<Array>>;
+/// An `itemsProcFunc`: the items of a field from the items so far.
+pub type ItemsProcessor = Rc<dyn Fn(&Rc<Extbase>, &ItemsField<'_>, Array) -> Result<Array>>;
+
+/// What an `itemsProcFunc` knows about its field.
+pub struct ItemsField<'f> {
+    /// The `config` of the field.
+    pub config: &'f Array,
+    /// The record; in a form, the values of select fields are lists.
+    pub row: &'f Array,
+}
+
+/// A `label_userFunc`: the title of a record from its table and row.
+pub type RecordLabel = Rc<dyn Fn(&Rc<Extbase>, &str, &Array) -> Result<String>>;
 
 /// The names of the items of the context menu that the record of a table does not have.
 pub type HiddenMenuItems = Rc<dyn Fn(&str, &str) -> &'static [&'static str]>;
@@ -114,6 +125,7 @@ pub struct Extension {
     update_signals: Vec<(String, UpdateSignal)>,
     form_nodes: Vec<(String, FormNode)>,
     items_processors: Vec<(String, ItemsProcessor)>,
+    record_labels: Vec<(String, RecordLabel)>,
     field_controls: Vec<(String, FieldControlNode)>,
     form_data_providers: Vec<(String, FormDataProvider)>,
     display_conditions: Vec<(String, DisplayCondition)>,
@@ -452,10 +464,21 @@ impl Extension {
     pub fn items_processor(
         mut self,
         function: &str,
-        process: impl Fn(&Rc<Extbase>, &Array, Array) -> Result<Array> + 'static,
+        process: impl Fn(&Rc<Extbase>, &ItemsField<'_>, Array) -> Result<Array> + 'static,
     ) -> Self {
         self.items_processors
             .push((function.to_owned(), Rc::new(process)));
+        self
+    }
+
+    /// The function "Vendor\\Class->method" of a `label_userFunc`. It returns the title of a record.
+    pub fn record_label(
+        mut self,
+        function: &str,
+        label: impl Fn(&Rc<Extbase>, &str, &Array) -> Result<String> + 'static,
+    ) -> Self {
+        self.record_labels
+            .push((function.to_owned(), Rc::new(label)));
         self
     }
 
@@ -549,6 +572,7 @@ pub struct Registry {
     update_signals: HashMap<String, UpdateSignal>,
     form_nodes: Table<FormNode>,
     items_processors: Table<ItemsProcessor>,
+    record_labels: Table<RecordLabel>,
     field_controls: Table<FieldControlNode>,
     form_data_providers: Table<FormDataProvider>,
     display_conditions: Table<DisplayCondition>,
@@ -582,6 +606,7 @@ impl Registry {
             update_signals: HashMap::new(),
             form_nodes: Table::new("FormEngine node"),
             items_processors: Table::new("itemsProcFunc"),
+            record_labels: Table::new("label_userFunc"),
             field_controls: Table::new("field control"),
             form_data_providers: Table::new("form data provider"),
             display_conditions: Table::new("display condition user function"),
@@ -657,6 +682,9 @@ impl Registry {
         }
         for (function, processor) in extension.items_processors {
             self.items_processors.insert(&function, processor);
+        }
+        for (function, label) in extension.record_labels {
+            self.record_labels.insert(&function, label);
         }
         for (class, control) in extension.field_controls {
             self.field_controls.insert(&class, control);
@@ -787,6 +815,11 @@ impl Registry {
     /// The `itemsProcFunc` of a function, if an extension brings one.
     pub fn items_processor(&self, function: &str) -> Option<ItemsProcessor> {
         self.items_processors.find(function)
+    }
+
+    /// The `label_userFunc` of a function, if an extension brings one.
+    pub fn record_label(&self, function: &str) -> Option<RecordLabel> {
+        self.record_labels.find(function)
     }
 
     /// The field control of a class; `Unsupported` if no extension brings it.

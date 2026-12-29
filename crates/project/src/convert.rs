@@ -11,7 +11,7 @@ use serde_json::{Value as Json, json};
 use typo3_configuration::php::scan::{Code, scan};
 use typo3_configuration::php::{Classes, Kind, Unfinished, added, translate, write};
 use typo3_configuration::uncalled::{Registration, registrations_of};
-use typo3_configuration::{Array, Value, from_json, outdated};
+use typo3_configuration::{Array, Key, Value, from_json, outdated};
 use typo3_server::environment::to_json;
 
 use crate::files::{canonical, failed};
@@ -147,6 +147,12 @@ pub fn convert(
         };
         conversion.container_error = result.err();
     }
+    let is_tca = |file: &&mut ConvertedFile| file.name.starts_with("Configuration/TCA/");
+    for file in conversion.files.iter_mut().filter(is_tca) {
+        for value in std::iter::once(&mut file.value).chain(&mut file.partial) {
+            with_data_structure(value);
+        }
+    }
     let tables = finished_tables(&conversion);
     if !outdated(&tables).is_empty() {
         let result = match may_use_container {
@@ -159,6 +165,30 @@ pub fn convert(
     }
     find_outdated(&mut conversion);
     Ok(conversion)
+}
+
+/// `TcaMigration::migrateSingleDataStructureConfiguration()`, also in files that change tables: the only
+/// entry of `ds` takes its place. Without that no form with the field can be opened.
+fn with_data_structure(value: &mut Value) {
+    let Value::Array(array) = value else {
+        return;
+    };
+    let is_flex = array.get("type").and_then(Value::as_str) == Some("flex");
+    let only = match array.get("ds") {
+        Some(Value::Array(structures)) if is_flex && structures.len() == 1 => {
+            structures.values().next().cloned()
+        }
+        _ => None,
+    };
+    if let Some(only) = only {
+        array.insert("ds", only);
+    }
+    let keys: Vec<Key> = array.keys().cloned().collect();
+    for key in keys {
+        if let Some(value) = array.get_mut(key) {
+            with_data_structure(value);
+        }
+    }
 }
 
 /// The PHP files below a directory of the extension, without suffix. Links are not followed.

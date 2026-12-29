@@ -614,8 +614,9 @@ fn icon(this: &Invocation) -> Result<Value> {
 }
 
 fn svg(this: &Invocation) -> Result<Value> {
+    let files = files_of(&this.rendering_context())?;
     let content = inline_svg(
-        this,
+        &*files,
         &text(this, "src")?,
         &this.argument("image"),
         optional_int(this, "width"),

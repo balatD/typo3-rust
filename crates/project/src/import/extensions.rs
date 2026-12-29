@@ -11,6 +11,7 @@ use typo3_configuration::uncalled::MAY_HOLD;
 use typo3_configuration::{Array, Value, yaml_has_value};
 use typo3_core::Environment;
 use typo3_csp::PackageMutations;
+use typo3_server::bootstrap_package::{self, Support};
 use typo3_server::environment::{
     assemble_parts, environment_packages, extension_keys, to_json, write_extension_keys,
 };
@@ -200,6 +201,14 @@ fn place(found: &Found, directory: &Path, file: &str) -> String {
     directory.join(file).display().to_string()
 }
 
+/// The Rust code of this program for an extension of others.
+fn counterpart(package: &FoundPackage, directory: &Path) -> Option<Support> {
+    let name = package.composer_name.as_deref();
+    let version = package.version.as_deref().unwrap_or_default();
+    (name == Some(bootstrap_package::COMPOSER_NAME))
+        .then(|| bootstrap_package::support(version, directory))
+}
+
 fn report(
     found: &Found,
     package: &FoundPackage,
@@ -209,6 +218,15 @@ fn report(
 ) {
     let rust = "Write it in Rust, see docs/Extensions.md.";
     let mut code = Vec::new();
+    let counterpart = counterpart(package, directory);
+    let is_active = matches!(counterpart, Some(Support::Compared | Support::Similar(_)));
+    let left_out = |class: &str| {
+        let mut classes = bootstrap_package::OMITTED.iter();
+        classes.find(|(name, _)| *name == class.trim_start_matches('\\'))
+    };
+    // Classes without Rust code; what the program leaves out has its own finding
+    let is_missing =
+        |class: &str| !is_active || !bootstrap_package::covers(class) && left_out(class).is_none();
     let plugins = plugins(conversion);
     if !plugins.is_empty() {
         let controllers = plugins.iter().map(|(name, controllers)| match controllers {
@@ -227,7 +245,8 @@ fn report(
         ));
     }
     let mut classes: BTreeMap<Purpose, Vec<&str>> = BTreeMap::new();
-    for class in &conversion.code.classes {
+    let missing = conversion.code.classes.iter();
+    for class in missing.filter(|class| is_missing(&class.name)) {
         classes.entry(class.purpose).or_default().push(&class.name);
     }
     for (purpose, classes) in classes {
@@ -248,7 +267,8 @@ fn report(
         ));
     }
     let mut kinds: BTreeMap<(bool, bool, String), Vec<String>> = BTreeMap::new();
-    for registration in conversion.registrations() {
+    let registrations = conversion.registrations().into_iter();
+    for registration in registrations.filter(|registration| is_missing(&registration.class)) {
         let key = (
             !registration.is_check,
             registration.may_hold(),
@@ -268,6 +288,7 @@ fn report(
         code.push((text, rust, !is_harmless));
     }
     let mut events = conversion.code.listeners.clone();
+    events.retain(|listener| is_missing(&listener.class));
     listeners::sort(&mut events);
     for (is_check, text) in [
         (
@@ -302,12 +323,29 @@ fn report(
     let version = package.version.as_deref().unwrap_or("without version");
     let files = count(conversion.files.len(), "file");
     let summary = match code.is_empty() {
+        true if is_active => format!(
+            "{version}: templates, assets and configuration ({files} of PHP read). This program has Rust code for its PHP code"
+        ),
         true => format!("{version}: templates, assets and configuration ({files} of PHP read)"),
         false => format!(
             "{version}: templates, assets and configuration ({files} of PHP read). Its PHP code is not taken over: \"Does not work\" lists what is missing"
         ),
     };
     findings.push(finding(Severity::Taken, package, summary));
+    if is_active {
+        for (_, reason) in bootstrap_package::OMITTED {
+            findings.push(finding(Severity::Unsupported, package, reason));
+        }
+    }
+    match counterpart {
+        Some(Support::Similar(why)) => {
+            findings.push(finding(Severity::Decision, package, why).action(
+                "`typo3-rust check --compare https://…` compares the pages with the original.",
+            ))
+        }
+        Some(Support::None(why)) => findings.push(finding(Severity::Unsupported, package, why)),
+        Some(Support::Compared) | None => {}
+    }
     for (text, action, is_protection) in code {
         let mut finding = finding(Severity::Unsupported, package, text).action(action);
         finding.is_protection = is_protection;

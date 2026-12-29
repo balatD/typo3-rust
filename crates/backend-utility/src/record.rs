@@ -143,7 +143,9 @@ pub fn read_page_access(
 /// the live workspace): the sub schema of the record type, or the schema of the table.
 pub fn schema_for_record(ctx: &Context<'_>, table: &str, row: &Array) -> Result<TcaSchema, Error> {
     let Some(schema) = ctx.schema(table) else {
-        return Err(Error::engine(format!("No TCA schema exists for the name \"{table}\".")));
+        return Err(Error::engine(format!(
+            "No TCA schema exists for the name \"{table}\"."
+        )));
     };
     if !schema.supports_sub_schema() || !schema.type_is_foreign_pointer() {
         return Ok(schema.for_record(row));
@@ -238,8 +240,14 @@ pub(crate) fn resolve_record_title(
     let has_label = schema.has_label() || main.has_label();
     let label_schema = if schema.has_label() { &schema } else { &main };
     let mut title = String::new();
-    if label_schema.label_generator().is_some() && has_label {
-        return Err(Error::unsupported(format!("label_userFunc of {table}")));
+    if let Some(function) = label_schema.label_generator().filter(|_| has_label) {
+        let label = ctx.hooks.record_label.as_ref();
+        let label = label
+            .map(|label| label(&function, table, row))
+            .transpose()?;
+        title = label
+            .flatten()
+            .ok_or_else(|| Error::unsupported(format!("label_userFunc of {table}")))?;
     } else if has_label {
         let label = label_schema.label_field().unwrap_or_default();
         let value = match get(row, &label) {

@@ -647,3 +647,69 @@ $GLOBALS['TCA']['pages']['types']['7'] = ['showitem' => \\Acme\\A::fields()];";
     assert_eq!(protection.len(), 3, "{protection:#?}");
     case.boots();
 }
+
+#[test]
+fn code_that_this_program_has_in_rust_is_not_missing() {
+    let view_helper = "<?php\nnamespace BK2K\\BootstrapPackage\\ViewHelpers;\nclass IconViewHelper extends \\TYPO3Fluid\\Fluid\\Core\\ViewHelper\\AbstractViewHelper {}";
+    let own = view_helper.replace("IconViewHelper", "OwnViewHelper");
+    let hooks = r"<?php
+$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_pagerenderer.php']['render-preProcess'][] = \BK2K\BootstrapPackage\Hooks\PageRenderer\PreProcessHook::class . '->execute';
+$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_pagerenderer.php']['render-preProcess'][] = \BK2K\BootstrapPackage\Hooks\PageRenderer\GoogleFontHook::class . '->execute';
+";
+    let import = |version: &str| {
+        let mut case = Case::new();
+        case.extension(
+            "bootstrap_package",
+            "",
+            &[
+                ("Classes/ViewHelpers/IconViewHelper.php", view_helper),
+                ("Classes/ViewHelpers/OwnViewHelper.php", &own),
+                ("ext_localconf.php", hooks),
+            ],
+        );
+        case.packages[0].composer_name = Some("bk2k/bootstrap-package".into());
+        case.packages[0].version = Some(version.into());
+        case.extension(
+            "other",
+            "",
+            &[("ext_localconf.php", r"<?php
+$GLOBALS['TYPO3_CONF_VARS']['SYS']['Objects'][\BK2K\BootstrapPackage\Service\CompileService::class] = ['className' => \Acme\other\CompileService::class];
+")],
+        );
+        case.import(true)
+    };
+    // A changed class of a known version, and another version
+    for (version, why) in [
+        ("16.0.1", "its PHP code is not that of version 16.0.1"),
+        (
+            "v16.4.0",
+            "was compared with version 16.0.1, this is 16.4.0",
+        ),
+    ] {
+        let findings = import(version);
+        let missing = details(&findings, "bootstrap_package", Severity::Unsupported).join("\n");
+        assert!(missing.contains("1 ViewHelper: OwnViewHelper"), "{missing}");
+        assert!(missing.contains("Google Fonts"), "{missing}");
+        for known in ["IconViewHelper", "PreProcessHook", "GoogleFontHook"] {
+            assert!(!missing.contains(known), "{known}\n{missing}");
+        }
+        let decisions = details(&findings, "bootstrap_package", Severity::Decision).join("\n");
+        assert!(decisions.contains(why), "{decisions}");
+        let other = details(&findings, "other", Severity::Unsupported).join("\n");
+        let replaced = "replacement of a class (XCLASS): CompileService";
+        assert!(other.contains(replaced), "{other}");
+    }
+    let missing = details(
+        &import("15.0.5"),
+        "bootstrap_package",
+        Severity::Unsupported,
+    );
+    let missing = missing.join("\n");
+    for expected in [
+        "for version 16.0.1, this is 15.0.5",
+        "2 ViewHelpers: IconViewHelper, OwnViewHelper",
+        "PreProcessHook, GoogleFontHook",
+    ] {
+        assert!(missing.contains(expected), "{expected}\n{missing}");
+    }
+}

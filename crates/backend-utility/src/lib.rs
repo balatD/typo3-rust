@@ -47,6 +47,10 @@ pub struct Context<'a> {
 pub type ItemsProcessor<'a> =
     Box<dyn Fn(&str, &str, &Array, &Array) -> Result<Option<Array>, Error> + 'a>;
 
+/// `label_userFunc`: its name, table and row.
+pub type RecordLabel<'a> =
+    Box<dyn Fn(&str, &str, &Array) -> Result<Option<String>, Error> + 'a>;
+
 /// The title of a site language of a page (`TranslationConfigurationProvider`).
 pub type SystemLanguageTitle<'a> = Box<dyn Fn(i64, i64) -> Result<Option<String>, Error> + 'a>;
 
@@ -63,6 +67,9 @@ pub struct Hooks<'a> {
     pub page_ts_config: Option<PageTsConfigFactory<'a>>,
     /// The label with the name of a country by its ISO code.
     pub country_label: Option<fn(&str) -> Option<String>>,
+    /// The title of a record by the name of its `label_userFunc`, its table and row; `None` for unknown
+    /// functions.
+    pub record_label: Option<RecordLabel<'a>>,
 }
 
 #[derive(Default)]

@@ -8,6 +8,8 @@ use typo3_backend_utility::php::{get, get_int, get_string};
 use typo3_php::array::ArrayPath;
 use typo3_php::{Array, Value};
 
+use typo3_extbase::ItemsField;
+
 use crate::Error;
 use crate::form_engine::FormEngine;
 use crate::form_engine::data::{backend_layout_items, col_pos_list_items};
@@ -225,7 +227,7 @@ pub(crate) fn process(
                 push(&mut items, provider.label("title"), provider.identifier());
             }
         }
-        _ => return of_extension(shell, &function, &configuration, items),
+        _ => return of_extension(shell, &function, &configuration, row, items),
     }
     Ok(Some(items))
 }
@@ -234,12 +236,30 @@ pub(crate) fn process(
 pub(crate) fn of_extension(
     shell: &Shell<'_, '_>,
     function: &str,
-    configuration: &Array,
+    config: &Array,
+    row: &Array,
     items: Array,
 ) -> Result<Option<Array>, Error> {
     let registry = &shell.scope.instance.extbase().registry;
     let Some(process) = registry.items_processor(function) else {
         return Ok(None);
     };
-    crate::extbase::with_extbase(shell, |extbase| process(extbase, configuration, items)).map(Some)
+    crate::extbase::with_extbase(shell, |extbase| {
+        process(extbase, &ItemsField { config, row }, items)
+    })
+    .map(Some)
+}
+
+/// The title of a record by the `label_userFunc` of an extension; `None` without its Rust code.
+pub(crate) fn label_of_extension(
+    shell: &Shell<'_, '_>,
+    function: &str,
+    table: &str,
+    row: &Array,
+) -> Result<Option<String>, Error> {
+    let registry = &shell.scope.instance.extbase().registry;
+    let Some(label) = registry.record_label(function) else {
+        return Ok(None);
+    };
+    crate::extbase::with_extbase(shell, |extbase| label(extbase, table, row)).map(Some)
 }
