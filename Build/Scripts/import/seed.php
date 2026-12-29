@@ -161,6 +161,15 @@ $connection = $pool->getConnectionForTable('pages');
 $connection->update('pages', ['hidden' => 0], ['sys_language_uid' => 1]);
 $pool->getConnectionForTable('tt_content')->update('tt_content', ['hidden' => 0], ['sys_language_uid' => 1]);
 
+// The styleguide creates its pages hidden
+if (!$isClassic) {
+    $connection->executeStatement("UPDATE pages SET hidden = 0 WHERE tx_styleguide_containsdemo LIKE 'tx_styleguide_frontend%'");
+    // Beside a site with the host in its base, one without is never found
+    foreach (glob($configuration . '/sites/styleguide-demo-*/config.yaml') as $file) {
+        file_put_contents($file, preg_replace('#^base: .*/(styleguide-demo-\\d+).*$#m', 'base: ' . $base . '$1', (string)file_get_contents($file)));
+    }
+}
+
 // A table of an extension nobody has here, with what makes databases differ
 $isMySql = !$connection->getDatabasePlatform() instanceof \Doctrine\DBAL\Platforms\SQLitePlatform;
 if ($isMySql) {

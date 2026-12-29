@@ -366,8 +366,8 @@ fn shown(path: &[String], value: &Value) -> String {
         path.iter().any(|name| is_secret(name)) || path.first().is_some_and(|name| name == "DB");
     match value {
         _ if is_hidden => "a value that is not shown".into(),
-        Value::Array(array) if array.get("$get").is_some() => {
-            "the value of an environment variable".into()
+        Value::Array(array) if array.get("$get").is_some() || array.get("$if").is_some() => {
+            "a value that depends on the environment".into()
         }
         Value::Array(_) => "a list of values".into(),
         Value::String(text) if text.contains("://") || text.len() > 80 => "a text".into(),
