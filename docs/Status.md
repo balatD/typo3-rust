@@ -25,6 +25,9 @@ status 501 ("Not supported by the Rust port yet").
 - Mail spools, and mail services other than SMTP and sendmail
 - GIFBUILDER, and files in the SVG content object with `renderMode = inline`, because the SVG sanitizer is not
   ported
+- Dates in languages (`stdWrap.formattedDate`, `strftime`, `pattern` of `f:format.date`): names of months and days for
+  the languages TYPO3 has translations for, names of time zones for UTC and Europe. Other languages have numeric dates
+  only. `strftime` uses the language of the page; TYPO3 needs its locale on the server for that
 - Error handlers of a site in PHP, other than the three classes of the core
 - A site with the base `/` and an address of its own as error page, such as `https://my-site/404`: the server cannot
   know that the address is its own, handles one request at a time and waits for itself, up to 30 seconds. Use the page
