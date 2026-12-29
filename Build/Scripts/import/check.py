@@ -27,6 +27,23 @@ PASSWORD = "typo3rust-import"
 LEFT_OUT = re.compile(r"^(cache_.*|be_sessions|fe_sessions|sys_lockedrecords|sys_file_processedfile)$")
 
 
+def without_visits(name, database, work):
+    """The new database without what the requests of the import to its pages wrote: the time of the last
+    change of a page nobody had visited, and the files of extensions, whose paths Composer projects do not have."""
+    copy = os.path.join(work, "compared.sqlite")
+    shutil.copy(database, copy)
+    connection = sqlite3.connect(copy)
+    if name != "classic":
+        connection.execute("DELETE FROM sys_file WHERE storage = 0 AND identifier LIKE '/typo3/sysext/%'")
+        connection.execute("DELETE FROM sys_file_metadata WHERE file NOT IN (SELECT uid FROM sys_file)")
+    if name == "sqlite":
+        connection.execute("ATTACH ? AS old", (sqlite_file(name),))
+        connection.execute("UPDATE pages SET SYS_LASTCHANGED = 0 WHERE uid IN (SELECT uid FROM old.pages WHERE SYS_LASTCHANGED = 0)")
+    connection.commit()
+    connection.close()
+    return copy
+
+
 def files(directory):
     """Every file with content, mode and time; what PHP itself writes while it answers is left out."""
     result = {}
@@ -179,7 +196,8 @@ def main():
         failed |= before != after
 
         if "--database" not in options:
-            new_rows = rows(os.path.join(new, "instance/database.sqlite"))
+            compared = without_visits(name, os.path.join(new, "instance/database.sqlite"), work)
+            new_rows = rows(compared)
             old_rows = before[1][1]
             different = {t: (n, new_rows.get(t)) for t, n in old_rows.items() if not LEFT_OUT.match(t) and new_rows.get(t) != n}
             print("rows: %d in %d tables, different: %s" % (sum(n for t, n in old_rows.items() if not LEFT_OUT.match(t)), len(old_rows), different))
@@ -187,7 +205,7 @@ def main():
 
             if name == "sqlite":
                 # The storage outside of the web directory has another path now
-                old, now = content(sqlite_file(name)), content(os.path.join(new, "instance/database.sqlite"))
+                old, now = content(sqlite_file(name)), content(compared)
                 different = [t for t in old if not LEFT_OUT.match(t) and t != "sys_file_storage" and old[t] != now.get(t)]
                 print("tables with other content:", different)
                 failed |= bool(different)

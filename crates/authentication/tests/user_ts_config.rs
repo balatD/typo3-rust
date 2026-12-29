@@ -36,7 +36,6 @@ fn ts_config(
             composer_name: None,
             path: "/instance/own/".into(),
         }],
-        ..PackageManager::default()
     };
     let environment = Environment {
         project_path: "/instance".into(),
