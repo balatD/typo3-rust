@@ -144,15 +144,17 @@ fn variables(renderer: &ContentObjectRenderer<'_>, site: Option<&Site>) -> Vec<(
         let setting = site.and_then(|site| site.settings.get(name));
         // normalizeVariable()
         let value = match setting {
-            Some(typo3_site::Value::Bool(_)) => {
-                let value = value.trim().to_ascii_lowercase();
-                (!["", "0", "false"].contains(&value.as_str())).to_string()
-            }
+            Some(typo3_site::Value::Bool(_)) => boolean(value).to_string(),
             _ => value.clone(),
         };
         variables.insert(variable.to_string(), value);
     }
     variables.into_iter().collect()
+}
+
+fn boolean(value: &str) -> bool {
+    let value = value.trim().to_ascii_lowercase();
+    !["", "0", "false"].contains(&value.as_str())
 }
 
 /// `ScssParser::compile()`: the path of the CSS file, which is only made when something changed.
@@ -256,4 +258,14 @@ fn write(file: &Path, content: &[u8]) -> std::io::Result<()> {
     name.push(format!(".{}", std::process::id()));
     std::fs::write(&name, content)?;
     std::fs::rename(&name, file)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn settings_become_booleans_of_sass() {
+        let on = ["1", "true", "True", "x"].map(super::boolean);
+        let off = ["", " ", "0", "false", "FALSE "].map(super::boolean);
+        assert_eq!((on, off), ([true; 4], [false; 5]));
+    }
 }

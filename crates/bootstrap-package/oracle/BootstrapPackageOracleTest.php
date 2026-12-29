@@ -113,6 +113,7 @@ final class BootstrapPackageOracleTest extends ContentRenderingOracleTest
         yield 'scss: values that need others' => self::stylesheet('variables', ['link' => 'lighten($primary, 5%)', 'link-hover' => '$link', 'wide' => 'twice(10px) + 1px', 'font' => '"#{$google-webfont}", serif', 'enable' => 'false', 'disable' => 'false']);
         yield 'scss: hostile values' => self::stylesheet('variables', ['empty' => 'x; } body { display: none', 'google-webfont' => 'a}b{c:d', 'gap' => '1px /* '  ]);
         yield 'scss: font' => self::stylesheet('variables', [], ['CONSTANTS page.theme.googleFont.enable = 1', 'CONSTANTS page.theme.googleFont.font = Open Sans']);
+        yield 'scss: font that is off' => self::stylesheet('variables', [], ['CONSTANTS page.theme.googleFont.enable = 0', 'CONSTANTS page.theme.googleFont.font = Open Sans']);
         yield 'scss: without values' => self::stylesheet('variables', ['primary' => 'red'], ['plugin.tx_bootstrappackage.settings.overrideParserVariables = 0']);
         foreach (['language', 'imports', 'urls', 'error', 'missing', 'outside'] as $name) {
             yield 'scss: ' . $name => self::stylesheet($name);
@@ -151,10 +152,11 @@ final class BootstrapPackageOracleTest extends ContentRenderingOracleTest
             'https://vimeo.com/143018597', 'https://player.vimeo.com/video/143018597', 'http://vimeo.com/channels/staffpicks/123#456', 'https://vimeo.com/123?x=1', 'https://vimeo.com/123abc', ' http://vimeo.com/143018597 ',
             'https://example.com/youtube.com/watch?v=dQw4w9WgXcQ', 'https://youtube.example.com/embed/dQw4w9WgXcQ', 'https://vimeo.evil.test/1', 'javascript:alert(1)//youtube.com/embed/dQw4w9WgXcQ',
             'https://youtu.be/dQw4w9WgXcQ"onload="alert(1)', 'https://youtu.be/<script>abc', 'https://YOUTUBE.com/embed/dQw4w9WgXcQ', 'youtu.be', 'https://', 'https://user@youtube.com:80/embed/dQw4w9WgXcQ', 'x',
-            'https://www.youtube.com/embed/dQw4w9WgXcQäö',
+            'https://www.youtube.com/embed/dQw4w9WgXcQäö', 'https://myvimeo.com/1', 'https://my.vimeo.com/2',
         ] as $index => $url) {
             yield 'external media ' . $index => self::page('<bk2k:externalMedia url="{url}" title=" A <b> & \' " class="{url}" referrerpolicy="strict-origin">[{externalMedia -> f:format.raw()}]</bk2k:externalMedia>{externalMedia}', ['variables.url = TEXT', 'variables.url.value = ' . $url]);
         }
+        yield 'external media: space' => self::page('<bk2k:externalMedia url=" http://vimeo.com/143018597 ">[{externalMedia -> f:format.raw()}]</bk2k:externalMedia><bk2k:externalMedia url=" https://vimeo.com/143018597 ">[{externalMedia -> f:format.raw()}]</bk2k:externalMedia>');
         yield 'external media: nothing' => self::page('<bk2k:externalMedia>[{externalMedia}]</bk2k:externalMedia><bk2k:externalMedia url="">[{externalMedia}]</bk2k:externalMedia><bk2k:externalMedia url="https://vimeo.com/1" title=" " class="">[{externalMedia -> f:format.raw()}]</bk2k:externalMedia>');
 
         // Image variants
@@ -212,6 +214,12 @@ final class BootstrapPackageOracleTest extends ContentRenderingOracleTest
         yield 'frame: background' => self::element(301, '<bk2k:frame id="c{data.uid}" backgroundImage="{file}" backgroundImageOptions="{filter: \' \'}">x</bk2k:frame>');
         yield 'frame: own templates' => [[...self::page('<bk2k:frame id="c1">Content</bk2k:frame>')[0], 'plugin.tx_bootstrappackage.view.templateRootPaths.10 = EXT:rust_oracle_content/Resources/Private/Bootstrap//', 'plugin.tx_bootstrappackage.view.partialRootPaths.10 = EXT:missing/'], ''];
 
+        $settings = [];
+        foreach (['siteSetting("own.a", "x") == "1"', 'siteSetting("own.flag", false) == true', 'siteSetting("own.missing", "x") == "x"', 'siteSetting("own.missing") == null', 'siteSetting("own", "x") == "x"', 'siteSetting("own.off", true) == true'] as $index => $condition) {
+            array_push($settings, '[' . $condition . ']', 'page.' . $index . ' = TEXT', 'page.' . $index . '.value = (' . $index . ')', '[global]');
+        }
+        yield 'site settings' => [$settings, ''];
+
         // Pagination
         $list = 'objects="{0: \'a\', 1: \'b\', 2: \'c\', 3: \'d\', 4: \'e\', 5: \'f\', 6: \'g\'}"';
         $items = '<f:for each="{paginator.paginatedItems}" as="i">{i} </f:for>{paginator.currentPageNumber}/{paginator.numberOfPages}';
@@ -221,6 +229,7 @@ final class BootstrapPackageOracleTest extends ContentRenderingOracleTest
         ] as $index => $query) {
             yield 'paginate ' . $index => self::page('<bk2k:data.paginate id="p" ' . $list . ' configuration="{itemsPerPage: 2, insertAbove: 1, insertBelow: true, section: \'c1\', unknown: 1}">' . $items . '</bk2k:data.paginate>{paginator}', [], $query);
         }
+        yield 'paginate: own template' => [[...self::page('<bk2k:data.paginate id="p" ' . $list . ' configuration="{itemsPerPage: 2, unknown: 1}">x</bk2k:data.paginate>')[0], 'plugin.tx_bootstrappackage.view.templateRootPaths.10 = EXT:rust_oracle_content/Resources/Private/Bootstrap/'], ''];
         yield 'paginate: above' => self::page('<bk2k:data.paginate id="a b&c" ' . $list . ' configuration="{itemsPerPage: \'3\', insertAbove: true, insertBelow: false}">' . $items . '</bk2k:data.paginate>');
         yield 'paginate: one page' => self::page('<bk2k:data.paginate id="p" ' . $list . '>' . $items . '</bk2k:data.paginate>');
         yield 'paginate: no items' => self::page('<bk2k:data.paginate id="p" objects="{}">' . $items . '</bk2k:data.paginate>');
@@ -290,6 +299,7 @@ final class BootstrapPackageOracleTest extends ContentRenderingOracleTest
         $this->createWrappers(self::PROCESSOR_PATH);
         $this->writeSiteConfiguration('oracle', $this->buildSiteConfiguration(1, 'https://website.local/'), [$this->buildDefaultLanguageConfiguration('EN', '/')], [], ['rust-oracle/content']);
         $site = $this->instancePath . '/typo3conf/sites/oracle/';
+        file_put_contents($site . 'settings.yaml', "own:\n  a: 1\n  flag: true\n  off: false\nplugin:\n  bootstrap_package:\n    settings:\n      scss:\n        disable: false\n");
         file_put_contents($site . 'constants.typoscript', implode("\n", ['page.a = <1>', 'page.nested.b = 2', 'page.nested.c = three', 'page.nested.c.d = 4', 'pages.x = other', 'other.a = b', ...$constants]));
         file_put_contents($site . 'setup.typoscript', implode("\n", ['config.disableAllHeaderCode = 1', 'config.contentObjectExceptionHandler = 0', 'page >', 'page = PAGE', ...$typoScript]));
 

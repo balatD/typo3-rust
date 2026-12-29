@@ -482,6 +482,8 @@ mod tests {
             let code = text.replace_all(&css, "");
             assert_eq!(code, "b{c:}", "{value}: {css}");
         }
+        let source = "$a: 1 !default; $b: 2 !default; c { d: $a; e: $b }";
+        assert_eq!(css(source, &[("a", "3; $b: 4")]), "c{d:3;e:2}");
         // Neither are their names
         assert_eq!(
             css(

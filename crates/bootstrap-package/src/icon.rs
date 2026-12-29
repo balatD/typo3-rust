@@ -229,3 +229,19 @@ pub fn file_exists(environment: &Environment, packages: &PackageManager, file: &
     let file = get_file_abs_file_name(environment, packages, file);
     !file.is_empty() && environment.real_path(&file).exists()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_are_files_of_their_set() {
+        let icon = |identifier: &str| Icon::of_set(SETS[0], identifier, |_| true).is_some();
+        assert!(icon(&format!("{}a.svg", SETS[0])));
+        for name in ["../a.svg", "nested/a.svg", "a.png", "a"] {
+            assert!(!icon(&format!("{}{name}", SETS[0])), "{name}");
+        }
+        assert!(!icon(&format!("{}a.svg", SETS[1])));
+        assert!(Icon::of_set("fileadmin/", "fileadmin/a.svg", |_| true).is_none());
+    }
+}

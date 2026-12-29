@@ -1,1 +1,1 @@
-@import "../one-more"; .two { a: b; background: url("own.svg") }
+@import "../one-more", "parts/three.scss"; .two { a: b; background: url("own.svg") }
