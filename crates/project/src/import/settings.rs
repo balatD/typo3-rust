@@ -170,15 +170,32 @@ fn hosts(settings: &mut Array, findings: &mut Findings) {
 fn time_zone(settings: &Array, findings: &mut Findings) {
     let zone = at(settings, &["SYS", "phpTimeZone"]).map(Value::to_php_string);
     if zone.is_none_or(|zone| zone.is_empty()) {
+        let action = match machine_zone() {
+            Some(zone) => format!(
+                "Set the zone of the original in typo3conf/system/settings.yaml. This machine has `{zone}`."
+            ),
+            None => "Set the zone of the original in typo3conf/system/settings.yaml, such as `Europe/Berlin`.".into(),
+        };
         findings.push(
             finding(
                 Severity::Decision,
                 "SYS.phpTimeZone",
                 "is not set: dates are in UTC, and PHP may have used the zone of its php.ini",
             )
-            .action("Set the zone in typo3conf/system/settings.yaml, such as `Europe/Berlin`."),
+            .action(action),
         );
     }
+}
+
+/// The time zone of this machine, from `/etc/localtime`, which leads to a file with its name.
+fn machine_zone() -> Option<String> {
+    let file = std::fs::canonicalize("/etc/localtime").ok()?;
+    let file = file.to_str()?;
+    let (_, name) = file.rsplit_once("/zoneinfo/")?;
+    let name = name.trim_start_matches("posix/");
+    typo3_php::datetime::configured_timezone(name)
+        .filter(|_| name != "UTC")
+        .map(|_| name.to_string())
 }
 
 /// The server looks in the path of the settings, then in `PATH`.

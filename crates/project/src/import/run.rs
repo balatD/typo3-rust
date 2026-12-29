@@ -14,7 +14,7 @@ use typo3_server::Config;
 use typo3_server::database::{connect, describe};
 use typo3_server::environment::{assemble_parts, extension_keys, write_extension_keys};
 
-use super::database::{Load, assumed_target, for_writing, message, read};
+use super::database::{Load, UNUSED, assumed_target, for_writing, message, read};
 use super::settings::Source;
 use super::{Area, Finding, Findings, Found, PackageKind, Severity, Target};
 use super::{extensions, files, find, pages, report, settings, sql_dump};
@@ -395,6 +395,7 @@ impl Import<'_> {
             self.findings,
             self.notes,
         )?;
+        self.forget_used_tables();
         let missing = self.findings.0.iter();
         let missing = missing.filter(|finding| finding.is_protection).count();
         if missing > 0 {
@@ -417,6 +418,27 @@ impl Import<'_> {
         }
         step("end")?;
         Ok(())
+    }
+
+    /// The content came before the extensions: their tables are used, although the notes say otherwise.
+    fn forget_used_tables(&mut self) {
+        let packages = self.found.packages.iter();
+        let packages = packages.filter(|package| {
+            package.is_active && package.kind == PackageKind::Extension && package.path.is_some()
+        });
+        let directories: Vec<PathBuf> = packages
+            .filter_map(|package| match self.is_check {
+                true => package.path.clone(),
+                false => Some(self.target.packages.join(&package.key)),
+            })
+            .collect();
+        let is_used = |table: &str| {
+            let mut directories = directories.iter();
+            directories.any(|directory| has_table(directory, table))
+        };
+        self.findings
+            .0
+            .retain(|finding| !(finding.detail.ends_with(UNUSED) && is_used(&finding.subject)));
     }
 
     /// Writes `settings.yaml` and returns the system extensions that stay active.
@@ -801,9 +823,41 @@ fn prepare_server(server: &Server, with_tables: bool) -> Result<String, Error> {
     }
 }
 
+/// Whether an extension has the TCA of a table or names it in `ext_tables.sql`.
+fn has_table(extension: &Path, table: &str) -> bool {
+    let file = extension.join("Configuration/TCA").join(table);
+    let sql = std::fs::read_to_string(extension.join("ext_tables.sql")).unwrap_or_default();
+    let mut names = sql.split(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+    let mut suffixes = ["yaml", "php"].iter();
+    suffixes.any(|suffix| file.with_extension(suffix).is_file()) || names.any(|name| name == table)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tables_of_an_extension_are_known() {
+        let extension = tempfile::tempdir().unwrap();
+        let path = extension.path();
+        std::fs::create_dir_all(path.join("Configuration/TCA")).unwrap();
+        std::fs::write(path.join("Configuration/TCA/tx_a_one.yaml"), "").unwrap();
+        std::fs::write(path.join("Configuration/TCA/tx_a_two.php"), "").unwrap();
+        std::fs::write(
+            path.join("ext_tables.sql"),
+            "CREATE TABLE `tx_a_mm` (uid int);",
+        )
+        .unwrap();
+        for (table, expected) in [
+            ("tx_a_one", true),
+            ("tx_a_two", true),
+            ("tx_a_mm", true),
+            ("tx_a", false),
+            ("tx_b", false),
+        ] {
+            assert_eq!(has_table(path, table), expected, "{table}");
+        }
+    }
 
     #[test]
     fn a_check_leaves_no_directory() {

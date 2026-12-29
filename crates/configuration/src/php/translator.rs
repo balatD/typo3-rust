@@ -218,6 +218,37 @@ pub fn translate(bytes: &[u8], kind: Kind, classes: &Classes) -> Translation {
     }
 }
 
+/// Whether an operation has marks at most inside of columns, where the rest is good without them.
+fn has_parts_only_in_columns(operation: &Value) -> bool {
+    fn is_marked(value: &Value) -> bool {
+        match value {
+            Value::Array(array) | Value::Object(array) => {
+                array.contains_key("$unfinished") || array.values().any(is_marked)
+            }
+            _ => false,
+        }
+    }
+    if !is_marked(operation) || operation.get("addTCAcolumns").is_some() {
+        return true;
+    }
+    if part(operation, "yaml").is_some_and(|mark| mark.get("$unfinished").is_some()) {
+        return true;
+    }
+    if let Some(Value::Array(nested)) = operation.get("operations") {
+        let otherwise = operation.get("else").and_then(Value::as_array);
+        let otherwise = otherwise.into_iter().flat_map(Array::values);
+        return nested
+            .values()
+            .chain(otherwise)
+            .all(has_parts_only_in_columns);
+    }
+    ["set", "merge"].iter().any(|name| {
+        let path = operation.get(*name).and_then(|set| set.get("path"));
+        let path = path.and_then(Value::as_array);
+        path.is_some_and(|path| path.values().nth(1).and_then(Value::as_str) == Some("columns"))
+    })
+}
+
 /// The value of a constant expression, such as an argument of an attribute.
 pub fn constant_expression(expression: &Expression, classes: &Classes) -> Result<Value> {
     let mut translator = Translator::new(Kind::Data, "", classes);
@@ -268,6 +299,8 @@ struct Translator<'a> {
     classes: &'a Classes,
     /// Whether the first thing that is not understood ends all
     is_strict: bool,
+    /// Whether parts of an array may be marked although the file has operations
+    takes_parts: bool,
     /// What `self` is
     class: Option<String>,
     unfinished: Vec<Unfinished>,
@@ -291,6 +324,7 @@ impl<'a> Translator<'a> {
             source,
             classes,
             is_strict: false,
+            takes_parts: false,
             class: None,
             unfinished: Vec::new(),
             partial: None,
@@ -366,8 +400,11 @@ impl<'a> Translator<'a> {
         expression: &Expression,
         translate: impl FnOnce(&mut Self) -> Result<Value>,
     ) -> Result<Value> {
+        let before = self.unfinished.len();
         match translate(self) {
             Err(error) if !self.is_strict && self.kind != Kind::Policies => {
+                // Marks inside of what is not understood are not in the result
+                self.unfinished.truncate(before);
                 let is_array = matches!(expression.kind, Node::Array(_));
                 let span = if is_array {
                     error.span
@@ -452,7 +489,22 @@ impl<'a> Translator<'a> {
     fn statement_or_mark(&mut self, statement: &Statement, operations: &mut Vec<Value>) {
         let variables = self.variables.clone();
         let (writes, unfinished) = (self.writes.len(), self.unfinished.len());
-        match self.statement(statement) {
+        let mut result = self.statement(statement);
+        if result.is_err() && self.kind == Kind::TcaOverrides && !self.takes_parts {
+            // A column can do without a part, and the others without the column
+            self.variables = variables.clone();
+            self.writes.truncate(writes);
+            self.unfinished.truncate(unfinished);
+            self.takes_parts = true;
+            let parts = self.statement(statement);
+            self.takes_parts = false;
+            if let Ok(operations) = parts
+                && operations.iter().all(has_parts_only_in_columns)
+            {
+                result = Ok(operations);
+            }
+        }
+        match result {
             Ok(new) => operations.extend(new),
             Err(error) => {
                 self.variables = variables;
@@ -1280,7 +1332,7 @@ impl Translator<'_> {
                 result = merge(&result, &self.array(&item.value)?);
                 continue;
             }
-            let value = match self.kind.has_operations() {
+            let value = match self.kind.has_operations() && !self.takes_parts {
                 true => self.value(&item.value)?,
                 false => self.part(&item.value, |t| t.value(&item.value))?,
             };

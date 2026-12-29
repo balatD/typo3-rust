@@ -50,6 +50,34 @@ const MISSING: [(&str, &str); 15] = [
 
 /// How many names a finding has.
 const NAMES: usize = 8;
+/// What restricts editors in the TCA of a column or table.
+const RESTRICTIONS: [&str; 25] = [
+    "exclude",
+    "readOnly",
+    "adminOnly",
+    "displayCond",
+    "eval",
+    "required",
+    "range",
+    "min",
+    "max",
+    "minitems",
+    "maxitems",
+    "allowed",
+    "disallowed",
+    "authMode",
+    "foreign_table_where",
+    "foreign_match_fields",
+    "MM_match_fields",
+    "itemsProcFunc",
+    "rootLevel",
+    "editlock",
+    "security",
+    "hideTable",
+    "enablecolumns",
+    "delete",
+    "authenticationContext",
+];
 /// The policies of an extension, without suffix.
 const POLICIES: &str = "Configuration/ContentSecurityPolicies";
 /// How often a file that cannot be loaded is taken out before the extension is.
@@ -276,7 +304,7 @@ fn report(
     let summary = match code.is_empty() {
         true => format!("{version}: templates, assets and configuration ({files} of PHP read)"),
         false => format!(
-            "{version}: only templates, assets and configuration ({files} of PHP read), no PHP code"
+            "{version}: templates, assets and configuration ({files} of PHP read). Its PHP code is not taken over: \"Does not work\" lists what is missing"
         ),
     };
     findings.push(finding(Severity::Taken, package, summary));
@@ -292,7 +320,36 @@ fn report(
             findings.push(finding.place(&path, first.line));
             continue;
         }
+        let is_tca = file.name.starts_with(TCA);
+        let mut lost = Vec::new();
+        find_lost(
+            file.partial.as_ref().unwrap_or(&file.value),
+            &mut Vec::new(),
+            &mut lost,
+        );
+        let is_gone = table(&file.name).is_some();
+        let is_gone = is_gone && lost.iter().any(|lost| hides_records(&lost.path));
         for entry in &file.unfinished {
+            let same = |lost: &Lost| lost.line == entry.line && lost.reason == entry.message();
+            let lost = lost.iter().position(same).map(|index| lost.remove(index));
+            // One reason is enough for a table that is left out
+            if is_gone && !lost.as_ref().is_some_and(|lost| hides_records(&lost.path)) {
+                continue;
+            }
+            if let Some(lost) = lost.filter(|lost| is_tca && !lost.path.is_empty()) {
+                findings.push(lost_part(package, &file.name, &lost).place(&path, entry.line));
+                continue;
+            }
+            if is_tca && let Some(restriction) = restriction_set(&entry.source) {
+                let detail = format!(
+                    "`{restriction}` is left out: {}. {LESS_RESTRICTED}",
+                    entry.reason
+                );
+                let finding = finding(Severity::Unsupported, package, detail)
+                    .action("Write it into the YAML file before editors work.");
+                findings.push(finding.protection().place(&path, entry.line));
+                continue;
+            }
             if entry.source.contains("processCmdmapClass") {
                 let detail = format!(
                     "hooks for copying, moving and deleting are left out. The server does not know them: {MAY_HOLD}"
@@ -353,6 +410,130 @@ fn report(
             .action("Repair it and run `typo3-rust convert` for the extension."),
         );
     }
+}
+
+const TCA: &str = "Configuration/TCA/";
+const LESS_RESTRICTED: &str =
+    "It restricts what editors see or may enter, so they can do more than before";
+
+/// A part of the TCA that is not understood.
+struct Lost {
+    line: usize,
+    reason: String,
+    /// Empty for a complete statement.
+    path: Vec<String>,
+}
+
+fn find_lost(value: &Value, path: &mut Vec<String>, found: &mut Vec<Lost>) {
+    let Value::Array(array) = value else {
+        return;
+    };
+    if let Some(mark) = array.get("$unfinished").filter(|mark| !is_list(mark)) {
+        found.push(Lost {
+            line: mark.get("line").map_or(0, Value::to_int) as usize,
+            reason: mark
+                .get("reason")
+                .map_or(String::new(), Value::to_php_string),
+            path: path.clone(),
+        });
+        return;
+    }
+    // The operations of a file that changes tables
+    if path.is_empty() && array.is_list() {
+        for operation in array.values() {
+            let nested = ["operations", "else"].iter();
+            for nested in nested.filter_map(|name| operation.get(*name)) {
+                find_lost(nested, path, found);
+            }
+            let entries = operation.as_array().into_iter().flat_map(Array::iter);
+            for (_, argument) in entries {
+                let names = |name: &str| argument.get(name).and_then(Value::as_array);
+                let (mut start, value) = match (names("path"), argument.get("table")) {
+                    (Some(names), _) => {
+                        let names = names.values().map(Value::to_php_string);
+                        (names.collect::<Vec<_>>(), argument.get("value"))
+                    }
+                    (None, Some(table)) => (
+                        vec![table.to_php_string(), "columns".into()],
+                        argument.get("columnArray"),
+                    ),
+                    _ => continue,
+                };
+                if let Some(value) = value {
+                    find_lost(value, &mut start, found);
+                }
+            }
+            if operation.get("$unfinished").is_some() {
+                find_lost(operation, path, found);
+            }
+        }
+        return;
+    }
+    for (key, value) in array.iter() {
+        path.push(key.to_php_string());
+        find_lost(value, path, found);
+        path.pop();
+    }
+}
+
+fn is_list(value: &Value) -> bool {
+    value.as_array().is_some_and(Array::is_list)
+}
+
+/// A finding about a part that is left out, while the rest is taken over.
+fn lost_part(package: &FoundPackage, file: &str, lost: &Lost) -> Finding {
+    let (name, reason) = (lost.path.join("."), &lost.reason);
+    // Not the name of a column
+    let is_restriction = |(index, key): (usize, &String)| {
+        RESTRICTIONS.contains(&key.as_str()) && (index == 0 || lost.path[index - 1] != "columns")
+    };
+    if table(file).is_some() && hides_records(&lost.path) {
+        let detail = format!(
+            "the table is left out, because `{name}` is not understood: {reason}. Without it, hidden or deleted records would be visible"
+        );
+        return finding(Severity::Unsupported, package, detail)
+            .action("Write the YAML file by hand, see docs/Configuration.md.");
+    }
+    if lost.path.iter().enumerate().any(is_restriction) {
+        return finding(
+            Severity::Unsupported,
+            package,
+            format!("`{name}` is left out: {reason}. {LESS_RESTRICTED}"),
+        )
+        .action("Write it into the YAML file before editors work.")
+        .protection();
+    }
+    let what = match is_essential(&lost.path) {
+        true => format!("the column of `{name}` is left out"),
+        false => format!("`{name}` is left out, the rest is taken over"),
+    };
+    finding(Severity::Decision, package, format!("{what}: {reason}"))
+        .action("Write it into the YAML file, see docs/Configuration.md.")
+}
+
+/// Whether a table without this part of `ctrl` would show records nobody should see.
+fn hides_records(path: &[String]) -> bool {
+    let mut path = path.iter().map(String::as_str);
+    path.next() == Some("ctrl") && matches!(path.next(), Some("enablecolumns" | "delete"))
+}
+
+/// Whether a column is nothing without this part: `config` and its `type`.
+fn is_essential(path: &[String]) -> bool {
+    let ends_with = |names: &[&str]| {
+        let end = path.len().checked_sub(names.len());
+        end.is_some_and(|start| path[start..].iter().eq(names))
+    };
+    ends_with(&["config"]) || ends_with(&["config", "type"])
+}
+
+/// The restriction a statement sets that is not understood, such as
+/// `$GLOBALS['TCA']['pages']['columns']['title']['displayCond'] = …`.
+fn restriction_set(source: &str) -> Option<&str> {
+    let target = source.trim_start().strip_prefix("$GLOBALS['TCA']")?;
+    let target = target.split('=').next()?;
+    let mut keys = target.split(['[', ']', '\'', '"', ' ']);
+    let last = keys.rfind(|key| !key.is_empty())?;
+    RESTRICTIONS.contains(&last).then_some(last)
 }
 
 fn no_policies(key: &str, reason: &str) -> Finding {
@@ -539,7 +720,11 @@ fn remove(path: &Path) -> Result<(), String> {
 fn write_configuration(directory: &Path, name: &str, value: &Value) -> Result<(), String> {
     let php = directory.join(format!("{name}.php"));
     let yaml = directory.join(format!("{name}.yaml"));
-    let value = without_unfinished(value).and_then(|value| match table(name) {
+    let mut lost = Vec::new();
+    find_lost(value, &mut Vec::new(), &mut lost);
+    let is_unsafe = table(name).is_some() && lost.iter().any(|lost| hides_records(&lost.path));
+    let value = without_unfinished(value, name.starts_with(TCA)).filter(|_| !is_unsafe);
+    let value = value.and_then(|value| match table(name) {
         Some(_) => usable_table(value),
         None => Some(value),
     });
@@ -582,8 +767,9 @@ fn usable_table(value: Value) -> Option<Value> {
     Some(table.into())
 }
 
-/// The value without the parts that are marked, `None` if it is such a mark.
-fn without_unfinished(value: &Value) -> Option<Value> {
+/// The value without the parts that are marked, `None` if it is such a mark. Columns of the TCA go with
+/// their `config` or its `type`.
+fn without_unfinished(value: &Value, is_tca: bool) -> Option<Value> {
     let Value::Array(array) = value else {
         return Some(value.clone());
     };
@@ -593,13 +779,18 @@ fn without_unfinished(value: &Value) -> Option<Value> {
     let is_list = array.is_list();
     let entries = array.iter();
     let entries =
-        entries.filter_map(|(key, value)| Some((key.clone(), without_unfinished(value)?)));
+        entries.filter_map(|(key, value)| Some((key.clone(), without_unfinished(value, is_tca)?)));
     let rest: Array = entries.collect();
     // An operation without its value, or a condition without one
     let lost = |name: &str| array.contains_key(name) && !rest.contains_key(name);
-    if ["when", "path", "value", "then", "default"]
+    let is_reference = ["conf", "tca", "env", "extensionConfiguration", "rust"]
+        .iter()
+        .any(|name| array.contains_key(*name));
+    if ["when", "path", "value", "then"]
         .iter()
         .any(|name| lost(name))
+        || is_reference && lost("default")
+        || is_tca && (lost("config") || lost("type"))
     {
         return None;
     }

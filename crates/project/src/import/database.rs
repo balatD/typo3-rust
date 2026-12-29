@@ -126,6 +126,9 @@ struct Current {
     bytes: usize,
 }
 
+/// The end of the note about a table nobody needs, which waits for the extensions.
+pub const UNUSED: &str = ", but no extension here uses the table";
+
 /// Writes what is read into a new database, or only looks at it (`--check`).
 pub struct Load<'a> {
     connection: Option<&'a Connection>,
@@ -239,10 +242,7 @@ impl<'a> Load<'a> {
             push(
                 Severity::Note,
                 &copied.table,
-                format!(
-                    "{} rows were taken over, but no extension here uses the table",
-                    copied.rows
-                ),
+                format!("{} rows were taken over{UNUSED}", copied.rows),
             );
         }
         let temporary: Vec<&str> = (self.copied.iter())

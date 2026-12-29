@@ -535,3 +535,112 @@ fn a_hook_that_keeps_records_together_is_named() {
         assert_eq!(is_known, key == "my_box", "{details}");
     }
 }
+
+/// An unknown value costs only its key, and a restriction that is lost is a missing protection.
+#[test]
+fn unknown_values_cost_only_their_key() {
+    let mut case = Case::new();
+    let table = "<?php
+return [
+    'ctrl' => ['title' => 'Item', 'label' => 'title', 'sortby' => \\Acme\\A::sort(), 'delete' => 'deleted'],
+    'columns' => [
+        'title' => ['label' => 'Title', 'exclude' => \\Acme\\A::isExcluded(), 'config' => ['type' => 'input', 'size' => \\Acme\\A::size(), 'eval' => 'trim']],
+        'until' => ['label' => 'Until', 'config' => ['type' => 'datetime', 'range' => ['upper' => mktime(0, 0, 0, 1, 1, 2038)]]],
+        'max' => ['label' => 'Max', 'config' => ['type' => 'number', 'default' => \\Acme\\A::max()]],
+        'other' => ['label' => 'Other', 'config' => ['type' => \\Acme\\A::type()]],
+    ],
+    'types' => ['0' => ['showitem' => 'title, until, max, other']],
+];";
+    let hidden = table.replace("'delete' => 'deleted'", "'delete' => \\Acme\\A::field()");
+    let overrides = "<?php
+$columns = [
+    'tx_acme_one' => ['label' => 'One', 'config' => ['type' => 'input', 'max' => \\Acme\\A::max()]],
+    'tx_acme_two' => ['label' => 'Two', 'config' => ['type' => 'check']],
+    'tx_acme_three' => ['label' => 'Three', 'config' => \\Acme\\A::config()],
+];
+\\TYPO3\\CMS\\Core\\Utility\\ExtensionManagementUtility::addTCAcolumns('pages', $columns);
+$GLOBALS['TCA']['pages']['columns']['title']['displayCond'] = \\Acme\\A::condition();
+$GLOBALS['TCA']['pages']['types']['7'] = ['showitem' => \\Acme\\A::fields()];";
+    case.extension(
+        "acme",
+        "",
+        &[
+            ("Configuration/TCA/tx_acme_item.php", table),
+            ("Configuration/TCA/tx_acme_hidden.php", &hidden),
+            ("Configuration/TCA/Overrides/pages.php", overrides),
+        ],
+    );
+    let findings = case.import(false);
+    let file = |name: &str| case.read(&format!("new/packages/acme/Configuration/TCA/{name}.yaml"));
+    assert_eq!(file("tx_acme_hidden"), None);
+    let table = typo3_site::yaml::parse(&file("tx_acme_item").unwrap(), false).unwrap();
+    let column = |table: &typo3_configuration::Value, name: &str| {
+        table
+            .get("columns")
+            .unwrap()
+            .get(name)
+            .map(typo3_server::environment::to_json)
+    };
+    let expected =
+        serde_json::json!({"label": "Title", "config": {"type": "input", "eval": "trim"}});
+    assert_eq!(column(&table, "title").unwrap(), expected);
+    let upper = &column(&table, "until").unwrap()["config"]["range"]["upper"];
+    assert_eq!(upper["$mktime"], serde_json::json!([0, 0, 0, 1, 1, 2038]));
+    assert_eq!(
+        column(&table, "max").unwrap()["config"],
+        serde_json::json!({"type": "number"})
+    );
+    assert_eq!(column(&table, "other"), None);
+    let pages = file("Overrides/pages").unwrap();
+    assert!(
+        pages.contains("tx_acme_one") && pages.contains("tx_acme_two"),
+        "{pages}"
+    );
+    assert!(
+        !pages.contains("tx_acme_three") && !pages.contains("displayCond"),
+        "{pages}"
+    );
+
+    let of = |is_protection: bool| -> Vec<&str> {
+        let findings = findings.0.iter().filter(|finding| finding.place.is_some());
+        let findings = findings.filter(|finding| finding.is_protection == is_protection);
+        findings.map(|finding| finding.detail.as_str()).collect()
+    };
+    let has = |list: &[&str], start: &str| {
+        assert!(
+            list.iter().any(|detail| detail.starts_with(start)),
+            "{start}: {list:#?}"
+        );
+    };
+    let (lost, protection) = (of(false), of(true));
+    has(&lost, "`ctrl.sortby` is left out, the rest is taken over: ");
+    has(
+        &lost,
+        "`columns.title.config.size` is left out, the rest is taken over: ",
+    );
+    has(
+        &lost,
+        "`columns.max.config.default` is left out, the rest is taken over: ",
+    );
+    has(
+        &lost,
+        "the column of `columns.other.config.type` is left out: ",
+    );
+    has(
+        &lost,
+        "the table is left out, because `ctrl.delete` is not understood: ",
+    );
+    has(
+        &lost,
+        "the column of `pages.columns.tx_acme_three.config` is left out: ",
+    );
+    has(&lost, "a statement is left out: ");
+    has(&protection, "`columns.title.exclude` is left out: ");
+    has(
+        &protection,
+        "`pages.columns.tx_acme_one.config.max` is left out: ",
+    );
+    has(&protection, "`displayCond` is left out: ");
+    assert_eq!(protection.len(), 3, "{protection:#?}");
+    case.boots();
+}
