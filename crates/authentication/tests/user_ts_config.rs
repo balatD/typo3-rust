@@ -27,6 +27,7 @@ fn ts_config(
     if let Some(functions) = functions {
         std::fs::write(directory.join(functions), "typoscript").unwrap();
     }
+    std::fs::write(directory.join("User.tsconfig"), "a = package").unwrap();
     std::fs::write(root.join("own/inside.tsconfig"), "a = inside").unwrap();
     std::fs::write(root.join("outside.tsconfig"), "a = outside").unwrap();
     let packages = PackageManager {
@@ -133,6 +134,10 @@ fn included_files_are_in_their_extension() {
         included("EXT:own/Configuration/../inside.tsconfig"),
         "inside"
     );
-    assert_eq!(included("EXT:own/../outside.tsconfig"), "");
-    assert_eq!(included("EXT:own/Configuration/../../outside.tsconfig"), "");
+    // The file of the extension with the old name is what remains
+    assert_eq!(included("EXT:own/../outside.tsconfig"), "package");
+    assert_eq!(
+        included("EXT:own/Configuration/../../outside.tsconfig"),
+        "package"
+    );
 }

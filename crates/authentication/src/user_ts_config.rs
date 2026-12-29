@@ -26,11 +26,6 @@ use crate::{BackendUser, Context, Error, typoscript_array};
 /// The name, the path (empty here) and the content of a part.
 type Source = (String, String, String);
 
-/// `empty($text)`.
-fn is_empty(text: &str) -> bool {
-    matches!(text, "" | "0")
-}
-
 /// `create()`: the TSconfig, and what its conditions have to report.
 pub(crate) fn create(ctx: &Context<'_>, user: &BackendUser) -> Result<(Array, Vec<String>), Error> {
     let sources = sources(ctx, user)?;
@@ -131,7 +126,7 @@ fn sources(ctx: &Context<'_>, user: &BackendUser) -> Result<Vec<Source>, Error> 
     })?;
     let mut sources: Vec<Source> = Vec::new();
     let mut add = |name: String, content: String| {
-        if !is_empty(&content) {
+        if !content.is_empty() {
             sources.push((name, String::new(), content));
         }
     };
@@ -153,9 +148,6 @@ fn sources(ctx: &Context<'_>, user: &BackendUser) -> Result<Vec<Source>, Error> 
     let mut add_record = |record: &Array, name: String, include: &str| {
         add(name, text(record, "TSconfig"));
         let includes = text(record, "tsconfig_includes");
-        if is_empty(includes.trim()) {
-            return;
-        }
         let files = includes.split(',').map(str::trim);
         for (key, file) in files.filter(|file| !file.is_empty()).enumerate() {
             add(format!("{include}{key}"), included_file(ctx, file));
