@@ -713,3 +713,53 @@ $GLOBALS['TYPO3_CONF_VARS']['SYS']['Objects'][\BK2K\BootstrapPackage\Service\Com
         assert!(missing.contains(expected), "{expected}\n{missing}");
     }
 }
+
+#[test]
+fn the_only_data_structure_of_a_flex_form_takes_the_place_of_the_list() {
+    let mut case = Case::new();
+    case.extension(
+        "flex",
+        "",
+        &[
+            ("Configuration/FlexForms/A.xml", "<T3DataStructure><ROOT><type>array</type><el></el></ROOT></T3DataStructure>"),
+            ("Configuration/TCA/Overrides/tt_content.php", r"<?php
+$GLOBALS['TCA']['tt_content']['columns']['one'] = ['label' => 'x', 'config' => ['type' => 'flex', 'ds' => ['default' => 'FILE:EXT:flex/Configuration/FlexForms/A.xml']]];
+$GLOBALS['TCA']['tt_content']['columns']['two'] = ['label' => 'x', 'config' => ['type' => 'flex', 'ds' => ['a' => 'FILE:EXT:flex/a', 'b' => 'FILE:EXT:flex/b']]];
+"),
+        ],
+    );
+    let findings = case.import(false);
+    let written = case
+        .read("new/packages/flex/Configuration/TCA/Overrides/tt_content.yaml")
+        .unwrap();
+    assert!(
+        written.contains("ds: 'FILE:EXT:flex/Configuration/FlexForms/A.xml'"),
+        "{written}"
+    );
+    assert!(written.contains("a: 'FILE:EXT:flex/a'"), "{written}");
+    let decisions = details(&findings, "flex", Severity::Decision).join("\n");
+    assert!(
+        decisions.contains("two: ds as array") && !decisions.contains("one: ds"),
+        "{decisions}"
+    );
+}
+
+#[test]
+fn templates_know_the_fluid_namespaces_of_an_extension() {
+    let mut case = Case::new();
+    let namespaces = "<?php return ['acme' => ['Acme\\\\names\\\\ViewHelpers']];";
+    case.extension(
+        "names",
+        "",
+        &[("Configuration/Fluid/Namespaces.php", namespaces)],
+    );
+    case.import(false);
+    let project = Project::load(&case.path("new"), None, repository()).unwrap();
+    project.link_extensions().unwrap();
+    let environment = typo3_server::environment::load_environment(&project.config()).unwrap();
+    // Those of the core are known without a file
+    assert_eq!(
+        environment["confVars"]["SYS"]["fluid"]["namespaces"],
+        serde_json::json!({"acme": ["Acme\\names\\ViewHelpers"]})
+    );
+}
