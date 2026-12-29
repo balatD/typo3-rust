@@ -26,6 +26,28 @@ impl ParseError {
 
 /// `Yaml::parse()`; `object_for_map` is `Yaml::PARSE_OBJECT_FOR_MAP`.
 pub fn parse(source: &str, object_for_map: bool) -> Result<Value, ParseError> {
+    parse_with(source, object_for_map, None)
+}
+
+/// `parse()` for a file from elsewhere: an error when collections are nested deeper than `depth`,
+/// or when it has more than `nodes` values, those of repeated references included.
+pub fn parse_limited(source: &str, depth: usize, nodes: usize) -> Result<Value, ParseError> {
+    parse_with(source, false, Some((depth, nodes)))
+}
+
+fn count(value: &Value) -> usize {
+    match value {
+        Value::Array(array) | Value::Object(array) => 1 + array.values().map(count).sum::<usize>(),
+        _ => 1,
+    }
+}
+
+fn parse_with(
+    source: &str,
+    object_for_map: bool,
+    limits: Option<(usize, usize)>,
+) -> Result<Value, ParseError> {
+    let mut found = 0;
     let mut builder = Builder {
         object_for_map,
         anchors: HashMap::new(),
@@ -55,6 +77,20 @@ pub fn parse(source: &str, object_for_map: bool) -> Result<Value, ParseError> {
                 }
             }
             _ => {}
+        }
+        if let Some((depth, nodes)) = limits {
+            found += match &event {
+                Event::Alias(anchor) => builder.anchors.get(anchor).map_or(1, count),
+                _ => 1,
+            };
+            if found > nodes {
+                return Err(ParseError::new(format!("More than {nodes} values.")));
+            }
+            if builder.stack.len() > depth {
+                return Err(ParseError::new(format!(
+                    "Nested deeper than {depth} levels."
+                )));
+            }
         }
         match event {
             Event::DocumentStart(_) => {
@@ -670,5 +706,23 @@ mod tests {
         let child = parsed.get("child").unwrap().as_array().unwrap();
         assert_eq!(child.get("y"), Some(&Value::Int(3)));
         assert_eq!(child.get("x"), Some(&Value::Int(4)));
+    }
+
+    #[test]
+    fn limits_for_files_from_elsewhere() {
+        let limited = |source: &str| parse_limited(source, 10, 1000).is_ok();
+        assert!(limited("a: {b: [1, 2]}\n"));
+        assert!(limited(&format!("{}{}", "[".repeat(10), "]".repeat(10))));
+        assert!(!limited(&format!("{}{}", "[".repeat(12), "]".repeat(12))));
+        // Never the stack, whatever the depth
+        assert!(!limited(&"[".repeat(1_000_000)));
+        assert!(!limited(&format!("[{}]", "1,".repeat(1001))));
+        // Nine levels of ten references each are a thousand million values
+        let mut bomb = "a0: &a0 [x, x, x, x, x, x, x, x, x, x]\n".to_string();
+        for level in 1..10 {
+            let references = vec![format!("*a{}", level - 1); 10].join(", ");
+            bomb += &format!("a{level}: &a{level} [{references}]\n");
+        }
+        assert!(!limited(&bomb));
     }
 }
