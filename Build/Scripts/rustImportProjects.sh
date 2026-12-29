@@ -3,12 +3,14 @@
 # Projects of TYPO3 (PHP) for the tests of `typo3-rust import`, made with Composer and with the
 # archive of a release, in Docker and reachable only from this machine.
 #
-# Usage: Build/Scripts/rustImportProjects.sh build|up|down|remove [mariadb|sqlite|classic ...]
+# Usage: Build/Scripts/rustImportProjects.sh build|up|down|remove|record [mariadb|sqlite|classic ...]
 #
 #   build   creates the projects in var/import-projects/<name> with content, and serves them
 #   up      serves projects that were built
 #   down    stops the servers; only containers named typo3-rust-import-* are touched
 #   remove  down, and deletes the projects with their database
+#   record  writes the files, the database and the pages of the project "classic" into
+#           crates/project/tests/fixtures/import/, for the tests without Docker
 #
 #   mariadb  Composer, MariaDB      http://127.0.0.1:13421
 #   sqlite   Composer, SQLite       http://127.0.0.1:13422
@@ -28,7 +30,7 @@ DATABASE="${PREFIX}db"
 # Only for these containers
 PASSWORD="typo3rust-import"
 
-command="${1:?usage: $0 build|up|down|remove [mariadb|sqlite|classic ...]}"
+command="${1:?usage: $0 build|up|down|remove|record [mariadb|sqlite|classic ...]}"
 shift
 names="${*:-mariadb sqlite classic}"
 
@@ -115,7 +117,32 @@ build() {
     php "$name" sh /seed/seed.sh "$name" "$(typo3 "$name")"
 }
 
+record() {
+    local from="$PROJECTS/classic" to="$ROOT/crates/project/tests/fixtures/import" version file path
+    rm -rf "$to"
+    mkdir -p "$to/classic/typo3conf" "$to/pages"
+    version=typo3/sysext/core/Classes/Information/Typo3Version.php
+    mkdir -p "$to/classic/$(dirname "$version")"
+    cp "$from/$version" "$to/classic/$version"
+    cp "$from/typo3conf/PackageStates.php" "$to/classic/typo3conf/"
+    cp -R "$from/typo3conf/system" "$from/typo3conf/sites" "$to/classic/typo3conf/"
+    cp -Rp "$from/fileadmin" "$from/media" "$from/private-files" "$to/classic/"
+    find "$to/classic" -type d \( -name _processed_ -o -name _temp_ \) -prune -exec rm -rf {} +
+    docker exec -e MYSQL_PWD="$PASSWORD" "$DATABASE" mariadb-dump -uroot import_classic | gzip -9n >"$to/classic.sql.gz"
+    while read -r file path; do
+        curl -sS --max-redirs 0 -D "$to/pages/$file.head" -o "$to/pages/$file.html" "http://127.0.0.1:$(port classic)$path"
+    done <"$SEED/pages.txt"
+    # Only what the answers have in common on every machine
+    for file in "$to"/pages/*.head; do
+        grep -iE '^(HTTP|location|content-type)' "$file" | tr -d '\r' >"$file.new"
+        mv "$file.new" "$file"
+    done
+}
+
 case "$command" in
+    record)
+        record
+        ;;
     build)
         database
         for name in $names; do
