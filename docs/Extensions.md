@@ -236,7 +236,9 @@ access, mails and events of its own.
   refer to these names, no PHP class has to exist.
 - `registration.user_functions.register("Vendor\\Class->method", …)` adds a `userFunc`.
 - `registration.items_processors.insert("Vendor\\Class->method".into(), …)` adds an `itemsProcFunc`. One that needs
-  the database or other services is `Extension::items_processor()`.
+  the database or other services is `Extension::items_processor()`. It also gets the record.
+- `Extension::record_label("Vendor\\Class->method", …)` is the `label_userFunc` of a table. It returns the title of a
+  record, which you must not escape.
 
 A missing class or `itemsProcFunc` answers with status 501 and its name. A missing `userFunc` is
 skipped without a message, as TYPO3 does when the PHP class does not exist.

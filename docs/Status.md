@@ -29,7 +29,7 @@ status 501 ("Not supported by the Rust port yet").
 - Views, triggers, procedures, foreign keys and generated columns
 - Dumps of PostgreSQL, and dumps other programs than `mysqldump` and `mariadb-dump` wrote, such as phpMyAdmin
 - `additional.php`: its settings are named and not taken over
-- Functions and variables for conditions that extensions add in PHP. In the user TSconfig, only administrators
+- Functions and variables for conditions that extensions add in PHP and that have no Rust code. In the user TSconfig, only administrators
   can log in with one
 
 ## Open
@@ -45,8 +45,8 @@ status 501 ("Not supported by the Rust port yet").
   know that the address is its own, handles one request at a time and waits for itself, up to 30 seconds. Use the page
   (`t3://page?uid=…`) or give the site a base with its host
 - PHP functions of extensions in `userFunc`, `preUserFunc` and `postUserFunc`: the page shows no content of them. The
-  function is named in the log and among the problems of the page, also for TypoScript conditions with functions or
-  variables of an extension, which never match
+  function is named in the log and among the problems of the page. Functions for conditions, data processors and hooks
+  of the page renderer [can be written in Rust](Extensions.md#the-rust-crate)
 - Website users with an active MFA provider cannot log in; TYPO3 has no second step for them either
 
 ### Backend
@@ -55,6 +55,8 @@ status 501 ("Not supported by the Rust port yet").
 - Form functions of extensions
 - Classes of extensions for suggestions in relation fields (`receiverClass`, `renderFunc`) and for
   generated passwords
+- Fields that store date and time in columns of the database made for them (`dbType`), such as those of the timeline
+  items of bootstrap_package: their form answers with status 501
 - Return addresses with a scheme (`https://…`); local ones work
 
 ### Files

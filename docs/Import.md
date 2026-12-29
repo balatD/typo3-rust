@@ -111,8 +111,31 @@ Its PHP configuration becomes YAML, as with [`convert`](Extensions.md#converting
   table, such as `tx_container_parent`, also when the registration of the hook could not be read. The report names every
   other hook of this kind as "protects data", because nobody can tell what it does.
 - Content Blocks are not read. Files of a library in `vendor/` that a template names have to be copied.
-- Files that start with a dot, `vendor/`, `node_modules/`, keys and links that leave the extension are not copied.
+- Files that start with a dot, `node_modules/`, keys, links that leave the extension and the `vendor/` directory of
+  Composer in an extension are not copied. Version 0.2.0 left out every directory named `vendor`, also below
+  `Resources/`: import the project again, or copy these directories. The start of the server and `typo3-rust doctor`
+  name them for bootstrap_package.
 - A site set whose extension is missing is taken out of the site, because the site would not answer otherwise.
+
+### bootstrap_package
+
+This program has the PHP code of [bk2k/bootstrap-package](https://github.com/benjaminkott/bootstrap_package) in
+Rust: data processors, ViewHelpers, conditions, SCSS and the icons in the forms of the backend. It runs when a project
+has the extension, there is nothing to set up. Templates, TypoScript, SCSS and images are those of your copy.
+
+- **It was compared with version 16.0.1.** With another version 16, or with changed PHP code of the extension, it runs
+  as well. The report, the start of the server and `typo3-rust doctor` say so: compare the pages with the original.
+  Other major versions get no Rust code.
+- **Rust code of the project for the same class comes first.**
+- **Fonts from Google Fonts are left out**, and `typo3-rust check` names every page with one. The original copies the
+  fonts from Google to the server; a link to Google would tell Google the address of every visitor.
+- **SCSS becomes CSS** when a page needs it for the first time, and again when a file or a setting has changed. The
+  check at the end of the import does that already. The compiler is [grass](https://github.com/connorskees/grass),
+  not scssphp; colors that are calculated from `hsl()` can differ by 1 of 255.
+- `@import` reads only SCSS and CSS files of active extensions. A stylesheet has 30 seconds, 1 GB of memory and
+  16 MB of source. An error in it is an error of the page, with the file and the line, and the server waits a while
+  before it tries again.
+- Source maps (`cssSourceMapping`) are left out.
 
 ### Content that needs PHP code
 

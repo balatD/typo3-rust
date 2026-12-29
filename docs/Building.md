@@ -25,7 +25,7 @@ The [demo server page](../crates/server/README.md) explains the demo instance an
 
 ## Workspace
 
-The Cargo workspace has 30 crates below `crates/`.
+The Cargo workspace has 42 crates below `crates/`.
 
 | Layer | Crates |
 |---|---|
@@ -33,7 +33,8 @@ The Cargo workspace has 30 crates below `crates/`.
 | Configuration | `configuration`, `schema`, `typoscript`, `expression-language`, `condition`, `site`, `routing` |
 | Templates and HTML | `fluid`, `fluid-typo3`, `html`, `html-sanitizer`, `page-renderer` |
 | Content | `page`, `resource`, `datahandler`, `authentication` |
-| Extensions | `extbase`, `felogin`, `belog`, `beuser` |
+| Extensions | `extbase`, `felogin`, `belog`, `beuser`, `form`, `redirects`, `scheduler`, `seo` |
+| Extensions of others | `bootstrap-package` |
 | Applications | `frontend`, `backend-utility`, `backend`, `server`, `dev-server` |
 
 The PHP original stays in `typo3/sysext/`.
