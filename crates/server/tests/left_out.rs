@@ -48,6 +48,7 @@ tt_content.box.20.tables = tt_content
 tt_content.box.20.source.field = records
 tt_content.box.30 = TEXT
 tt_content.box.30.value = </div>
+tt_content.default = SVG
 tt_content.oops = USER
 tt_content.oops.userFunc = Vendor\Test->oops
 tt_content.gone = USER
@@ -102,6 +103,8 @@ impl Site {
                         let headers = &mut request.page_parts.response_headers;
                         headers.insert("X-Leak".into(), vec!["leaked-header".into()]);
                         request.page_parts.response_status = Some(418);
+                        let user = request.frontend_user.clone().expect("a frontend user");
+                        user.borrow_mut().set_key("ses", "leak", 1.into());
                         let mut cache = request.cache_collector.borrow_mut();
                         cache.add_unlimited_tag("leaked-tag");
                         Ok("leaked-content".into())
@@ -228,6 +231,7 @@ fn nothing_of_a_half_rendered_element_stays() {
     assert!(!response.body.contains("leaked"), "{}", response.body);
     assert!(!response.headers.has("X-Leak"));
     assert_eq!(response.headers.line("X-Leak"), "");
+    assert_eq!(response.headers.line("Set-Cookie"), "");
     assert!(response.body.contains("<i></i>"), "{}", body(&response));
 }
 
@@ -294,7 +298,14 @@ fn requests_for_the_element_fail() {
     assert_eq!(response.status, 200, "{}", response.body);
     assert!(response.body.contains("<p>after</p>"));
 
-    // Nobody knows whose form it is, also in a box
+    // Also when it is in a box, which would be left out otherwise
+    let site = Site::new(
+        true,
+        &[("box", "tt_content_2"), ("needsphp_list", "nested")],
+    );
+    let response = site.get("/?tx_needsphp_list%5Baction%5D=list");
+    assert_eq!(response.status, 501, "{}", response.body);
+    // Nobody knows whose form it is
     let other = Site::new(true, &[("box", "tt_content_2"), ("half", "nested")]);
     assert_eq!(other.post("name=x").status, 501);
     assert_eq!(other.get("/?name=x").status, 200);
@@ -303,7 +314,10 @@ fn requests_for_the_element_fail() {
 /// The note has nothing of the record but uid and type, and nothing of the request.
 #[test]
 fn a_backend_user_sees_a_note() {
-    let site = Site::new(true, &[("needsphp_list", "secret-header"), ("half", "<b>")]);
+    let site = Site::new(
+        true,
+        &[("needsphp_list", "secret-header"), ("<b>half", "x")],
+    );
     let note = "typo3-rust-left-out";
     let instance = site.boot();
     assert!(!instance.get("http", "localhost", "/").body.contains(note));
@@ -312,7 +326,7 @@ fn a_backend_user_sees_a_note() {
     let texts: Vec<&str> = response.body.split(note).skip(1).collect();
     assert_eq!(texts.len(), 2, "{}", body(&response));
     assert!(texts[0].contains("Content element 1 (needsphp_list) is not shown to visitors: Vendor\\NeedsPhp\\ListController has no Rust code."), "{}", texts[0]);
-    assert!(texts[1].contains("Content element 2 (half)"));
+    assert!(texts[1].contains("Content element 2 (&lt;b&gt;half)"));
     assert!(!body(&response).contains("secret"), "{}", body(&response));
     // It does not come into the cache
     assert!(!instance.get("http", "localhost", "/").body.contains(note));

@@ -215,10 +215,10 @@ mod tests {
 
     #[test]
     fn texts_of_the_project_cannot_format_anything() {
-        let evil = "<img src=x>[a](http://b)\n# c\u{1b}[31m `d` | **e**\u{202e}";
+        let evil = "\\*<img src=x>[a](http://b)\n# c\u{1b}[31m `d` | **e**\u{202e}";
         assert_eq!(
             escaped(evil),
-            "\\<img src=x\\>\\[a\\](http:\\//b) \\# c \\[31m \\`d\\` \\| \\*\\*e\\*\\*"
+            "\\\\\\*\\<img src=x\\>\\[a\\](http:\\//b) \\# c \\[31m \\`d\\` \\| \\*\\*e\\*\\*"
         );
         assert_eq!(plain("a\u{1b}[31m\r\nb"), "a [31m b");
         assert_eq!(action("Run `a_b` in <c>"), "Run `a_b` in \\<c\\>");

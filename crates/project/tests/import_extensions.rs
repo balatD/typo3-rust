@@ -283,6 +283,8 @@ $GLOBALS['TCA']['pages']['ctrl']['label'] .= [];
 #[test]
 fn a_broken_extension_does_not_stop_the_others() {
     let mut case = Case::new();
+    // It needs one that comes later
+    case.extension("early", "\"acme/good\": \"*\"", &[]);
     case.extension(
         "good",
         "",
@@ -310,6 +312,10 @@ fn a_broken_extension_does_not_stop_the_others() {
         active.contains(&"good".to_string()) && active.contains(&"wrong".to_string()),
         "{active:?} {findings:#?}"
     );
+    assert!(
+        active.contains(&"early".to_string()),
+        "{active:?} {findings:#?}"
+    );
     let wrong = details(&findings, "wrong", Severity::Unsupported).join("\n");
     assert!(
         wrong.contains("Configuration/TCA/Overrides/a.yaml is left out"),
@@ -326,6 +332,8 @@ fn a_broken_extension_does_not_stop_the_others() {
 fn links_do_not_lead_out_of_an_extension() {
     let mut case = Case::new();
     case.write("secret/data.php", "<?php return ['secret' => 'TOPSECRET'];");
+    let statement = "<?php $GLOBALS['TYPO3_CONF_VARS']['EXTCONF']['x'] = 'TOPSECRET';";
+    case.write("secret/localconf.php", statement);
     case.extension(
         "evil",
         "",
@@ -338,7 +346,7 @@ fn links_do_not_lead_out_of_an_extension() {
         std::os::unix::fs::symlink(case.path(to), from).unwrap();
     };
     link("secret/data.php", "Configuration/Icons.php");
-    link("secret/data.php", "ext_localconf.php");
+    link("secret/localconf.php", "ext_localconf.php");
     link("secret", "Configuration/TCA");
     link("secret", "Resources");
     let findings = case.import(false);

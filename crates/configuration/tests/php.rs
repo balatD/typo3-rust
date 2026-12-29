@@ -426,6 +426,7 @@ fn hostile_files_end_with_an_error() {
         format!("<?php if (1) {{}} {}", "elseif (1) {} ".repeat(100_000)),
         format!("<?php return {}", "\"{$a[".repeat(100_000)),
         format!("<?php $a = []; {} return $a;", "$a = [$a];".repeat(100_000)),
+        format!("<?php $a = []; {} return $a;", "$a = [$a];".repeat(150)),
         format!("<?php $a = 'x'; {} return $a;", "$a .= $a;".repeat(60)),
         format!("<?php $a = [1]; {} return $a;", "$a = [$a, $a];".repeat(60)),
         "<?php return str_repeat('a', 9000000000);".to_string(),
