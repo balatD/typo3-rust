@@ -547,6 +547,58 @@ fn bad_downloads_change_nothing() {
     }
 }
 
+/// Gets a file as wget does. With the file `insecure` it says what the wget of some BusyBox says.
+const WGET: &str = r#"#!/bin/sh
+file=$ROOT/releases/${3#"$TYPO3_RUST_RELEASES"/}
+if [ -e "$ROOT/insecure" ]; then echo "wget: note: TLS certificate validation not implemented" >&2; fi
+if [ ! -e "$file" ]; then echo "wget: server returned error: HTTP/1.1 404 Not Found" >&2; exit 1; fi
+cp "$file" "$2"
+"#;
+
+#[test]
+fn a_wget_that_checks_no_certificates_is_refused() {
+    let releases = Releases::new();
+    // All tools of the system but curl
+    let tools = releases.machine.path("tools");
+    std::fs::create_dir(&tools).unwrap();
+    for directory in ["/bin", "/usr/bin"] {
+        for tool in std::fs::read_dir(directory).unwrap() {
+            let name = tool.unwrap().file_name();
+            if name != "curl" && name != "wget" {
+                let _ =
+                    std::os::unix::fs::symlink(Path::new(directory).join(&name), tools.join(&name));
+            }
+        }
+    }
+    releases.machine.write("tools/wget", WGET);
+    let executable = std::fs::Permissions::from_mode(0o755);
+    std::fs::set_permissions(tools.join("wget"), executable).unwrap();
+    let install = || {
+        let mut command = releases.command("/bin/sh");
+        command.arg(SCRIPT).arg("--no-build").env("PATH", &tools);
+        command.output().unwrap()
+    };
+
+    assert_eq!(install().status.code(), Some(3));
+    releases.files("v0.1.0");
+    releases.publish("v0.1.0", &[]);
+    releases.machine.write("insecure", "");
+    let output = install();
+    let text = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(
+        !output.status.success() && text.contains("does not check certificates"),
+        "{output:?}"
+    );
+    assert!(!releases.machine.path("user/tool/current").exists());
+    let versions = releases.machine.path("user/tool/versions");
+    assert_eq!(std::fs::read_dir(versions).unwrap().count(), 0);
+
+    std::fs::remove_file(releases.machine.path("insecure")).unwrap();
+    let output = install();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(releases.state(), (vec!["v0.1.0".into()], "0.1.0".into()));
+}
+
 #[test]
 fn without_a_release_the_source_is_built_and_later_replaced() {
     let releases = Releases::new();
