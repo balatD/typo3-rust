@@ -162,6 +162,9 @@ value:
   $arrayMerge: [{my_hook: Vendor\Hook}, {$get: {conf: [SC_OPTIONS, my_list], default: []}}]
 ```
 
+`$mktime: [0, 0, 0, 1, 1, 2038]` is `mktime()` of PHP with hour, minute, second, month, day and year, in the time zone
+of the instance.
+
 YAML anchors (`&name`, `*name`) avoid repeating a value within a file.
 
 Strings with line breaks are written in double quotes, one line each, with `\` at the end of a line
@@ -312,6 +315,7 @@ Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/PackageOrderOr
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/ConversionOracleTest.php
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/ReaderOracleTest.php
 Build/Scripts/rustOracle.sh configuration migrations
+Build/Scripts/rustOracle.sh configuration functions
 PHP_IMAGE=ghcr.io/typo3/core-testing-php82:1.15 Build/Scripts/rustOracle.sh configuration policies
 Build/Scripts/rustOracle.sh configuration upstream_tests
 Build/Scripts/rustOracle.sh configuration converted

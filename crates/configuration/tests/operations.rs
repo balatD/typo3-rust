@@ -2,7 +2,8 @@
 
 mod common;
 
-use common::{difference, package};
+use common::{difference, json, package};
+use typo3_configuration::php::{Classes, Kind, translate, write};
 use typo3_configuration::{Array, Context, Error, Instance, TimeZone, Value, run, tca};
 use typo3_core::PackageManager;
 
@@ -19,6 +20,10 @@ fn yaml(source: &str) -> Value {
 }
 
 fn with_instance<T>(function: impl FnOnce(Instance) -> T) -> T {
+    in_time_zone(TimeZone::Utc, function)
+}
+
+fn in_time_zone<T>(timezone: TimeZone, function: impl FnOnce(Instance) -> T) -> T {
     let packages = PackageManager {
         active: vec![package("core", "/missing/"), package("seo", "/missing/")],
     };
@@ -27,7 +32,7 @@ fn with_instance<T>(function: impl FnOnce(Instance) -> T) -> T {
         packages: &packages,
         conf: &conf,
         now: 1_700_000_000,
-        timezone: TimeZone::Utc,
+        timezone,
         locales: &[],
         env: &Default::default(),
         context: "Development/Local",
@@ -208,10 +213,61 @@ fn dynamic_values_are_replaced_when_the_operation_runs() {
             "{$arrayMerge: [[1]], a: 1}",
             "\"$arrayMerge\" must be the only key",
         ),
+        (
+            "{$mktime: [0, 0, 0, 1, 1]}",
+            "\"$mktime\" takes hour, minute, second, month, day and year",
+        ),
         ("{$arrayMerge: 1}", "\"$arrayMerge\" must be the only key"),
     ] {
         let error = get(value).unwrap_err().message;
         assert!(error.ends_with(expected), "{value}: {error}");
+    }
+}
+
+/// The reader calculates calls with fixed arguments, and dates when the time zone is known.
+#[test]
+fn functions_give_the_values_of_php() {
+    let recording: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/functions.json")).unwrap();
+    let recording = recording.as_object().unwrap();
+    assert_eq!(recording.len(), 5);
+    for (zone, calls) in recording {
+        let calls = calls.as_object().unwrap();
+        assert!(calls.len() > 40);
+        for (call, expected) in calls {
+            let source = format!("<?php\n$GLOBALS['TCA']['x']['y'] = {call};");
+            let kind = Kind::of("Configuration/TCA/Overrides/x");
+            let translation = translate(source.as_bytes(), kind, &Classes::default());
+            assert_eq!(translation.unfinished, [], "{call}");
+            // As from the file
+            let operations = yaml(&write(&translation.value, true));
+            let timezone = TimeZone::parse(zone).unwrap();
+            let actual = in_time_zone(timezone, |instance| {
+                let mut context = Context {
+                    instance,
+                    tca: Default::default(),
+                    localconf: None,
+                };
+                run(&mut context, &operations).unwrap();
+                context.tca.get("x").unwrap().get("y").unwrap().clone()
+            });
+            assert_eq!(difference(&actual, &json(expected)), None, "{zone}: {call}");
+        }
+    }
+    for call in [
+        "mktime()",
+        "mktime(0, 0, 0)",
+        "mktime(0, 0, 0, 1, 1, '2038')",
+        "strtotime('tomorrow')",
+        "strtotime('2025-02-31')",
+        "strtotime('2025-01-01', 5)",
+        "date('l')",
+        "gmdate('Y')",
+    ] {
+        let source = format!("<?php\n$GLOBALS['TCA']['x']['y'] = {call};");
+        let kind = Kind::of("Configuration/TCA/Overrides/x");
+        let translation = translate(source.as_bytes(), kind, &Classes::default());
+        assert_eq!(translation.unfinished.len(), 1, "{call}");
     }
 }
 

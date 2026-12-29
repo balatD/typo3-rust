@@ -1,6 +1,10 @@
 //! Functions of PHP whose result depends on nothing but their arguments. Arguments of other types
 //! than usual are not understood.
 
+use std::collections::HashSet;
+
+use typo3_php::datetime::{DateTime, TimeZone};
+
 use crate::array::{merge, replace_recursive};
 use crate::{Array, Value};
 
@@ -9,7 +13,7 @@ use super::value::{as_key, is_identical, key_value};
 /// The largest result.
 const SIZE: usize = 1024 * 1024;
 
-pub const NAMES: [&str; 28] = [
+pub const NAMES: [&str; 37] = [
     "trim",
     "ltrim",
     "rtrim",
@@ -38,7 +42,101 @@ pub const NAMES: [&str; 28] = [
     "in_array",
     "array_key_exists",
     "version_compare",
+    "array_diff",
+    "array_unique",
+    "strlen",
+    "strpos",
+    "is_string",
+    "is_int",
+    "is_scalar",
+    "gmmktime",
+    "gmdate",
 ];
+
+/// Static methods of `GeneralUtility`, `None` for others and arguments that are not understood.
+pub fn utility(name: &str, arguments: &[Value]) -> Option<Value> {
+    match (name, arguments) {
+        ("trimExplode", [Value::String(separator), Value::String(string), rest @ ..])
+            if !separator.is_empty() =>
+        {
+            let removes_empty = match rest {
+                [] => false,
+                [Value::Bool(removes_empty)] => *removes_empty,
+                _ => return None,
+            };
+            let is_trimmed = |c: char| " \n\r\t\u{b}\0".contains(c);
+            let parts = string.split(separator.as_str());
+            let parts = parts.map(|part| part.trim_matches(is_trimmed));
+            let parts = parts.filter(|part| !removes_empty || !part.is_empty());
+            Some(Array::list(parts.map(Value::from)).into())
+        }
+        (
+            "underscoredToUpperCamelCase" | "underscoredToLowerCamelCase",
+            [Value::String(string)],
+        ) => {
+            let words = string.split('_').enumerate().map(|(index, word)| {
+                let word = word.to_ascii_lowercase();
+                match index == 0 && name.contains("Lower") {
+                    true => word,
+                    false => first_letter(&word, str::make_ascii_uppercase),
+                }
+            });
+            Some(Value::String(words.collect()))
+        }
+        _ => None,
+    }
+}
+
+fn first_letter(text: &str, change: impl Fn(&mut str)) -> String {
+    let mut text = text.to_string();
+    if let Some(first) = text.get_mut(..1) {
+        change(first);
+    }
+    text
+}
+
+/// The numbers for `mktime()` of a date, for which `strtotime()` needs neither the present nor names,
+/// and whether it is in UTC.
+pub fn absolute_date(text: &str) -> Option<([i64; 6], bool)> {
+    let (text, is_utc) = match text.strip_suffix(" UTC").or(text.strip_suffix('Z')) {
+        Some(text) => (text, true),
+        None => (text, false),
+    };
+    let (date, time) = match text.split_once([' ', 'T']) {
+        Some((date, time)) => (date, time),
+        None => (text, "00:00"),
+    };
+    let numbers = |text: &str, separator: char, widths: &[usize]| -> Option<Vec<i64>> {
+        let parts: Vec<&str> = text.split(separator).collect();
+        let is_known = parts.len() <= widths.len()
+            && parts.iter().zip(widths).all(|(part, width)| {
+                part.len() == *width && part.bytes().all(|byte| byte.is_ascii_digit())
+            });
+        is_known.then(|| parts.iter().filter_map(|part| part.parse().ok()).collect())
+    };
+    let [year, month, day] = numbers(date, '-', &[4, 2, 2])?.try_into().ok()?;
+    let mut time = numbers(time, ':', &[2, 2, 2])?;
+    if time.len() < 2 {
+        return None;
+    }
+    time.resize(3, 0);
+    let is_valid = (101..=9999).contains(&year)
+        && (1..=12).contains(&month)
+        && (1..=28).contains(&day)
+        && time[0] < 24
+        && time[1] < 60
+        && time[2] < 60;
+    is_valid.then_some(([time[0], time[1], time[2], month, day, year], is_utc))
+}
+
+/// The arguments of `mktime()`; without all six it takes parts of the present.
+pub fn date_numbers(arguments: &[Value]) -> Option<[i64; 6]> {
+    let numbers = arguments.iter().map(|argument| match argument {
+        Value::Int(number) if number.abs() < 1_000_000 => Some(*number),
+        _ => None,
+    });
+    numbers.collect::<Option<Vec<_>>>()?.try_into().ok()
+}
 
 /// `None` when the arguments are not understood.
 pub fn call(name: &str, arguments: &[Value]) -> Option<Value> {
@@ -120,15 +218,11 @@ pub fn call(name: &str, arguments: &[Value]) -> Option<Value> {
         }
         ("strtolower", [Value::String(string)]) => text(string.to_ascii_lowercase()),
         ("strtoupper", [Value::String(string)]) => text(string.to_ascii_uppercase()),
-        ("ucfirst" | "lcfirst", [Value::String(string)]) => {
-            let mut string = string.clone();
-            if let Some(first) = string.get_mut(..1) {
-                match name {
-                    "ucfirst" => first.make_ascii_uppercase(),
-                    _ => first.make_ascii_lowercase(),
-                }
-            }
-            text(string)
+        ("ucfirst", [Value::String(string)]) => {
+            text(first_letter(string, str::make_ascii_uppercase))
+        }
+        ("lcfirst", [Value::String(string)]) => {
+            text(first_letter(string, str::make_ascii_lowercase))
         }
         ("substr", [Value::String(string), Value::Int(offset), length @ ..]) => {
             let size = string.len() as i64;
@@ -184,6 +278,51 @@ pub fn call(name: &str, arguments: &[Value]) -> Option<Value> {
             let entries =
                 entries.map(|(key, value)| Some((as_key(value)?, key_value(key.clone()))));
             Some(Value::Array(entries.collect::<Option<_>>()?))
+        }
+        ("array_diff", [Value::Array(array), others @ ..]) => {
+            let is_plain = |value: &Value| matches!(value, Value::String(_) | Value::Int(_));
+            let others = others.iter().map(Value::as_array);
+            let others = others.collect::<Option<Vec<_>>>()?;
+            let mut all = others.iter().flat_map(|array| array.values());
+            if !array.values().all(is_plain) || !all.all(is_plain) {
+                return None;
+            }
+            let others = others.iter().flat_map(|array| array.values());
+            let others: HashSet<String> = others.map(Value::to_php_string).collect();
+            let rest = array.iter();
+            let rest = rest.filter(|(_, value)| !others.contains(&value.to_php_string()));
+            let rest: Array = rest
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            Some(rest.into())
+        }
+        ("array_unique", [Value::Array(array)]) => {
+            let is_plain = |value: &Value| matches!(value, Value::String(_) | Value::Int(_));
+            if !array.values().all(is_plain) {
+                return None;
+            }
+            let mut seen = HashSet::new();
+            let first = array.iter();
+            let first = first.filter(|(_, value)| seen.insert(value.to_php_string()));
+            let first: Array = first
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            Some(first.into())
+        }
+        ("strlen", [Value::String(string)]) => Some(Value::Int(string.len() as i64)),
+        ("strpos", [Value::String(string), Value::String(part)]) => {
+            Some(match string.find(part.as_str()) {
+                Some(position) => Value::Int(position as i64),
+                None => Value::Bool(false),
+            })
+        }
+        ("is_string", [value]) => Some(Value::Bool(matches!(value, Value::String(_)))),
+        ("is_int", [value]) => Some(Value::Bool(matches!(value, Value::Int(_)))),
+        ("is_scalar", [value]) => Some(Value::Bool(value.is_scalar())),
+        ("gmmktime", numbers) => Some(Value::Int(TimeZone::Utc.mktime(date_numbers(numbers)?))),
+        ("gmdate", [Value::String(format), Value::Int(time)]) => {
+            let date = DateTime::new(*time, TimeZone::Utc).format(format.as_bytes());
+            text(String::from_utf8(date).ok()?)
         }
         ("count", [Value::Array(array)]) => Some(Value::Int(array.len() as i64)),
         ("str_contains", [Value::String(text), Value::String(part)]) => {

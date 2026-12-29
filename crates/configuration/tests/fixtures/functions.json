@@ -1,0 +1,322 @@
+{
+    "UTC": {
+        "mktime(0, 0, 0, 1, 1, 2038)": 2145916800,
+        "mktime(23, 59, 59, 12, 31, 2069)": 3155759999,
+        "mktime(2, 30, 0, 3, 30, 2025)": 1743301800,
+        "mktime(2, 30, 0, 10, 26, 2025)": 1761445800,
+        "mktime(2, 30, 0, 3, 9, 2025)": 1741487400,
+        "mktime(25, 61, 61, 14, 32, 2024)": 1741140121,
+        "mktime(0, 0, 0, 0, 0, 2000)": 943920000,
+        "mktime(0, -5, 0, -13, 1, 2000)": 909878100,
+        "mktime(0, 0, 0, 1, 1, 69)": 3124224000,
+        "mktime(0, 0, 0, 1, 1, 70)": 0,
+        "mktime(0, 0, 0, 1, 1, 100)": 946684800,
+        "mktime(0, 0, 0, 1, 1, 101)": -58979923200,
+        "mktime(0, 0, 0, 1, 1, 1901)": -2177452800,
+        "gmmktime(0, 0, 0, 1, 1, 2038)": 2145916800,
+        "gmmktime(12, 30, 5, 2, 30, 2023)": 1677760205,
+        "strtotime('2038-01-01')": 2145916800,
+        "strtotime('2025-07-15 12:30')": 1752582600,
+        "strtotime('2025-07-15T12:30:45')": 1752582645,
+        "strtotime('2025-07-15 12:30:45 UTC')": 1752582645,
+        "strtotime('2025-07-15T12:30:45Z')": 1752582645,
+        "gmdate('Y-m-d H:i:s D', 2145916800)": "2038-01-01 00:00:00 Fri",
+        "gmdate('d.m.y', gmmktime(0, 0, 0, 1, 1, 2038))": "01.01.38",
+        "array_diff(['a', 'b', 'x' => 'c', 3, '3'], ['b'], ['c', 3])": [
+            "a"
+        ],
+        "array_diff(['a'], [])": [
+            "a"
+        ],
+        "array_unique(['a', 'b', 'a', 'x' => 'b', 1, '1', 'A'])": {
+            "0": "a",
+            "1": "b",
+            "3": 1,
+            "5": "A"
+        },
+        "strlen('äb')": 3,
+        "strpos('äbc', 'c')": 3,
+        "strpos('abc', 'a')": 0,
+        "strpos('abc', 'x')": false,
+        "is_string('1')": true,
+        "is_string(1)": false,
+        "is_int(1)": true,
+        "is_int('1')": false,
+        "is_scalar(1.5)": true,
+        "is_scalar(null)": false,
+        "is_scalar([])": false,
+        "ucfirst('abc') . lcfirst('ABC')": "AbcaBC",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,', true)": [
+            "a",
+            "b"
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,')": [
+            "a",
+            "",
+            "b",
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode('|', '')": [
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('my_new_Plugin')": "MyNewPlugin",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('a__b_')": "AB",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToLowerCamelCase('my_new_Plugin')": "myNewPlugin"
+    },
+    "Europe/Berlin": {
+        "mktime(0, 0, 0, 1, 1, 2038)": 2145913200,
+        "mktime(23, 59, 59, 12, 31, 2069)": 3155756399,
+        "mktime(2, 30, 0, 3, 30, 2025)": 1743298200,
+        "mktime(2, 30, 0, 10, 26, 2025)": 1761442200,
+        "mktime(2, 30, 0, 3, 9, 2025)": 1741483800,
+        "mktime(25, 61, 61, 14, 32, 2024)": 1741136521,
+        "mktime(0, 0, 0, 0, 0, 2000)": 943916400,
+        "mktime(0, -5, 0, -13, 1, 2000)": 909874500,
+        "mktime(0, 0, 0, 1, 1, 69)": 3124220400,
+        "mktime(0, 0, 0, 1, 1, 70)": -3600,
+        "mktime(0, 0, 0, 1, 1, 100)": 946681200,
+        "mktime(0, 0, 0, 1, 1, 101)": -58979926408,
+        "mktime(0, 0, 0, 1, 1, 1901)": -2177456400,
+        "gmmktime(0, 0, 0, 1, 1, 2038)": 2145916800,
+        "gmmktime(12, 30, 5, 2, 30, 2023)": 1677760205,
+        "strtotime('2038-01-01')": 2145913200,
+        "strtotime('2025-07-15 12:30')": 1752575400,
+        "strtotime('2025-07-15T12:30:45')": 1752575445,
+        "strtotime('2025-07-15 12:30:45 UTC')": 1752582645,
+        "strtotime('2025-07-15T12:30:45Z')": 1752582645,
+        "gmdate('Y-m-d H:i:s D', 2145916800)": "2038-01-01 00:00:00 Fri",
+        "gmdate('d.m.y', gmmktime(0, 0, 0, 1, 1, 2038))": "01.01.38",
+        "array_diff(['a', 'b', 'x' => 'c', 3, '3'], ['b'], ['c', 3])": [
+            "a"
+        ],
+        "array_diff(['a'], [])": [
+            "a"
+        ],
+        "array_unique(['a', 'b', 'a', 'x' => 'b', 1, '1', 'A'])": {
+            "0": "a",
+            "1": "b",
+            "3": 1,
+            "5": "A"
+        },
+        "strlen('äb')": 3,
+        "strpos('äbc', 'c')": 3,
+        "strpos('abc', 'a')": 0,
+        "strpos('abc', 'x')": false,
+        "is_string('1')": true,
+        "is_string(1)": false,
+        "is_int(1)": true,
+        "is_int('1')": false,
+        "is_scalar(1.5)": true,
+        "is_scalar(null)": false,
+        "is_scalar([])": false,
+        "ucfirst('abc') . lcfirst('ABC')": "AbcaBC",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,', true)": [
+            "a",
+            "b"
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,')": [
+            "a",
+            "",
+            "b",
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode('|', '')": [
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('my_new_Plugin')": "MyNewPlugin",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('a__b_')": "AB",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToLowerCamelCase('my_new_Plugin')": "myNewPlugin"
+    },
+    "America/New_York": {
+        "mktime(0, 0, 0, 1, 1, 2038)": 2145934800,
+        "mktime(23, 59, 59, 12, 31, 2069)": 3155777999,
+        "mktime(2, 30, 0, 3, 30, 2025)": 1743316200,
+        "mktime(2, 30, 0, 10, 26, 2025)": 1761460200,
+        "mktime(2, 30, 0, 3, 9, 2025)": 1741505400,
+        "mktime(25, 61, 61, 14, 32, 2024)": 1741158121,
+        "mktime(0, 0, 0, 0, 0, 2000)": 943938000,
+        "mktime(0, -5, 0, -13, 1, 2000)": 909896100,
+        "mktime(0, 0, 0, 1, 1, 69)": 3124242000,
+        "mktime(0, 0, 0, 1, 1, 70)": 18000,
+        "mktime(0, 0, 0, 1, 1, 100)": 946702800,
+        "mktime(0, 0, 0, 1, 1, 101)": -58979905438,
+        "mktime(0, 0, 0, 1, 1, 1901)": -2177434800,
+        "gmmktime(0, 0, 0, 1, 1, 2038)": 2145916800,
+        "gmmktime(12, 30, 5, 2, 30, 2023)": 1677760205,
+        "strtotime('2038-01-01')": 2145934800,
+        "strtotime('2025-07-15 12:30')": 1752597000,
+        "strtotime('2025-07-15T12:30:45')": 1752597045,
+        "strtotime('2025-07-15 12:30:45 UTC')": 1752582645,
+        "strtotime('2025-07-15T12:30:45Z')": 1752582645,
+        "gmdate('Y-m-d H:i:s D', 2145916800)": "2038-01-01 00:00:00 Fri",
+        "gmdate('d.m.y', gmmktime(0, 0, 0, 1, 1, 2038))": "01.01.38",
+        "array_diff(['a', 'b', 'x' => 'c', 3, '3'], ['b'], ['c', 3])": [
+            "a"
+        ],
+        "array_diff(['a'], [])": [
+            "a"
+        ],
+        "array_unique(['a', 'b', 'a', 'x' => 'b', 1, '1', 'A'])": {
+            "0": "a",
+            "1": "b",
+            "3": 1,
+            "5": "A"
+        },
+        "strlen('äb')": 3,
+        "strpos('äbc', 'c')": 3,
+        "strpos('abc', 'a')": 0,
+        "strpos('abc', 'x')": false,
+        "is_string('1')": true,
+        "is_string(1)": false,
+        "is_int(1)": true,
+        "is_int('1')": false,
+        "is_scalar(1.5)": true,
+        "is_scalar(null)": false,
+        "is_scalar([])": false,
+        "ucfirst('abc') . lcfirst('ABC')": "AbcaBC",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,', true)": [
+            "a",
+            "b"
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,')": [
+            "a",
+            "",
+            "b",
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode('|', '')": [
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('my_new_Plugin')": "MyNewPlugin",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('a__b_')": "AB",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToLowerCamelCase('my_new_Plugin')": "myNewPlugin"
+    },
+    "Asia/Kolkata": {
+        "mktime(0, 0, 0, 1, 1, 2038)": 2145897000,
+        "mktime(23, 59, 59, 12, 31, 2069)": 3155740199,
+        "mktime(2, 30, 0, 3, 30, 2025)": 1743282000,
+        "mktime(2, 30, 0, 10, 26, 2025)": 1761426000,
+        "mktime(2, 30, 0, 3, 9, 2025)": 1741467600,
+        "mktime(25, 61, 61, 14, 32, 2024)": 1741120321,
+        "mktime(0, 0, 0, 0, 0, 2000)": 943900200,
+        "mktime(0, -5, 0, -13, 1, 2000)": 909858300,
+        "mktime(0, 0, 0, 1, 1, 69)": 3124204200,
+        "mktime(0, 0, 0, 1, 1, 70)": -19800,
+        "mktime(0, 0, 0, 1, 1, 100)": 946665000,
+        "mktime(0, 0, 0, 1, 1, 101)": -58979944408,
+        "mktime(0, 0, 0, 1, 1, 1901)": -2177472070,
+        "gmmktime(0, 0, 0, 1, 1, 2038)": 2145916800,
+        "gmmktime(12, 30, 5, 2, 30, 2023)": 1677760205,
+        "strtotime('2038-01-01')": 2145897000,
+        "strtotime('2025-07-15 12:30')": 1752562800,
+        "strtotime('2025-07-15T12:30:45')": 1752562845,
+        "strtotime('2025-07-15 12:30:45 UTC')": 1752582645,
+        "strtotime('2025-07-15T12:30:45Z')": 1752582645,
+        "gmdate('Y-m-d H:i:s D', 2145916800)": "2038-01-01 00:00:00 Fri",
+        "gmdate('d.m.y', gmmktime(0, 0, 0, 1, 1, 2038))": "01.01.38",
+        "array_diff(['a', 'b', 'x' => 'c', 3, '3'], ['b'], ['c', 3])": [
+            "a"
+        ],
+        "array_diff(['a'], [])": [
+            "a"
+        ],
+        "array_unique(['a', 'b', 'a', 'x' => 'b', 1, '1', 'A'])": {
+            "0": "a",
+            "1": "b",
+            "3": 1,
+            "5": "A"
+        },
+        "strlen('äb')": 3,
+        "strpos('äbc', 'c')": 3,
+        "strpos('abc', 'a')": 0,
+        "strpos('abc', 'x')": false,
+        "is_string('1')": true,
+        "is_string(1)": false,
+        "is_int(1)": true,
+        "is_int('1')": false,
+        "is_scalar(1.5)": true,
+        "is_scalar(null)": false,
+        "is_scalar([])": false,
+        "ucfirst('abc') . lcfirst('ABC')": "AbcaBC",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,', true)": [
+            "a",
+            "b"
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,')": [
+            "a",
+            "",
+            "b",
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode('|', '')": [
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('my_new_Plugin')": "MyNewPlugin",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('a__b_')": "AB",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToLowerCamelCase('my_new_Plugin')": "myNewPlugin"
+    },
+    "Australia/Lord_Howe": {
+        "mktime(0, 0, 0, 1, 1, 2038)": 2145877200,
+        "mktime(23, 59, 59, 12, 31, 2069)": 3155720399,
+        "mktime(2, 30, 0, 3, 30, 2025)": 1743262200,
+        "mktime(2, 30, 0, 10, 26, 2025)": 1761406200,
+        "mktime(2, 30, 0, 3, 9, 2025)": 1741447800,
+        "mktime(25, 61, 61, 14, 32, 2024)": 1741100521,
+        "mktime(0, 0, 0, 0, 0, 2000)": 943880400,
+        "mktime(0, -5, 0, -13, 1, 2000)": 909838500,
+        "mktime(0, 0, 0, 1, 1, 69)": 3124184400,
+        "mktime(0, 0, 0, 1, 1, 70)": -36000,
+        "mktime(0, 0, 0, 1, 1, 100)": 946645200,
+        "mktime(0, 0, 0, 1, 1, 101)": -58979961380,
+        "mktime(0, 0, 0, 1, 1, 1901)": -2177488800,
+        "gmmktime(0, 0, 0, 1, 1, 2038)": 2145916800,
+        "gmmktime(12, 30, 5, 2, 30, 2023)": 1677760205,
+        "strtotime('2038-01-01')": 2145877200,
+        "strtotime('2025-07-15 12:30')": 1752544800,
+        "strtotime('2025-07-15T12:30:45')": 1752544845,
+        "strtotime('2025-07-15 12:30:45 UTC')": 1752582645,
+        "strtotime('2025-07-15T12:30:45Z')": 1752582645,
+        "gmdate('Y-m-d H:i:s D', 2145916800)": "2038-01-01 00:00:00 Fri",
+        "gmdate('d.m.y', gmmktime(0, 0, 0, 1, 1, 2038))": "01.01.38",
+        "array_diff(['a', 'b', 'x' => 'c', 3, '3'], ['b'], ['c', 3])": [
+            "a"
+        ],
+        "array_diff(['a'], [])": [
+            "a"
+        ],
+        "array_unique(['a', 'b', 'a', 'x' => 'b', 1, '1', 'A'])": {
+            "0": "a",
+            "1": "b",
+            "3": 1,
+            "5": "A"
+        },
+        "strlen('äb')": 3,
+        "strpos('äbc', 'c')": 3,
+        "strpos('abc', 'a')": 0,
+        "strpos('abc', 'x')": false,
+        "is_string('1')": true,
+        "is_string(1)": false,
+        "is_int(1)": true,
+        "is_int('1')": false,
+        "is_scalar(1.5)": true,
+        "is_scalar(null)": false,
+        "is_scalar([])": false,
+        "ucfirst('abc') . lcfirst('ABC')": "AbcaBC",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,', true)": [
+            "a",
+            "b"
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode(',', ' a, ,b ,')": [
+            "a",
+            "",
+            "b",
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::trimExplode('|', '')": [
+            ""
+        ],
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('my_new_Plugin')": "MyNewPlugin",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToUpperCamelCase('a__b_')": "AB",
+        "TYPO3\\CMS\\Core\\Utility\\GeneralUtility::underscoredToLowerCamelCase('my_new_Plugin')": "myNewPlugin"
+    }
+}

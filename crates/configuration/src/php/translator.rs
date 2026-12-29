@@ -12,6 +12,8 @@ use super::value::{
     Condition, as_key, choice, conditional, constant, dynamic, enum_case, get, is_dynamic,
     is_identical, key_value, mapping, part, path_value, single, to_yaml,
 };
+use typo3_php::datetime::TimeZone;
+
 use super::{Classes, Span, Unsupported, function};
 use crate::array::{merge, replace_recursive};
 use crate::packages::TYPO3_VERSION;
@@ -1122,6 +1124,24 @@ impl Translator<'_> {
             Node::Binary(operator, left, right) => {
                 self.calculate(expression, operator, left, right)
             }
+            Node::StaticCall(class, name, arguments)
+                if is_class(class, UTILITY) && name != "makeInstance" =>
+            {
+                let mut values = Vec::new();
+                for argument in arguments {
+                    if argument.is_spread || argument.name.is_some() {
+                        return unsupported(expression, "no counterpart for these arguments");
+                    }
+                    values.push(self.data(&argument.value)?);
+                }
+                match function::utility(name, &values) {
+                    Some(value) => {
+                        self.measure(&value, 0, expression.span)?;
+                        Ok(value)
+                    }
+                    None => unsupported(expression, "the value is only known in PHP"),
+                }
+            }
             Node::StaticCall(class, name, arguments) if is_class(class, VERSIONS) => {
                 let result = match (name.as_str(), arguments.as_slice()) {
                     ("getCurrentTypo3Version" | "getNumericTypo3Version", []) => {
@@ -1523,6 +1543,7 @@ impl Translator<'_> {
             ("is_array" | "defined" | "class_exists" | "enum_exists", _) => {
                 return self.truth(call);
             }
+            ("mktime" | "strtotime", _) => return self.date(call, name, arguments),
             _ if !function::NAMES.contains(&name) => return unsupported(call, unknown),
             _ => {}
         }
@@ -1551,6 +1572,31 @@ impl Translator<'_> {
         };
         self.measure(&result, 0, call.span)?;
         Ok(result)
+    }
+
+    /// `mktime()` and `strtotime()` with a fixed date, whose time zone is that of the instance.
+    fn date(&mut self, call: &Expression, name: &str, arguments: &[Argument]) -> Result<Value> {
+        let mut values = Vec::new();
+        for argument in arguments {
+            if argument.is_spread || argument.name.is_some() {
+                return unsupported(call, "no counterpart for these arguments");
+            }
+            values.push(self.data(&argument.value)?);
+        }
+        let date = match (name, values.as_slice()) {
+            ("strtotime", [Value::String(text)]) => function::absolute_date(text),
+            ("strtotime", _) => None,
+            _ => function::date_numbers(&values).map(|numbers| (numbers, false)),
+        };
+        match date {
+            Some((numbers, true)) => Ok(Value::Int(TimeZone::Utc.mktime(numbers))),
+            Some((numbers, false)) if self.kind.is_table_or_operations() => {
+                let numbers = Array::list(numbers.map(Value::Int)).into();
+                Ok(dynamic(mapping([("$mktime", numbers)]), None))
+            }
+            Some(_) => unsupported(call, "the time zone is only known when the file is loaded"),
+            None => unsupported(call, "the result depends on the present"),
+        }
     }
 
     /// `new SelectItem(…)` as `toArray()` returns it.

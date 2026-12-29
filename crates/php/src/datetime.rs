@@ -153,6 +153,19 @@ impl TimeZone {
         self.resolve(local, None)
     }
 
+    /// `mktime($hour, $minute, $second, $month, $day, $year)`: numbers beyond a unit count on in the next
+    /// one, years up to 100 are those around 2000.
+    pub fn mktime(self, [hour, minute, second, month, day, year]: [i64; 6]) -> i64 {
+        let year = match year {
+            0..70 => year + 2000,
+            70..=100 => year + 1900,
+            _ => year,
+        };
+        let year = year + (month - 1).div_euclid(12);
+        let days = days_from_civil(year, (month - 1).rem_euclid(12) + 1, 1) + day - 1;
+        self.timestamp_of(days * 86_400 + hour * 3600 + minute * 60 + second)
+    }
+
     /// `timelib_get_time_zone_info()` for a local time, with whether the date is in summer time so far.
     pub(crate) fn resolve(self, local: i64, is_summer: Option<bool>) -> i64 {
         let TimeZone::Named(zone) = self else {

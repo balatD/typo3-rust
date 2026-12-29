@@ -140,13 +140,16 @@ pub(crate) fn join(name: &str, lists: &[Array]) -> Option<Array> {
     LISTS.contains(&name).then_some(result)
 }
 
+/// References, and `mktime()` with its six numbers, which depends on the time zone.
+const FUNCTIONS: [&str; 3] = ["$get", "$if", "$mktime"];
+
 /// Whether a value is only known when the operation runs.
 pub fn is_computed(value: &Array) -> bool {
     let is_key = |key: &&str| value.contains_key(*key);
-    value.len() == 1 && ["$get", "$if"].iter().chain(&LISTS).any(is_key)
+    value.len() == 1 && FUNCTIONS.iter().chain(&LISTS).any(is_key)
 }
 
-/// Replaces `$get`, `$if` and the functions for lists in a value.
+/// Replaces `$get`, `$if` and the functions in a value.
 pub fn evaluate(context: &Context, value: &Value) -> Result<Value, Error> {
     let Value::Array(array) = value else {
         return Ok(value.clone());
@@ -164,6 +167,18 @@ pub fn evaluate(context: &Context, value: &Value) -> Result<Value, Error> {
             };
             return evaluate(context, arguments.required(key)?);
         }
+        if let Some(Value::Array(numbers)) = array.get("$mktime") {
+            let numbers = numbers.values().map(|number| match number {
+                Value::Int(number) if number.abs() < 1_000_000 => Some(*number),
+                _ => None,
+            });
+            let numbers = numbers.collect::<Option<Vec<_>>>();
+            let numbers = numbers.and_then(|numbers| <[i64; 6]>::try_from(numbers).ok());
+            let numbers = numbers.ok_or_else(|| {
+                Error::new("\"$mktime\" takes hour, minute, second, month, day and year")
+            })?;
+            return Ok(Value::Int(context.instance.timezone.mktime(numbers)));
+        }
         if let Some((name, Value::Array(lists))) = LISTS
             .iter()
             .find_map(|name| Some((*name, array.get(*name)?)))
@@ -176,7 +191,7 @@ pub fn evaluate(context: &Context, value: &Value) -> Result<Value, Error> {
             return Ok(result.unwrap_or_default().into());
         }
     }
-    if let Some(key) = ["$get", "$if"]
+    if let Some(key) = FUNCTIONS
         .iter()
         .chain(&LISTS)
         .find(|key| array.contains_key(**key))
