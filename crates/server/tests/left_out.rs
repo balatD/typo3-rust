@@ -318,6 +318,37 @@ fn a_backend_user_sees_a_note() {
     assert!(!instance.get("http", "localhost", "/").body.contains(note));
 }
 
+/// The page module names plugins without Rust code, also one with an own preview.
+#[test]
+fn the_page_module_has_a_warning() {
+    let site = Site::new(true, &[("text", "x"), ("needsphp_list", "a-header")]);
+    let path = site.directory.path();
+    let system = path.join("typo3conf/system/additional.yaml");
+    let preview = |site: &Site| {
+        let instance = site.boot();
+        let session = instance.log_in("admin", "localhost").unwrap();
+        let url = session.url("web_layout", "&id=1").unwrap();
+        instance.request(&session.request(&url, None))
+    };
+    let warning = "Not shown to visitors: Vendor\\NeedsPhp\\ListController has no Rust code";
+    let response = preview(&site);
+    assert_eq!(response.status, 200, "{}", response.body);
+    assert_eq!(
+        response.body.matches(warning).count(),
+        1,
+        "{}",
+        response.body
+    );
+    assert!(response.body.contains("a-header"));
+    let additional = std::fs::read_to_string(&system).unwrap();
+    std::fs::write(
+        &system,
+        additional.replace("Content: true", "Content: false"),
+    )
+    .unwrap();
+    assert!(!preview(&site).body.contains("Not shown to visitors"));
+}
+
 /// An editor without a right for the page is a visitor.
 #[test]
 fn an_editor_without_access_sees_no_note() {

@@ -8,6 +8,7 @@ use typo3_authentication::FrontendUser;
 use typo3_page_renderer::{AssetCollector, DirectiveHashCollection, PageRendererState};
 use typo3_php::array::ArrayPath;
 
+use crate::extbase::ExtbaseSettings;
 use crate::instance::key_string;
 use crate::page_cache::CacheDataCollector;
 use crate::php::html::htmlspecialchars;
@@ -90,8 +91,8 @@ impl ContentObjectRenderer<'_> {
             value.to_php_string()
         };
         let (uid, content_type) = (element("uid").parse().unwrap_or(0), element("CType"));
-        let plugin = Plugin::find(services, &content_type);
-        if left_out.is_refused.get() || self.is_addressed(plugin.as_ref()) {
+        let missing = services.extbase_settings.missing_controllers(&content_type);
+        if left_out.is_refused.get() || self.is_addressed(&content_type, missing.is_some()) {
             if left_out.is_refused.replace(true) {
                 return Err(Error::Unsupported(reason));
             }
@@ -104,7 +105,7 @@ impl ContentObjectRenderer<'_> {
         let problem = format!("{LEFT_OUT}{ELEMENT}{uid} ({content_type}): {reason}");
         services.problems.borrow_mut().push(problem);
         Ok(match left_out.has_notes {
-            true => note(uid, &content_type, plugin.as_ref()),
+            true => note(uid, &content_type, &missing.unwrap_or_default()),
             false => String::new(),
         })
     }
@@ -157,29 +158,22 @@ impl ContentObjectRenderer<'_> {
 
     /// Whether the request is for this element: it has arguments of the plugin, or it sends
     /// something and nobody knows to whom.
-    fn is_addressed(&self, plugin: Option<&Plugin>) -> bool {
-        let Some(plugin) = plugin else {
+    fn is_addressed(&self, content_type: &str, is_plugin: bool) -> bool {
+        if !is_plugin {
             return !["GET", "HEAD"].contains(&self.request.method.as_str());
-        };
+        }
+        let namespace = format!("tx_{content_type}");
         let arguments = [&self.request.query_params, &self.request.parsed_body];
         arguments
             .into_iter()
-            .any(|arguments| arguments.get(&plugin.namespace).is_some())
+            .any(|arguments| arguments.get(&namespace).is_some())
     }
 }
 
-/// The Extbase plugin of a content type.
-struct Plugin {
-    /// The name of its arguments, such as "tx_news_pi1".
-    namespace: String,
-    /// The controllers without Rust code.
-    controllers: Vec<String>,
-}
-
-impl Plugin {
-    fn find(services: &Services, content_type: &str) -> Option<Self> {
-        let settings = &services.extbase_settings;
-        let extensions = settings
+impl ExtbaseSettings {
+    /// The controllers without Rust code of the plugin with this CType, `None` if it is no plugin.
+    fn missing_controllers(&self, content_type: &str) -> Option<Vec<String>> {
+        let extensions = self
             .extension_configuration
             .array_at(&["extbase", "extensions"])?;
         for extension in extensions.keys().map(key_string) {
@@ -192,28 +186,31 @@ impl Plugin {
                 }
                 let controllers = plugins?.array_at(&[&plugin, "controllers"]);
                 let controllers = controllers.into_iter().flat_map(|classes| classes.keys());
-                let controllers = controllers.map(key_string);
-                return Some(Self {
-                    namespace: format!("tx_{content_type}"),
-                    controllers: controllers
-                        .filter(|class| settings.registry.controller(class).is_err())
-                        .collect(),
-                });
+                let is_missing = |class: &String| self.registry.controller(class).is_err();
+                return Some(controllers.map(key_string).filter(is_missing).collect());
             }
         }
         None
     }
 }
 
+impl crate::Instance {
+    /// The controllers without Rust code of a content element whose visitors do not see it.
+    pub fn left_out_controllers(&self, content_type: &str) -> Vec<String> {
+        if !self.skips_unsupported_content {
+            return Vec::new();
+        }
+        let missing = self.extbase().missing_controllers(content_type);
+        missing.unwrap_or_default()
+    }
+}
+
 /// The text for editors in place of an element. It has nothing of the request or the record but
 /// uid and type.
-fn note(uid: i64, content_type: &str, plugin: Option<&Plugin>) -> String {
-    let missing = match plugin.map(|plugin| plugin.controllers.as_slice()) {
-        Some([_, ..]) => {
-            let controllers = plugin.map(|plugin| plugin.controllers.join(", "));
-            format!("{} has no Rust code", controllers.unwrap_or_default())
-        }
-        _ => "it needs PHP code of an extension".to_string(),
+fn note(uid: i64, content_type: &str, controllers: &[String]) -> String {
+    let missing = match controllers {
+        [] => "it needs PHP code of an extension".to_string(),
+        controllers => format!("{} has no Rust code", controllers.join(", ")),
     };
     let text =
         format!("Content element {uid} ({content_type}) is not shown to visitors: {missing}.");
