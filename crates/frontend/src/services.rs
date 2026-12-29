@@ -56,6 +56,8 @@ pub struct Services {
     pub(crate) delay: Cell<u32>,
     /// `Response::problems`.
     pub(crate) problems: RefCell<Vec<String>>,
+    /// The content elements that are left out; `None` when they are not.
+    pub(crate) left_out: Option<crate::left_out::LeftOut>,
     /// The mutations of the `PolicyRegistry`.
     pub(crate) policy_mutations: Rc<RefCell<Vec<typo3_csp::Mutation>>>,
     /// Links do not keep the mount point of the current page.
@@ -135,6 +137,7 @@ impl Services {
             propagated: RefCell::new(None),
             delay: Cell::default(),
             problems: RefCell::default(),
+            left_out: instance.skips_unsupported_content.then(Default::default),
             policy_mutations: Rc::default(),
             ignores_mount_point: Cell::default(),
             server_request: None,

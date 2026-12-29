@@ -105,10 +105,10 @@ impl<'r> ContentObjectRenderer<'r> {
     ) -> Result<String, Error> {
         let empty = TypoScriptArray::new();
         let (name, conf) = self.merge_ts_ref(typo3_core::php::trim(name), conf.unwrap_or(&empty));
-        match ContentObject::get(&name)? {
-            Some(object) => self.render(object, conf),
+        self.or_leave_out(|renderer| match ContentObject::get(&name)? {
+            Some(object) => renderer.render(object, conf),
             None => Ok(String::new()),
-        }
+        })
     }
 
     /// `render()`: cache configuration (without a cache backend) and exception handling.

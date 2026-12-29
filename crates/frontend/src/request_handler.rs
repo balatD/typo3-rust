@@ -1564,10 +1564,25 @@ pub(crate) fn content_object_request(
         services: Some(std::rc::Rc::new(crate::services::Services {
             policy_mutations: scope.policy_mutations.clone(),
             server_request: Some(request.server.clone()),
+            left_out: instance
+                .skips_unsupported_content
+                .then(|| crate::left_out::LeftOut::new(sees_page(scope, information))),
             ..services(scope, request, information, titles)
         })),
         ..Request::default()
     }
+}
+
+/// Whether the backend user of the request may see the page in the backend.
+fn sees_page(scope: &Scope<'_>, information: &PageInformation) -> bool {
+    let user = scope.backend_user.borrow();
+    let user = user.as_ref().filter(|user| user.is_logged_in());
+    user.is_some_and(|user| {
+        let page = typo3_condition::objects::record(&information.page_record);
+        let show = typo3_authentication::Permission::PAGE_SHOW;
+        user.does_user_have_access(&scope.auth(""), &page, show)
+            .unwrap_or(false)
+    })
 }
 
 /// The services content rendering uses, from the instance and the request.
