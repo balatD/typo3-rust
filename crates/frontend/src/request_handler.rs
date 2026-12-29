@@ -115,10 +115,8 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
     let mut response = match &services {
         Some(services) if services.fal_settings.is_some() => {
             let files = services.fal(&handler.render)?;
-            let before = services.resources.replace_stored_files(Some(files));
-            let response = handler.respond();
-            services.resources.replace_stored_files(before);
-            response
+            let resources = &services.resources;
+            resources.with_stored_files(files, || handler.respond())
         }
         _ => handler.respond(),
     };
