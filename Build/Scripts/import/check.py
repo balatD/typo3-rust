@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -80,6 +81,13 @@ def content(file):
         found = connection.execute('SELECT * FROM "%s"' % table)
         result[table] = sorted(repr(sorted((key, row[key]) for key in row.keys())) for row in found)
     return result
+
+
+def require_free(port):
+    """Another server on this port would answer instead of the imported project."""
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            sys.exit("port %d is taken" % port)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -187,6 +195,7 @@ def main():
         with open(os.path.join(new, "instance/typo3conf/system/additional.yaml"), "w") as file:
             file.write("- set: {path: [SYS, phpTimeZone], value: Europe/Berlin}\n")
         port = PORTS[name] + 100
+        require_free(port)
         server = subprocess.Popen(
             [binary, "serve", "--instance", os.path.join(new, "instance"), "--listen", "127.0.0.1:%d" % port,
              "--extensions", os.path.join(new, "build/extensions")],

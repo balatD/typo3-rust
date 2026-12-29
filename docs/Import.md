@@ -155,6 +155,13 @@ first in short how many pages of each site work and whether a protection of the 
 over, what needs a decision, what does not work, and the next steps. It has no passwords, no mail
 addresses and no texts of records. Pages are named by their uid.
 
+## Users
+
+Passwords, second factors and rights are as before: everybody logs in with the old password. Two things stop a login to the backend, and the list names them:
+
+- **The admin panel** (`adminpanel`) is not ported and is left out: its user TSconfig has a condition.
+- **Conditions and `@import` in the TSconfig** of a user or a group are not ported: these users get status 501.
+
 ## Files and sites
 
 - The directories of all local storages are copied, also those beside `fileadmin/`. Where the file
@@ -170,6 +177,9 @@ addresses and no texts of records. Pages are named by their uid.
   typo3-rust import /var/www/releases/12 ~/shop-rust --outside /var/www/shared
   ```
 
+- Copies are files of their own: what you change, replace or delete in the new project never reaches the original.
+- Processed images are made again, which needs GraphicsMagick or ImageMagick on this machine. Without it pages show
+  images in their original size, and the list says so.
 - The sites come with all their files and with what they import from other directories of the
   configuration. A site whose `base` has a host still answers only to this host. To see it on your
   machine, change `base` to `/` in the new project.

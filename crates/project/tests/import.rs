@@ -332,18 +332,16 @@ fn comparable(html: &str) -> String {
     text
 }
 
-/// What the port answers with status 501, with the reason. An entry that is ported has to go.
-const NOT_PORTED: [(&str, &str); 3] = [
-    ("/elsewhere", "redirects of pages of type &quot;Link&quot;"),
-    ("/hidden-page", "page error handler &quot;Page&quot;"),
-    ("/nope", "page error handler &quot;Page&quot;"),
-];
-
 #[test]
 fn pages_are_those_of_the_original() {
     let case = Case::new();
-    case.import(|_| ())
+    let imported = case
+        .import(|_| ())
         .unwrap_or_else(|error| panic!("{error}"));
+    let is_named = (imported.findings.0.iter()).any(|finding| finding.subject == "Images");
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let has_images = std::env::split_paths(&path).any(|path| path.join("gm").is_file());
+    assert_eq!(is_named, !has_images);
     // What the list asks for: additional.php sets the time zone
     let additional = "- set: {path: [SYS, phpTimeZone], value: Europe/Berlin}\n";
     let path = case
@@ -359,10 +357,9 @@ fn pages_are_those_of_the_original() {
         let head = std::fs::read_to_string(recorded.join(format!("{name}.head"))).unwrap();
         let body = std::fs::read_to_string(recorded.join(format!("{name}.html"))).unwrap();
         let response = site.get("http", HOST, path);
-        if let Some((_, reason)) = NOT_PORTED.iter().find(|(known, _)| *known == path) {
-            let body = response.body.replace('"', "&quot;");
-            assert_eq!(response.status, 501, "{path}: ported? {body}");
-            assert!(body.contains(reason), "{path}: {body}");
+        // Without a program for images the site shows the original ones
+        if !has_images && body.contains("_processed_") {
+            assert!(response.body.contains("Bild_mit_Umlaut_"), "{path}");
             continue;
         }
         let status: u16 = head.split(' ').nth(1).unwrap().parse().unwrap();

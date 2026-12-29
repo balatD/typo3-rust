@@ -228,6 +228,7 @@ def main():
             command += ["--source-host", "127.0.0.1", "--source-port", "13420"]
         subprocess.run(command, env=environment, check=True, stdout=subprocess.DEVNULL)
         port, host = check.PORTS[name] + 200, "127.0.0.1:%d" % check.PORTS[name]
+        check.require_free(port)
         server = subprocess.Popen(
             [binary, "serve", "--instance", instance, "--listen", "127.0.0.1:%d" % port, "--extensions", os.path.join(new, "build/extensions")],
             env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
