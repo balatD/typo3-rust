@@ -352,6 +352,22 @@ pub fn table_from_statement(
     Ok((stored, names, next))
 }
 
+/// Whether a statement of a dump, given by its first words in capitals, only prepares a server for
+/// the tables that follow. Nobody runs it.
+pub fn is_dump_housekeeping(words: &[&str]) -> bool {
+    matches!(
+        words,
+        ["DROP", "TABLE" | "VIEW" | "TRIGGER", "IF", "EXISTS", ..]
+            | ["LOCK", "TABLES", ..]
+            | ["UNLOCK", "TABLES"]
+            | ["START", "TRANSACTION"]
+            | ["BEGIN"]
+            | ["COMMIT"]
+            | ["CREATE", "DATABASE", ..]
+            | ["ALTER", "TABLE", _, "DISABLE" | "ENABLE", "KEYS"]
+    )
+}
+
 /// The types `table_from_statement()` reads.
 const KNOWN_TYPES: [&str; 31] = [
     "tinyint",

@@ -8,7 +8,7 @@ use std::path::Path;
 
 use flate2::read::MultiGzDecoder;
 use typo3_database::Value;
-use typo3_schema::{Type, table_from_statement};
+use typo3_schema::{Type, is_dump_housekeeping, table_from_statement};
 
 use super::database::Sink;
 use crate::files::failed;
@@ -349,14 +349,7 @@ impl Dump<'_> {
             [] => Ok(()),
             ["CREATE", "TABLE", ..] => self.create_table(statement),
             ["SET", ..] => self.set(statement),
-            ["DROP", "TABLE" | "VIEW" | "TRIGGER", "IF", "EXISTS", ..]
-            | ["LOCK", "TABLES", ..]
-            | ["UNLOCK", "TABLES"]
-            | ["START", "TRANSACTION"]
-            | ["BEGIN"]
-            | ["COMMIT"]
-            | ["CREATE", "DATABASE", ..] => Ok(()),
-            ["ALTER", "TABLE", _, "DISABLE" | "ENABLE", "KEYS"] => Ok(()),
+            _ if is_dump_housekeeping(&words) => Ok(()),
             ["USE", name] => match &self.database {
                 Some(database) if database != name => Err(
                     "The dump has several databases. Export only the one of the project.".into(),
