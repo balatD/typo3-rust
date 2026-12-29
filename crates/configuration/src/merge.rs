@@ -245,6 +245,32 @@ pub fn persistence_classes(packages: &[Package]) -> Result<Array, Error> {
     Ok(classes)
 }
 
+/// `Configuration/Fluid/Namespaces` of the packages, followed by the `configured` ones of
+/// `SYS.fluid.namespaces`.
+pub fn fluid_namespaces(packages: &[Package], configured: Array) -> Result<Array, Error> {
+    let mut lists: Vec<Array> = files(packages, "Configuration/Fluid/Namespaces")
+        .map(|file| file.map(|(_, namespaces)| namespaces))
+        .collect::<Result<_, _>>()?;
+    lists.push(configured);
+    let mut merged = Array::new();
+    for (name, namespaces) in lists.into_iter().flatten() {
+        let mut list = match merged.get(name.clone()) {
+            Some(Value::Array(list)) => list.clone(),
+            _ => Array::new(),
+        };
+        match namespaces {
+            Value::Array(namespaces) => {
+                namespaces
+                    .values()
+                    .for_each(|namespace| list.push(namespace.clone()));
+            }
+            namespace => list.push(namespace),
+        }
+        merged.insert(name, Value::Array(list));
+    }
+    Ok(merged)
+}
+
 /// `ArrayUtility::mergeRecursiveWithOverrule($original, $overrule, true, false)`: empty values do
 /// not replace anything.
 fn merge_non_empty(original: &mut Array, overrule: Array) {

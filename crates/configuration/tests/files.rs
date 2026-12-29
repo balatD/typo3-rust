@@ -72,3 +72,25 @@ fn an_extension_brings_its_own_files() {
         );
     }
 }
+
+#[test]
+fn fluid_namespaces_of_extensions() {
+    let directory = tempfile::tempdir().unwrap();
+    let packages = ["one", "two"].map(|key| {
+        let path = directory.path().join(key);
+        std::fs::create_dir_all(path.join("Configuration/Fluid")).unwrap();
+        let content = format!("shared: ['My\\{key}']\n{key}: ['My\\{key}']\n");
+        std::fs::write(path.join("Configuration/Fluid/Namespaces.yaml"), content).unwrap();
+        package(key, &format!("{}/", path.display()))
+    });
+    let configured = json(&serde_json::json!({"shared": ["Configured"], "own": "Single"}));
+    let configured = configured.as_array().unwrap().clone();
+    let merged = typo3_configuration::merge::fluid_namespaces(&packages, configured).unwrap();
+    let expected = json(&serde_json::json!({
+        "shared": ["My\\one", "My\\two", "Configured"],
+        "one": ["My\\one"],
+        "two": ["My\\two"],
+        "own": ["Single"],
+    }));
+    assert_eq!(difference(&merged.into(), &expected), None);
+}

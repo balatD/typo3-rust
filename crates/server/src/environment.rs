@@ -219,7 +219,22 @@ pub fn assemble_parts(
         .into_iter()
         .map(|(hook, classes)| (hook.to_string(), classes.into()))
         .collect();
-    let conf = localconf.conf;
+    let mut conf = localconf.conf;
+    let system = config.repository.join("typo3/sysext");
+    // `typo3-fluid-typo3` knows those of the system extensions
+    let others: Vec<Package> = packages
+        .iter()
+        .filter(|package| !Path::new(&package.path).starts_with(&system))
+        .cloned()
+        .collect();
+    let namespaces = ["SYS", "fluid", "namespaces"];
+    let configured = typo3_configuration::array::at(&conf, &namespaces);
+    let configured = configured.and_then(Value::as_array).cloned();
+    let merged =
+        merge::fluid_namespaces(&others, configured.unwrap_or_default()).map_err(failed)?;
+    if !merged.is_empty() {
+        typo3_configuration::array::set_at(&mut conf, &namespaces, merged).map_err(failed)?;
+    }
     let at = |path: &[&str]| typo3_configuration::array::at(&conf, path).map(to_json);
     let mut tasks = Map::new();
     if let Some(scheduler) = at(&["SC_OPTIONS", "scheduler"]) {
