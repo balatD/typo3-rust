@@ -14,7 +14,7 @@ server='' shown=''
 finish() {
     status=$?
     [ ! -x "$work/bin/typo3-rust" ] || "$work/bin/typo3-rust" stop --all >/dev/null 2>&1 || true
-    [ -z "$server" ] || kill "$server"
+    [ -z "$server" ] || kill "$server" 2>/dev/null || true
     [ -z "$shown" ] || kill "$shown" 2>/dev/null || true
     rm -rf "${work:?}"
     exit $status
@@ -30,7 +30,7 @@ if [ -z "${TYPO3_RUST_RELEASES:-}" ]; then
     python3 -m http.server 8790 --bind 127.0.0.1 --directory "$work/releases" >/dev/null 2>&1 &
     server=$!
     export TYPO3_RUST_RELEASES=http://127.0.0.1:8790
-    sleep 2
+    curl -s -o /dev/null --retry 20 --retry-delay 1 --retry-connrefused $TYPO3_RUST_RELEASES/
 fi
 
 mkdir "$work/user"
@@ -44,24 +44,30 @@ sh "$work/install.sh" --no-build
 PATH=$work/bin:$PATH
 
 ok() { echo "ok: $1"; }
-# The page answers with 200 and has a text
+# The page answers with 200 and has a text, within 30 seconds
 page() {
-    status=$(curl -s -o "$work/page" -w '%{http_code}' "$2")
-    if [ "$status" != 200 ] || ! grep -q "$3" "$work/page"; then
-        echo "$1: status $status, or \"$3\" is missing" >&2
-        exit 1
-    fi
-    ok "$1"
+    for _ in $(seq 30); do
+        status=$(curl -s -o "$work/page" -w '%{http_code}' "$2") || true
+        if [ "$status" = 200 ] && grep -q "$3" "$work/page"; then
+            ok "$1"
+            return
+        fi
+        sleep 1
+    done
+    echo "$1: status $status, or \"$3\" is missing" >&2
+    exit 1
 }
 
-typo3-rust doctor --json | grep -q "$work/tool/versions/v"
+typo3-rust doctor --json >"$work/doctor"
+grep -q "$work/tool/versions/v" "$work/doctor"
 ok "doctor finds the installation"
 typo3-rust new shop --content demo --port 8791 --yes >/dev/null 2>&1
 page "start page" http://127.0.0.1:8791/ '<title>'
 page "login page" http://127.0.0.1:8791/typo3/login 'typo3-login'
 cd shop
 typo3-rust snapshot --yes >/dev/null 2>&1
-typo3-rust snapshot list --json | grep -q '"name"'
+typo3-rust snapshot list --json >"$work/snapshots"
+grep -q '"name"' "$work/snapshots"
 ok "snapshot"
 
 (
@@ -73,7 +79,6 @@ ok "snapshot"
         sed 's|<f:section name="Main">|&<p>changed on the fly</p>|' "$template" >"$work/template"
         cat "$work/template" >"$template"
     done
-    sleep 3
     page "page after a changed template" http://127.0.0.1:8793/ 'changed on the fly'
     typo3-rust stop theme >/dev/null 2>&1
 )
@@ -93,5 +98,4 @@ ok "stop"
 typo3-rust package --output "$work/package" >/dev/null 2>&1
 "$work/package/typo3-rust" --listen 127.0.0.1:8792 >/dev/null 2>&1 &
 shown=$!
-sleep 3
 page "page of the final package" http://127.0.0.1:8792/ '<title>'

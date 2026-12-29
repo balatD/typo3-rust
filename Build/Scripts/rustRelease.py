@@ -190,6 +190,25 @@ def licenses(output):
     print(f"{len(listed)} crates")
 
 
+def php_licenses(vendor):
+    """A line for each PHP package with its license and the file that has the text."""
+    lines, problems = [], []
+    for package in json.loads((vendor / "composer/installed.json").read_text())["packages"]:
+        name = f"{package['name']} {package['version']}"
+        directory = vendor / package["name"]
+        texts = sorted(path.name for path in directory.iterdir() if LICENSE_FILE.match(path.name))
+        # More than one license means a choice
+        expression = " OR ".join(package.get("license", []))
+        if not is_allowed(expression):
+            problems.append(f"{name}: {expression or 'no license'} is not in the list")
+        if not texts:
+            problems.append(f"{name} has no license text")
+        lines += [f"    {name}: {expression} (vendor/{package['name']}/{text})" for text in texts]
+    if problems:
+        fail("\n  ".join(["PHP packages:", *problems]))
+    return "\n".join(lines)
+
+
 def files(output, rust_licenses):
     output = Path(output)
     if output.exists():
@@ -209,20 +228,21 @@ def files(output, rust_licenses):
             fail(f"{name} is a link")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, target)
-    # The PHP packages for `typo3-rust convert`; the versions and hashes are in composer.lock
+    # The PHP packages for `typo3-rust convert`, with the versions and commits of composer.lock.
+    # Nothing of them runs here: neither scripts nor plugins.
     subprocess.run(
         ["docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "--volume", f"{output.resolve()}:/app",
          "--env", "COMPOSER_ROOT_VERSION=14.3.13", "--env", "COMPOSER_HOME=/tmp/composer", COMPOSER,
-         "install", "--quiet", "--no-dev", "--no-scripts", "--prefer-dist", "--ignore-platform-reqs"],
+         "install", "--quiet", "--no-dev", "--no-scripts", "--no-plugins", "--prefer-dist", "--ignore-platform-reqs"],
         check=True,
     )
     shutil.rmtree(output / "bin")
-    (output / "index.php").unlink()
     for name in ["GPL-3.0.txt", "LGPL-3.0.txt"]:
         shutil.copy(RELEASE / name, output / name)
     commit = run("git", "rev-parse", "HEAD").strip()
     notice = (RELEASE / "NOTICE.txt").read_text()
-    (output / "NOTICE.txt").write_text(notice.replace("@VERSION@", version()).replace("@COMMIT@", commit))
+    notice = notice.replace("@VERSION@", version()).replace("@COMMIT@", commit)
+    (output / "NOTICE.txt").write_text(notice.replace("@PHP@", php_licenses(output / "vendor")))
     (output / "VERSION").write_text(f"v{version()}\n")
     shutil.copy(rust_licenses, output / "RUST-LIBRARY-LICENSES.html")
     licenses(output / "THIRD-PARTY-LICENSES.txt")

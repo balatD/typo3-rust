@@ -29,4 +29,5 @@ TYPO3, typo3/sysext
     or beside them.
 
 PHP packages, vendor
-    They run only in a container for `typo3-rust convert`. Each has its license in its directory.
+    They run only in a container for `typo3-rust convert`. Each has its license in its directory:
+@PHP@
