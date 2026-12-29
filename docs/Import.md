@@ -157,10 +157,12 @@ addresses and no texts of records. Pages are named by their uid.
 
 ## Users
 
-Passwords, second factors and rights are as before: everybody logs in with the old password. Two things stop a login to the backend, and the list names them:
+Passwords, second factors and rights are as before: everybody logs in with the old password.
 
-- **The admin panel** (`adminpanel`) is not ported and is left out: its user TSconfig has a condition.
-- **Conditions and `@import` in the TSconfig** of a user or a group are not ported: these users get status 501.
+One thing can stop a login to the backend: a condition in the TSconfig of a user or a group with a function
+or variable that an extension adds in PHP. Nobody can tell whether it is true, and so which rights it gives.
+Administrators log in, the condition is false for them. Others get status 501. The list names users and groups with
+conditions if an extension of the project has such functions, and the log of the server names the condition.
 
 ## Files and sites
 

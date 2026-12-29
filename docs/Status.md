@@ -29,7 +29,8 @@ status 501 ("Not supported by the Rust port yet").
 - Views, triggers, procedures, foreign keys and generated columns
 - Dumps of PostgreSQL, and dumps other programs than `mysqldump` and `mariadb-dump` wrote, such as phpMyAdmin
 - `additional.php`: its settings are named and not taken over
-- Logins of users whose TSconfig has conditions or imports, which are not ported; the import names them
+- Functions and variables for conditions that extensions add in PHP. In the user TSconfig, only administrators
+  can log in with one
 
 ## Open
 
