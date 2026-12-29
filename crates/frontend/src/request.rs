@@ -219,6 +219,8 @@ pub struct Request {
     pub normalized_params: NormalizedParams,
     pub query_params: Array,
     pub parsed_body: Array,
+    /// The `routing` attribute: what its getters return, by the lowercase name without "get".
+    pub routing: IndexMap<String, Value>,
     /// `getMethod()`.
     pub method: String,
     /// The uploaded files with the names of their form fields.

@@ -485,7 +485,7 @@ fn all_pages_are_checked() {
     assert_eq!(texts.len(), 2, "{texts:?}");
     assert!(
         texts.iter().any(|(text, pages, elements)| {
-            text.starts_with("Content is left out, half: the file") && (*pages, *elements) == (1, 2)
+            text.starts_with("Content is left out, half: GIFBUILDER") && (*pages, *elements) == (1, 2)
         }),
         "{texts:?}"
     );

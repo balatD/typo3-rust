@@ -288,3 +288,9 @@ fn a_class_without_rust_code_is_named_and_leaves_the_other_handlers() {
 fn replays_static_routes() {
     common::replay_on_all("static-routes.json", differences);
 }
+
+/// Recorded with `RouteEnhancersOracleTest.php`.
+#[test]
+fn replays_route_enhancers() {
+    common::replay_on_all("route-enhancers.json", differences);
+}

@@ -58,7 +58,7 @@ impl<'r> ContentObjectRenderer<'r> {
                 replace_recursive(&mut parameters, &self.request.parsed_body);
                 result = get_global(&key, &parameters);
             }
-            "request" => return Err(Error::unsupported("getData request:")),
+            "request" => result = self.request_data(&key)?,
             "tsfe" => {
                 let mut parts: Vec<String> = trim_explode("|", &key, false)
                     .into_iter()
@@ -378,6 +378,83 @@ impl<'r> ContentObjectRenderer<'r> {
     }
 
     /// `PageLayoutResolver::getLayoutIdentifierForPage()` for the current page.
+    /// `getValueFromRecursiveData()` on the request with the attributes of a page.
+    fn request_data(&self, key: &str) -> Result<Value, Error> {
+        let request = &self.request;
+        let keys: Vec<String> = trim_explode("|", key, false)
+            .into_iter()
+            .map(str::to_string)
+            .collect();
+        let unsupported = || Error::unsupported(format!("getData request:{key}"));
+        // The methods of PHP have no case
+        let getter = keys.get(1).map(|name| name.to_ascii_lowercase());
+        let getter = getter.as_deref().unwrap_or_default();
+        let (used, start) = match keys[0].to_ascii_lowercase().as_str() {
+            "queryparams" => (1, Value::Array(request.query_params.clone())),
+            "parsedbody" => (1, Value::Array(request.parsed_body.clone())),
+            "method" => (1, Value::String(request.method.clone())),
+            "uri" if keys.len() == 1 => (1, Value::Null),
+            _ => {
+                let params = &request.normalized_params;
+                let value = match (keys[0].as_str(), getter) {
+                    ("routing", name) => coalesce(request.routing.get(name)),
+                    ("language", name) => {
+                        let language = request.language.as_ref().ok_or_else(unsupported)?;
+                        let name = match name {
+                            "languageid" => "languageId",
+                            "title" => "title",
+                            "navigationtitle" => "navigationTitle",
+                            "hreflang" => "hreflang",
+                            "base" => return Ok(Value::from("")),
+                            "locale" if keys.len() == 3 && keys[2] == "name" => {
+                                return Ok(Value::String(language.locale.name.clone()));
+                            }
+                            _ => return Err(unsupported()),
+                        };
+                        coalesce(language.configuration.get(name))
+                    }
+                    ("site", name) => {
+                        let site = request.site.as_ref().ok_or_else(unsupported)?;
+                        match name {
+                            "identifier" => Value::String(site.identifier.clone()),
+                            "rootpageid" => coalesce(site.configuration.get("rootPageId")),
+                            "configuration" => Value::Array(site.configuration.clone()),
+                            "base" => Value::Null,
+                            _ => return Err(unsupported()),
+                        }
+                    }
+                    ("normalizedParams", name) => Value::String(match name {
+                        "httphost" => params.http_host.clone(),
+                        "requesthost" => params.request_host.clone(),
+                        "requesthostonly" => params.request_host_only.clone(),
+                        "requesturi" => params.request_uri.clone(),
+                        "requesturl" => params.request_url.clone(),
+                        "requestdir" => params.request_dir.clone(),
+                        "requestscript" => params.request_script.clone(),
+                        "siteurl" => params.site_url.clone(),
+                        "sitepath" => params.site_path.clone(),
+                        "sitescript" => params.site_script.clone(),
+                        "querystring" => params.query_string.clone(),
+                        "remoteaddress" => params.remote_address.clone(),
+                        "httpreferer" => params.http_referer.clone(),
+                        _ => return Err(unsupported()),
+                    }),
+                    ("frontend.page.information", "id") => Value::Int(request.page.id),
+                    ("frontend.page.information", "pagerecord") => {
+                        Value::Array(request.page.page_record.clone())
+                    }
+                    _ => return Err(unsupported()),
+                };
+                (2, value)
+            }
+        };
+        let value = recursive_value(keys.get(used..).unwrap_or_default(), start);
+        Ok(match value {
+            Value::Null | Value::Array(_) => Value::from(""),
+            value => value,
+        })
+    }
+
     /// `getValueFromRecursiveData()` on the frontend user: its record, configuration and
     /// session data; other properties of the object are not ported.
     fn frontend_user_value(&self, parts: &[String]) -> Result<Value, Error> {
