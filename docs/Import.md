@@ -50,6 +50,9 @@ typo3-rust import ~/projects/shop --database mariadb --database-name shop_rust
 - The database is created when it is missing. One with tables is refused; with
   `--database-with-tables` it is used as long as no table has a name the import needs.
 - The content is read as it is at one moment, row by row, over a connection that cannot write.
+- While a file of SQLite is read, writes of the running original wait. Import when nobody works there.
+- A table with 2 million rows (1 GB as a dump) took 40 s from MariaDB to SQLite, and 87 s from the dump,
+  with 44 MB of memory at most, measured on a laptop.
 - **Tables no extension here knows** are copied, too, and named.
 - **Left out** are caches, sessions, locks and the list of processed images. TYPO3 makes them again.
 - Views, triggers, procedures and foreign keys are not taken over.

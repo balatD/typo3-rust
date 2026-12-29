@@ -80,6 +80,19 @@ SQLite and need no Docker. With it, a replay also runs on both servers of each s
 every scenario creates a database of its own (`t3rt_…`) and drops it afterwards, so suites
 run at the same time. `crates/database/tests/services/mod.rs` is the one helper for that.
 
+### Projects for the import
+
+```bash
+Build/Scripts/rustImportProjects.sh build                # three projects of TYPO3 in Docker, with content
+python3 -I Build/Scripts/import/check.py mariadb         # imports one and compares it with the original
+Build/Scripts/rustImportProjects.sh record classic       # the recording for `cargo test -p typo3-project --test import`
+Build/Scripts/rustImportProjects.sh remove               # the projects, their containers and database
+```
+
+They are made with Composer from packagist (`mariadb`, `sqlite`) and from the archive of a release (`classic`),
+and lie in `var/import-projects/`. The check compares every file and table of the original before and
+after the import, then the rows and the pages of both.
+
 ## How the comparison works
 
 1. A PHP test, called an oracle, runs the original TYPO3 in Docker and records its answers.
