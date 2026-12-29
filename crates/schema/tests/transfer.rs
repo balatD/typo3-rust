@@ -150,6 +150,35 @@ fn tables_for_every_system() {
     });
 }
 
+/// A table as one system describes it, created on every other one.
+#[test]
+fn tables_from_every_system_to_every_other() {
+    let prepare = |server: &common::ServerDatabase| {
+        if !server.is_postgres() {
+            server.run("SET SESSION sql_mode = 'STRICT_ALL_TABLES'");
+        }
+    };
+    common::on_each_server(|target| {
+        prepare(&target);
+        for source in common::services::selected() {
+            let source = common::server_database(source);
+            prepare(&source);
+            let name = format!("{} to {}", source.name(), target.name());
+            let (stored, ..) = table_from_statement(MARIADB).unwrap();
+            let table = stored.for_target(None, &source.target).unwrap();
+            create_table(&source.connection, &table).unwrap();
+            let (tables, _) = stored_tables(&source.connection).unwrap();
+            let stored = tables.iter().find(|t| t.table.name == "tx_legacy_items");
+            let stored = stored.unwrap();
+            assert!(stored.unknown.is_empty(), "{name}: {:?}", stored.unknown);
+            let table = stored.for_target(None, &target.target).unwrap();
+            create_table(&target.connection, &table)
+                .unwrap_or_else(|error| panic!("{name}: {}", error.message));
+            target.run("DROP TABLE tx_legacy_items");
+        }
+    });
+}
+
 fn column(name: &str, column_type: Type, length: Option<i64>) -> Column {
     let mut column = Column::new(name, column_type);
     column.length = length;

@@ -109,7 +109,9 @@ pub fn measure(connection: &Connection, stored: &mut StoredTable) -> Result<(), 
 
 pub(crate) fn neutral_column(mut column: Column) -> Column {
     // The comparison by bytes has a meaning, language rules are those of the new database.
-    let is_binary = column.collation.as_deref() == Some("utf8mb4_bin");
+    // JSON of MariaDB is a text with it, which is no part of the type.
+    let is_binary = column.collation.as_deref() == Some("utf8mb4_bin")
+        && matches!(column.column_type, Type::String | Type::Text);
     column.charset = is_binary.then(|| "utf8mb4".into());
     column.collation = is_binary.then(|| "utf8mb4_bin".into());
     // Every TINYINT of MariaDB and MySQL is read as a boolean, whatever it holds.
