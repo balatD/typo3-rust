@@ -99,6 +99,7 @@ project of the current directory is meant, also from below it.
 | Command | What it does |
 |---|---|
 | `new [<directory>]` | creates a project |
+| `import <project> [<directory>]` | makes a project from one of TYPO3 (PHP), which stays as it is; `--check` only says what would be taken over, see [Import](Import.md) |
 | `list` | all projects with state and address |
 | `start`, `stop`, `restart`, `open`, `logs` `[<project>]` | the project in the background; `stop --all`, `open --backend`, `logs --follow` |
 | `add [<directory>]`, `remove [<project>]` | puts an existing project or a single instance on the list, or takes it off; its files stay |
