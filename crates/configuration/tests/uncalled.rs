@@ -254,6 +254,20 @@ fn the_extension_that_registered_a_class_is_named() {
     assert_eq!(actual, expected);
 }
 
+/// Entries without a name are added by each statement and replace none.
+#[test]
+fn hooks_in_lists_that_are_put_together_are_found() {
+    let list = |before: &str, value: &str| {
+        format!(
+            "- set: {{path: [SC_OPTIONS, a, b], value: {{$arrayMerge: [{before}{{$get: {{conf: [SC_OPTIONS, a, b], default: []}}}}, [{value}]]}}}}\n"
+        )
+    };
+    let operations = [list("", "My\\One"), list("[My\\Zero], ", "My\\Two")].concat();
+    let found = registrations_of("my", Some(&yaml(&operations)), None, &[]);
+    let found: Vec<&str> = found.iter().map(|found| found.class.as_str()).collect();
+    assert_eq!(found, ["My\\One", "My\\Zero", "My\\Two"]);
+}
+
 #[test]
 fn a_single_extension_is_checked_without_its_conditions() {
     let localconf = yaml(

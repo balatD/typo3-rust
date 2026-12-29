@@ -295,6 +295,14 @@ fn the_guard_ends_with_the_rust_code() {
         registration.extensions.push(hook);
     });
     assert!(site.run(&["tt_content:10:delete=1"]).is_empty());
+    // One of two hooks is not enough
+    let path = site.config.extensions.join("my_box/ext_localconf.yaml");
+    let hooks = std::fs::read_to_string(&path).unwrap();
+    let second = hooks
+        .replace("MyBox\\Hook", "MyBox\\Second")
+        .replace(", my_box]", ", second]");
+    std::fs::write(&path, hooks + &second).unwrap();
+    assert_eq!(site.run(&["tt_content:50:undelete=1"]).len(), 1);
     let other = Site::new(|registration| registration.extensions.push(Extension::new("my_box")));
     assert_eq!(other.run(&["tt_content:10:delete=1"]).len(), 1);
 }

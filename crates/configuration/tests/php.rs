@@ -208,6 +208,29 @@ return \TYPO3\CMS\Core\Type\Map::fromEntries();";
     }
 }
 
+/// PHP fails when it puts together something that is no list.
+#[test]
+fn only_lists_are_put_together() {
+    let translation = |value: &str| {
+        let source = format!("<?php\n$GLOBALS['TYPO3_CONF_VARS']['A'] = {value};");
+        translate(
+            source.as_bytes(),
+            Kind::of("ext_localconf"),
+            &Classes::default(),
+        )
+    };
+    let list = "$GLOBALS['TYPO3_CONF_VARS']['A'] ?? []";
+    for value in [
+        format!("array_merge({list}, 'text')"),
+        format!("array_replace({list}, 1)"),
+        format!("({list}) + 'text'"),
+        format!("array_merge({list}, ...$lists)"),
+    ] {
+        assert_eq!(translation(&value).unfinished.len(), 1, "{value}");
+    }
+    assert_eq!(translation(&format!("({list}) + ['a']")).unfinished, []);
+}
+
 /// What the import keeps of operations.
 fn without_unfinished(value: &Value) -> Option<Value> {
     let Value::Array(array) = value else {
