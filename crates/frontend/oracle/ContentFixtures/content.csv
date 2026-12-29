@@ -88,6 +88,11 @@ Alpha|1
 ,58,3,2304,"menu_related_pages","Related",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","","",0,1733400000,1733300000
 ,59,3,2560,"menu_categorized_pages","Categorized pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","categories",0,1733400000,1733300000
 ,60,3,2816,"menu_categorized_content","Categorized content",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","categories",0,1733400000,1733300000
+,61,3,3072,"menu_categorized_pages","Without a field: categorized pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","",0,1733400000,1733300000
+,62,3,3328,"menu_categorized_pages","Field zero: categorized pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","0",0,1733400000,1733300000
+,63,3,3584,"menu_categorized_pages","Unknown field: categorized pages",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","other",0,1733400000,1733300000
+,64,3,3840,"menu_categorized_content","Without a field: categorized content",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","",0,1733400000,1733300000
+,65,3,4096,"menu_categorized_content","Field zero: categorized content",0,"","","",0,"",0,"",124,0,0,0,"",0,0,0,0,0,"","default","","",0,1,0,"",0,"","1","0",0,1733400000,1733300000
 ,70,4,256,"text","Rich text",2,"","","",0,"<h2>Heading</h2>
 <p>Links: <a href=""t3://page?uid=2"">page</a>, <a href=""t3://page?uid=2#c22"" title=""Jump"">section</a>, <a href=""https://typo3.org/"" target=""_blank"" rel=""noopener"">external</a>, <a href=""mailto:info@example.com"">mail us</a>, <a href=""tel:+491234"">call</a>, <a href=""t3://page?uid=999"">broken</a>.</p>
 <p class=""text-center"">Centered <b>bold</b> and <i>italic</i> &amp; an&nbsp;entity.</p>

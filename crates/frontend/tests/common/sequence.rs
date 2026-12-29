@@ -685,6 +685,14 @@ fn observed_tables(instance: &Instance) -> Json {
         for table in ["sys_file", "sys_file_metadata", "sys_file_processedfile"] {
             tables[table] = rows(&format!("SELECT * FROM {table} ORDER BY uid"));
         }
+        for file in tables["sys_file"].as_array_mut().unwrap() {
+            file["creation_date"] = Json::Null;
+            for column in ["tstamp", "last_indexed"] {
+                if file[column].as_i64() > Some(1733300000) {
+                    file[column] = "now".into();
+                }
+            }
+        }
         let directory = instance
             .environment
             .real_path("/instance/typo3temp/assets/_processed_");
@@ -949,15 +957,6 @@ pub fn run_scenario(
         for tables in [&mut expected, &mut actual] {
             if let Some(Json::Array(stored)) = tables.get_mut("stored") {
                 stored.sort_by_key(Json::to_string);
-            }
-            // The time the oracle and the replay created the file
-            for file in tables
-                .get_mut("sys_file")
-                .and_then(Json::as_array_mut)
-                .into_iter()
-                .flatten()
-            {
-                file["creation_date"] = Json::Null;
             }
             // Sessions of the same second are ordered by their random ids in the database.
             let sessions = tables["fe_sessions"].as_array_mut().unwrap();

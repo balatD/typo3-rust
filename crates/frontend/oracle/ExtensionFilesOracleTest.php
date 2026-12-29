@@ -284,7 +284,12 @@ final class ExtensionFilesOracleTest extends FrontendLoginOracleTest
             sort($processed);
         }
         return parent::observedTables() + [
-            'sys_file' => $rows('sys_file'),
+            // A request may write in several seconds, and files are as old as the recording
+            'sys_file' => array_map(static fn(array $file): array => [
+                'creation_date' => null,
+                'tstamp' => $file['tstamp'] > self::MTIME ? 'now' : $file['tstamp'],
+                'last_indexed' => $file['last_indexed'] > self::MTIME ? 'now' : $file['last_indexed'],
+            ] + $file, $rows('sys_file')),
             'sys_file_metadata' => $rows('sys_file_metadata'),
             'sys_file_processedfile' => $rows('sys_file_processedfile'),
             'processed' => $processed,
