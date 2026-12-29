@@ -60,7 +60,8 @@ checkout, Rust, Docker or PHP:
 /tmp/camino/typo3-rust --listen 127.0.0.1:8080
 ```
 
-- The package is a release build. `--debug` builds faster and runs slower.
+- Without own Rust code in the project the installed tool is the server of the package, and nothing is built. Otherwise
+  the package is a release build; `--debug` builds faster and runs slower.
 - GraphicsMagick or ImageMagick should be in the `PATH` of the target. Without them the pages show the
   original images.
 - Left out: sessions, `typo3temp/`, processed images (they come back on the first request), and
