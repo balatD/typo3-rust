@@ -295,6 +295,12 @@ fn recover(directory: &Path, server: Option<&Server>) -> Result<(), Error> {
     }
 }
 
+/// System extensions that would only do harm, with the reason.
+const UNUSABLE: [(&str, &str); 1] = [(
+    "adminpanel",
+    "is not ported and is left out: it has conditions in its user TSconfig, with which nobody could log in to the backend",
+)];
+
 /// Notes a table before it is created.
 fn journal(directory: &Path, table: &str) -> Result<(), String> {
     let path = directory.join(TABLES);
@@ -378,6 +384,7 @@ impl Import<'_> {
         drop(connection);
         step("sites")?;
         files::sites(self.found, target, self.findings)?;
+        self.user_tsconfig(&kept);
         let tasks = kept.get("tx_scheduler_task");
         self.tasks(tasks.map(Vec::as_slice).unwrap_or_default());
 
@@ -427,9 +434,20 @@ impl Import<'_> {
         }
         let system = self.target.repository.join("typo3/sysext");
         let packages = self.found.packages.iter();
-        Ok(packages
+        let active: Vec<String> = packages
             .filter(|package| package.is_active && package.kind == PackageKind::System)
             .map(|package| package.key.clone())
+            .collect();
+        for (key, reason) in UNUSABLE {
+            if active.iter().any(|active| active == key) {
+                let severity = Severity::Unsupported;
+                self.findings
+                    .push(Finding::new(Area::Extensions, severity, key, reason));
+            }
+        }
+        Ok(active
+            .into_iter()
+            .filter(|key| !UNUSABLE.iter().any(|(unusable, _)| key == unusable))
             .filter(|key| system.join(key).join("composer.json").is_file())
             .collect())
     }
@@ -550,6 +568,43 @@ impl Import<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Users who cannot log in, because their TSconfig has what is not ported.
+    fn user_tsconfig(
+        &mut self,
+        kept: &std::collections::HashMap<String, Vec<typo3_database::Row>>,
+    ) {
+        for (table, name, what) in [
+            ("be_users", "username", "Backend user"),
+            ("be_groups", "title", "Backend group"),
+        ] {
+            for row in kept.get(table).into_iter().flatten() {
+                let text = |name: &str| {
+                    row.get(name)
+                        .map(|value| value.as_string())
+                        .unwrap_or_default()
+                };
+                let is_refused = text("TSconfig").lines().any(|line| {
+                    let line = line.trim_start();
+                    ["[", "@import", "<INCLUDE_TYPOSCRIPT"]
+                        .iter()
+                        .any(|start| line.starts_with(start))
+                });
+                let is_refused = is_refused || !text("tsconfig_includes").trim().is_empty();
+                if is_refused && text("deleted") != "1" {
+                    self.findings.push(
+                        Finding::new(
+                            Area::Database,
+                            Severity::Unsupported,
+                            format!("{what} \"{}\"", text(name)),
+                            "has conditions or imports in its TSconfig, which are not ported: the login to the backend is answered with status 501",
+                        )
+                        .action("Remove them from the TSconfig in the project, or in the new database."),
+                    );
+                }
+            }
+        }
     }
 
     /// Tasks TYPO3 has not migrated to the form of version 14.
