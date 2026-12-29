@@ -36,6 +36,7 @@ pub struct LinkResources {
     /// `time()`.
     pub clock: fn() -> i64,
     pub case_sensitive_file_system: bool,
+    pub extension_url: Option<crate::ExtensionUrl>,
 }
 
 impl LinkResources {
@@ -60,6 +61,7 @@ impl LinkResources {
             request: None,
             clock: crate::context::system_time,
             case_sensitive_file_system: false,
+            extension_url: None,
         }
     }
 
@@ -73,6 +75,7 @@ impl LinkResources {
         );
         fal.request = self.request.clone();
         fal.clock = self.clock;
+        fal.extension_url = self.extension_url.clone();
         fal.case_sensitive_file_system = self.case_sensitive_file_system;
         if let Some(user) = &self.user {
             fal.user = Some(crate::user::user(&fal, user).map_err(convert)?);

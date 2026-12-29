@@ -276,6 +276,9 @@ pub(crate) fn fal<'s>(shell: &'s Shell<'_, '_>) -> Result<BackendFal<'s>, Error>
     fal.events = instance.events.clone();
     fal.case_sensitive_file_system = scope.backend.configuration.case_sensitive_file_system;
     fal.http_client = scope.backend.configuration.http_client.clone();
+    fal.extension_url = Some(typo3_frontend::extension_url(
+        scope.backend.resources.clone(),
+    ));
     let params = &shell.request.normalized_params;
     fal.request = Some(typo3_resource::Request {
         application: ApplicationType::Backend,
@@ -320,6 +323,7 @@ struct TemplateFiles {
     site_path: String,
     request_host: String,
     uri: crate::uri_builder::DetachedUriBuilder,
+    resources: Rc<typo3_page_renderer::SystemResources>,
     /// Whose file permissions and mounts count; templates only read files they were given.
     user: Option<typo3_resource::User>,
 }
@@ -336,6 +340,7 @@ impl typo3_fluid_typo3::resource::FalProvider for TemplateFiles {
         fal.clock = clock;
         fal.events = self.events.clone();
         fal.case_sensitive_file_system = self.case_sensitive_file_system;
+        fal.extension_url = Some(typo3_frontend::extension_url(self.resources.clone()));
         fal.request = Some(typo3_resource::Request {
             application: ApplicationType::Backend,
             entry_script_url: format!("{}index.php", self.site_url),
@@ -378,6 +383,7 @@ fn files(shell: &Shell<'_, '_>, user: Option<typo3_resource::User>) -> TemplateF
         site_path: params.site_path.clone(),
         request_host: params.request_host.clone(),
         uri: shell.uri.clone(),
+        resources: scope.backend.resources.clone(),
         user,
     }
 }

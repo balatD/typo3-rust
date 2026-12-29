@@ -2,7 +2,7 @@
 //! request (`PublicUrlPrefixer` with `absRefPrefix`, the frontend user groups) and the
 //! metadata overlay of `FileMetadataOverlayAspect`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use typo3_core::{Environment, Tca};
@@ -129,6 +129,22 @@ pub fn configuration(
     configuration
 }
 
+thread_local! {
+    static NOW: Cell<i64> = const { Cell::new(0) };
+}
+
+/// `time()` of the request.
+pub(crate) fn clock() -> i64 {
+    match NOW.with(Cell::get) {
+        0 => typo3_resource::system_time(),
+        now => now,
+    }
+}
+
+pub(crate) fn set_clock(now: i64) {
+    NOW.with(|clock| clock.set(now));
+}
+
 /// The FAL of a frontend request; every [`FrontendFal::fal`] is a fresh `Fal` on the
 /// database, configuration and context of the request.
 pub(crate) struct FrontendFal {
@@ -146,6 +162,7 @@ pub(crate) struct FrontendFal {
     global_request: bool,
     cache_collector: Rc<RefCell<CacheDataCollector>>,
     streamed_files: Rc<RefCell<Vec<String>>>,
+    resources: Rc<typo3_page_renderer::SystemResources>,
     /// The FAL of the backend, which replaces the one of the frontend.
     host: Option<Rc<dyn typo3_fluid_typo3::resource::FalProvider>>,
 }
@@ -177,6 +194,7 @@ impl FrontendFal {
             global_request: request.global_request,
             cache_collector: request.cache_collector.clone(),
             streamed_files: Rc::default(),
+            resources: services.resources.clone(),
             host: None,
         }
     }
@@ -194,6 +212,7 @@ impl FrontendFal {
             .instance
             .fal_settings()
             .ok_or_else(|| Error::unsupported("files (FAL is not configured for this instance)"))?;
+        set_clock(scope.globals.now);
         Ok(FrontendFal {
             connection: scope.instance.connection.clone(),
             tca: scope.instance.shared_tca.clone(),
@@ -211,6 +230,7 @@ impl FrontendFal {
             global_request: false,
             cache_collector: scope.cache_collector.clone(),
             streamed_files: Rc::default(),
+            resources: scope.instance.resources.clone(),
             host: None,
         })
     }
@@ -227,6 +247,7 @@ impl FrontendFal {
             self.settings.configuration.clone(),
             self.exec_time,
         );
+        fal.clock = clock;
         fal.events = self.context.events.clone();
         fal.add_cache_tag = Some(Box::new(|tag: &str| {
             self.cache_collector.borrow_mut().add_unlimited_tag(tag);
@@ -234,6 +255,7 @@ impl FrontendFal {
         fal.case_sensitive_file_system = self.settings.case_sensitive_file_system;
         fal.http_client = self.settings.http_client.clone();
         fal.streamed_files = self.streamed_files.clone();
+        fal.extension_url = Some(crate::extension_url(self.resources.clone()));
         fal.frontend_user_groups = self.context.frontend_user.group_ids.clone();
         {
             let language = &self.context.language;
