@@ -845,7 +845,7 @@ mod tests {
         std::fs::write(path.join("Configuration/TCA/tx_a_two.php"), "").unwrap();
         std::fs::write(
             path.join("ext_tables.sql"),
-            "CREATE TABLE `tx_a_mm` (uid int);",
+            "CREATE TABLE tx_a_mm (uid int);",
         )
         .unwrap();
         for (table, expected) in [
