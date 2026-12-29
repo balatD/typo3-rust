@@ -1,6 +1,7 @@
 //! `IncludeTreeConditionMatcherVisitor`, and the evaluators `typo3-routing` (`limitToPages`) and
 //! `typo3-site` (base variants) take.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use typo3_page::Record;
@@ -15,6 +16,7 @@ use crate::{Environment, Exception, Resolver};
 /// `IncludeTreeConditionMatcherVisitor` after `initializeExpressionMatcherWithVariables()`.
 pub struct ConditionMatcher {
     resolver: Resolver,
+    problems: RefCell<Vec<String>>,
 }
 
 fn std_class<const N: usize>(properties: [(&str, Value); N]) -> Value {
@@ -219,7 +221,14 @@ impl ConditionMatcher {
         }
         Ok(Self {
             resolver: Resolver::new("typoscript", enriched, environment),
+            problems: RefCell::default(),
         })
+    }
+
+    /// What the original writes into its log: conditions that never match because of an error, such as an
+    /// unknown function. In PHP extensions may provide functions and variables.
+    pub fn take_problems(&self) -> Vec<String> {
+        self.problems.take()
     }
 
     pub fn resolver(&self) -> &Resolver {
@@ -238,7 +247,17 @@ impl ConditionMatcher {
         }
         match self.resolver.evaluate(expression) {
             Ok(value) => Ok(value.to_bool()),
-            Err(error) if error.is_syntax_error() => Ok(false),
+            Err(error) if error.is_syntax_error() => {
+                let problem = format!(
+                    "TypoScript condition [{expression}] could not be parsed: {}",
+                    error.message
+                );
+                let mut problems = self.problems.borrow_mut();
+                if !problems.contains(&problem) {
+                    problems.push(problem);
+                }
+                Ok(false)
+            }
             Err(error) if error.is_runtime_exception() => Err(Exception::new(
                 "RuntimeException",
                 1731486757,

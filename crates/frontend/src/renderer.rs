@@ -884,7 +884,20 @@ impl<'r> ContentObjectRenderer<'r> {
         }
         match self.request.user_functions.get(name) {
             Some(function) => function(self, content, conf),
-            None => Ok(content),
+            None => {
+                self.report(format!("Left out: the user function {name}"));
+                Ok(content)
+            }
+        }
+    }
+
+    /// Adds a problem to those of the page, once.
+    fn report(&self, problem: String) {
+        if let Some(services) = &self.request.services {
+            let mut problems = services.problems.borrow_mut();
+            if !problems.contains(&problem) {
+                problems.push(problem);
+            }
         }
     }
 

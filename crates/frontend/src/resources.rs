@@ -4,13 +4,12 @@
 
 use std::rc::Rc;
 
-use typo3_page_renderer::{SystemResources, UriGenerationOptions};
+use typo3_page_renderer::{StoredFile, StoredFiles, SystemResources, UriGenerationOptions};
 use typo3_resource::factory::{self, FileOrFolder};
-use typo3_resource::{AnyFile, File, class, storage_repository};
-use typo3_site::uri::Uri;
+use typo3_resource::{AnyFile, Fal, File, storage_repository};
 
 use crate::Error;
-use crate::fal::fal_error;
+use crate::fal::FrontendFal;
 
 /// `ResourceFactory::getSystemResourceUri()`.
 pub fn extension_url(resources: Rc<SystemResources>) -> typo3_resource::ExtensionUrl {
@@ -77,26 +76,6 @@ impl crate::ContentObjectRenderer<'_> {
         path: &str,
         cache_busting: bool,
     ) -> Result<Option<String>, Error> {
-        if let Some(file) = self.stored_file(path)? {
-            let fal = self.fal()?;
-            let fal = fal.get();
-            let Some(file) = file
-                .filter(|file| !file.storage().is_fallback_storage() && file.storage().is_public())
-            else {
-                return Ok(None);
-            };
-            let Some(url) = file.public_url(&fal).map_err(fal_error)? else {
-                return Ok(None);
-            };
-            let mut uri = Uri::parse(&url)
-                .map_err(|error| Error::exception(error.code as u64, error.message))?;
-            if cache_busting {
-                let hash = file.sha1(&fal).map_err(fal_error)?;
-                let separator = if uri.query.is_empty() { "" } else { "&" };
-                uri = uri.with_query(&format!("{}{separator}{hash}", uri.query));
-            }
-            return Ok(Some(uri.to_string()));
-        }
         let options = UriGenerationOptions {
             cache_busting,
             ..UriGenerationOptions::default()
@@ -108,43 +87,51 @@ impl crate::ContentObjectRenderer<'_> {
             .and_then(|resource| resources.generate_uri(&resource, Some(&request), &options))
             .ok())
     }
+}
 
-    /// The file of a `FAL:` identifier or, as `createFromLegacyFalPath()` finds it, of a path below
-    /// `fileadmin/`. The outer `None` is for other resources, the inner one for a file that is missing.
-    fn stored_file(&self, path: &str) -> Result<Option<Option<Rc<File>>>, Error> {
-        let fal = self.fal()?;
-        let fal = fal.get();
-        let file = if let Some(identifier) = path.strip_prefix("FAL:") {
-            match factory::retrieve_file_or_folder_object(&fal, identifier) {
-                Ok(Some(FileOrFolder::File(file))) => Some(file),
-                Ok(_) => None,
-                Err(error) if error.is(class::CORE) => None,
-                Err(error) => return Err(fal_error(error)),
-            }
-        } else {
-            let mut path = path.trim_start_matches('/').to_string();
-            if !path.starts_with(&fal.configuration.fileadmin_dir) {
-                return Ok(None);
-            }
-            let uid = storage_repository::find_best_matching_storage_by_local_path(&fal, &mut path)
-                .map_err(fal_error)?;
-            let storage = match uid {
-                0 => return Ok(None),
-                uid => storage_repository::find_by_uid(&fal, uid).map_err(fal_error)?,
-            };
-            match storage.map(|storage| storage.get_file(&fal, &path)) {
-                Some(Err(typo3_resource::Error::Unsupported(what))) => {
-                    return Err(Error::Unsupported(what));
-                }
-                Some(Ok(file)) => file,
-                _ => None,
-            }
-        };
-        Ok(Some(match file {
-            Some(AnyFile::File(file)) => Some(file),
+impl StoredFiles for FrontendFal {
+    fn by_identifier(&self, identifier: &str) -> Option<StoredFile> {
+        let fal = self.get();
+        match factory::retrieve_file_or_folder_object(&fal, identifier) {
+            Ok(Some(FileOrFolder::File(AnyFile::File(file)))) => stored_file(&fal, &file),
             _ => None,
-        }))
+        }
     }
+
+    fn by_path(&self, path: &str) -> Option<Option<StoredFile>> {
+        let fal = self.get();
+        let mut path = path.to_string();
+        let uid = storage_repository::find_best_matching_storage_by_local_path(&fal, &mut path);
+        let uid = uid.ok().filter(|uid| *uid > 0)?;
+        let storage = storage_repository::find_by_uid(&fal, uid).ok().flatten();
+        let file = storage.and_then(|storage| storage.get_file(&fal, &path).ok().flatten());
+        Some(match file {
+            Some(AnyFile::File(file)) => stored_file(&fal, &file),
+            _ => None,
+        })
+    }
+
+    fn public_url(&self, file: &StoredFile) -> Option<String> {
+        let fal = self.get();
+        let storage = storage_repository::find_by_uid(&fal, file.storage).ok()??;
+        let file = storage.file_by_identifier(&fal, &file.identifier).ok()??;
+        file.public_url(&fal).ok()?
+    }
+}
+
+fn stored_file(fal: &Fal<'_>, file: &Rc<File>) -> Option<StoredFile> {
+    let storage = file.storage();
+    let identifier = file.identifier();
+    let path = storage
+        .file_for_local_processing(fal, &AnyFile::File(file.clone()), false)
+        .ok()?;
+    Some(StoredFile {
+        storage: storage.uid(),
+        is_public: storage.is_public(),
+        path,
+        sha1: file.sha1(fal).unwrap_or_default(),
+        identifier,
+    })
 }
 
 impl crate::services::Services {

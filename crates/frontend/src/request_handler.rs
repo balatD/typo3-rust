@@ -32,10 +32,7 @@ fn inline_header_comment(year: &str) -> String {
 }
 
 pub(crate) fn page_renderer_error(error: typo3_page_renderer::Error) -> Error {
-    Error::exception(
-        error.code.max(0) as u64,
-        format!("{}: {}", error.class, error.message),
-    )
+    Error::exception(error.code.max(0) as u64, error.message)
 }
 
 /// The state of `frontend.page.parts` the handler works with besides what the content
@@ -110,6 +107,12 @@ pub(crate) fn handle(scope: &Scope<'_>, request: FrontendRequest<'_>) -> Result<
         ),
     };
     let services = handler.render.services.clone();
+    if let Some(services) = &services
+        && services.fal_settings.is_some()
+    {
+        let files = services.fal(&handler.render)?;
+        services.resources.set_stored_files(files);
+    }
     let mut response = handler.respond();
     let Some(services) = services else {
         return response;
@@ -783,12 +786,6 @@ impl Handler<'_, '_> {
     fn set_shortcut_icon(&mut self, icon: &str) -> Result<(), Error> {
         let request = self.resource_request();
         let resources = self.scope.page_renderer.borrow().resources().clone();
-        // The storages of files are not known to the system resources of the frontend
-        if icon.starts_with(&resources.fileadmin_dir) || icon.starts_with("FAL:") {
-            return Err(Error::unsupported(
-                "page.shortcutIcon with a file of a storage",
-            ));
-        }
         let Ok(resource) = resources.create_public_resource(icon) else {
             return Ok(());
         };
