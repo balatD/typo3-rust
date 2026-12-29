@@ -1,0 +1,423 @@
+//! The extensions of an imported project, without Docker: a sitepackage in the common style, what
+//! nobody understands, and hostile files.
+
+use std::path::{Path, PathBuf};
+
+use tempfile::TempDir;
+use typo3_configuration::Array;
+use typo3_project::Project;
+use typo3_project::import::extensions::extensions;
+use typo3_project::import::report::{markdown, text};
+use typo3_project::import::{Findings, Found, FoundPackage, Mode, PackageKind, Severity, Target};
+use typo3_server::environment::extension_keys;
+
+fn repository() -> PathBuf {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    path.canonicalize().unwrap()
+}
+
+struct Case {
+    root: TempDir,
+    packages: Vec<FoundPackage>,
+}
+
+impl Case {
+    fn new() -> Self {
+        static HOME: std::sync::OnceLock<TempDir> = std::sync::OnceLock::new();
+        let home = HOME.get_or_init(|| TempDir::new().unwrap());
+        // SAFETY: every test sets the same value before it does anything else
+        unsafe {
+            std::env::set_var("TYPO3_RUST_HOME", home.path());
+            std::env::set_var("DOCKER", "/nonexistent/docker");
+        }
+        let case = Self {
+            root: TempDir::new().unwrap(),
+            packages: Vec::new(),
+        };
+        case.write("new/typo3-rust.json", "{\"extensions\": []}");
+        case.write(
+            "new/instance/typo3conf/system/extensions.yaml",
+            "- fluid_styled_content\n",
+        );
+        case.write(
+            "new/instance/typo3conf/system/settings.yaml",
+            "SYS: {encryptionKey: 'a-key-only-for-this-test-with-more-than-forty-characters'}\n",
+        );
+        case.write(
+            "new/instance/typo3conf/sites/main/config.yaml",
+            "rootPageId: 1\nbase: /\ndependencies: [typo3/fluid-styled-content, acme/there, acme/missing]\nlanguages: []\n",
+        );
+        std::fs::create_dir_all(case.root.path().join("new/packages")).unwrap();
+        case
+    }
+
+    fn path(&self, path: &str) -> PathBuf {
+        self.root.path().canonicalize().unwrap().join(path)
+    }
+
+    fn write(&self, path: &str, content: &str) {
+        let path = self.path(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+
+    fn read(&self, path: &str) -> Option<String> {
+        std::fs::read_to_string(self.path(path)).ok()
+    }
+
+    /// An extension with these files.
+    fn extension(&mut self, key: &str, requires: &str, files: &[(&str, &str)]) {
+        let name = key.replace('_', "-");
+        let composer = format!(
+            r#"{{"name": "acme/{name}", "type": "typo3-cms-extension", "require": {{{requires}}}, "extra": {{"typo3/cms": {{"extension-key": "{key}"}}}}, "autoload": {{"psr-4": {{"Acme\\{key}\\": "Classes/"}}}}}}"#
+        );
+        self.write(&format!("old/packages/{key}/composer.json"), &composer);
+        for (path, content) in files {
+            self.write(&format!("old/packages/{key}/{path}"), content);
+        }
+        self.packages.push(FoundPackage {
+            key: key.into(),
+            composer_name: Some(format!("acme/{name}")),
+            version: Some("1.2.3".into()),
+            path: Some(self.path(&format!("old/packages/{key}"))),
+            kind: PackageKind::Extension,
+            is_active: true,
+        });
+    }
+
+    fn found(&self) -> Found {
+        Found {
+            root: self.path("old"),
+            mode: Mode::Composer,
+            version: "14.3.13".into(),
+            web: self.path("old/public"),
+            vendor: None,
+            config: self.path("old/config"),
+            packages: self.packages.clone(),
+            sites: Vec::new(),
+            settings: Array::new(),
+        }
+    }
+
+    fn import(&self, is_check: bool) -> Findings {
+        let target = Target {
+            directory: self.path("new"),
+            instance: self.path("new/instance"),
+            packages: self.path("new/packages"),
+            repository: repository(),
+        };
+        let mut findings = Findings::default();
+        let target = (!is_check).then_some(&target);
+        extensions(&self.found(), target, &repository(), &mut findings, &|_| {}).unwrap();
+        findings
+    }
+
+    fn active(&self) -> Vec<String> {
+        extension_keys(&self.path("new/instance")).unwrap().unwrap()
+    }
+
+    /// The server can load what was written.
+    fn boots(&self) {
+        let project = Project::load(&self.path("new"), None, repository()).unwrap();
+        project.link_extensions().unwrap();
+        typo3_server::environment::load_environment(&project.config()).unwrap();
+    }
+}
+
+fn details(findings: &Findings, key: &str, severity: Severity) -> Vec<String> {
+    let of = findings.0.iter();
+    of.filter(|finding| finding.subject == key && finding.severity == severity)
+        .map(|finding| finding.detail.clone())
+        .collect()
+}
+
+#[test]
+fn a_sitepackage_is_taken_over_without_docker() {
+    let mut case = Case::new();
+    case.extension(
+        "there",
+        "\"acme/base\": \"*\"",
+        &[
+            ("Configuration/Sets/There/config.yaml", "name: acme/there\nlabel: There\n"),
+            ("Configuration/TCA/Overrides/tt_content.php", "<?php\nuse TYPO3\\CMS\\Core\\Utility\\ExtensionManagementUtility;\nExtensionManagementUtility::addRecordType(['label' => 'Teaser', 'value' => 'there_teaser'], 'header');\n"),
+            ("Configuration/Icons.php", "<?php return ['a' => ['source' => 'EXT:there/a.svg']];"),
+            ("Resources/Private/Templates/A.html", "<p>x</p>"),
+            ("Resources/Public/a.css", "a {}"),
+            (".env", "SECRET=1"),
+            ("Resources/Private/server.key", "SECRET"),
+            ("node_modules/a.js", "x"),
+            ("ext_emconf.php", "<?php $EM_CONF[$_EXTKEY] = ['version' => '1.2.3'];"),
+        ],
+    );
+    // Found after the one that needs it
+    case.extension("base", "", &[("Configuration/TCA/tx_base.php", "<?php return ['ctrl' => ['title' => 'Base', 'label' => 'title'], 'columns' => ['title' => ['label' => 'x', 'config' => ['type' => 'input']]], 'types' => [['showitem' => 'title']]];")]);
+    let findings = case.import(false);
+    for key in ["there", "base"] {
+        assert!(
+            details(&findings, key, Severity::Unsupported).is_empty(),
+            "{findings:#?}"
+        );
+        assert!(
+            details(&findings, key, Severity::Decision).is_empty(),
+            "{findings:#?}"
+        );
+    }
+    assert_eq!(case.active(), ["fluid_styled_content", "there", "base"]);
+    let new = "new/packages/there";
+    let overrides = case.read(&format!(
+        "{new}/Configuration/TCA/Overrides/tt_content.yaml"
+    ));
+    assert!(overrides.unwrap().starts_with("- addRecordType:\n"));
+    assert!(
+        case.read(&format!("{new}/Resources/Public/a.css"))
+            .is_some()
+    );
+    for left_out in [
+        ".env",
+        "Resources/Private/server.key",
+        "node_modules/a.js",
+        "ext_emconf.php",
+    ] {
+        assert_eq!(case.read(&format!("{new}/{left_out}")), None, "{left_out}");
+    }
+    assert!(
+        case.read(&format!("{new}/composer.json"))
+            .unwrap()
+            .contains("\"version\": \"1.2.3\"")
+    );
+    case.boots();
+    // The site would not answer with a set that is not there
+    let site = case
+        .read("new/instance/typo3conf/sites/main/config.yaml")
+        .unwrap();
+    assert!(
+        site.contains("acme/there") && !site.contains("acme/missing"),
+        "{site}"
+    );
+    assert!(details(&findings, "Site \"main\"", Severity::Unsupported)[0].contains("acme/missing"));
+}
+
+#[test]
+fn code_is_named_and_the_project_starts() {
+    let mut case = Case::new();
+    case.extension(
+        "code",
+        "",
+        &[
+            ("ext_localconf.php", r"<?php
+use TYPO3\CMS\Extbase\Utility\ExtensionUtility;
+ExtensionUtility::configurePlugin('Code', 'List', [\Acme\code\Controller\ListController::class => 'list']);
+$GLOBALS['TYPO3_CONF_VARS']['SC_OPTIONS']['t3lib/class.t3lib_tcemain.php']['processDatamapClass'][] = \Acme\code\Guard::class;
+\Acme\code\Client::start('my-api-key-1234');
+"),
+            ("Configuration/TCA/tx_code.php", r"<?php
+$settings = \Acme\code\Settings::all();
+return [
+    'ctrl' => ['title' => 'Code', 'label' => 'title', 'hideTable' => $settings['hidden']],
+    'columns' => [
+        'title' => ['label' => 'x', 'config' => ['type' => 'input', 'size' => $settings['size']]],
+        'other' => ['label' => 'x', 'config' => $settings['config']],
+    ],
+    'types' => [['showitem' => 'title']],
+];"),
+            ("Configuration/TCA/Overrides/pages.php", r"<?php
+\TYPO3\CMS\Core\Utility\ExtensionManagementUtility::addFieldsToPalette('missing_table', 'x', 'y');
+$GLOBALS['TCA']['pages']['ctrl']['label'] .= [];
+"),
+            ("Classes/ViewHelpers/PriceViewHelper.php", "<?php\nnamespace Acme\\code\\ViewHelpers;\nclass PriceViewHelper extends \\TYPO3Fluid\\Fluid\\Core\\ViewHelper\\AbstractViewHelper {}"),
+            ("Classes/Processor.php", "<?php\nnamespace Acme\\code;\nuse TYPO3\\CMS\\Frontend\\ContentObject\\DataProcessorInterface;\nfinal class Processor implements DataProcessorInterface {}"),
+            ("Classes/Listener.php", "<?php\nnamespace Acme\\code;\n#[\\TYPO3\\CMS\\Core\\Attribute\\AsEventListener]\nclass Listener { public function __invoke(\\TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent $event): void {} }"),
+            ("Configuration/ContentSecurityPolicies.php", "<?php return new Map();"),
+            ("ContentBlocks/ContentElements/teaser/config.yaml", "name: acme/teaser"),
+        ],
+    );
+    let findings = case.import(false);
+    let missing = details(&findings, "code", Severity::Unsupported).join("\n");
+    for expected in [
+        "1 plugin: List (ListController)",
+        "1 ViewHelper: PriceViewHelper",
+        "1 data processor: Processor",
+        "hook processDatamapClass (t3lib/class.t3lib_tcemain.php): Guard. It can refuse something: this check does not take place",
+        "1 event listener of events that decide about access, these checks do not take place: RecordAccessGrantedEvent",
+        "1 Content Block: teaser",
+    ] {
+        assert!(missing.contains(expected), "{expected}\n{missing}");
+    }
+    let places: Vec<&str> = findings
+        .0
+        .iter()
+        .filter_map(|finding| finding.place.as_deref())
+        .collect();
+    for expected in [
+        "packages/code/ext_localconf.php:5",
+        "packages/code/Configuration/TCA/tx_code.php:2",
+        "packages/code/Configuration/TCA/tx_code.php:7",
+    ] {
+        assert!(places.contains(&expected), "{expected} {places:?}");
+    }
+    // Neither the code nor its values are in a report
+    for report in [
+        text(&case.found(), &findings),
+        markdown(&case.found(), &findings),
+        serde_json::to_string(&findings).unwrap(),
+    ] {
+        assert!(!report.contains("my-api-key"), "{report}");
+    }
+    assert_eq!(case.active(), ["fluid_styled_content", "code"]);
+    case.boots();
+    let table = case
+        .read("new/packages/code/Configuration/TCA/tx_code.yaml")
+        .unwrap();
+    assert!(
+        table.contains("title: Code") && table.contains("type: input"),
+        "{table}"
+    );
+    assert!(
+        !table.contains("size") && !table.contains("other") && !table.contains("unfinished"),
+        "{table}"
+    );
+}
+
+/// A file the server cannot load is left out, not the extension; an extension that cannot be loaded
+/// at all does not keep the others from working.
+#[test]
+fn a_broken_extension_does_not_stop_the_others() {
+    let mut case = Case::new();
+    case.extension(
+        "good",
+        "",
+        &[("Configuration/Icons.php", "<?php return [];")],
+    );
+    case.extension(
+        "needy",
+        "\"acme/nowhere\": \"*\", \"typo3/cms-core\": \"^14\"",
+        &[],
+    );
+    case.extension(
+        "wrong",
+        "",
+        &[
+            (
+                "Configuration/TCA/Overrides/a.php",
+                "<?php\n$GLOBALS['TCA']['pages']['ctrl']['title']['x'] = 1;",
+            ),
+            ("Configuration/Backend/Modules.yaml", "a: [\n"),
+        ],
+    );
+    let findings = case.import(false);
+    let active = case.active();
+    assert!(
+        active.contains(&"good".to_string()) && active.contains(&"wrong".to_string()),
+        "{active:?} {findings:#?}"
+    );
+    let wrong = details(&findings, "wrong", Severity::Unsupported).join("\n");
+    assert!(
+        wrong.contains("Configuration/TCA/Overrides/a.yaml is left out"),
+        "{wrong}"
+    );
+    if !active.contains(&"needy".to_string()) {
+        assert!(!details(&findings, "needy", Severity::Unsupported).is_empty());
+        assert!(!case.path("new/packages/needy").exists());
+    }
+    case.boots();
+}
+
+#[test]
+fn links_do_not_lead_out_of_an_extension() {
+    let mut case = Case::new();
+    case.write("secret/data.php", "<?php return ['secret' => 'TOPSECRET'];");
+    case.extension(
+        "evil",
+        "",
+        &[("Configuration/Services.yaml", "services: {}")],
+    );
+    let extension = case.path("old/packages/evil");
+    let link = |to: &str, from: &str| {
+        let from = extension.join(from);
+        std::fs::create_dir_all(from.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(case.path(to), from).unwrap();
+    };
+    link("secret/data.php", "Configuration/Icons.php");
+    link("secret/data.php", "ext_localconf.php");
+    link("secret", "Configuration/TCA");
+    link("secret", "Resources");
+    let findings = case.import(false);
+    let all = std::process::Command::new("grep")
+        .args(["-r", "TOPSECRET"])
+        .arg(case.path("new"))
+        .output()
+        .unwrap();
+    assert!(
+        all.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&all.stdout)
+    );
+    assert!(!format!("{findings:?}").contains("TOPSECRET"));
+    assert!(!findings.0.is_empty());
+}
+
+#[test]
+fn a_check_writes_nothing() {
+    let mut case = Case::new();
+    case.extension(
+        "good",
+        "",
+        &[("Configuration/Icons.php", "<?php return [];")],
+    );
+    let findings = case.import(true);
+    assert_eq!(details(&findings, "good", Severity::Taken).len(), 1);
+    assert!(!case.path("new/packages/good").exists());
+    assert_eq!(case.active(), ["fluid_styled_content"]);
+}
+
+#[test]
+fn system_extensions_and_libraries_are_named() {
+    let mut case = Case::new();
+    case.extension(
+        "site",
+        "",
+        &[
+            (
+                "Configuration/setup.typoscript",
+                "a = b\npage.10 = vendor/acme/icons/a.svg\n",
+            ),
+            ("Resources/Private/A.html", "no library"),
+        ],
+    );
+    for (key, name, kind) in [
+        ("workspaces", "typo3/cms-workspaces", PackageKind::System),
+        ("seo", "typo3/cms-seo", PackageKind::System),
+        ("", "acme/icons", PackageKind::Library),
+        ("", "acme/unused", PackageKind::Library),
+    ] {
+        case.packages.push(FoundPackage {
+            key: key.into(),
+            composer_name: Some(name.into()),
+            version: None,
+            path: None,
+            kind,
+            is_active: true,
+        });
+    }
+    let findings = case.import(true);
+    assert_eq!(
+        details(&findings, "workspaces", Severity::Unsupported).len(),
+        1
+    );
+    assert!(details(&findings, "seo", Severity::Unsupported).is_empty());
+    let library = findings
+        .0
+        .iter()
+        .find(|finding| finding.subject == "acme/icons")
+        .unwrap();
+    assert_eq!(
+        library.place.as_deref(),
+        Some("packages/site/Configuration/setup.typoscript:2")
+    );
+    assert!(
+        !findings
+            .0
+            .iter()
+            .any(|finding| finding.subject == "acme/unused")
+    );
+}

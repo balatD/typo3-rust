@@ -97,8 +97,13 @@ pub fn headings(html: &str) -> Vec<String> {
             break;
         };
         if open < end {
-            // The text of a part ends at a tag
-            let text = text_of(&format!("{}<", &rest[open + 1..end])).replace('\n', " ");
+            let parts = rest[open + 1..end].split('<').enumerate();
+            let parts = parts.map(|(index, part)| match index {
+                0 => part,
+                _ => part.split_once('>').map_or("", |(_, text)| text),
+            });
+            let text = decoded(&parts.collect::<String>());
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
             found.push(format!("h{level} {text}"));
         }
         rest = &rest[end..];
@@ -136,8 +141,8 @@ mod tests {
 
     #[test]
     fn headings_and_links() {
-        let html = "<header>x</header><h1>A <em>b</em></h1><h2 class=\"c\">\nC &amp; D</h2><hr><h3>open <a class=\"x\" href=\"/a?b=1&amp;c=2\">e</a><a name=\"f\">";
+        let html = "<header>x</header><h1>A <a href=\"/x\"><em>b</em></a></h1><h2 class=\"c\">\nC &amp; D</h2><hr><h3>open <a class=\"x\" href=\"/a?b=1&amp;c=2\">e</a><a name=\"f\">";
         assert_eq!(headings(html), ["h1 A b", "h2 C & D"]);
-        assert_eq!(links(html), ["/a?b=1&c=2"]);
+        assert_eq!(links(html), ["/x", "/a?b=1&c=2"]);
     }
 }

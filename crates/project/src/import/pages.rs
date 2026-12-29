@@ -108,7 +108,8 @@ fn without_values(cause: &str) -> String {
         };
         text += before;
         let value = &quoted[..end];
-        let is_name = value.contains(['\\', '/']) && !value.contains([' ', '@']);
+        // Classes, files and tags such as <site:readingTime>
+        let is_name = value.contains(['\\', '/', '<']) && !value.contains([' ', '@']);
         text += &match is_name {
             true => format!("{quote}{value}{quote}"),
             false => format!("{quote}…{quote}"),
@@ -136,6 +137,7 @@ mod tests {
                 "news_pi1: 'Vendor\\News\\Controller' has no Rust code",
                 "news_pi1: 'Vendor\\News\\Controller' has no Rust code",
             ),
+            ("no \"<a:b>\"", "no \"<a:b>\""),
             ("it's open", "it's open"),
         ] {
             assert_eq!(without_values(cause), expected);
