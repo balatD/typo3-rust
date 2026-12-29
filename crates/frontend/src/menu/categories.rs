@@ -43,6 +43,10 @@ pub(crate) fn category_records(
     let quote = |identifier: &str| services.connection.quote_identifier(identifier);
     let category_parameter = query.create_named_parameter(category);
     let table_parameter = query.create_named_parameter(table);
+    let field = match field {
+        "" | "0" => "categories",
+        field => field,
+    };
     let field_parameter = query.create_named_parameter(field);
     let selected = format!("{table}.*");
     query
