@@ -63,3 +63,9 @@ fn replays_logins_with_storage_pages_of_felogin() {
 fn replays_the_headers_of_debug_mode() {
     replay("debug.json");
 }
+
+/// Recorded with `MenuOptionsOracleTest.php`.
+#[test]
+fn replays_menus_with_restricted_pages() {
+    replay("menu-options.json");
+}

@@ -1610,6 +1610,11 @@ pub(crate) fn content_object_request(
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
         application_context: instance.application_context.clone(),
+        routing: request
+            .page_arguments
+            .as_ref()
+            .map(routing_attribute)
+            .unwrap_or_default(),
         system_locale: request
             .language
             .as_ref()
@@ -1683,6 +1688,27 @@ fn services(
             },
         },
     )
+}
+
+fn routing_attribute(
+    arguments: &typo3_routing::PageArguments,
+) -> indexmap::IndexMap<String, Value> {
+    let arrays = [
+        ("arguments", arguments.arguments()),
+        ("staticarguments", arguments.static_arguments()),
+        ("dynamicarguments", arguments.dynamic_arguments()),
+        ("routearguments", arguments.route_arguments()),
+        ("queryarguments", arguments.query_arguments()),
+    ];
+    let arrays = arrays.map(|(name, array)| (name, Value::Array(site_array(array))));
+    [
+        ("pageid", Value::Int(arguments.page_id())),
+        ("pagetype", Value::from(arguments.page_type())),
+    ]
+    .into_iter()
+    .chain(arrays)
+    .map(|(name, value)| (name.to_string(), value))
+    .collect()
 }
 
 fn site_language(language: &typo3_site::SiteLanguage) -> crate::SiteLanguage {

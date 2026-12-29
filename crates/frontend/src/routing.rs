@@ -41,10 +41,7 @@ pub(crate) fn request(request: &FrontendRequest<'_>) -> typo3_routing::Request {
 }
 
 pub(crate) fn error(error: typo3_routing::Error) -> Error {
-    Error::exception(
-        error.code.max(0) as u64,
-        format!("{}: {}", error.class, error.message),
-    )
+    Error::exception(error.code.max(0) as u64, error.message)
 }
 
 /// `RouteNotFoundException`.

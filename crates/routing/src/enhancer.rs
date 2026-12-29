@@ -253,7 +253,9 @@ impl Enhancer {
         match configuration.get("routePath") {
             Some(Value::String(path)) => Ok(path.clone()),
             Some(value) if value.is_scalar() => Err(type_error("routePath must be of type string")),
-            _ => Err(type_error("routePath must be of type string, null given")),
+            _ => Err(type_error(
+                "TYPO3\\CMS\\Core\\Routing\\Enhancer\\AbstractEnhancer::modifyRoutePath(): Argument #1 ($routePath) must be of type string, null given",
+            )),
         }
     }
 
