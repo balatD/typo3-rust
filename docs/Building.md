@@ -85,11 +85,13 @@ run at the same time. `crates/database/tests/services/mod.rs` is the one helper 
 ```bash
 Build/Scripts/rustImportProjects.sh build                # three projects of TYPO3 in Docker, with content
 python3 -I Build/Scripts/import/check.py mariadb         # imports one and compares it with the original
+python3 -I Build/Scripts/import/use.py mariadb           # logs in, saves, uploads, deletes; the original must not notice
+Build/Scripts/import/archive.sh <archive>                # imports the recording with an installation from an archive
 Build/Scripts/rustImportProjects.sh record classic       # the recording for `cargo test -p typo3-project --test import`
 Build/Scripts/rustImportProjects.sh remove               # the projects, their containers and database
 ```
 
-They are made with Composer from packagist (`mariadb`, `sqlite`) and from the archive of a release (`classic`),
+They are made with Composer from packagist (`mariadb`, `sqlite`, and `v13` with TYPO3 13.4 when it is named) and from the archive of a release (`classic`),
 and lie in `var/import-projects/`. The check compares every file and table of the original before and
 after the import, then the rows and the pages of both.
 
