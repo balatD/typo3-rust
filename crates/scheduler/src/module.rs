@@ -1,5 +1,7 @@
 //! `SchedulerModuleController`: the list of tasks with its actions, and the setup check.
 
+use std::path::Path;
+
 use typo3_authentication::form_protection::registry_get;
 use typo3_backend_utility::php::int_explode;
 use typo3_database::{Order, QueryBuilder, Restriction, Restrictions};
@@ -539,6 +541,34 @@ fn setup_check(context: &RouteContext) -> Result<Response> {
     Ok(context.module_response(view))
 }
 
+/// Replaces the directory of an installed release, `versions/<version>`, by the link `current` that
+/// leads to it: updates remove old versions, and the line in the crontab stays.
+fn use_current(server: &Path, words: &mut [String]) {
+    let Some(version) = server
+        .canonicalize()
+        .ok()
+        .and_then(|path| Some(path.parent()?.to_path_buf()))
+    else {
+        return;
+    };
+    let Some(versions) = version.parent().filter(|path| path.ends_with("versions")) else {
+        return;
+    };
+    let current = versions.with_file_name("current");
+    if current.canonicalize().ok().as_ref() != Some(&version) {
+        return;
+    }
+    for word in words {
+        if let Ok(rest) = Path::new(word.as_str()).strip_prefix(&version) {
+            let path = match rest.as_os_str().is_empty() {
+                true => current.clone(),
+                false => current.join(rest),
+            };
+            *word = path.to_string_lossy().into_owned();
+        }
+    }
+}
+
 /// The command line that takes the place of `bin/typo3`: this server with its instance, and whether the file
 /// exists. The template prints it as HTML.
 fn own_script() -> (String, bool) {
@@ -552,6 +582,7 @@ fn own_script() -> (String, bool) {
             words.extend_from_slice(pair);
         }
     }
+    use_current(&server, &mut words);
     let is_plain = |c: char| c.is_ascii_alphanumeric() || "/._-+=:@,".contains(c);
     let words = words
         .into_iter()
@@ -588,4 +619,52 @@ fn last_run(context: &RouteContext) -> Result<(&'static str, Array, Severity)> {
         }
     }
     Ok(("msg.lastRun", arguments, Severity::Info))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_line_for_cron_survives_updates() {
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        for version in ["v0.1.0", "v0.2.0"] {
+            std::fs::create_dir_all(home.join("versions").join(version)).unwrap();
+            std::fs::write(home.join("versions").join(version).join("typo3-rust"), "").unwrap();
+        }
+        std::os::unix::fs::symlink("versions/v0.1.0", home.join("current")).unwrap();
+        let path = |path: &str| home.join(path).to_string_lossy().into_owned();
+        let line = |version: &str| {
+            let mut words = vec![
+                path(&format!("versions/{version}/typo3-rust")),
+                "--repository".into(),
+                path(&format!("versions/{version}")),
+                "--instance".into(),
+                "/srv/site/instance".into(),
+            ];
+            use_current(
+                &home.join("versions").join(version).join("typo3-rust"),
+                &mut words,
+            );
+            words
+        };
+        assert_eq!(
+            line("v0.1.0"),
+            [
+                path("current/typo3-rust"),
+                "--repository".into(),
+                path("current"),
+                "--instance".into(),
+                "/srv/site/instance".into(),
+            ]
+        );
+        // A server of another version than the installed one is named as it is
+        assert_eq!(line("v0.2.0")[0], path("versions/v0.2.0/typo3-rust"));
+        // Neither is a program outside of an installation changed
+        let mut words = vec![path("typo3-rust")];
+        std::fs::write(home.join("typo3-rust"), "").unwrap();
+        use_current(&home.join("typo3-rust"), &mut words);
+        assert_eq!(words, [path("typo3-rust")]);
+    }
 }

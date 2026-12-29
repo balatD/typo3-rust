@@ -10,7 +10,7 @@ use typo3_project::database::check_version;
 use typo3_project::project::Project;
 use typo3_project::projects::{self, Entry};
 use typo3_project::update::{database_error, differences, open};
-use typo3_project::{Error, control, port};
+use typo3_project::{Error, control, is_checkout, port};
 use typo3_server::environment::load_environment;
 
 use crate::command::{Context, VERSION};
@@ -140,8 +140,14 @@ fn version(program: &str, argument: &str) -> Option<String> {
 pub fn machine(context: &Context) -> Vec<Check> {
     let mut checks = vec![good("Tool", format!("typo3-rust {VERSION}"))];
     checks.push(match context.repository() {
-        Ok(repository) => good("Checkout", repository.display().to_string()),
-        Err(error) => failure("Checkout", error),
+        Ok(repository) => {
+            let name = match is_checkout(&repository) {
+                true => "Checkout",
+                false => "Installation",
+            };
+            good(name, repository.display().to_string())
+        }
+        Err(error) => failure("Installation", error),
     });
     checks.push(match version("cargo", "--version") {
         Some(version) => good("Rust", version),

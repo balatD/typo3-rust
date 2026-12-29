@@ -88,12 +88,16 @@ and add extensions, sitepackages and content elements.
   <img src="docs/images/console.gif" alt="The console creates a project with the theme Camino, shows it in the control center with live requests, and saves and restores a snapshot" width="100%">
 </p>
 
-You need Git, a C compiler and [Rust](https://rustup.rs) (built with 1.100), no PHP and no Docker. This installs the tool in
-`~/.typo3-rust`, without administrator rights:
+This installs the newest [release](https://github.com/balatD/typo3-rust/releases) in `~/.typo3-rust`, on macOS and Linux,
+for Intel and ARM, without administrator rights, PHP, Docker or Rust:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/balatD/typo3-rust/main/install.sh | sh
 ```
+
+Only extensions with their own Rust code need [Rust](https://rustup.rs) (1.100) and a C compiler. Where there is no release for your
+system, the script builds the tool, which also needs them and Git. [Installation](docs/Console.md#installation) explains updates,
+the way back and how to check where a download comes from.
 
 | Command | What it does |
 |---|---|
@@ -151,6 +155,8 @@ These logins are for the local demos only. Keep the server on `127.0.0.1`.
 ## License
 
 GPL-2.0-or-later, like TYPO3. The port is a derivative work of TYPO3, copyright © 1999-2026 by
-Kasper Skårhøj and the TYPO3 contributors. Some ported libraries keep their own license, so a built
-binary is distributable under GPL-3.0-or-later; see the [porting log](PORTING.md).
+Kasper Skårhøj and the TYPO3 contributors. Some ported libraries keep their own license and some crates
+are under Apache-2.0 alone, so a built program is distributable under GPL-3.0-or-later; see the [porting log](PORTING.md).
+Each download contains the license texts of everything in it (`NOTICE.txt`, `THIRD-PARTY-LICENSES.txt`).
+Its source is the tag of the same version in this repository.
 TYPO3 is a trademark of the TYPO3 Association.

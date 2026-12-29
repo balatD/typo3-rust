@@ -93,6 +93,47 @@ They are made with Composer from packagist (`mariadb`, `sqlite`) and from the ar
 and lie in `var/import-projects/`. The check compares every file and table of the original before and
 after the import, then the rows and the pages of both.
 
+## Make a release
+
+The version is `version` in `[workspace.package]` of `Cargo.toml`, and the tag is the same with a `v`: `v0.1.0`.
+The tags of TYPO3 (`v14.3.13`) are not versions of the port and start nothing. From version 1.0 on the
+pattern of the tags in [release.yml](../.github/workflows/release.yml) has to be extended.
+
+1. Set the version in `Cargo.toml`, run `cargo check` for `Cargo.lock`, run `Build/Scripts/rustTest.sh` and commit to `main`.
+2. Optional: start the workflow "Release" by hand on GitHub. It builds and tries everything and publishes nothing.
+3. Tag this commit and push the tag:
+
+   ```bash
+   git tag -a v0.1.0 -m "TYPO3 Rust 0.1.0"
+   git push origin v0.1.0
+   ```
+
+4. The workflow builds the four programs, packs the archives, installs and uses them on macOS, Ubuntu, Debian 11 and
+   Alpine, attests them and leaves a **draft** under "Releases".
+5. Look at the draft: four archives and `SHA256SUMS`. Write the notes, then publish it as latest release. From this moment
+   `install.sh` and `self update` install it.
+
+A release with a mistake is not changed. Delete it on GitHub, so that the one before is the latest again, and publish a new
+version. Who has the bad one goes back with `typo3-rust self update`.
+
+| Script | What it does |
+|---|---|
+| `Build/Scripts/rustReleaseBuild.sh <target>` | builds the program without symbols and without paths of the machine |
+| `Build/Scripts/rustRelease.py` | the files of an archive, the licenses of all crates, the check for paths, the archive |
+| `Build/Scripts/rustReleaseSmoke.sh <directory>` | installs the archives of a directory from a local web server and uses them |
+
+The program for Linux is linked against musl, so it needs no library of the system:
+
+```bash
+docker run --rm -v "$PWD:/typo3-rust" -w /typo3-rust rust:1.100-alpine3.23 sh -c \
+  'apk add build-base cmake linux-headers perl && Build/Scripts/rustReleaseBuild.sh aarch64-unknown-linux-musl'
+```
+
+An archive has the layout of a checkout with only what the program reads: `typo3/sysext` without tests and TypeScript,
+the crates without tests, the text of the documentation, and the PHP packages for `typo3-rust convert`. A new crate whose
+license does not fit to GPL-3.0-or-later, or that has no license text, fails the build. The list of licenses that fit is in
+`rustRelease.py`.
+
 ## How the comparison works
 
 1. A PHP test, called an oracle, runs the original TYPO3 in Docker and records its answers.

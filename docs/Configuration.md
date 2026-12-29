@@ -90,7 +90,8 @@ EXTENSIONS: {backend: {loginLogo: 'EXT:my_site/Resources/Public/logo.svg'}}
 The settings in `MAIL` are those of TYPO3: `transport` is `smtp`, `sendmail`, `mbox`, `null` or `dsn`
 with `smtp://`, `smtps://`, `sendmail://` or `null://`. Spools, other schemes and own classes are not supported.
 
-- Certificates are checked against those of the operating system. `transport_smtp_stream_options` takes
+- Certificates are checked against those of the operating system. Small images of Debian and Ubuntu have none until
+  the package `ca-certificates` is installed; Alpine has them. `transport_smtp_stream_options` takes
   `verify_peer`, `verify_peer_name`, `peer_name` and `cafile` below `ssl`. TLS 1.2 is the minimum, and the name
   has to be a subject alternative name of the certificate.
 - As in TYPO3, `transport_smtp_encrypt: true` or port 465 encrypts from the start. Otherwise the connection is
