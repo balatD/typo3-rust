@@ -86,6 +86,7 @@ run at the same time. `crates/database/tests/services/mod.rs` is the one helper 
 Build/Scripts/rustImportProjects.sh build                # three projects of TYPO3 in Docker, with content
 python3 -I Build/Scripts/import/check.py mariadb         # imports one and compares it with the original
 Build/Scripts/rustImportProjects.sh record classic       # the recording for `cargo test -p typo3-project --test import`
+Build/Scripts/rustImportExtensions.sh build              # the first with a sitepackage, news and container
 Build/Scripts/rustImportProjects.sh remove               # the projects, their containers and database
 ```
 

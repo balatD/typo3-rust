@@ -94,7 +94,8 @@ only listed. A running project follows changes of the list.
 ## Converting an extension
 
 `typo3-rust convert` translates the PHP configuration of an existing extension to YAML. Rust code reads the files
-and runs nothing, which is enough for most sitepackages. Only two things need Docker: files with something the Rust code does
+and runs nothing, which is enough for a usual sitepackage. Of 37 public extensions it reads 243 of 324 files completely, more
+than the converter in PHP alone did (202). Only two things need Docker: files with something the Rust code does
 not understand, whose classes then run in a container without network and with all directories read-only, and
 outdated TCA, which the migration of TYPO3 changes. Without Docker the command says what is missing.
 
