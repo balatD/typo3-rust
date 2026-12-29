@@ -44,6 +44,7 @@ require_once __DIR__ . '/../../schema/oracle/SqlOfTheSystem.php';
 require_once __DIR__ . '/../../schema/oracle/DataSetsOfTheSystem.php';
 
 // The autoloader of the repository does not know the classes of the fixture extension.
+require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/ErrorPageServer.php';
 require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/PageCacheIdentifier.php';
 require_once __DIR__ . '/Extensions/rust_oracle_login/Classes/UserFunctions.php';
 
@@ -833,6 +834,8 @@ class FrontendLoginOracleTest extends FunctionalTestCase
         FrameworkState::push();
         FrameworkState::reset();
         unset($GLOBALS['LANG'], $GLOBALS['TYPO3_REQUEST'], $GLOBALS['BE_USER']);
+        // It keeps the site of the first request
+        \TYPO3\CMS\Core\Security\ContentSecurityPolicy\Scope::reset();
         $GLOBALS['_SERVER'] = $server + $GLOBALS['_SERVER'];
         try {
             $container = Bootstrap::init(ClassLoadingInformation::getClassLoader());

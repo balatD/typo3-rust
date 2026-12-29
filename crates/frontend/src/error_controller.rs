@@ -11,9 +11,9 @@ use typo3_fluid::{
 };
 use typo3_php::{Array, Value};
 
-use crate::Error;
 use crate::http::Response;
 use crate::pipeline::{FrontendRequest, Scope};
+use crate::{Error, error_handler};
 
 /// `Typo3Information::URL_EXCEPTION` and `URL_DONATE`.
 const URL_EXCEPTION: &str = "https://typo3.org/go/exception/CMS/";
@@ -129,15 +129,24 @@ fn action(
     reasons: Array,
 ) -> Result<Response, Error> {
     if let Some(site) = request.site {
+        // `getErrorHandler()`
         let configuration = site
             .error_handlers
             .get(&i64::from(status))
             .or_else(|| site.error_handlers.get(&0));
         if let Some(configuration) = configuration {
-            match configuration
-                .get("errorHandler")
-                .and_then(typo3_site::Value::as_str)
-            {
+            let setting = |name: &str| {
+                let value = configuration.get(name);
+                value.and_then(typo3_site::Value::as_str)
+            };
+            let handler = match setting("errorHandler") {
+                Some("PHP") => Some(handler_of_class(
+                    setting("errorPhpClassFQCN").unwrap_or_default(),
+                    status,
+                )?),
+                handler => handler,
+            };
+            match handler {
                 Some("Fluid") => {
                     return fluid_page_error_handler(
                         scope,
@@ -147,10 +156,21 @@ fn action(
                         reasons,
                     );
                 }
-                Some(handler @ ("Page" | "PHP" | "LoginRedirect")) => {
-                    return Err(Error::unsupported(format!(
-                        "page error handler \"{handler}\""
-                    )));
+                Some("Page") => {
+                    let source = configuration.get("errorContentSource");
+                    let source = source.map(typo3_site::Value::to_php_string);
+                    let source = source.unwrap_or_default();
+                    return error_handler::page_content(scope, request, status, &source);
+                }
+                Some("LoginRedirect") => {
+                    return error_handler::redirect_to_login(
+                        scope,
+                        request,
+                        status,
+                        configuration,
+                        message,
+                        &reasons,
+                    );
                 }
                 _ => {}
             }
@@ -177,6 +197,26 @@ fn action(
         status,
     )?;
     crate::middleware::csp::apply_to_response(scope, request, Response::html(&content, status, &[]))
+}
+
+/// The type of a class of the core. Other classes have no Rust code.
+fn handler_of_class(class: &str, status: u16) -> Result<&'static str, Error> {
+    if class.is_empty() {
+        let message = "$className must be a non empty string.";
+        return Err(Error::exception(1288965219, message));
+    }
+    if class.starts_with('\\') {
+        let message = format!("$className \"{class}\" must not start with a backslash.");
+        return Err(Error::exception(1420281366, message));
+    }
+    match class.strip_prefix("TYPO3\\CMS\\Core\\Error\\PageErrorHandler\\") {
+        Some("PageContentErrorHandler") => Ok("Page"),
+        Some("FluidPageErrorHandler") => Ok("Fluid"),
+        Some("RedirectLoginErrorHandler") => Ok("LoginRedirect"),
+        _ => Err(Error::unsupported(format!(
+            "the page error handler {class} for the status {status}"
+        ))),
+    }
 }
 
 /// `json_encode()` with `JsonResponse::DEFAULT_JSON_FLAGS`.

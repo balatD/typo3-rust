@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace TYPO3\CMS\RustOracle\Frontend;
 
-use Psr\Http\Message\ResponseInterface;
-use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Core\Cache\Backend\Typo3DatabaseBackend;
-use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
-use TYPO3\CMS\Frontend\Http\Application;
 
 require_once __DIR__ . '/FrontendLoginOracleTest.php';
 require_once __DIR__ . '/ImageTools.php';
+require_once __DIR__ . '/WebRequests.php';
 
 /**
  * Records files that are in no storage but in the fallback storage (uid 0): images of extensions ("EXT:…")
@@ -24,6 +21,7 @@ require_once __DIR__ . '/ImageTools.php';
 final class ExtensionFilesOracleTest extends FrontendLoginOracleTest
 {
     use ImageTools;
+    use WebRequests;
 
     protected const FIXTURE = 'extension-files.json';
 
@@ -294,30 +292,6 @@ final class ExtensionFilesOracleTest extends FrontendLoginOracleTest
             'sys_file_processedfile' => $rows('sys_file_processedfile'),
             'processed' => $processed,
         ];
-    }
-
-    /**
-     * The tests run on the command line, where the address of a stored file gets its prefix twice.
-     */
-    protected function handle(Application $application, ServerRequestInterface $request): ResponseInterface
-    {
-        $initialize = static fn(bool $cli) => Environment::initialize(
-            Environment::getContext(),
-            $cli,
-            Environment::isComposerMode(),
-            Environment::getProjectPath(),
-            Environment::getPublicPath(),
-            Environment::getVarPath(),
-            Environment::getConfigPath(),
-            Environment::getCurrentScript(),
-            Environment::isWindows() ? 'WINDOWS' : 'UNIX',
-        );
-        $initialize(false);
-        try {
-            return parent::handle($application, $request);
-        } finally {
-            $initialize(true);
-        }
     }
 
     protected function assertRecorded(array $steps): void

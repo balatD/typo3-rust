@@ -18,6 +18,17 @@ use crate::{Error, Fal, class, factory};
 pub trait HttpClient: std::fmt::Debug {
     /// `GeneralUtility::getUrl()` of an HTTP URL: the body, `None` if the request failed.
     fn get(&self, url: &str) -> Result<Option<Vec<u8>>, Error>;
+
+    /// A GET request with headers. The error is the message for the log.
+    fn request(&self, url: &str, headers: &[(&str, &str)]) -> Result<HttpAnswer, String>;
+}
+
+/// The response to a request of [`HttpClient::request`].
+#[derive(Debug, Clone, Default)]
+pub struct HttpAnswer {
+    pub status: u16,
+    pub content_type: Vec<String>,
+    pub body: Vec<u8>,
 }
 
 /// The helpers of `$GLOBALS['TYPO3_CONF_VARS']['SYS']['fal']['onlineMediaHelpers']`.

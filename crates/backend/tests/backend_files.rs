@@ -31,7 +31,7 @@ use typo3_backend::{Backend, CoreApplication, RequestGlobals, RequestId};
 use typo3_database::{Connection, Row, Value as DatabaseValue};
 use typo3_frontend::{Instance, Response};
 use typo3_php::collator::Collator;
-use typo3_resource::online_media::HttpClient;
+use typo3_resource::online_media::{HttpAnswer, HttpClient};
 
 fn fixture() -> Json {
     let path = concat!(
@@ -66,6 +66,10 @@ impl HttpClient for RecordedHttp {
     fn get(&self, url: &str) -> Result<Option<Vec<u8>>, typo3_resource::Error> {
         self.requested.borrow_mut().push(url.to_string());
         Ok(self.responses.get(url).cloned())
+    }
+
+    fn request(&self, _: &str, _: &[(&str, &str)]) -> Result<HttpAnswer, String> {
+        unreachable!("only error pages send headers")
     }
 }
 

@@ -247,6 +247,41 @@ final class FrontendExtbaseOracleTest extends FrontendLoginOracleTest
             'config.contentObjectExceptionHandler.errorMessage = Oops',
             'plugin.tx_rustoracleextbase.mvc.throwPageNotFoundExceptionIfActionCantBeResolved = 1',
         );
+        $sites = [
+            'oracle' => [
+                ['rootPageId' => 1, 'base' => 'http://website.local/'],
+                [
+                    ['languageId' => 0, 'title' => 'English', 'navigationTitle' => '', 'base' => '/', 'locale' => 'en_US.UTF8', 'flag' => 'global'],
+                    ['languageId' => 1, 'title' => 'Deutsch', 'navigationTitle' => '', 'base' => '/de/', 'locale' => 'de_DE.UTF8', 'flag' => 'global', 'fallbackType' => 'fallback', 'fallbacks' => '0'],
+                ],
+                [['errorCode' => 404, 'errorHandler' => 'Page', 'errorContentSource' => 't3://page?uid=2']],
+            ],
+        ];
+        $parts = [
+            'page.headerData.10 = TEXT',
+            'page.headerData.10.data = page:title',
+            'page.headerData.10.wrap = <meta name="header-data" content="|">',
+            'page.footerData.10 = TEXT',
+            'page.footerData.10.data = page:title',
+            'page.meta.description.data = page:title',
+            'page.meta.og:title = Fixed',
+            'page.jsInline.10 = TEXT',
+            'page.jsInline.10.data = page:title',
+            'page.cssInline.10 = TEXT',
+            'page.cssInline.10.data = page:uid',
+            'page.cssInline.10.wrap = .page-| {}',
+            'config.moveJsFromHeaderToFooter = 1',
+            'plugin.tx_rustoracleextbase.mvc.throwPageNotFoundExceptionIfActionCantBeResolved = 1',
+            'page.5 = FLUIDTEMPLATE',
+            'page.5.template = TEXT',
+            'page.5.template.value = <f:asset.css identifier="asset">.asset {}</f:asset.css><f:asset.script identifier="script">let a = 1;</f:asset.script>',
+        ];
+        $steps = [self::plugin(['action' => 'secret']), self::plugin([]), self::plugin(['action' => 'secret'], ['time' => 5]), self::get_('/public')];
+        yield 'error page of a plugin' => [$steps, [], self::typoScript(...$parts), [], $sites];
+        yield 'error page of a plugin without cache' => [$steps, [], self::typoScript(...[...$parts, 'config.no_cache = 1']), [], $sites];
+        yield 'error page of a plugin in an uncached part' => [
+            $steps, [], self::typoScript(...[...$parts, 'page.20 = COA_INT', 'page.20.10 < page.10', 'page.10 >']), [], $sites,
+        ];
         yield 'json view' => self::scenario(
             [
                 self::plugin([], [], 'tx_rustoracleextbase_json'),

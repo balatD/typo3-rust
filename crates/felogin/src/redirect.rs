@@ -215,8 +215,7 @@ fn referrer(context: &ActionContext) -> Result<String> {
     validated(context, url)
 }
 
-/// `getReferrerForLoginForm()`. Requests on behalf of an error page (`originalRequest`) do not
-/// exist in the port.
+/// `getReferrerForLoginForm()`. The form of an error page leads back to the requested address.
 pub(crate) fn referrer_for_login_form(context: &ActionContext) -> Result<String> {
     let modes = trim_explode(",", &text(&context.settings, &["redirectMode"])?, false);
     let uses_referrer = |mode: &String| [mode::REFERRER, mode::REFERRER_DOMAINS].contains(&&**mode);
@@ -231,9 +230,13 @@ pub(crate) fn referrer_for_login_form(context: &ActionContext) -> Result<String>
     if option.and_then(Value::as_str) == Some("off") {
         return Ok(String::new());
     }
-    let url = match parameter(&request, "referer") {
-        Some(url) => value_to_string(&url)?,
-        None => text(&services.http()?.normalized_params, &["httpReferer"])?,
+    let url = match (
+        services.http()?.original_uri,
+        parameter(&request, "referer"),
+    ) {
+        (Some(url), _) => url,
+        (None, Some(url)) => value_to_string(&url)?,
+        (None, None) => text(&services.http()?.normalized_params, &["httpReferer"])?,
     };
     validated(context, url)
 }
