@@ -137,6 +137,11 @@ def main():
     name, options = sys.argv[1], sys.argv[2:]
     original = os.path.join(ROOT, "var/import-projects", name)
     addresses = paths(name)
+    # The first visit writes the time of the last change into a page. Then both start with the same.
+    for path in addresses:
+        get(PORTS[name], "127.0.0.1:%d" % PORTS[name], path)
+    console = "typo3/sysext/core/bin/typo3" if name == "classic" else "vendor/bin/typo3"
+    subprocess.check_call(["docker", "exec", "typo3-rust-import-" + name, "php", "/app/" + console, "cache:flush"])
     before = files(original), database(name)
     work = tempfile.mkdtemp(prefix="typo3-rust-check-")
     environment = dict(os.environ, TYPO3_RUST_HOME=os.path.join(work, "home"), IMPORT_PW=PASSWORD)
