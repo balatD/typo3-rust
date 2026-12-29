@@ -29,6 +29,8 @@ pub fn parameters_of(
     config: &Config,
     settings: Option<&Json>,
 ) -> Result<ConnectionParameters, Error> {
+    let settings = settings.cloned().map(without_admin_panel);
+    let settings = settings.as_ref();
     let empty = |settings: &&Json| settings.as_object().is_none_or(|map| map.is_empty());
     // Settings that choose no system are broken, not SQLite.
     if let Some(map) = settings
@@ -60,6 +62,20 @@ pub fn parameters_of(
             Ok(parameters)
         }
     }
+}
+
+/// The admin panel, which is not ported, registers a middleware that writes a log of statements.
+/// It is among the registrations without Rust code, and says nothing about the database.
+fn without_admin_panel(mut settings: Json) -> Json {
+    if let Some(connection) = settings.as_object_mut()
+        && let Some(Json::Object(middlewares)) = connection.get_mut("driverMiddlewares")
+    {
+        middlewares.shift_remove("adminpanel_loggingmiddleware");
+        if middlewares.is_empty() {
+            connection.shift_remove("driverMiddlewares");
+        }
+    }
+    settings
 }
 
 /// The parameters of the database of an instance.
