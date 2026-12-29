@@ -303,6 +303,7 @@ Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/PackageOrderOr
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/ConversionOracleTest.php
 Build/Scripts/rustFunctionalOracle.sh crates/configuration/oracle/ReaderOracleTest.php
 Build/Scripts/rustOracle.sh configuration migrations
+PHP_IMAGE=ghcr.io/typo3/core-testing-php82:1.15 Build/Scripts/rustOracle.sh configuration policies
 Build/Scripts/rustOracle.sh configuration upstream_tests
 Build/Scripts/rustOracle.sh configuration converted
 cargo test -p typo3-configuration

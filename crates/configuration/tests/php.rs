@@ -53,7 +53,7 @@ fn files_that_return_data_have_the_values_of_php() {
         let name = file.split_once('/').unwrap().1;
         let path = repository().join(format!("typo3/sysext/{file}.php"));
         let source = std::fs::read(&path).unwrap();
-        let translation = translate(&source, Kind::of(name).unwrap(), &classes);
+        let translation = translate(&source, Kind::of(name), &classes);
         assert_eq!(translation.unfinished, [], "{file}");
         let difference = difference(&translation.value, &json(expected));
         assert_eq!(difference, None, "{file}");
@@ -75,7 +75,7 @@ fn other_files_equal_the_output_of_the_converter() {
         for (path, file) in extension["files"].as_object().unwrap() {
             let name = path.strip_suffix(".yaml").unwrap();
             let source = std::fs::read(directory.join(format!("{name}.php"))).unwrap();
-            let actual = translate(&source, Kind::of(name).unwrap(), &classes);
+            let actual = translate(&source, Kind::of(name), &classes);
             let unfinished = file["unfinished"].as_array().unwrap().iter();
             let unfinished: Vec<&str> = unfinished.map(|entry| entry.as_str().unwrap()).collect();
             let found: Vec<String> = actual
@@ -115,6 +115,98 @@ fn other_files_equal_the_output_of_the_converter() {
     assert_eq!(count, 222);
 }
 
+/// Every form of a policy gives the mutations TYPO3 has, with their sources as it writes them.
+#[test]
+fn policies_are_those_of_the_original() {
+    let recording: Json = serde_json::from_str(include_str!("fixtures/policies.json")).unwrap();
+    let classes = classes();
+    let name = "Configuration/ContentSecurityPolicies";
+    let recording = recording.as_object().unwrap();
+    assert_eq!(recording.len(), 6);
+    for (key, expected) in recording {
+        let directory = match key.starts_with("test_") {
+            true => test_extension(key),
+            false => repository().join("typo3/sysext").join(key),
+        };
+        let source = std::fs::read(directory.join(format!("{name}.php"))).unwrap();
+        let translation = translate(&source, Kind::of(name), &classes);
+        assert_eq!(translation.unfinished, [], "{key}");
+        let difference = difference(&translation.value, &json(expected));
+        assert_eq!(difference, None, "{key}");
+        let yaml = write(&translation.value, false);
+        assert!(
+            typo3_configuration::yaml_has_value(&yaml, expected),
+            "{yaml}"
+        );
+    }
+}
+
+/// A policy without one of its rules is another policy: the file is translated as a whole or not.
+#[test]
+fn policies_are_never_translated_in_part() {
+    let classes = classes();
+    let policy = |mutation: &str| {
+        let source = format!(
+            r"<?php
+use TYPO3\CMS\Core\Security\ContentSecurityPolicy as P;
+return \TYPO3\CMS\Core\Type\Map::fromEntries([P\Scope::frontend(), new P\MutationCollection(
+    new P\Mutation(P\MutationMode::Set, P\Directive::ImgSrc, P\SourceKeyword::self),
+    {mutation}
+)]);"
+        );
+        let kind = Kind::of("Configuration/ContentSecurityPolicies");
+        translate(source.as_bytes(), kind, &classes)
+    };
+    let mutation = |source: &str| {
+        policy(&format!(
+            r"new P\Mutation(P\MutationMode::Extend, P\Directive::ScriptSrc, {source})"
+        ))
+    };
+    assert_eq!(
+        mutation(r"new P\UriValue('https://a.example')").unfinished,
+        []
+    );
+    for source in [
+        r"new P\UriValue($GLOBALS['TYPO3_CONF_VARS']['EXTENSIONS']['x']['host'])",
+        r"new P\UriValue('https://a.example; script-src *')",
+        r"new P\UriValue('https://a.example, x')",
+        r"new P\UriValue('')",
+        r#"new P\RawValue("'sha256-x'")"#,
+        r"new P\RawValue('*.a.example')",
+        r"P\Directive::ImgSrc",
+        "'https://a.example'",
+        r"P\HashValue::create('x')",
+        r"P\HashProxy::urls()",
+        r"new \Vendor\Source('x')",
+        "foo()",
+    ] {
+        let translation = mutation(source);
+        assert_eq!(translation.unfinished.len(), 1, "{source}");
+        let value = translation.value.as_array().unwrap();
+        assert!(
+            value.contains_key("$unfinished") && value.len() == 1,
+            "{source}"
+        );
+        assert_eq!(translation.partial, None, "{source}");
+    }
+    let source = r"<?php foo();
+return \TYPO3\CMS\Core\Type\Map::fromEntries();";
+    let kind = Kind::of("Configuration/ContentSecurityPolicies");
+    let translation = translate(source.as_bytes(), kind, &classes);
+    assert_eq!(
+        (translation.unfinished.len(), translation.partial),
+        (1, None)
+    );
+    for part in [
+        r"new P\Mutation(P\MutationMode::Remove, P\Directive::ImgSrc, P\SourceKeyword::self)",
+        r"new P\Mutation(P\MutationMode::Set)",
+        r"new P\Mutation(P\SourceKeyword::self, P\Directive::ImgSrc)",
+        r"new P\UriValue('https://a.example')",
+    ] {
+        assert_eq!(policy(part).unfinished.len(), 1, "{part}");
+    }
+}
+
 /// A site with the extension `test_reader` as it was recorded, from files read without PHP.
 #[test]
 fn an_extension_only_the_reader_understands_equals_the_original() {
@@ -127,7 +219,7 @@ fn an_extension_only_the_reader_understands_equals_the_original() {
     std::fs::copy(source.join(template), root.path().join(template)).unwrap();
     for name in ["ext_localconf", "Configuration/TCA/Overrides/tt_content"] {
         let php = std::fs::read(source.join(format!("{name}.php"))).unwrap();
-        let translation = translate(&php, Kind::of(name).unwrap(), &Classes::default());
+        let translation = translate(&php, Kind::of(name), &Classes::default());
         assert_eq!(translation.unfinished, [], "{name}");
         assert_eq!(
             translation.lines.len(),

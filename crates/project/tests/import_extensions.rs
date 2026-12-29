@@ -227,7 +227,10 @@ $GLOBALS['TCA']['pages']['ctrl']['label'] .= [];
             ("Classes/ViewHelpers/PriceViewHelper.php", "<?php\nnamespace Acme\\code\\ViewHelpers;\nclass PriceViewHelper extends \\TYPO3Fluid\\Fluid\\Core\\ViewHelper\\AbstractViewHelper {}"),
             ("Classes/Processor.php", "<?php\nnamespace Acme\\code;\nuse TYPO3\\CMS\\Frontend\\ContentObject\\DataProcessorInterface;\nfinal class Processor implements DataProcessorInterface {}"),
             ("Classes/Listener.php", "<?php\nnamespace Acme\\code;\n#[\\TYPO3\\CMS\\Core\\Attribute\\AsEventListener]\nclass Listener { public function __invoke(\\TYPO3\\CMS\\Core\\Domain\\Access\\RecordAccessGrantedEvent $event): void {} }"),
-            ("Configuration/ContentSecurityPolicies.php", "<?php return new Map();"),
+            (
+                "Configuration/ContentSecurityPolicies.php",
+                "<?php\nreturn new Map();",
+            ),
             ("ContentBlocks/ContentElements/teaser/config.yaml", "name: acme/teaser"),
         ],
     );
@@ -240,6 +243,7 @@ $GLOBALS['TCA']['pages']['ctrl']['label'] .= [];
         "hook processDatamapClass (t3lib/class.t3lib_tcemain.php): Guard. It can refuse something: this check does not take place",
         "1 event listener of events that decide about access, these checks do not take place: RecordAccessGrantedEvent",
         "1 Content Block: teaser",
+        "its Content Security Policy is not taken over",
     ] {
         assert!(missing.contains(expected), "{expected}\n{missing}");
     }
@@ -428,4 +432,57 @@ fn system_extensions_and_libraries_are_named() {
             .iter()
             .any(|finding| finding.subject == "acme/unused")
     );
+}
+
+const POLICY: &str = r"<?php
+use TYPO3\CMS\Core\Security\ContentSecurityPolicy\{Directive, Mutation, MutationCollection, MutationMode, Scope, SourceKeyword, UriValue};
+return \TYPO3\CMS\Core\Type\Map::fromEntries([Scope::frontend(), new MutationCollection(
+    new Mutation(MutationMode::Set, Directive::ScriptSrc, SourceKeyword::self, new UriValue(HOST)),
+)]);";
+
+/// The policy comes along as a whole, or the report says that the site is less protected.
+#[test]
+fn a_missing_policy_is_a_missing_protection() {
+    let mut case = Case::new();
+    let good = POLICY.replace("HOST", "'https://a.example'");
+    let calculated = POLICY.replace("HOST", "\\Acme\\Host::name()");
+    let file = "Configuration/ContentSecurityPolicies.php";
+    case.extension("good", "", &[(file, &good)]);
+    case.extension("calculated", "", &[(file, &calculated)]);
+    let invalid = "frontend: {mutations: [{mode: nothing, directive: script-src, sources: []}]}\n";
+    let yaml = "Configuration/ContentSecurityPolicies.yaml";
+    case.extension("invalid", "", &[(yaml, invalid)]);
+    case.extension(
+        "switch",
+        "",
+        &[("ext_localconf.php", "<?php\n$GLOBALS['TYPO3_CONF_VARS']['SYS']['features']['security.frontend.enforceContentSecurityPolicy'] = \\Acme\\Settings::isStrict();")],
+    );
+    let findings = case.import(false);
+    let policy = case.read(&format!("new/packages/good/{yaml}")).unwrap();
+    assert!(
+        policy.contains("https://a.example") && policy.contains("mode: set"),
+        "{policy}"
+    );
+    for key in ["calculated", "invalid"] {
+        assert_eq!(
+            case.read(&format!("new/packages/{key}/{yaml}")),
+            None,
+            "{key}"
+        );
+        assert!(case.active().contains(&key.to_string()), "{key}");
+    }
+    let protections: Vec<&str> = findings
+        .0
+        .iter()
+        .filter(|finding| finding.is_protection)
+        .map(|finding| {
+            assert!(
+                finding.detail.contains("less protected than before"),
+                "{finding:?}"
+            );
+            finding.subject.as_str()
+        })
+        .collect();
+    assert_eq!(protections, ["calculated", "switch", "invalid"]);
+    case.boots();
 }

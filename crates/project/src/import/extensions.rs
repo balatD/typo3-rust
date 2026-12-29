@@ -8,7 +8,11 @@ use serde_json::{Value as Json, json};
 use typo3_configuration::listeners;
 use typo3_configuration::php::scan::Purpose;
 use typo3_configuration::{Array, Value, yaml_has_value};
-use typo3_server::environment::{assemble_parts, extension_keys, to_json, write_extension_keys};
+use typo3_core::Environment;
+use typo3_csp::PackageMutations;
+use typo3_server::environment::{
+    assemble_parts, environment_packages, extension_keys, to_json, write_extension_keys,
+};
 use typo3_site::{yaml, yaml_dump};
 
 use super::{Area, Finding, Findings, Found, FoundPackage, PackageKind, Severity, Target};
@@ -45,6 +49,8 @@ const MISSING: [(&str, &str); 15] = [
 
 /// How many names a finding has.
 const NAMES: usize = 8;
+/// The policies of an extension, without suffix.
+const POLICIES: &str = "Configuration/ContentSecurityPolicies";
 /// How often a file that cannot be loaded is taken out before the extension is.
 const ATTEMPTS: usize = 40;
 
@@ -188,6 +194,7 @@ fn report(
                 names(controllers.iter().map(String::as_str))
             ),
             "Visitors do not see their content elements until the controllers are written in Rust, see docs/Extensions.md.",
+            false,
         ));
     }
     let mut classes: BTreeMap<Purpose, Vec<&str>> = BTreeMap::new();
@@ -208,6 +215,7 @@ fn report(
         code.push((
             format!("{}: {list}", count(classes.len(), &purpose.to_string())),
             action,
+            false,
         ));
     }
     let mut kinds: BTreeMap<(bool, String), Vec<String>> = BTreeMap::new();
@@ -221,7 +229,7 @@ fn report(
         if !is_harmless {
             text += ". It can refuse something: this check does not take place";
         }
-        code.push((text, rust));
+        code.push((text, rust, !is_harmless));
     }
     let mut events = conversion.code.listeners.clone();
     listeners::sort(&mut events);
@@ -238,7 +246,8 @@ fn report(
         let events: Vec<&str> = events.map(|listener| short(&listener.event)).collect();
         if !events.is_empty() {
             let count = count(events.len(), "event listener");
-            code.push((format!("{count} {text}: {}", names(events)), rust));
+            let text = format!("{count} {text}: {}", names(events));
+            code.push((text, rust, is_check));
         }
     }
     let blocks = content_blocks(directory);
@@ -250,6 +259,7 @@ fn report(
                 names(blocks.iter().map(String::as_str))
             ),
             "TYPO3 Rust cannot read Content Blocks yet. Their elements need TCA and a template.",
+            false,
         ));
     }
 
@@ -262,12 +272,31 @@ fn report(
         ),
     };
     findings.push(finding(Severity::Taken, package, summary));
-    for (text, action) in code {
-        findings.push(finding(Severity::Unsupported, package, text).action(action));
+    for (text, action, is_protection) in code {
+        let mut finding = finding(Severity::Unsupported, package, text).action(action);
+        finding.is_protection = is_protection;
+        findings.push(finding);
     }
     for file in &conversion.files {
         let path = place(found, directory, &format!("{}.php", file.name));
+        if let Some(first) = file.unfinished.first().filter(|_| file.name == POLICIES) {
+            let finding = no_policies(&package.key, &first.reason);
+            findings.push(finding.place(&path, first.line));
+            continue;
+        }
         for entry in &file.unfinished {
+            // Such as the features that switch the policy on
+            if entry
+                .source
+                .to_lowercase()
+                .contains("contentsecuritypolicy")
+            {
+                let detail = "a statement about the Content Security Policy is left out: the site can be less protected than before";
+                let finding = finding(Severity::Unsupported, package, detail)
+                    .action("Write what it does into the YAML file before the site goes online.");
+                findings.push(finding.protection().place(&path, entry.line));
+                continue;
+            }
             findings.push(
                 finding(
                     Severity::Decision,
@@ -307,6 +336,15 @@ fn report(
             .action("Repair it and run `typo3-rust convert` for the extension."),
         );
     }
+}
+
+fn no_policies(key: &str, reason: &str) -> Finding {
+    let detail = format!(
+        "its Content Security Policy is not taken over ({reason}): the site is less protected than before. Rules of this extension that forbid scripts, styles or frames are missing, and what only this extension allows is blocked"
+    );
+    Finding::new(Area::Extensions, Severity::Unsupported, key, detail)
+        .action("Write Configuration/ContentSecurityPolicies.yaml of the extension before the site goes online, with `mutations` as in the csp.yaml of a site.")
+        .protection()
 }
 
 /// The plugins of `configurePlugin()` with their controllers.
@@ -455,13 +493,7 @@ fn take(
             )?;
         }
         // Without a YAML file, a PHP file would be an error of the new project
-        for name in [
-            "Configuration/ContentSecurityPolicies.php",
-            "ext_emconf.php",
-        ] {
-            remove(&new.join(name))?;
-        }
-        Ok(())
+        remove(&new.join("ext_emconf.php"))
     });
     if let Err(error) = written {
         let _ = std::fs::remove_dir_all(&new);
@@ -606,11 +638,14 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
             attempts += 1;
             remove(&target.packages.join(&key).join(format!("{file}.yaml")))?;
             remove(&target.packages.join(&key).join(format!("{file}.php")))?;
-            let detail = format!("{file}.yaml is left out: {error}");
-            findings.push(
-                Finding::new(Area::Extensions, Severity::Unsupported, key, detail)
-                    .action("Write the file anew, see docs/Configuration.md."),
-            );
+            findings.push(match file.as_str() {
+                POLICIES => no_policies(&key, "a rule is not valid"),
+                _ => {
+                    let detail = format!("{file}.yaml is left out: {error}");
+                    Finding::new(Area::Extensions, Severity::Unsupported, key, detail)
+                        .action("Write the file anew, see docs/Configuration.md.")
+                }
+            });
             waiting.push(next);
             continue;
         }
@@ -621,6 +656,9 @@ fn activate(target: &Target, taken: Vec<String>, findings: &mut Findings) -> Res
                 continue;
             }
             let directory = target.packages.join(key);
+            if directory.join(format!("{POLICIES}.yaml")).is_file() {
+                findings.push(no_policies(key, "the extension is missing"));
+            }
             std::fs::remove_dir_all(&directory).map_err(failed(&directory))?;
             let detail = format!("is not taken over: {error}");
             findings.push(Finding::new(
@@ -731,6 +769,9 @@ fn load(target: &Target, system: &[String], keys: &[String]) -> Result<(), Strin
     let project = Project::load(&target.directory, None, target.repository.clone())?;
     project.link_extensions()?;
     let keys = [system, keys].concat();
-    assemble_parts(&project.config(), &keys).map_err(text)?;
+    let (environment, _) = assemble_parts(&project.config(), &keys).map_err(text)?;
+    // The server reads them when it starts
+    let packages = environment_packages(&environment).active;
+    PackageMutations::load(&Environment::default(), &packages).map_err(text)?;
     Ok(())
 }

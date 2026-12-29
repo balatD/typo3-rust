@@ -98,6 +98,8 @@ Its PHP configuration becomes YAML, as with [`convert`](Extensions.md#converting
 - **PHP code does not run.** The report names the plugins, ViewHelpers, data processors, middlewares, event listeners,
   hooks, commands and tasks of each extension. What takes part in permissions says "this check does not take
   place": read these entries before the site goes online.
+- **The Content Security Policy** of an extension comes along as a whole. If a rule is not understood, the report says that
+  the site is less protected than before: write the file by hand before the site goes online.
 - Content Blocks are not read. Files of a library in `vendor/` that a template names have to be copied.
 - Files that start with a dot, `vendor/`, `node_modules/`, keys and links that leave the extension are not copied.
 - A site set whose extension is missing is taken out of the site, because the site would not answer otherwise.

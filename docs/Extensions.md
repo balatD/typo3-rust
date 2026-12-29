@@ -115,7 +115,7 @@ What it does with the files:
 | Files that return data | the values, with class constants and enum cases |
 | `Configuration/TCA/*.php` | the same, with values of `TYPO3_CONF_VARS` as `$get`. Outdated TCA is migrated as TYPO3 v14 does it, and each change is printed |
 | `TCA/Overrides/`, `SiteConfiguration/Overrides/`, `ext_localconf.php` | a list of [operations](Configuration.md#operations) |
-| `ContentSecurityPolicies.php` | a message: write the YAML file by hand |
+| `ContentSecurityPolicies.php` | the mutations by scope, as a whole or not at all: a policy without one of its rules is another one |
 | `Services.php`, `ext_tables.php`, `ext_emconf.php` | a message: not used |
 
 It translates assignments, `.=`, `??=`, `[] =`, `unset()`, `array_replace_recursive()`, the methods of

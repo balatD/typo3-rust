@@ -3729,6 +3729,7 @@ dependencies = [
  "typo3-backend",
  "typo3-configuration",
  "typo3-core",
+ "typo3-csp",
  "typo3-database",
  "typo3-php",
  "typo3-resource",

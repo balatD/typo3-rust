@@ -15,6 +15,7 @@ strsim = "0.11"
 typo3-authentication = { path = "../authentication" }
 typo3-backend = { path = "../backend" }
 typo3-configuration = { path = "../configuration" }
+typo3-csp = { path = "../csp" }
 typo3-core = { path = "../core" }
 typo3-database = { path = "../database" }
 typo3-php = { path = "../php" }

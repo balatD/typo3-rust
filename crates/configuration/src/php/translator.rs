@@ -17,6 +17,8 @@ use crate::array::{merge, replace_recursive};
 use crate::packages::TYPO3_VERSION;
 use crate::{Array, Key, Value};
 
+mod policy;
+
 type Result<T> = std::result::Result<T, Unsupported>;
 
 /// What a file is, and what its operations and references start in.
@@ -26,6 +28,8 @@ pub enum Kind {
     Data,
     /// Returns data that may refer to the environment
     Settings,
+    /// `ContentSecurityPolicies.php`
+    Policies,
     /// Returns a table, which may refer to other values
     Table,
     TcaOverrides,
@@ -35,20 +39,19 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of a file TYPO3 loads, named without suffix; `None` for one that has another format
-    /// in YAML.
-    pub fn of(name: &str) -> Option<Self> {
+    /// The kind of a file TYPO3 loads, named without suffix.
+    pub fn of(name: &str) -> Self {
         let is_in = |directory: &str| name.starts_with(directory);
-        Some(match name {
+        match name {
             "ext_localconf" => Kind::Localconf,
-            "Configuration/ContentSecurityPolicies" => return None,
+            "Configuration/ContentSecurityPolicies" => Kind::Policies,
             _ if is_in("Configuration/TCA/Overrides/") => Kind::TcaOverrides,
             _ if is_in("Configuration/SiteConfiguration/Overrides/") => Kind::SiteOverrides,
             _ if is_in("Configuration/TCA/") || is_in("Configuration/SiteConfiguration/") => {
                 Kind::Table
             }
             _ => Kind::Data,
-        })
+        }
     }
 
     pub fn has_operations(self) -> bool {
@@ -61,7 +64,7 @@ impl Kind {
             Kind::TcaOverrides => Some("TCA"),
             Kind::SiteOverrides => Some("SiteConfiguration"),
             Kind::Localconf => Some("TYPO3_CONF_VARS"),
-            Kind::Data | Kind::Settings | Kind::Table => None,
+            Kind::Data | Kind::Settings | Kind::Policies | Kind::Table => None,
         }
     }
 
@@ -69,7 +72,7 @@ impl Kind {
     fn reference(self, global: &Key) -> Option<&'static str> {
         let global = global.as_str()?;
         match self {
-            Kind::Data | Kind::Settings => None,
+            Kind::Data | Kind::Settings | Kind::Policies => None,
             _ if global == "TYPO3_CONF_VARS" => Some("conf"),
             _ if Some(global) == self.root() => Some("tca"),
             _ => None,
@@ -77,7 +80,7 @@ impl Kind {
     }
 
     fn is_table_or_operations(self) -> bool {
-        !matches!(self, Kind::Data | Kind::Settings)
+        !matches!(self, Kind::Data | Kind::Settings | Kind::Policies)
     }
 }
 
@@ -307,11 +310,17 @@ impl<'a> Translator<'a> {
                     }
                 }
                 let value = self.part(expression, |t| t.value(expression))?;
+                if is_known && self.kind == Kind::Policies {
+                    return policy::policies(expression, value);
+                }
                 // Without the statements before, the value may be wrong
                 return match is_known {
                     true => Ok(value),
                     false => {
-                        self.partial = Some(value);
+                        // Policies are translated as a whole or not
+                        if self.kind != Kind::Policies {
+                            self.partial = Some(value);
+                        }
                         unsupported(expression, "the statements before are not understood")
                     }
                 };
@@ -355,7 +364,7 @@ impl<'a> Translator<'a> {
         translate: impl FnOnce(&mut Self) -> Result<Value>,
     ) -> Result<Value> {
         match translate(self) {
-            Err(error) if !self.is_strict => {
+            Err(error) if !self.is_strict && self.kind != Kind::Policies => {
                 let is_array = matches!(expression.kind, Node::Array(_));
                 let span = if is_array {
                     error.span
@@ -955,6 +964,16 @@ impl Translator<'_> {
                     _ => unsupported(expression, "the constant is only known in PHP"),
                 }
             }
+            // Whether a class of another version of TYPO3 is there
+            Node::Call(callee, arguments)
+                if is_function(callee, "class_exists") || is_function(callee, "enum_exists") =>
+            {
+                let name = self.data(only_argument(expression, arguments)?)?;
+                match name.as_str().and_then(|name| self.classes.find(name)) {
+                    Some(_) => Ok(Condition::Known(true)),
+                    None => unsupported(expression, "the class is only known in PHP"),
+                }
+            }
             Node::Call(callee, arguments) if is_function(callee, "is_array") => {
                 let mut argument = only_argument(expression, arguments)?;
                 if let Node::Binary("??", left, right) = &argument.kind
@@ -1138,6 +1157,15 @@ impl Translator<'_> {
                 }
             }
             Node::Call(callee, arguments) => self.function(expression, callee, arguments),
+            Node::New(class, arguments) if self.kind == Kind::Policies => {
+                self.policy(expression, class, None, arguments)
+            }
+            Node::StaticCall(class, name, arguments) if self.kind == Kind::Policies => {
+                self.policy(expression, class, Some(name), arguments)
+            }
+            Node::MethodCall(object, name, arguments) if self.kind == Kind::Policies => {
+                self.policy_method(expression, object, name, arguments)
+            }
             Node::New(class, arguments) => self.select_item(expression, class, arguments),
             Node::MethodCall(object, name, arguments) => {
                 match (self.object(object)?, name.as_str()) {
@@ -1320,7 +1348,7 @@ impl Translator<'_> {
         };
         self.measure(&value, 0, expression.span)?;
         Ok(match constant.is_case {
-            true => enum_case(name, value),
+            true => enum_case(&class, name, value),
             false => value,
         })
     }
@@ -1461,7 +1489,9 @@ impl Translator<'_> {
                 let default = ("default", Value::Bool(false));
                 return Ok(get(mapping([("env", name.into()), default])));
             }
-            ("is_array" | "defined", _) => return self.truth(call),
+            ("is_array" | "defined" | "class_exists" | "enum_exists", _) => {
+                return self.truth(call);
+            }
             _ if !function::NAMES.contains(&name) => return unsupported(call, unknown),
             _ => {}
         }

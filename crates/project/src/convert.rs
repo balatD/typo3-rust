@@ -39,7 +39,10 @@ pub struct ConvertedFile {
 
 impl ConvertedFile {
     pub fn yaml(&self) -> String {
-        write(&self.value, Kind::of(&self.name) != Some(Kind::Data))
+        write(
+            &self.value,
+            !matches!(Kind::of(&self.name), Kind::Data | Kind::Policies),
+        )
     }
 }
 
@@ -113,11 +116,8 @@ pub fn convert(
             conversion.notes.push(note);
             continue;
         }
-        let Some(kind) = Kind::of(&name) else {
-            continue;
-        };
         let source = read_file(&directory, &format!("{name}.php"))?;
-        let translation = translate(&source, kind, &classes);
+        let translation = translate(&source, Kind::of(&name), &classes);
         conversion.files.push(ConvertedFile {
             name,
             value: translation.value,
@@ -201,11 +201,6 @@ fn read_file(root: &Path, name: &str) -> Result<Vec<u8>, String> {
 fn note(name: &str) -> Option<String> {
     if name == "Configuration/Services" {
         return Some("Configuration/Services.php: services are Rust code, there is no YAML file for it. Event listeners it registers are not in the list.".into());
-    }
-    if Kind::of(name).is_none() {
-        return Some(format!(
-            "{name}.php: write {name}.yaml by hand, with \"mutations\" as in the csp.yaml of a site."
-        ));
     }
     let below = ["Configuration/TCA/", "Configuration/SiteConfiguration/"];
     let rest = below
