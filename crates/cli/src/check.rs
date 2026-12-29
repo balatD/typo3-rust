@@ -64,6 +64,7 @@ pub fn run(arguments: Check, context: &Context) -> Result<(), Error> {
     step.done(&format!("Requested {} pages", report.pages.len()));
     let causes = report.causes();
     let result = json!({
+        "summary": report.summaries(),
         "pages": report.pages,
         "causes": causes,
         "incomplete": report.incomplete(),
@@ -96,29 +97,23 @@ fn password(from_input: bool, variable: Option<String>) -> Result<String, Error>
 fn text(report: &Report, has_all: bool, has_login: bool) -> String {
     let out = ui().out;
     let mut text = String::new();
-    let incomplete = report.incomplete();
-    let broken = report.count(Verdict::Problem) - incomplete;
-    for (count, title, color) in [
-        (report.count(Verdict::Good), "complete", Color::Good),
-        (report.count(Verdict::Redirect), "redirects", Color::Good),
-        (
-            incomplete,
-            "work, but something is left out; they are not cached",
-            Color::Warning,
-        ),
-        (broken, "do not work or show an error", Color::Bad),
-        (
-            report.count(Verdict::Login),
-            match has_login {
-                true => "were not checked: this website user may not see them",
-                false => "were not checked: they need a login, see `--login`",
-            },
-            Color::Warning,
-        ),
-    ] {
-        if count > 0 {
-            text += &format!("  {} {title}\n", out.paint(color, &format!("{count:>5}")));
-        }
+    for summary in report.summaries() {
+        let color = match (
+            summary.broken - summary.broken_in_original,
+            summary.incomplete,
+        ) {
+            (0, 0) => Color::Good,
+            (0, _) => Color::Warning,
+            _ => Color::Bad,
+        };
+        let site = out.paint(color, &format!("Site \"{}\"", plain(&summary.site)));
+        text += &format!("  {site}: {summary}\n");
+    }
+    if report.count(Verdict::Login) > 0 {
+        text += match has_login {
+            true => "  This website user may not see the pages that were not checked.\n",
+            false => "  `--login` checks the pages behind a login as a website user.\n",
+        };
     }
     let address = |page: &Page| {
         let status = page.status;
@@ -138,8 +133,13 @@ fn text(report: &Report, has_all: bool, has_login: bool) -> String {
             (0, links) => format!(", {links} links"),
             (elements, _) => format!(", {elements} elements"),
         };
+        let original = match cause.in_original {
+            0 => String::new(),
+            count if count == cause.pages => ", also in the original".into(),
+            count => format!(", {count} of them also in the original"),
+        };
         text += &format!(
-            "\n  {}{elements}: {}\n",
+            "\n  {}{elements}{original}: {}\n",
             out.paint(Color::Bad, &pages),
             plain(&cause.text)
         );

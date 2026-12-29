@@ -132,8 +132,8 @@ pub fn tools(allow_write: bool, has_user: bool, has_several_projects: bool) -> V
             .with([text("site", "Only this site, see sites"), integer("requests", "The most requests (default: 500)", 1)])
             .with(paging())
             .content(),
-        tool("import_report", "Report of the import", "What `typo3-rust import` took over from TYPO3 (PHP): findings with area, severity (taken, decision, unsupported, note), what to do, and the place in the original.", Run::Project(reading::import_report))
-            .with([Parameter::choice("severity", "Only these findings", &["taken", "decision", "unsupported", "note"])])
+        tool("import_report", "Report of the import", "What `typo3-rust import` took over from TYPO3 (PHP): findings with area, severity (summary, taken, decision, unsupported, note), what to do, and the place in the original.", Run::Project(reading::import_report))
+            .with([Parameter::choice("severity", "Only these findings", &["summary", "taken", "decision", "unsupported", "note"])])
             .with(paging())
             .content(),
         tool("docs_search", "Search the documentation", "Finds pages of the documentation of TYPO3 Rust and of TYPO3 with all given words. Search in English.", Run::Search)

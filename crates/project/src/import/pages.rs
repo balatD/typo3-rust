@@ -1,7 +1,7 @@
 //! The check of all pages after the import. The findings name pages by their uid: addresses and
 //! texts of pages can have names of people.
 
-use typo3_server::pages::{Cause, Options, Report, Verdict};
+use typo3_server::pages::{Cause, Options, Report};
 
 use super::{Area, Finding, Findings, Found, Severity, Target};
 use crate::{Error, Notes, Project};
@@ -30,7 +30,18 @@ pub fn check(
 }
 
 fn describe(report: &Report, findings: &mut Findings) {
-    let count = |verdict| report.count(verdict);
+    for summary in report.summaries() {
+        let mut finding = Finding::new(
+            Area::Pages,
+            Severity::Summary,
+            format!("Site \"{}\"", summary.site),
+            summary.to_string(),
+        );
+        if summary.broken > 0 || summary.need_login > 0 {
+            finding = finding.action("`typo3-rust check --compare https://…` shows which pages fail in the original, too, and `--login` checks those behind a login.");
+        }
+        findings.push(finding);
+    }
     let mut times: Vec<u64> = report.pages.iter().map(|page| page.milliseconds).collect();
     times.sort_unstable();
     let median = times.get(times.len() / 2).copied().unwrap_or(0);
@@ -39,12 +50,7 @@ fn describe(report: &Report, findings: &mut Findings) {
         Severity::Taken,
         format!("{} pages requested", report.pages.len()),
         format!(
-            "{} complete, {} redirects, {} need a login (their content was not looked at), {} work but something is left out (they are not cached), {} do not work or show an error; {median} ms each in the middle, {} ms at most",
-            count(Verdict::Good),
-            count(Verdict::Redirect),
-            count(Verdict::Login),
-            report.incomplete(),
-            count(Verdict::Problem) - report.incomplete(),
+            "{median} ms each in the middle, {} ms at most",
             times.last().copied().unwrap_or(0),
         ),
     ));

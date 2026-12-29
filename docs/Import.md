@@ -134,7 +134,9 @@ typo3-rust check --compare https://www.example.com    # and the differences to t
 typo3-rust check --login anna                         # and the pages behind a login, as this website user
 ```
 
-- The result is grouped: "15 pages: The page title provider … is left out" instead of 15 errors.
+- The result starts with a sentence for each site: how many pages are complete, how many work with something left out,
+  and how many do not work.
+- The causes are grouped: "15 pages: The page title provider … is left out" instead of 15 errors.
 - Pages are requested as a visitor without login. The summary says how many were not checked because they need one.
 - `--login` checks those as the website user you name. The password is asked for, or comes with `--password-stdin` or
   `--password-env NAME`. Neither name nor password are in the report. The check logs in like the user, so it changes
@@ -142,13 +144,15 @@ typo3-rust check --login anna                         # and the pages behind a l
   them could delete something.
 - The project does not have to run. A check leaves what visits leave: processed images and their records.
 - `--compare` sends only GET requests to this address, at most four in a second, and follows no redirects. It compares
-  status, title, headings and the lines of text. With several sites name one with `--site`.
+  status, title, headings and the lines of text. With several sites name one with `--site`. Only this comparison shows
+  that a page has the same error in the original. Such causes come last.
 - `--limit` is the most requests (5000), `--all` shows all pages of a cause.
 
 ## The report
 
 The list at the end is also in the new project, as `import-report.md` for people and `import-report.json` for scripts:
-what was taken over, what needs a decision, what does not work, and the next steps. It has no passwords, no mail
+first in short how many pages of each site work and whether a protection of the original is missing, then what was taken
+over, what needs a decision, what does not work, and the next steps. It has no passwords, no mail
 addresses and no texts of records. Pages are named by their uid.
 
 ## Files and sites

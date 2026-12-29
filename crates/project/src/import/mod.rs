@@ -119,6 +119,8 @@ pub enum Area {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Severity {
+    /// What counts for a person, before the details.
+    Summary,
     /// Does not work in the new project.
     Unsupported,
     /// Somebody has to decide or to do something.
@@ -131,6 +133,7 @@ pub enum Severity {
 
 /// Something the user learns about the import. No text has a password or another secret value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Finding {
     pub area: Area,
     pub severity: Severity,

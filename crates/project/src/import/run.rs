@@ -394,6 +394,17 @@ impl Import<'_> {
             self.findings,
             self.notes,
         )?;
+        let missing = self.findings.0.iter();
+        let missing = missing.filter(|finding| finding.is_protection).count();
+        if missing > 0 {
+            let detail = format!(
+                "The new project is less protected than the original: {missing} findings below are about a check or a Content Security Policy that is missing"
+            );
+            self.findings.push(
+                Finding::new(Area::Extensions, Severity::Summary, "Security", detail)
+                    .action("Go through them before the site goes online."),
+            );
+        }
         if let Some(target) = target {
             step("update")?;
             let project = Project::load(&target.directory, None, target.repository.clone())?;

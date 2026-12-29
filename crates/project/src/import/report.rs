@@ -12,7 +12,8 @@ use crate::files::failed;
 pub const MARKDOWN: &str = "import-report.md";
 pub const JSON: &str = "import-report.json";
 
-const SECTIONS: [(Severity, &str); 4] = [
+const SECTIONS: [(Severity, &str); 5] = [
+    (Severity::Summary, "In short"),
     (Severity::Taken, "Taken over"),
     (Severity::Decision, "Needs a decision"),
     (Severity::Unsupported, "Does not work"),
@@ -160,40 +161,46 @@ pub fn markdown(found: &Found, findings: &Findings) -> String {
         "# Import report\n\nFrom TYPO3 {}. The original was only read.\n",
         escaped(&found.version)
     );
+    markdown_section(&mut text, findings, SECTIONS[0]);
     text += "\n| | |\n|---|---|\n";
-    for (severity, title) in SECTIONS {
+    for (severity, title) in &SECTIONS[1..] {
         let count = findings
             .0
             .iter()
-            .filter(|finding| finding.severity == severity);
+            .filter(|finding| finding.severity == *severity);
         text += &format!("| {title} | {} |\n", count.count());
     }
-    for (severity, title) in SECTIONS {
-        let areas = by_area(findings, severity);
-        if areas.is_empty() {
-            continue;
-        }
-        text += &format!("\n## {title}\n");
-        for (name, findings) in areas {
-            text += &format!("\n### {}\n\n", area(name));
-            for Entry { finding, places } in findings {
-                let (subject, detail) = (escaped(&finding.subject), escaped(&finding.detail));
-                text += &format!("- **{subject}**: {detail}\n");
-                if !places.is_empty() {
-                    let places: Vec<String> = places.iter().map(|place| escaped(place)).collect();
-                    text += &format!("  - Place: {}\n", places.join(", "));
-                }
-                if let Some(todo) = &finding.action {
-                    text += &format!("  - {}\n", action(todo));
-                }
-            }
-        }
+    for section in &SECTIONS[1..] {
+        markdown_section(&mut text, findings, *section);
     }
     text += "\n## Next steps\n\n";
     for (index, step) in next_steps(findings).iter().enumerate() {
         text += &format!("{}. {step}\n", index + 1);
     }
     text
+}
+
+fn markdown_section(text: &mut String, findings: &Findings, section: (Severity, &str)) {
+    let (severity, title) = section;
+    let areas = by_area(findings, severity);
+    if areas.is_empty() {
+        return;
+    }
+    *text += &format!("\n## {title}\n");
+    for (name, findings) in areas {
+        *text += &format!("\n### {}\n\n", area(name));
+        for Entry { finding, places } in findings {
+            let (subject, detail) = (escaped(&finding.subject), escaped(&finding.detail));
+            *text += &format!("- **{subject}**: {detail}\n");
+            if !places.is_empty() {
+                let places: Vec<String> = places.iter().map(|place| escaped(place)).collect();
+                *text += &format!("  - Place: {}\n", places.join(", "));
+            }
+            if let Some(todo) = &finding.action {
+                *text += &format!("  - {}\n", action(todo));
+            }
+        }
+    }
 }
 
 /// Writes both files into the new project.

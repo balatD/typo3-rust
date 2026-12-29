@@ -490,6 +490,12 @@ fn all_pages_are_checked() {
         "{texts:?}"
     );
     assert_eq!(report.incomplete(), 1);
+    let summaries = report.summaries();
+    assert_eq!(summaries.len(), 1);
+    assert_eq!(
+        summaries[0].to_string(),
+        "of 7 pages, 3 are complete, 1 works with something left out, and 1 does not work. 2 were not checked, because of a login."
+    );
     assert_eq!((rows("fe_sessions"), rows("sys_log")), before);
 
     let limited = Options {
@@ -613,5 +619,43 @@ fn pages_behind_a_login() {
         let error = error.to_string();
         assert!(error.contains("could not log in"), "{error}");
         assert!(!error.contains("secret-name"), "{error}");
+    }
+}
+
+/// Only a comparison shows that a page fails in the original, too, and only with the same error.
+#[test]
+fn errors_of_the_original_are_named() {
+    use std::io::{Read, Write};
+    let site = Site::new(true, &[("gone", "x")]);
+    for (original, expected) in [(None, 0), (Some(500), 1), (Some(503), 0), (Some(200), 0)] {
+        let server = original.map(|status| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = format!("http://{}", listener.local_addr().unwrap());
+            let answer = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let _ = stream.read(&mut [0; 4096]).unwrap();
+                write!(
+                    stream,
+                    "HTTP/1.1 {status} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+                .unwrap();
+            });
+            (address, answer)
+        });
+        let options = Options {
+            compare: server.as_ref().map(|(address, _)| address.clone()),
+            limit: 1,
+            ..Options::default()
+        };
+        let report = check(&site.config, &options, &|_| {}).unwrap();
+        if let Some((_, answer)) = server {
+            answer.join().unwrap();
+        }
+        let summary = &report.summaries()[0];
+        assert_eq!(summary.broken, 1, "{report:?}");
+        assert_eq!(summary.broken_in_original, expected, "{original:?}");
+        assert_eq!(report.causes()[0].in_original, expected);
+        let has_sentence = summary.to_string().contains("in the original");
+        assert_eq!(has_sentence, expected > 0, "{summary}");
     }
 }

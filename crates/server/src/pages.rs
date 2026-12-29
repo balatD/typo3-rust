@@ -1,6 +1,7 @@
 //! Requests every page of an instance as a visitor and says what is wrong, grouped by cause.
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::fmt;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -84,9 +85,18 @@ pub struct Page {
     pub left_out: Vec<i64>,
     /// How many links on other pages lead here.
     pub links: usize,
+    /// The original answers with the same error, which only a comparison shows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fails_in_original: bool,
     /// What differs from the original.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub differences: Vec<String>,
+}
+
+impl Page {
+    fn is_incomplete(&self) -> bool {
+        self.status < 400 && self.causes.iter().any(|cause| cause.contains(IS_LEFT_OUT))
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,12 +107,64 @@ pub struct Report {
     pub skipped: usize,
 }
 
+/// The pages of a site, each counted once.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub site: String,
+    pub pages: usize,
+    pub complete: usize,
+    pub incomplete: usize,
+    pub broken: usize,
+    /// Those of `broken` that fail in the original, too.
+    pub broken_in_original: usize,
+    pub redirects: usize,
+    pub need_login: usize,
+}
+
+impl fmt::Display for Summary {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let verb = |count: usize, one: &str, many: &str| match count {
+            1 => format!("1 {one}"),
+            _ => format!("{count} {many}"),
+        };
+        write!(
+            f,
+            "of {} {}, {}, {} with something left out, and {}",
+            self.pages,
+            if self.pages == 1 { "page" } else { "pages" },
+            verb(self.complete, "is complete", "are complete"),
+            verb(self.incomplete, "works", "work"),
+            verb(self.broken, "does not work", "do not work"),
+        )?;
+        if self.broken_in_original > 0 {
+            write!(
+                f,
+                " ({} the same error in the original)",
+                verb(self.broken_in_original, "has", "have")
+            )?;
+        }
+        write!(f, ".")?;
+        if self.need_login > 0 {
+            let count = verb(self.need_login, "was", "were");
+            write!(f, " {count} not checked, because of a login.")?;
+        }
+        if self.redirects > 0 {
+            let count = verb(self.redirects, "is a redirect", "are redirects");
+            write!(f, " {count}.")?;
+        }
+        Ok(())
+    }
+}
+
 /// One reason with the pages that have it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Cause {
     pub text: String,
     pub pages: usize,
+    /// Those of the pages that fail in the original, too.
+    pub in_original: usize,
     /// The content elements that are left out because of it.
     pub elements: usize,
     /// The links to pages that do not work because of it.
@@ -113,7 +175,7 @@ pub struct Cause {
 }
 
 impl Report {
-    /// The causes, those of most pages first.
+    /// The causes: first what the original does not have, then those of most pages.
     pub fn causes(&self) -> Vec<Cause> {
         let mut causes: BTreeMap<&str, Cause> = BTreeMap::new();
         for (index, page) in self.pages.iter().enumerate() {
@@ -122,6 +184,7 @@ impl Report {
                 let cause = causes.entry(text).or_insert_with(|| Cause {
                     text: text.clone(),
                     pages: 0,
+                    in_original: 0,
                     elements: 0,
                     links: 0,
                     examples: Vec::new(),
@@ -129,6 +192,7 @@ impl Report {
                 cause.elements += usize::from(is_left_out(text));
                 if seen.insert(text) {
                     cause.pages += 1;
+                    cause.in_original += usize::from(page.fails_in_original);
                     cause.links += if page.status >= 400 { page.links } else { 0 };
                     if cause.examples.len() < 5 {
                         cause.examples.push(index);
@@ -137,16 +201,40 @@ impl Report {
             }
         }
         let mut causes: Vec<Cause> = causes.into_values().collect();
-        causes.sort_by_key(|cause| std::cmp::Reverse(cause.pages));
+        causes.sort_by_key(|cause| {
+            (
+                cause.pages == cause.in_original,
+                std::cmp::Reverse(cause.pages),
+            )
+        });
         causes
     }
 
     /// Pages that work, but lack something. They are not cached.
     pub fn incomplete(&self) -> usize {
-        let is_incomplete = |page: &&Page| {
-            page.status < 400 && page.causes.iter().any(|cause| cause.contains(IS_LEFT_OUT))
-        };
-        self.pages.iter().filter(is_incomplete).count()
+        self.pages
+            .iter()
+            .filter(|page| page.is_incomplete())
+            .count()
+    }
+
+    /// What counts for a person, by site.
+    pub fn summaries(&self) -> Vec<Summary> {
+        let mut summaries: BTreeMap<&str, Summary> = BTreeMap::new();
+        for page in &self.pages {
+            let summary = summaries.entry(&page.site).or_default();
+            summary.site.clone_from(&page.site);
+            summary.pages += 1;
+            *match page.verdict {
+                Verdict::Good => &mut summary.complete,
+                Verdict::Redirect => &mut summary.redirects,
+                Verdict::Login => &mut summary.need_login,
+                Verdict::Problem if page.is_incomplete() => &mut summary.incomplete,
+                Verdict::Problem => &mut summary.broken,
+            } += 1;
+            summary.broken_in_original += usize::from(page.fails_in_original);
+        }
+        summaries.into_values().collect()
     }
 
     pub fn count(&self, verdict: Verdict) -> usize {
@@ -529,12 +617,12 @@ fn request(
         _ if causes.is_empty() => Verdict::Good,
         _ => Verdict::Problem,
     };
-    let differences = match original {
+    let (differences, original_status) = match original {
         Some(original) => {
             std::thread::sleep(PAUSE);
             original.differences(&address.path, status, &response.body)
         }
-        None => Vec::new(),
+        None => (Vec::new(), None),
     };
     let page = Page {
         site: address.site.clone(),
@@ -548,6 +636,9 @@ fn request(
         as_user,
         left_out,
         links: 0,
+        fails_in_original: verdict == Verdict::Problem
+            && status >= 400
+            && original_status == Some(status),
         differences,
     };
     (page, response.body)
@@ -626,7 +717,8 @@ impl Original {
         })
     }
 
-    fn differences(&self, path: &str, status: u16, body: &str) -> Vec<String> {
+    /// What differs, and the status of the original.
+    fn differences(&self, path: &str, status: u16, body: &str) -> (Vec<String>, Option<u16>) {
         let result = self.agent.get(format!("{}{path}", self.address)).call();
         let result = result.and_then(|mut response| {
             let status = response.status().as_u16();
@@ -634,8 +726,8 @@ impl Original {
             Ok((status, body.lossy_utf8(true).read_to_string()?))
         });
         match result {
-            Ok((other, original)) => compare(status, body, other, &original),
-            Err(error) => vec![format!("the original does not answer: {error}")],
+            Ok((other, original)) => (compare(status, body, other, &original), Some(other)),
+            Err(error) => (vec![format!("the original does not answer: {error}")], None),
         }
     }
 }
