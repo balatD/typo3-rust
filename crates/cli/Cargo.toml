@@ -29,6 +29,9 @@ typo3-project = { path = "../project" }
 typo3-server = { path = "../server" }
 typo3-site = { path = "../site" }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
 [dev-dependencies]
 portable-pty = "0.9"
 tempfile = "3"

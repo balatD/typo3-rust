@@ -27,6 +27,11 @@ use clap::error::ErrorKind;
 use clap::{CommandFactory, FromArgMatches};
 use clap_complete::CompleteEnv;
 
+/// The allocator of musl, which a release for Linux is linked with, is slow.
+#[cfg(target_os = "linux")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// The variable with which the scripts of `typo3-rust completions` ask for completions.
 pub const COMPLETE: &str = "TYPO3_RUST_COMPLETE";
 

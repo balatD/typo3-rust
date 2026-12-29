@@ -19,7 +19,8 @@ lines.
 It listens on `127.0.0.1` only. A project has its own port; `--port 8081` changes it. If the project
 runs in the background already, the screen only looks at it, and `q` leaves it running.
 
-A project without Rust code uses the server of the installed tool and needs no build. With
+A project without Rust code uses the server of the installed tool and needs no build. On Linux that server has
+mimalloc as allocator; one built for a project with Rust code has the allocator of the system. With
 `--instance` the server is always built from the checkout and follows `crates/`.
 
 | You change | What happens | Takes about |
