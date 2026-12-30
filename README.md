@@ -4,7 +4,8 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/state-experimental-e4572e" alt="State: experimental">
-  <img src="https://img.shields.io/badge/progress-~75%25-ffb066" alt="Progress: about 75 percent">
+  <a href="https://github.com/balatD/typo3-rust/releases/latest"><img src="https://img.shields.io/github/v/release/balatD/typo3-rust?color=ff8700" alt="Newest release"></a>
+  <img src="https://img.shields.io/badge/progress-~76%25-ffb066" alt="Progress: about 76 percent">
   <img src="https://img.shields.io/badge/based%20on-TYPO3%2014.3.13-ff8700" alt="Based on TYPO3 14.3.13">
   <img src="https://img.shields.io/badge/Rust-edition%202024-000000?logo=rust" alt="Rust edition 2024">
   <img src="https://img.shields.io/badge/database-SQLite%20%7C%20MariaDB%20%7C%20MySQL%20%7C%20PostgreSQL-003b57" alt="Databases: SQLite, MariaDB, MySQL, PostgreSQL">
@@ -12,9 +13,10 @@
 </p>
 
 <p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#import-a-typo3-site">Import a site</a> ·
   <a href="#progress">Progress</a> ·
   <a href="#the-console">Console</a> ·
-  <a href="#try-it">Try it</a> ·
   <a href="docs/Status.md">What is open</a> ·
   <a href="docs/PhpEmulation.md">PHP emulation</a> ·
   <a href="docs/Building.md">Building and testing</a> ·
@@ -38,9 +40,45 @@ the Rust code has to give the same ones, down to the HTML, the HTTP headers and 
 
 Whatever is not ported yet answers with status 501 and says so instead of guessing.
 
+## Install
+
+On macOS and Linux, for Intel and ARM, without administrator rights, PHP, Docker or Rust:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/balatD/typo3-rust/main/install.sh | sh
+```
+
+Then create a site. The tool starts it and shows its address and the login:
+
+```bash
+typo3-rust new my-site --content camino      # TYPO3's default theme with example pages
+typo3-rust new my-demo --content demo        # a small demo with forms, a login and images
+```
+
+`typo3-rust self update` gets a new version, and `--previous` goes back. [Installation](docs/Console.md#installation) has the
+details, also how to check where a download was built.
+
+## Import a TYPO3 site
+
+```bash
+typo3-rust import ~/projects/shop --check    # says what will work, writes nothing
+typo3-rust import ~/projects/shop            # creates ~/projects/shop-rust and starts it
+```
+
+It takes over database, files, sites, settings, and the configuration and templates of extensions. The original is only
+read. It needs TYPO3 14; a project in DDEV comes over with a dump of its database.
+
+| Site | Result |
+|---|---|
+| system extensions and own templates | 100 of 100 compared pages equal to the original |
+| [Bootstrap Package](https://github.com/benjaminkott/bootstrap_package) 16 | HTML of 117 of 122 compared pages equal; fonts from Google are left out |
+| extensions with other PHP code | their content is left out, and a report names it |
+
+These are test sites. [Import](docs/Import.md) explains the rest.
+
 ## Progress
 
-**Overall: about 75%**
+**Overall: about 76%**
 
 `██████████████████████████████░░░░░░░░░░`
 
@@ -50,16 +88,16 @@ Whatever is not ported yet answers with status 501 and says so instead of guessi
 | **Files and images** | `██████████` 95% | file storage, metadata, crops, thumbnails, galleries, protected downloads, YouTube and Vimeo, sanitized SVG | remote storage drivers |
 | **Saving records** | `█████████░` 88% | create, edit, copy, move, translate, delete, history with rollback, reference index, permissions, hooks of extensions | workspaces |
 | **Backend** | `██████████` 99% | login with second factor, password reset by mail, page tree, page wizard, Layout, Records and Media modules, users, groups, permissions, user settings, log, page info, preview, sites, TypoScript and Page TSconfig, edit forms with nested records and flex forms, link browser, clipboard, bookmarks, record download, live search, status report, Content Security Policies | details, see [Status](docs/Status.md#backend) |
-| **Extbase and plugins** | `███████░░░` 72% | plugins, modules and backend pages written in Rust: controllers, models, database access, forms, validation, uploads, mails by SMTP, frontend middlewares, FormEngine nodes, console commands, listeners that decide about access; the login plugin with password recovery | form functions and cache backends of extensions |
-| **Setup and configuration** | `█████████░` 93% | new sites, [import](docs/Import.md) of TYPO3 14 projects, updates of the database and the configuration of all system extensions, without PHP and Docker; converting the configuration of other extensions | Composer installations, an installer in the browser |
-| **System extensions** | `████░░░░░░` 41% | form with its editor, seo with sitemaps, redirects, scheduler, reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate | install, workspaces, search and more |
+| **Extbase and plugins** | `████████░░` 77% | plugins, modules and backend pages written in Rust: controllers, models, database access, forms, validation, uploads, mails by SMTP, frontend middlewares, data processors, functions for conditions, FormEngine nodes, console commands, listeners that decide about access; the login plugin with password recovery | form functions and cache backends of extensions |
+| **Setup and configuration** | `█████████░` 94% | new sites, [import](docs/Import.md) of TYPO3 14 projects, updates of the database and the configuration of all system extensions, without PHP and Docker; reading the PHP configuration of other extensions | Composer installations, an installer in the browser |
+| **System extensions** | `████░░░░░░` 41% | form with its editor, seo with sitemaps, redirects, scheduler, reports, filelist, rte_ckeditor, fluid_styled_content, felogin, beuser, belog, info, setup, viewpage, tstemplate | workspaces, search, recycler, dashboard, link validator, install tool and more |
 
 The percentages are estimates. [Status](docs/Status.md) lists what is missing, and the
 [porting log](PORTING.md) has the recorded cases per subsystem.
 
 <p align="center">
   <img src="docs/images/camino.jpg" alt="Start page of TYPO3's default theme Camino: header with menu, language and color mode switch, and a hero with a photo" width="100%">
-  <br><em>Camino, the default theme of TYPO3 v14, unchanged, rendered by the Rust port and editable in its backend. <a href="#try-it">Try it</a>.</em>
+  <br><em>Camino, the default theme of TYPO3 v14, unchanged, rendered by the Rust port and editable in its backend. <a href="#install">Try it</a>.</em>
 </p>
 
 <p align="center">
@@ -70,9 +108,9 @@ The percentages are estimates. [Status](docs/Status.md) lists what is missing, a
 
 TYPO3 relies on many habits of PHP. To give the same answers, the port rebuilds them in Rust: loose
 comparison, ordered arrays, `serialize()`, `preg_match()`, date formats and more. No PHP runs in the
-server, so **existing TYPO3 extensions do not work**. Their templates and
-TypoScript do, their PHP configuration can be [converted to YAML](docs/Extensions.md#converting-an-extension), and their
-PHP classes have to be [written in Rust](docs/Extensions.md). See [PHP emulation](docs/PhpEmulation.md).
+server, so **PHP classes of extensions do not work**. Their templates and TypoScript do, their PHP configuration becomes
+[YAML](docs/Extensions.md#converting-an-extension), and their PHP classes have to be [written in Rust](docs/Extensions.md).
+For Bootstrap Package 16 that is done and part of the tool. See [PHP emulation](docs/PhpEmulation.md).
 
 This is a stage, not the goal. First the port has to reach 100% and behave like the original. After
 that, the plan is to replace the emulated PHP parts with native Rust components, one at a time, to
@@ -88,33 +126,26 @@ and add extensions, sitepackages and content elements.
   <img src="docs/images/console.gif" alt="The console creates a project with the theme Camino, shows it in the control center with live requests, and saves and restores a snapshot" width="100%">
 </p>
 
-This installs the newest [release](https://github.com/balatD/typo3-rust/releases) in `~/.typo3-rust`, on macOS and Linux,
-for Intel and ARM, without administrator rights, PHP, Docker or Rust:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/balatD/typo3-rust/main/install.sh | sh
-```
-
-Only extensions with their own Rust code need [Rust](https://rustup.rs) (1.100) and a C compiler. Where there is no release for your
-system, the script builds the tool, which also needs them and Git. [Installation](docs/Console.md#installation) explains updates,
-the way back and how to check where a download comes from.
+Only extensions with their own Rust code need [Rust](https://rustup.rs) (1.100) and a C compiler.
 
 | Command | What it does |
 |---|---|
 | `typo3-rust` | opens the control center; in an empty directory it offers to create a project |
 | `typo3-rust new` | creates a project: empty, demo or Camino, with an extension or a sitepackage, on SQLite, MariaDB, MySQL or PostgreSQL |
 | `typo3-rust import` | makes a project from one of TYPO3 14 (PHP), which stays as it is, and reports what does not work |
+| `typo3-rust check` | requests every page and names the causes of problems, with `--compare` also against another site |
 | `typo3-rust dev` | shows requests live, reloads on changes and rebuilds Rust code |
 | `typo3-rust make` | adds an extension, sitepackage, plugin, backend module or content element |
 | `typo3-rust snapshot` | saves database, settings and files; `snapshot restore` brings them back |
+| `typo3-rust command` | runs commands of TYPO3, such as `scheduler:run` |
 | `typo3-rust ai install` | connects AI assistants such as Claude Code, Cursor or Codex with the project |
 
 [All commands](docs/Console.md). Assistants can only read until you allow more, and never see passwords, keys or
 data of website users; [AI assistants](docs/AI.md) explains what they can do and what this does not protect against.
 
-## Try it
+## From the sources
 
-Without installing anything:
+Needs Git, Rust and a C compiler:
 
 ```bash
 git clone https://github.com/balatD/typo3-rust.git
