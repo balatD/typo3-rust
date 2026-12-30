@@ -50,6 +50,8 @@ IN_SOURCES = {
     "pcre2-sys": "upstream/src/pcre2_compile.c",
     "qrcodegen": "src/lib.rs",
 }
+# Crates without their license text: it is in Build/Release/crates, from the repository of the crate
+FROM_REPOSITORY = {"grass_compiler"}
 LICENSE_FILE = re.compile(r"(un)?licen[sc]e|copying|copyright|notice", re.IGNORECASE)
 
 # What the program reads, and the crates for projects with their own Rust code
@@ -140,6 +142,9 @@ def packages():
 
 
 def license_texts(package, expression):
+    if package["name"] in FROM_REPOSITORY:
+        file = RELEASE / "crates" / f"{package['name']}.txt"
+        return [("LICENSE", file.read_text())]
     directory = Path(package["manifest_path"]).parent
     texts = []
     for path in sorted(directory.rglob("*")):

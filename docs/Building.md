@@ -104,7 +104,9 @@ The tags of TYPO3 (`v14.3.13`) are not versions of the port and start nothing. F
 pattern of the tags in [release.yml](../.github/workflows/release.yml) has to be extended.
 
 1. Set the version in `Cargo.toml`, run `cargo check` for `Cargo.lock`, run `Build/Scripts/rustTest.sh` and commit to `main`.
-2. Optional: start the workflow "Release" by hand on GitHub. It builds and tries everything and publishes nothing.
+2. When `Cargo.lock` has new crates, check their licenses: `Build/Scripts/rustRelease.py files /tmp/files <COPYRIGHT-library.html of the
+   Rust toolchain>`. A crate without its license text gets it in `Build/Release/crates/`.
+   Optional: start the workflow "Release" by hand on GitHub. It builds and tries everything and publishes nothing.
 3. Tag this commit and push the tag:
 
    ```bash
